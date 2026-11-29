@@ -148,5 +148,22 @@ t('Dropsatz/Myo-Reps zählt im Wochenvolumen 1,5 Sätze (3.28)', () => {
   const v = E.weeklyMuscleSets(w, '2026-11-23'); assert.equal(v.sdelt, 3.5);
 });
 
+t('Ziele je Muskel 10–20, abgerutschte Werte erholen sich, Waden weglassbar (3.31)', () => {
+  const plan = { learn: { T: { chest: 4, biceps: 2, triceps: 25, calves: 10 } } };
+  const T = E.volTargets({ answers: {}, settings: {} }, plan);
+  assert.equal(T.chest, 10); assert.equal(T.biceps, 10); assert.equal(T.triceps, 20); assert.equal(T.calves, 0, 'Waden Standard aus');
+  const T2 = E.volTargets({ answers: {}, settings: { skipM: [] } }, plan); assert.equal(T2.calves, 10, 'Waden wieder an');
+  const T3 = E.volTargets({ answers: {}, settings: { skipM: ['abs'] } }, plan); assert.equal(T3.abs, 0);
+});
+t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => {
+  const ex = D.byId['bench']; const presc = { role: 'main', rr: [6, 10], rir: 2, sets: 3, rest: 210 };
+  const H = [{ date: '2026-11-20', entry: { sets: [{ w: 80, reps: 8, rir: 0 }, { w: 80, reps: 7, rir: 0 }] } }, { date: '2026-11-24', entry: { sets: [{ w: 80, reps: 8, rir: 0 }, { w: 80, reps: 7, rir: 1 }] } }];
+  const prof = { answers: { goal: 'muscle' }, settings: {} };
+  const a = E.recommend(ex, presc, [], H, { profile: prof, loc: 'gym' });
+  const H2 = H.map(h => ({ date: h.date, entry: { sets: h.entry.sets.map(x => Object.assign({}, x, { rir: 2 })) } }));
+  const b = E.recommend(ex, presc, [], H2, { profile: prof, loc: 'gym' });
+  assert.ok(a.rirGuard, 'Schutz greift'); assert.ok(!b.rirGuard, 'mit Reserve kein Schutz');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

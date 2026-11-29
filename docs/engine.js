@@ -365,10 +365,13 @@
   const VOL_T = { chest: 1, lats: 1, upperback: 1, sdelt: 1, rdelt: 1, biceps: 1, triceps: 1, quads: 1, hams: 1, glutes: 1, calves: 1, abs: 1 };
   const VOL_PAT = { chest: 'fly', lats: 'latiso', upperback: 'hpull', sdelt: 'side', rdelt: 'rear', biceps: 'biceps', triceps: 'triceps', quads: 'quadiso', hams: 'hamcurl', glutes: 'glute', calves: 'calf', abs: 'core' };
   const LOWER = ['quads', 'hams', 'glutes', 'calves'];
+  // 3.31 (Nutzerwunsch 29.11.): Muskeln, die der Nutzer nicht trainieren will (Einstellung, Standard: Waden) → Ziel 0
+  function skipMuscles(profile) { const s = ((profile && profile.settings) || {}).skipM; return new Set(Array.isArray(s) ? s : ['calves']); }
   function volTargets(profile, plan) {
     const pr = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) pr.add(m);
-    const L = plan && plan.learn && plan.learn.T;
-    const t = {}; for (const m in VOL_T) t[m] = L && L[m] != null ? L[m] : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10; return t;
+    const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
+    // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
+    const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10; return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
   function planVolume(plan, profile, loc) {
@@ -500,7 +503,9 @@
     // 3.24 (Auftrag 19.11.): +1, wenn 2 Wochen in Folge gute Erholung UND Leistung steigt · −1, wenn Erholung oft gelb/rot · Grenzen 10–20
     const wk = (fw && fw.weeks) || null; const goodBoth = !!(wk && wk.length >= 2 && wk[0].good && wk[1].good); const oftenBad = !!(wk && wk[0] && wk[0].bad >= 4);
     const T = {}, why = {}; let downs = 0; const lo10 = 10, hi20 = 20;
+    const skipM = skipMuscles(profile);
     for (const m in VOL_T) {
+      if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
       const cur = T0[m]; const t = trN[m] >= 2 ? tr[m] / trN[m] : null;
       if (t != null && t <= -1) downs++;
       const tt = t == null ? '' : (t >= 0 ? 'Kraft +' : 'Kraft −') + Math.abs(Math.round(t * 10) / 10).toString().replace('.', ',') + ' %/Woche';
@@ -940,8 +945,15 @@
   /* Hauptfunktion: nächste Satzempfehlung.
      doneSets = bereits abgeschlossene Sätze dieser Übung heute. */
   // 3.23: Tagesanpassung aus Formwerk – presc.loadF (z. B. 0,9 bei Muskelkater mittel), presc.noUp (Erholung gelb/rot: keine Steigerung)
+  // 3.31: Grundübung zweimal in Folge bis zum Versagen (mind. die Hälfte der Sätze mit Reserve 0) → heute 1 Wdh. weniger, Reserve 1–2 lassen
+  function rirGuard(presc, hist) {
+    if (presc.role !== 'main' || hist.length < 2) return false;
+    const r = h => { const s = (h.entry.sets || []).filter(x => x.done !== false && x.rir != null && x.rir !== ''); return s.length ? s.filter(x => (+x.rir || 0) === 0).length / s.length : null; }; // Anteil Sätze ohne Reserve
+    const a = r(hist[hist.length - 1]), b = r(hist[hist.length - 2]); return a != null && b != null && a >= 0.5 && b >= 0.5;
+  }
   function recommend(ex, presc, doneSets, hist, ctx) {
     const out = recommendCore(ex, presc, doneSets, hist, ctx);
+    if (!doneSets.some(s => s.done) && out.reps > presc.rr[0] && rirGuard(presc, hist)) { out.reps -= 1; out.rirGuard = true; out.notes.push('Zuletzt zweimal bis zum Versagen: heute 1 Wdh. weniger – 1–2 Wdh. Reserve lassen, das bringt mehr Kraft über die Wochen'); }
     if (doneSets.some(s => s.done) || !(out.w > 0) || ex.kind !== 'load') return out;
     const opts = loadOptions(ex, ctx.loc, ctx.profile);
     const floorTo = v => { if (!opts || !opts.length) return Math.max(0, Math.floor(v * 2) / 2); const lo = opts.filter(o => o <= v + 1e-9); return lo.length ? lo[lo.length - 1] : opts[0]; };
@@ -950,7 +962,7 @@
       const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
       if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.reps = presc.rr[1]; out.notes = out.notes.filter(n => !/Gewicht, Wdh\.|Progression/.test(n)); out.notes.push('Heute keine Gewichtssteigerung: Erholung ' + (presc.noUp === 'red' ? 'rot' : 'gelb')); }
     }
-    if (presc.loadF && presc.loadF < 1) { const w = floorTo(out.w * presc.loadF); if (w < out.w) { out.w = w; out.notes.push('Gewicht −' + Math.round((1 - presc.loadF) * 100) + ' %: Muskelkater'); } }
+    if (presc.loadF && presc.loadF < 1) { const w = floorTo(out.w * presc.loadF); if (w < out.w) { out.w = w; out.notes.push('Gewicht −' + Math.round((1 - presc.loadF) * 100) + ' % heute (Muskelkater oder leichter Schmerz)'); } }
     return out;
   }
   function recommendCore(ex, presc, doneSets, hist, ctx) {
@@ -1190,7 +1202,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, locEquip, available, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, locEquip, available, skipMuscles, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
