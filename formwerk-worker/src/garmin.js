@@ -23,6 +23,7 @@ export const PATHS = {
   activity: id => `/activity-service/activity/${id}`,
   hrZones: () => '/biometric-service/heartRateZones/v2',
   heartRateDay: d => `/wellness-service/wellness/dailyHeartRate?date=${d}`,
+  devices: () => '/device-service/deviceregistration/devices',
   weight: (a, b) => `/weight-service/weight/range/${a}/${b}?includeAll=true`
 };
 
