@@ -38,9 +38,21 @@ t('Muskelkater stark: Übung ersetzt (andere Gruppe) oder gestrichen', () => {
   else assert.ok(o.removed.some(r => r.ex.id === 'lat-pulldown'));
 });
 t('Schmerz Schulter: keine Übung mit Schulterbelastung mehr', () => {
-  const o = adj({ checkin: true, color: 'green', sore: {}, pain: [{ k: 'schulter', label: 'Schulter', inj: 'shoulder' }] });
+  const o = adj({ checkin: true, color: 'green', sore: {}, pain: [{ k: 'schulter', label: 'Schulter', inj: 'shoulder', lvl: 3 }] });
   for (const s of o.slots) assert.ok(!(D.byId[s.ex.gym].inj || []).includes('shoulder'), D.byId[s.ex.gym].name);
   assert.ok(o.changes.some(c => /Schmerz Schulter/.test(c.text)));
+});
+t('Schmerz leicht Schulter: Übung bleibt, −1 Satz, Gewicht −10 %, keine Steigerung (3.29)', () => {
+  const base = adj({ checkin: true, color: 'green', sore: {}, pain: [] });
+  const o = adj({ checkin: true, color: 'green', sore: {}, pain: [{ k: 'schulter', label: 'Schulter', inj: 'shoulder', lvl: 1 }] });
+  assert.equal(o.slots.length, base.slots.length, 'keine Übung gestrichen');
+  const hit = o.slots.filter(s => (D.byId[s.ex.gym].inj || []).includes('shoulder')); assert.ok(hit.length, 'Schulter-Übung bleibt');
+  assert.ok(o.changes.some(c => /Schmerz leicht/.test(c.text) && c.kind === 'sets'), '−1 Satz');
+  assert.ok(hit.some(s => s._loadF === 0.9 && s._noUp), 'Gewicht −10 %, keine Steigerung');
+});
+t('Schmerz ohne Stufe = kein Schmerz, es geht voll (3.29)', () => {
+  const o = adj({ checkin: true, color: 'green', sore: {}, pain: [{ k: 'schulter', label: 'Schulter', inj: 'shoulder' }] });
+  assert.equal(o.any, false);
 });
 t('Gestern Baseball ohne Beschwerden: keine Änderung (3.27.6)', () => {
   const o = adj({ checkin: true, color: 'green', sore: {}, pain: [], yesterdayBaseball: true });

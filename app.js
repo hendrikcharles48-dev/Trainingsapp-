@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.28.1';
+  const APP_VERSION = '3.29.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -581,7 +581,7 @@
     const g = { brust: 'Brust', ruecken: 'Rücken', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
     const parts = []; if (rd.recovery != null) parts.push('Erholung ' + rd.recovery + ' %');
     const so = Object.entries(rd.sore || {}).map(([k, v]) => (g[k] || k) + ' ' + ['', 'leicht', 'mittel', 'stark'][v]); if (so.length) parts.push('Muskelkater ' + so.join(', '));
-    if ((rd.pain || []).length) parts.push('Schmerz ' + rd.pain.map(x => x.label).join(', '));
+    { const ps = (rd.pain || []).filter(x => +x.lvl >= 2), pm = (rd.pain || []).filter(x => +x.lvl === 1); if (ps.length) parts.push('Schmerz ' + ps.map(x => x.label).join(', ')); if (pm.length) parts.push('Schmerz leicht ' + pm.map(x => x.label).join(', ')); }
     if (rd.yesterdayBaseball && E.bbHurt(rd)) parts.push('gestern Baseball');
     return { rd, adj: a, all, line: parts.join(' · '), day: Object.assign({}, d, { slots: a.slots }), counts: true };
   }
@@ -617,7 +617,7 @@
     // 3.28 (Nutzerwunsch 24.11.): Dropsatz / Myo-Reps nur bei Isolation/Rumpf, wenn ein Muskel klar unter Ziel ist (≥ 3 Sätze),
     // Erholung gut (nicht gelb/rot), kein Muskelkater/Schmerz dort, keine leichtere Woche – höchstens 2, zählt als 1,5 Sätze
     const wi = E.weekInfo(p, P()); const bad = rd && (rd.color === 'red' || rd.color === 'yellow' || rd.sick);
-    const painInj = new Set(((rd && rd.pain) || []).map(x => x.inj).filter(Boolean)); let nt = 0;
+    const painInj = new Set(((rd && rd.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean)); let nt = 0;
     if (!wi.deload && !bad) for (const { m } of order) {
       if (nt >= 2) break; const g = M2G[m]; if (sore[g] >= 1) continue;
       const plus = out.filter(x => x.delta > 0 && getEx(slots.find(q => q.id === x.slotId).ex[loc]).prim.includes(m)).length;
@@ -1181,7 +1181,7 @@
     } else exercises = day.slots.filter(s => s.ex[loc]).map(s => newEntry(s.ex[loc], s));
     if (rd && rd.adj) { // Tagesanpassung (3.23): Zeile über der Übung, Gewicht −10 %, keine Steigerung
       const by = {}; for (const sl of day.slots) by[sl.id] = sl;
-      for (const e of exercises) { const sl = by[e.slotId]; if (!sl) continue; if ((sl._adj || []).length) e.adj = sl._adj.slice(); if (sl._loadF) e.presc.loadF = sl._loadF; if (rd.adj.noUp) e.presc.noUp = rd.rd.color === 'red' ? 'red' : 'yellow'; if (sl._from) { e.adjFrom = sl._from; e.adjEx = e.exId; } }
+      for (const e of exercises) { const sl = by[e.slotId]; if (!sl) continue; if ((sl._adj || []).length) e.adj = sl._adj.slice(); if (sl._loadF) e.presc.loadF = sl._loadF; if (sl._noUp) e.presc.noUp = 'yellow'; if (rd.adj.noUp) e.presc.noUp = rd.rd.color === 'red' ? 'red' : 'yellow'; if (sl._from) { e.adjFrom = sl._from; e.adjEx = e.exId; } }
     }
     { const by = {}; for (const sl of day.slots) by[sl.id] = sl; // 3.28: Dropsatz/Myo-Reps aus dem Startfenster
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }

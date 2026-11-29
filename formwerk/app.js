@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.10.1';
+  const VERSION = '1.11.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -183,7 +183,7 @@
 
   function muscleCard(d) {
     const ms = d.muscles || []; const last = d.strength && d.strength.last;
-    const txt = m => m.pain >= 2 ? 'Schmerz · schonen' : m.sore ? 'Muskelkater ' + SORE_L[m.sore] : m.status === 'fresh' ? 'erholt' : (m.status === 'tired' ? 'ermüdet' : 'teilweise') + (m.readyIn ? ' · ~' + (m.readyIn >= 36 ? Math.round(m.readyIn / 24) + ' T' : m.readyIn + ' h') : '');
+    const txt = m => m.pain >= 2 ? 'Schmerz stark · schonen' : m.pain === 1 ? 'Schmerz leicht · weniger' : m.sore ? 'Muskelkater ' + SORE_L[m.sore] : m.status === 'fresh' ? 'erholt' : (m.status === 'tired' ? 'ermüdet' : 'teilweise') + (m.readyIn ? ' · ~' + (m.readyIn >= 36 ? Math.round(m.readyIn / 24) + ' T' : m.readyIn + ' h') : '');
     const lastTxt = last ? `${esc(last.name || 'Kraft')} · ${last.date === todayIso() ? 'heute' : dShort(last.date)}` : 'Noch keine Einheit von Satzwerk';
     return `<div class="card"><div class="ctitle"><h3>Muskelgruppen</h3><span class="aside ell">${lastTxt}</span></div>
       <div class="muscles">${ms.map(m => `<div class="mus ${m.status}"><div class="top"><b class="ell">${esc(m.label)}</b><span>${txt(m)}</span></div><div class="bar"><i style="width:${Math.max(3, m.pct)}%"></i></div></div>`).join('')}</div>
@@ -238,8 +238,8 @@
   const PAIN_L = ['', 'kaum', 'spürbar', 'störend', 'stark', 'sehr stark'];
   // 1.9 (Nutzerwunsch 19.11.): Muskelkater 4 Stufen, Schmerz ja/nein – ein Tipp schaltet weiter. Alte 1–5-Werte bleiben lesbar.
   const soreCat = v => (!v ? 0 : v <= 2 ? 1 : v === 3 ? 2 : 3);
-  const lvTxt = (kind, v) => v ? (kind === 'sore' ? SORE_L[v] : 'ja') : (kind === 'sore' ? 'keiner' : 'nein');
-  const lvCls = (kind, v) => !v ? '' : kind === 'pain' ? ' on lv4' : ' on lv' + v;
+  const lvTxt = (kind, v) => v ? (kind === 'sore' ? SORE_L[v] : (v >= 2 ? 'stark' : 'leicht')) : (kind === 'sore' ? 'keiner' : 'keiner');
+  const lvCls = (kind, v) => !v ? '' : kind === 'pain' ? (v >= 2 ? ' on lv4' : ' on lv2') : ' on lv' + v;
   const PAIN_AREAS = [['nacken', 'Nacken'], ['schulter', 'Schulter'], ['ellbogen', 'Ellbogen'], ['handgelenk', 'Handgelenk'], ['oberer_ruecken', 'Oberer Rücken'], ['unterer_ruecken', 'Unterer Rücken'], ['huefte', 'Hüfte'], ['leiste', 'Leiste'], ['oberschenkel', 'Oberschenkel hinten'], ['knie', 'Knie'], ['sprunggelenk', 'Sprunggelenk'], ['achilles', 'Achilles / Wade']];
   const painLabel = k => (PAIN_AREAS.concat([['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']]).find(a => a[0] === k) || [k, k])[1];
   const PAIN5 = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
@@ -255,7 +255,7 @@
     if (!c) return `<div class="card"><div class="ctitle"><h3>Wie fühlt sich dein Körper an?</h3><span class="aside">10 Sekunden</span></div>
       <div style="display:flex;gap:8px"><button class="btn" data-a="ckOk" style="flex:1">Alles gut</button><button class="btn primary" data-a="ckOpen" style="flex:1;min-height:52px;font-size:16px">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
     const sore = Object.entries(c.sore || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
-    const pain = Object.entries(c.pain || {}).map(([k]) => painLabel(k));
+    const pain = Object.entries(c.pain || {}).map(([k, v]) => painLabel(k) + (v >= 2 ? ' (stark)' : ' (leicht)'));
     const txt = c.sick ? 'Krank' + (sore.length || pain.length ? ' · ' : '.') + [sore.join(', '), pain.join(', ')].filter(Boolean).join(' · ') : !sore.length && !pain.length ? 'Alles gut.' : [sore.length ? 'Muskelkater: ' + sore.join(', ') : '', pain.length ? 'Schmerz: ' + pain.join(', ') : ''].filter(Boolean).join(' · ');
     // fertig: kompakte Zeile – nur noch kurz, was eingetragen ist, plus die beiden Baseball-Schalter als kleine Pillen
     const pill = (k, x, l) => `<button class="ckpill ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`}>${bbLabel(x, l)}${x.on ? ' ✓' : ''}</button>`;
@@ -266,10 +266,10 @@
     const ms = (st.data && st.data.muscles) || []; const c = st.ck;
     const chip = (kind, k, label, v) => `<button class="ckchip${lvCls(kind, v)}" data-a="ckTap" data-kind="${kind}" data-k="${k}" data-label="${esc(label)}" id="ck-${kind}-${k}"><b class="ell">${esc(label)}</b><span>${lvTxt(kind, v)}</span></button>`;
     const areas = PAIN5.concat(Object.keys(c.pain).filter(k => !PAIN5.some(a => a[0] === k)).map(k => [k, painLabel(k)]));
-    openSheet(`<div class="stack"><div><div class="eyebrow">Morgen-Check</div><h2>Muskelkater & Schmerz</h2><div class="small muted">Muskel antippen und die Stufe 1–5 wählen. Schmerz: einmal antippen = ja. Nichts antippen = alles gut.</div></div>
+    openSheet(`<div class="stack"><div><div class="eyebrow">Morgen-Check</div><h2>Muskelkater & Schmerz</h2><div class="small muted">Muskel antippen und die Stufe 1–5 wählen. Schmerz: Stelle antippen und Keiner, Leicht oder Stark wählen. Nichts antippen = alles gut.</div></div>
       <button class="ckchip ${c.sick ? 'on lv5' : ''}" data-a="ckSick" id="ck-sick" style="width:100%"><b>Krank / angeschlagen</b><span>${c.sick ? 'ja – heute Pause' : '–'}</span></button>
       <div><div class="lblf">Muskelkater</div><div class="ckgrid">${ms.map(m => chip('sore', m.k, m.label, c.sore[m.k] || 0)).join('')}</div></div>
-      <div><div class="lblf">Schmerz – kein Muskelkater (Gelenke, Sehnen, stechend)</div><div class="ckgrid">${areas.map(([k, l]) => chip('pain', k, l, c.pain[k] || 0)).join('')}</div></div>
+      <div><div class="lblf">Schmerz – kein Muskelkater (Gelenke, Sehnen, stechend) · Leicht = Training geht mit weniger, Stark = diese Stelle nicht belasten</div><div class="ckgrid">${areas.map(([k, l]) => chip('pain', k, l, c.pain[k] || 0)).join('')}</div></div>
       <div class="tiny muted">Formwerk stellt keine Diagnose. Hält Schmerz an oder wird stärker: Arzt oder Physio.</div>
       <button class="btn primary block" data-a="ckSave">Speichern</button><button class="btn ghost block" data-a="closeSheet">Abbrechen</button>
       <div class="ckpick" id="ckPick" hidden></div></div>`);
@@ -467,12 +467,14 @@
     // Kachel antippen → Auswahl 0–5 unten im Fenster
     // Muskelkater: antippen → Stufen 0–5 unten im Fenster · Schmerz: ein Tipp schaltet ja/nein
     ckTap(t) { const kind = t.dataset.kind, k = t.dataset.k; const cur = st.ck[kind][k] || 0;
-      if (kind === 'pain') { const v = cur ? 0 : 3; if (v) st.ck.pain[k] = v; else delete st.ck.pain[k]; t.className = 'ckchip' + lvCls('pain', v); t.querySelector('span').textContent = lvTxt('pain', v); return; }
       const box = $('#ckPick'); box.hidden = false;
+      if (kind === 'pain') { const sel = cur >= 2 ? 3 : cur; // 3 Stufen: Keiner · Leicht (1) · Stark (3 = bisheriges „ja“)
+        box.innerHTML = `<div class="ckpick-h"><b>${esc(t.dataset.label)}</b><span class="tiny muted">Schmerz</span></div><div class="ckpick-row three">${[[0, 'Keiner', 'ok'], [1, 'Leicht', 'Training geht, weniger'], [3, 'Stark', 'Stelle nicht belasten']].map(([v, l, h]) => `<button class="ckl ${v === sel ? 'on' : ''} ${v === 1 ? 'lv3' : v ? 'lv4' : ''}" data-a="ckSet" data-kind="pain" data-k="${k}" data-v="${v}"><b>${l}</b><span>${h}</span></button>`).join('')}</div>`;
+        document.querySelectorAll('.ckchip.sel').forEach(x => x.classList.remove('sel')); t.classList.add('sel'); return; }
       box.innerHTML = `<div class="ckpick-h"><b>${esc(t.dataset.label)}</b><span class="tiny muted">Muskelkater</span></div><div class="ckpick-row">${[0, 1, 2, 3, 4, 5].map(v => `<button class="ckl ${v === cur ? 'on' : ''} ${v ? 'lv' + v : ''}" data-a="ckSet" data-kind="sore" data-k="${k}" data-v="${v}"><b>${v || '–'}</b><span>${v ? SORE_L[v] : 'keiner'}</span></button>`).join('')}</div>`;
       document.querySelectorAll('.ckchip.sel').forEach(x => x.classList.remove('sel')); t.classList.add('sel'); },
-    ckSet(t) { const k = t.dataset.k, v = +t.dataset.v; if (v) st.ck.sore[k] = v; else delete st.ck.sore[k];
-      const chip = $('#ck-sore-' + k); if (chip) { chip.className = 'ckchip' + lvCls('sore', v); chip.querySelector('span').textContent = lvTxt('sore', v); }
+    ckSet(t) { const kind = t.dataset.kind || 'sore', k = t.dataset.k, v = +t.dataset.v; if (v) st.ck[kind][k] = v; else delete st.ck[kind][k];
+      const chip = $('#ck-' + kind + '-' + k); if (chip) { chip.className = 'ckchip' + lvCls(kind, v); chip.querySelector('span').textContent = lvTxt(kind, v); }
       const box = $('#ckPick'); box.hidden = true; box.innerHTML = ''; },
     ckSave() { ckSend({ sore: st.ck.sore, pain: st.ck.pain, sick: !!st.ck.sick }); },
     ckFlag(t) { ckSend({ bbOnly: true, [t.dataset.k]: t.dataset.on !== '1' }).then(() => toast(t.dataset.on !== '1' ? (t.dataset.k === 'bb' ? 'Gestern Baseball eingetragen' : 'Heute Baseball – Empfehlung angepasst') : 'Entfernt')); },
