@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '3.1';
+  const VERSION = '3.2';
 
   // ---------- Speicher ----------
   function load() {
@@ -1249,7 +1249,10 @@
     for (const x of KW.live(db, 'lib')) for (const c of x.cols || []) set.add(c);
     return [...set].sort((a, b) => a.localeCompare(b, 'de'));
   }
-  const artOf = (r, opt) => { try { return KW.art(r, opt); } catch (e) { return ''; } };
+  // Bild: Foto aus img/ (wenn vorhanden), sonst gezeichnet. Kombis und eigene Rezepte bekommen die Zeichnung.
+  const PHOTO = new Set(KW.PHOTOS || []);
+  const photoOf = r => { const sl = r && r.name ? KW.norm(r.name).replace(/ /g, '-') : ''; return !r.kit && !r.side && PHOTO.has(sl) ? 'img/' + sl + '.jpg' : null; };
+  const artOf = (r, opt) => { const ph = photoOf(r); if (ph) return `<img class="photo" src="${ph}" alt="" loading="lazy" decoding="async">`; try { return KW.art(r, opt); } catch (e) { return ''; } };
   const CAT_TAG = { main: 'Hauptgericht', snack: 'Snack', hunger: 'Hungersnack', emergency: 'Notfall' };
   const tagOf = r => P.isBreakfast(r) && r.cat === 'main' ? ['bf', 'Frühstück'] : [r.cat, CAT_TAG[r.cat] || 'Rezept'];
   function rateBadge(rs) {

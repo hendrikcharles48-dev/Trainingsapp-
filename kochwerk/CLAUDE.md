@@ -18,8 +18,10 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
 - Kombinieren hat zwei Modi (`S.kMode`): 🧩 Baukasten (`components.js`, `KW.COMP`: Komponenten Eiweiß/Beilage/Gemüse/Soße mit Mengen
   pro Portion, `build(sel, n)` → Rezept für Nährwerte, Bild, Kochmodus und „Als Rezept“; Test: keine Kombi über 800 kcal) und
   🔀 Rezept + Beilage. Gemerkte Kombis in `combos`: `{kit:{p,b,g,s}}` oder `{rid, side}`.
-- Bilder: Der Nutzer lässt evtl. Bilder von einer anderen KI machen (Prompt-Liste mit Dateinamen = `KW.norm(name)` mit Bindestrichen).
-  Eigene Bilder einbauen ginge nur mit Speichern von Bildern – vorher mit dem Nutzer klären (alte Regel „keine Fotos speichern“).
+- Fotos (3.2): Der Nutzer hat mit einer Bild-KI ein Sammelbild für alle 62 Paket-Rezepte geliefert (Reihenfolge der Prompt-Liste:
+  Frühstück, Hauptgerichte, Snacks, Notfall). Zerschnitten nach `img/<slug>.jpg` (slug = `KW.norm(name)` mit Bindestrichen),
+  Liste in `photos.js` (`KW.PHOTOS`). `artOf` nimmt das Foto, sonst die Zeichnung (`art.js`; Kombis/eigene Rezepte immer Zeichnung).
+  Mitgelieferte Dateien – nichts wird in den Nutzerdaten gespeichert. Quelle ist klein (~170 px pro Bild), daher etwas unscharf.
 - Rezeptseite: großes Bild, Herz, Sammlung, „Jetzt kochen“ (`openCookOne`: Kochmodus Schritt für Schritt für ein Rezept),
   Bewertung, Notiz, „Beilage tauschen“, Portionsgröße.
 - Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.
