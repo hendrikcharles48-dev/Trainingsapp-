@@ -32,6 +32,9 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
   `<rezeptId>_<v>`), Hinweis in Sammlung `photos` ({id, v}, wird normal abgeglichen). Datei beim Abgleich nach
   `kochwerk-fotos/<id>_<v>.jpg` im privaten Repo (`syncPhotos`, hochgeladene Schlüssel lokal in `kochwerk_fotos_up`).
   Eigenes Foto hat Vorrang vor `img/`-Foto und Zeichnung. Fotos sind nicht in der Sicherungsdatei.
+- 3.5 (Nutzerwunsch 30.11.): Fenster nach unten wegwischen (`sheetSwipe`: am Griff/Kopf immer, im Inhalt nur ganz oben;
+  modale Fenster mit Eingaben bleiben offen + Hinweis, leere schließen über ihren Abbrechen-Knopf). Statusleiste: `applyTheme`
+  setzt `meta theme-color` und `color-scheme` passend zur gewählten Farbe (vorher schwarz im hellen Modus bei dunklem iPhone).
 - Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.
 
 Früher: Abnehm-App ohne Tracking, alle 5 Etappen fertig (Rezepte, Tages-/Wochenplan, Einkauf, Kochsession/Boxen,

@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '3.4';
+  const VERSION = '3.5';
 
   // ---------- Speicher ----------
   function load() {
@@ -40,6 +40,11 @@
   function applyTheme() {
     if (ui.theme === 'light' || ui.theme === 'dark') document.documentElement.dataset.theme = ui.theme;
     else delete document.documentElement.dataset.theme;
+    // Statusleiste in der gewählten Farbe (sonst bleibt sie im hellen Modus schwarz, wenn das iPhone dunkel eingestellt ist)
+    const dark = ui.theme === 'dark' || (ui.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
+    const m = document.createElement('meta'); m.name = 'theme-color'; m.content = dark ? '#000000' : '#F2F2F7'; document.head.appendChild(m);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   }
   const recipes = () => KW.live(db, 'recipes').sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const getRecipe = id => { const r = db.recipes[id]; return r && !r.del ? r : null; };
@@ -1650,6 +1655,51 @@
   }
   function closeSheet() { stopScan(); SH = null; const w = $('#sheet'); w.hidden = true; w.innerHTML = ''; document.body.style.overflow = ''; }
   $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet' && SH && !SH.modal) closeSheet(); });
+  // Fenster nach unten wegwischen wie bei iOS (Nutzerwunsch 30.11.): oben am Griff/Kopf jederzeit, im Inhalt nur, wenn ganz oben.
+  // Fenster mit Eingaben (modal) gehen über ihren „Abbrechen“-Knopf zu – der fragt nach, wenn etwas verloren ginge.
+  (function sheetSwipe() {
+    const wrap = $('#sheet');
+    let y0 = 0, x0 = 0, t0 = 0, on = false, drag = false, dy = 0, el = null;
+    wrap.addEventListener('touchstart', e => {
+      el = wrap.querySelector('.sheet'); if (!el || !SH || e.touches.length !== 1) { on = false; return; }
+      const t = e.touches[0], head = e.target.closest('.grab, .sheet-head');
+      if (e.target.closest('input, textarea, select, .kchips, .hscroll, video')) { on = false; return; }
+      on = !!head || el.scrollTop <= 0; drag = false; dy = 0; y0 = t.clientY; x0 = t.clientX; t0 = Date.now();
+    }, { passive: true });
+    wrap.addEventListener('touchmove', e => {
+      if (!on) return;
+      const t = e.touches[0]; dy = t.clientY - y0;
+      if (!drag) {
+        if (dy < 0 || Math.abs(t.clientX - x0) > Math.abs(dy)) { if (Math.abs(dy) > 8 || Math.abs(t.clientX - x0) > 8) on = false; return; }
+        if (dy < 8) return;
+        if (!e.target.closest('.grab, .sheet-head') && el.scrollTop > 0) { on = false; return; }
+        drag = true; el.style.transition = 'none'; el.style.animation = 'none';
+      }
+      e.preventDefault();
+      el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+      wrap.style.background = `rgba(0,0,0,${Math.max(0.05, 0.45 - dy / 900)})`;
+    }, { passive: false });
+    const end = () => {
+      if (!on) return; on = false;
+      if (!drag || !el) return;
+      const fast = dy / Math.max(1, Date.now() - t0) > 0.6;
+      el.style.transition = 'transform .22s ease-out'; wrap.style.background = '';
+      if (dy > 120 || (fast && dy > 40)) {
+        const cancel = SH && SH.modal ? el.querySelector('.sheet-head .l, .sheet-head [data-act="close"]') : null;
+        if (SH && SH.modal) {
+          el.style.transform = '';
+          const dirty = (ED && ED.draft && (ED.draft.name || (ED.draft.ingredients || []).some(i => i.name))) || (IM && IM.text);
+          if (dirty) { toast('Nicht gesichert – „Sichern“ oder „Abbrechen“ tippen'); return; }
+          if (cancel) cancel.click(); else closeSheet();
+          return;
+        }
+        el.style.transform = 'translateY(100%)';
+        setTimeout(() => { if (el) { el.style.transform = ''; el.style.transition = ''; } closeSheet(); }, 200);
+      } else el.style.transform = '';
+    };
+    wrap.addEventListener('touchend', end, { passive: true });
+    wrap.addEventListener('touchcancel', end, { passive: true });
+  })();
   function confirmSheet(title, text, okLabel, onOk) {
     openSheet(() => `<div class="sheet-head"><span></span><h2>${esc(title)}</h2><span></span></div>
       <p style="margin:0;text-align:center">${esc(text)}</p>
@@ -2415,6 +2465,7 @@ Schritte:
 
   // ---------- Start ----------
   applyTheme();
+  try { if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch (e) { /* alt */ }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* egal */ }
   S.tab = 'rezepte';
   render();
