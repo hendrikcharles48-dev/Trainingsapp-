@@ -108,13 +108,14 @@
   }
 
   // ---------- Datensicherung (Export/Import wie in Satzwerk) ----------
-  function exportText(db) { return JSON.stringify({ app: 'kochwerk', exported: new Date().toISOString(), data: db }, null, 1); }
+  // fotos: { <Rezept-id>_<v>: Base64 } – eigene Fotos der Rezepte, damit sie in der Sicherung mitkommen
+  function exportText(db, fotos) { const o = { app: 'kochwerk', exported: new Date().toISOString(), data: db }; if (fotos && Object.keys(fotos).length) o.fotos = fotos; return JSON.stringify(o, fotos ? undefined : null, fotos ? undefined : 1); }
   function parseBackup(text) {
     let j;
     try { j = JSON.parse(text); } catch (e) { return { error: 'Die Datei ist keine Kochwerk-Sicherung.' }; }
     const d = j && j.app === 'kochwerk' && j.data ? j.data : j;
     if (!d || d.app !== 'kochwerk' || !d.recipes) return { error: 'Die Datei ist keine Kochwerk-Sicherung.' };
-    return { data: KW.upgrade(d), exported: j.exported || null, recipes: KW.live(KW.upgrade(d), 'recipes').length };
+    return { data: KW.upgrade(d), exported: j.exported || null, recipes: KW.live(KW.upgrade(d), 'recipes').length, fotos: j.fotos && typeof j.fotos === 'object' ? j.fotos : {} };
   }
 
   return { FILE, client, b64encode, b64decode, cleanRepo, test, syncOnce, accessCode, parseAccess, exportText, parseBackup };

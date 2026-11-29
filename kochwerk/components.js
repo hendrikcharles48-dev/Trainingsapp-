@@ -101,7 +101,11 @@
       steps: [{ text: 'Joghurt mit Kräutern, Salz, Pfeffer und etwas Zitrone verrühren.', min: 2 }] },
     { id: 'keines', grp: 's', icon: '🚫', name: 'Ohne Soße', short: '', ings: [], steps: [] }
   ];
-  const byId = id => C.find(c => c.id === id) || null;
+  // Eigene Komponenten des Nutzers (Sammlung `comps`) kommen dazu
+  let EXTRA = [];
+  const setExtra = list => { EXTRA = (list || []).filter(c => c && c.ings && c.grp).map(c => Object.assign({ icon: '⭐', short: c.name, steps: [] }, c, { own: true })); };
+  const all = () => C.concat(EXTRA);
+  const byId = id => C.find(c => c.id === id) || EXTRA.find(c => c.id === id) || null;
   // Aus gewählten Komponenten ein Rezept machen (für Nährwerte, Bild, Kochmodus und „Als Rezept anlegen“)
   function build(sel, portions) {
     const n = Math.max(1, portions || 1), parts = ['p', 'b', 'g', 's'].map(g => byId(sel[g])).filter(c => c && c.ings.length);
@@ -119,5 +123,5 @@
     let name = (p && p.short ? p.short : 'Teller') + (rest.length ? ' mit ' + rest.join(' & ') : '') + (s && s.short ? ' und ' + s.short : '');
     return { id: null, name, cat: 'main', portions: n, keepDays: 3, freeze: false, box: true, time: steps.reduce((m, x) => Math.max(m, x.min || 0), 0) + 5, note: '', tips: [], ingredients, steps, kit: Object.assign({}, sel) };
   }
-  return { GROUPS, LIST: C, byId, build };
+  return { GROUPS, LIST: C, byId, build, setExtra, all };
 });

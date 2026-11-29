@@ -486,6 +486,51 @@ eq('Packung 1 Stück', KW.parsePack('Packung 1 Stück').pack, { kind: 'Stück', 
   eq('Baukasten: keine Kombi über 800 kcal', Math.max(...all) <= 800, true);
 }
 
+// ---------- Bibliothek-Werkzeuge (libtools.js) ----------
+{
+  const LT = require('./libtools.js'), Y = require('./sync.js');
+  const D = KW.emptyDb();
+  for (const x of KW.parseRecipes(fs.readFileSync(path.join(__dirname, 'rezepte-paket.txt'), 'utf8'))) KW.importRecipe(D, x.recipe, 'new');
+  const pl = l => { const r = LT.parseIngLine(l, D); return r ? [r.ing.name, r.ing.qty, r.ing.unit, r.ing.g] : null; };
+  eq('Zeile: Gramm ohne Leerzeichen', pl('200g Hähnchenbrust'), ['Hähnchenbrust', 200, 'g', 200]);
+  eq('Zeile: Stück ohne Einheit', pl('3 Eier'), ['Eier', 3, 'Stück', 165]);
+  eq('Zeile: Bruch', pl('1/2 Gurke')[1], 0.5);
+  eq('Zeile: Dose mit Gewicht in Klammern', pl('1 Dose Tomaten (400 g)'), ['Tomaten', 1, 'Dose', 400]);
+  eq('Zeile: Löffel', pl('2 EL Öl'), ['Öl', 2, 'EL', 20]);
+  eq('Zeile: Aufzählungszeichen', pl('- 150 g Reis')[0], 'Reis');
+  eq('Nährwerte aus der Grundliste', LT.lookupNutr(D, 'Vollkornspaghetti').per100.kcal > 300, true);
+  eq('Nährwerte aus eigenem Rezept', LT.lookupNutr(D, 'Hähnchenbrustfilet').from.startsWith('Rezept'), true);
+  eq('Flüssige Brühe hat kaum kcal', LT.parseIngLine('1 l Gemüsebrühe', D).ing.per100.kcal <= 5, true);
+  eq('Unbekannte Zutat: keine Werte', LT.parseIngLine('2 Stück Drachenfrucht', D).ing.per100.kcal, null);
+  const free = LT.parseFreeRecipe('Linsen-Suppe\nFür 4 Personen\nZutaten\n200 g rote Linsen\n1 Zwiebel\n2 Möhren\n1 l Gemüsebrühe\nZubereitung\n1. Zwiebel anbraten.\n2. Linsen und Brühe dazu, 15 Minuten kochen.', D);
+  eq('Freitext: Name, Portionen, Zutaten, Schritte', [free.recipe.name, free.recipe.portions, free.recipe.ingredients.length, free.recipe.steps.length, free.errors], ['Linsen-Suppe', 4, 4, 2, []]);
+  eq('Freitext: Minuten aus dem Schritt', free.recipe.steps[1].min, 15);
+  eq('Freitext: Kalorien vernünftig (≤ 400 pro Portion)', KW.recipeTotals(free.recipe).portion.kcal < 400, true);
+  eq('Freitext ohne Zutaten: Fehler', LT.parseFreeRecipe('Nur ein Name', D).errors.length > 0, true);
+  const r1 = KW.findByName(D, 'Puten-Chili con Carne'), sc = LT.scaleRecipe(r1, r1.portions * 2);
+  eq('Portionen verdoppeln', sc.ingredients[0].qty, r1.ingredients[0].qty * 2);
+  eq('Portionen: kcal pro Portion bleiben', Math.round(KW.recipeTotals(sc).portion.kcal), Math.round(KW.recipeTotals(r1).portion.kcal));
+  const cart = LT.cartList(D, [{ rid: r1.id, n: 2 }, { rid: KW.findByName(D, 'Hähnchen-Gyros mit Couscous und Tzatziki').id, n: 3 }, { kit: { p: 'hack', b: 'reis', g: 'brokkoli', s: 'tomate' }, n: 2 }]);
+  eq('Korb: gleiche Zutat nur einmal', cart.filter(i => /zwiebel/i.test(i.name)).length, 1);
+  eq('Korb: Grundzutaten fehlen', cart.some(i => /^Öl$/.test(i.name)), false);
+  eq('Korb: Putenhack aus Chili und Baukasten summiert', cart.find(i => i.name === 'Putenhack').qty > 600, true);
+  eq('Korb: Text mit Bereichen', /Fleisch & Fisch\n☐/.test(LT.cartText(D, [{ rid: r1.id, n: 2 }])), true);
+  const wh = LT.whatHave(D, ['hahnchenbrust', 'reis'], ['fisch']);
+  eq('Was habe ich da: nur Rezepte mit Treffern, ohne Fisch', wh.length > 0 && wh.every(x => x.hit > 0 && !/seelachs|thunfisch/i.test(x.r.ingredients.map(i => i.name).join())), true);
+  eq('Was habe ich da: wenig fehlt zuerst', wh[0].miss.length <= wh[wh.length - 1].miss.length, true);
+  eq('Beliebte Zutaten für die Auswahl', LT.topIngredients(D, 10).length, 10);
+  eq('Passt dazu: Vorschlag mit Zahlen', LT.pairing(D, KW.findByName(D, 'Skyr mit Beeren')).every(x => x.kcal > 0 && x.name), true);
+  // Eigene Komponenten
+  const CP = require('./components.js');
+  CP.setExtra([{ id: 'c1', grp: 's', name: 'Meine Soße', ings: [{ name: 'Passierte Tomaten', g: 150, per100: { kcal: 30, p: 1.4, c: 5, f: 0.2 }, area: 'konserve' }], steps: [] }]);
+  eq('Eigene Komponente im Baukasten', CP.build({ p: 'hack', b: 'reis', g: 'keineg', s: 'c1' }, 1).name.endsWith('und Meine Soße'), true);
+  CP.setExtra([]);
+  // Sicherung mit Fotos
+  const bk = Y.parseBackup(Y.exportText(D, { a_b: 'QUJD' }));
+  eq('Sicherung enthält Fotos und Rezepte', [bk.fotos, bk.recipes], [{ a_b: 'QUJD' }, 62]);
+  eq('Sicherung ohne Fotos bleibt gültig', Object.keys(Y.parseBackup(Y.exportText(D)).fotos).length, 0);
+}
+
 // ---------- Tagebuch (track.js) ----------
 {
   const T = require('./track.js');

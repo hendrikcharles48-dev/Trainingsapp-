@@ -38,6 +38,18 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
 - 3.6 (Prüfung 30.11.): Nichts darf Inhalt verdecken. Reiter-Leiste der Rezeptseite (`.rtabs`) klebt NICHT mehr (schnitt Text ab);
   `--glass` (obere/untere Leiste) 96 % deckend. Keine neuen `position:sticky`-Elemente einbauen. Prüfung: Seiten bis ganz unten
   scrollen (Abstand letztes Element zur Tab-Leiste ≥ 8 px) und mitten im Inhalt fotografieren.
+- 4.0 (Nutzerwunsch 30.11.: „Mach alles und noch mehr“), neue Dateien `foods.js` (`KW.FOODS`, Lebensmittelliste für Nährwerte) und
+  `libtools.js` (`KW.LT`, rein rechnerisch, mit Tests): `lookupNutr` (erst eigene Rezepte, dann Grundliste), `parseIngLine`/`parseFreeRecipe`
+  (Rezept aus normalem Text; Import erkennt „kein Block“ automatisch, `IM.free`), `scaleRecipe` (Portionen auf der Rezeptseite),
+  `cartList`/`cartText` (Einkaufskorb: Einstellung `cart` = [{rid|kit, n}], Grundzutaten fehlen, gleiche Zutat summiert),
+  `whatHave` („Was habe ich da?“), `pairing` („Passt dazu“). Editor: Name + Menge + Einheit, Nährwerte automatisch
+  (`autoFill` beim Verlassen des Namensfelds), Packung/Bereich/Werte unter „Nährwerte pro 100 g“; „Mehrere einfügen“; „Abwandeln“
+  (`openEditor(id, {copy:true})`). Kochhistorie in `lib.cooked` (Daten), Sortierung/Filter „Zuletzt/Lange nicht gekocht“, „Noch nie gekocht“,
+  „Ohne Foto“. „Was koche ich heute?“ (`randPick`, gewichtet nach „lange nicht gekocht“ und Favoriten). Eigene Baukasten-Komponenten
+  (Sammlung `comps`, `KW.COMP.setExtra`), gemerkte Kombis mit Bewertung `r` und Foto (Foto-Schlüssel `k<comboId>`).
+  Sicherung enthält jetzt Fotos (`fotos` in der Datei, `collectFotos`/`restoreFotos`), Erinnerung bei > 14 Tagen ohne Sicherung
+  (`backupDue`, nur ohne Abgleich). `.sheet>*{flex-shrink:0}`: lange Listen in Fenstern werden nie zusammengequetscht (war ein Überlappungsfehler).
+  Fotos `img/*.jpg` aus dem Sammelbild neu geschnitten: 3:2, 600 px, nachgeschärft.
 - Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.
 
 Früher: Abnehm-App ohne Tracking, alle 5 Etappen fertig (Rezepte, Tages-/Wochenplan, Einkauf, Kochsession/Boxen,
