@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.13.1';
+export const WORKER_VERSION = '2.13.2';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -100,7 +100,7 @@ export class FormwerkStore {
       if (p === '/internal/gw') return json(await this.gwDaily());
       if (p.startsWith('/v1/gw/')) return await this.gw(p, req, url);
       if (p === '/v1/ping') return json({ ok: true, worker: WORKER_VERSION, model: MODEL_VERSION, garminKey: !!this.env.GARMIN_API_KEY, meta: await this.meta() });
-      if (p === '/v1/devices-probe') return json(await this.devicesProbe());
+      if (p === '/v1/devices-probe') return json(await this.devicesProbe(url.searchParams.get('path')));
       if (p === '/v1/raw') return json(await this.raw(Math.min(14, Math.max(1, +url.searchParams.get('days') || 7))));
       if (p === '/v1/summary') return json(await this.summary(url.searchParams.get('force') === '1', 'full'));
       if (p === '/v1/today') return json(await this.summary(url.searchParams.get('force') === '1', 'today'));
@@ -497,8 +497,9 @@ export class FormwerkStore {
 
   /* ----- Testseite: Rohdaten der letzten Tage ----- */
   // Nur Struktur: gibt Garmin überhaupt einen Akkustand der Uhr heraus? (keine Seriennummern/IDs, nur Feldnamen und Akku-Werte)
-  async devicesProbe() {
-    const g = new Garmin(this.env.GARMIN_API_KEY, this.st); const r = await g.safe(PATHS.devices());
+  async devicesProbe(path) {
+    if (path && !/^\/(device-service|web-gateway\/device-info|userprofile-service)\/[A-Za-z0-9_\/.-]*$/.test(path)) return { ok: false, error: 'Pfad nicht erlaubt' }; // nur Geräte-/Profilpfade, nur lesen
+    const g = new Garmin(this.env.GARMIN_API_KEY, this.st); const r = await g.safe(path || PATHS.devices());
     if (!r.ok) return { ok: false, status: r.status, error: r.error };
     const keys = new Set(), batt = []; const walk = (o, pre, d) => { if (!o || typeof o !== 'object' || d > 4) return; for (const [k, v] of Object.entries(o)) { const name = pre + k; if (v && typeof v === 'object') { keys.add(name + (Array.isArray(v) ? '[]' : '{}')); walk(Array.isArray(v) ? v[0] : v, name + '.', d + 1); } else { keys.add(name); if (/batt|akku|power|charge/i.test(k)) batt.push({ k: name, v }); } } };
     const list = Array.isArray(r.data) ? r.data : r.data ? [r.data] : []; walk(list[0], '', 0);
