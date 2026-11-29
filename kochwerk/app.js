@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '4.1';
+  const VERSION = '5.0';
 
   // ---------- Speicher ----------
   function load() {
@@ -42,7 +42,7 @@
     // Statusleiste in der gewählten Farbe (sonst bleibt sie im hellen Modus schwarz, wenn das iPhone dunkel eingestellt ist)
     const dark = ui.theme === 'dark' || (ui.theme !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
-    const m = document.createElement('meta'); m.name = 'theme-color'; m.content = dark ? '#000000' : '#F2F2F7'; document.head.appendChild(m);
+    const m = document.createElement('meta'); m.name = 'theme-color'; m.content = dark ? '#15100B' : '#F4EDE1'; document.head.appendChild(m);
     document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   }
   const recipes = () => KW.live(db, 'recipes').sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -54,6 +54,37 @@
     try { await navigator.clipboard.writeText(text); toast('In die Zwischenablage kopiert'); } catch (e) { toast('Teilen nicht möglich'); }
   }
 
+  // Linien-Symbole für die Bedienung (Essen bleibt als Emoji, das ist Bebilderung)
+  const SV = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const HEART = 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z';
+  const ICON = {
+    heart: SV(`<path d="${HEART}"/>`),
+    heartOn: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${HEART}"/></svg>`,
+    cart: SV('<path d="M3 4h2.2l2.2 10.5a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.1"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>'),
+    camera: SV('<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.2-1.8h5.6L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.3" r="3.2"/>'),
+    folder: SV('<path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+    star: SV('<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.6-4.8 2.6 1-5.4-4-3.8 5.4-.7z"/>'),
+    flame: SV('<path d="M12 3c1 3.2 4.5 4.6 4.5 9a4.5 4.5 0 0 1-9 0c0-1.7.7-2.8 1.6-3.8.4 1.4 1.1 2.6 1.9 2.6-.6-2.6.2-5.6 1-7.8z"/>'),
+    share: SV('<path d="M12 15V4M8.2 7.6 12 4l3.8 3.6"/><path d="M5.5 11.5v6.2a1.8 1.8 0 0 0 1.8 1.8h9.4a1.8 1.8 0 0 0 1.8-1.8v-6.2"/>'),
+    dice: SV('<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="15" cy="9" r="1" fill="currentColor"/><circle cx="9" cy="15" r="1" fill="currentColor"/>'),
+    basket: SV('<path d="M4 10h16l-1.6 8.2a1.8 1.8 0 0 1-1.8 1.4H7.4a1.8 1.8 0 0 1-1.8-1.4z"/><path d="m8 10 3-5M16 10l-3-5"/>'),
+    clock: SV('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    snow: SV('<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>'),
+    plate: SV('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/>'),
+    keep: SV('<rect x="6.5" y="3" width="11" height="18" rx="3"/><path d="M6.5 10h11M9.5 6.5v1.5M9.5 13v2.5"/>'),
+    chip: SV('<rect x="5" y="7.5" width="14" height="11" rx="3"/><path d="M12 7.5V4.5M9.5 12h.01M14.5 12h.01M9.5 15.3h5"/>'),
+    bookmark: SV('<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/>'),
+    book: SV('<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>'),
+    pen: SV('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/>'),
+    download: SV('<path d="M12 4v10M8.2 10.5 12 14.2l3.8-3.7"/><path d="M5 14.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-3.5"/>'),
+    upload: SV('<path d="M12 15V5M8.2 8.5 12 4.8l3.8 3.7"/><path d="M5 14.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18v-3.5"/>'),
+    jar: SV('<path d="M8 4h8M9 4v2.2a3 3 0 0 0-1 2.2V19a1.5 1.5 0 0 0 1.5 1.5h5A1.5 1.5 0 0 0 16 19V8.4a3 3 0 0 0-1-2.2V4"/><path d="M8 12h8"/>'),
+    doc: SV('<path d="M7 3.5h7l3.5 3.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M13.5 3.5V7H17M8.5 12h7M8.5 15.5h7"/>'),
+    archive: SV('<rect x="4" y="4.5" width="16" height="4" rx="1"/><path d="M5.5 8.5V18A1.5 1.5 0 0 0 7 19.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5M10 12.5h4"/>'),
+    palette: SV('<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.4-1.8-.4-.9 0-2 1.1-2H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 16.8 3.5 12 3.5z"/><circle cx="8" cy="11" r="1" fill="currentColor"/><circle cx="12" cy="7.8" r="1" fill="currentColor"/><circle cx="16" cy="11" r="1" fill="currentColor"/>'),
+    sync: SV('<path d="M20 11a8 8 0 0 0-14.5-4.2M4 4v3.5h3.5M4 13a8 8 0 0 0 14.5 4.2M20 20v-3.5h-3.5"/>')
+  };
+
   // ---------- Seiten ----------
   function render(keepScroll) {
     const y = window.scrollY;
@@ -61,7 +92,7 @@
     KW.COMP.setExtra(KW.live(db, 'comps'));
     const pages = { rezepte: pageRezepte, fav: pageFav, kombi: pageKombi, mehr: pageMehr };
     if (!pages[S.tab]) S.tab = 'rezepte';
-    v.innerHTML = '<div class="page">' + pages[S.tab]() + '</div>';
+    v.innerHTML = '<div class="page' + (keepScroll ? '' : ' enter') + '">' + pages[S.tab]() + '</div>';
     const cur = S.tab;
     document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === cur ? 'page' : 'false'));
     window.scrollTo(0, typeof keepScroll === 'number' ? keepScroll : keepScroll ? y : 0);
@@ -110,7 +141,6 @@
     if (par) { Object.assign(S, par); render(); return true; }
     return false;
   }
-  function backBtn(label) { return `<div><button class="back" data-act="back">${IC.back}${esc(label)}</button></div>`; }
   function backLabel(fallback) {
     const prev = HIST[HIST.length - 1];
     if (!prev) return fallback;
@@ -172,7 +202,7 @@
       <p style="margin:0">Grundzutaten kommen nie auf die Einkaufsliste. <b>Immer dabei:</b> Öl, Salz, Pfeffer, getrocknete Gewürze, Mehl, Zucker, Speisestärke, Essig und Brühe.</p>
       <span class="lbl">Was hast du außerdem immer zu Hause?</span>
       <div class="chips wrap">${KW.HOME_CHOICES.map(x => `<button class="chip" data-act="home-t" data-v="${esc(x)}" aria-pressed="${on(x)}">${on(x) ? '✓ ' : ''}${esc(x)}</button>`).join('')}
-        ${own.map(x => `<button class="chip" data-act="home-t" data-v="${esc(x)}" aria-pressed="true">✓ ${esc(x)} ✕</button>`).join('')}</div>
+        ${own.map(x => `<button class="chip" data-act="home-t" data-v="${esc(x)}" aria-pressed="true">${esc(x)} ✕</button>`).join('')}</div>
       <div class="field"><label for="hm-new">Etwas anderes</label><div class="inline" style="gap:8px"><input id="hm-new" placeholder="z. B. Parmesan" value="${esc(HM ? HM.q : '')}" style="flex:1"><button class="btn small" data-act="home-add">Dazu</button></div></div>
       <p class="hint">Fehlt dir etwas doch mal, setzt du es in der Einkaufsliste unter „Grundzutaten prüfen“ auf „Kaufen“.</p>`;
   }
@@ -228,7 +258,7 @@
   function tickTimers() {
     if (!CK) return;
     const nowT = Date.now();
-    for (const t of CK.timers) if (!t.rang && t.end <= nowT) { t.rang = true; beep(); toast('⏰ ' + t.label + ' ist fertig'); ckSave(); }
+    for (const t of CK.timers) if (!t.rang && t.end <= nowT) { t.rang = true; beep(); toast('' + t.label + ' ist fertig'); ckSave(); }
     const el = $('#ck-timers'); if (el) el.innerHTML = timersHtml();
   }
   function renderCook() {
@@ -266,7 +296,7 @@
         <p class="big-step">${esc(st.text)}</p>
         ${st.min ? `<span class="badge ${st.passive ? 'ok' : ''}">⏱ ${fNum(st.min)} min${st.passive ? ' · läuft nebenbei' : ''}</span>` : ''}
         ${st.tip ? `<div class="tip">${esc(st.tip)}</div>` : ''}</div>
-      ${st.min && !hasTimer ? `<button class="btn tint" data-act="ck-timer" data-min="${st.min}">⏱ Timer ${fNum(st.min)} min starten</button>` : ''}
+      ${st.min && !hasTimer ? `<button class="btn tint" data-act="ck-timer" data-min="${st.min}">Timer ${fNum(st.min)} min starten</button>` : ''}
       ${next ? `<div class="field"><span class="lbl">Danach</span><div class="list"><div class="row" style="grid-template-columns:minmax(0,1fr)"><span class="mid"><span class="t" style="font-weight:500;white-space:normal">${esc(next.text)}</span></span></div></div></div>` : ''}
       ${nav(next ? 'Erledigt, weiter' : 'Fertig gekocht')}</div>`;
   }
@@ -476,7 +506,7 @@
       await fput(id + '_' + v, b);
       if (old && !old.del) fdel(pkey(old));
       KW.put(db, 'photos', { id, v }); save();
-      PURL[id] = { v, url: URL.createObjectURL(b) }; render(true); toast('📷 Foto gespeichert');
+      PURL[id] = { v, url: URL.createObjectURL(b) }; render(true); toast('Foto gespeichert');
     } catch (e) { toast('Das Foto konnte nicht gelesen werden'); }
   }
   async function blobB64(b) { return new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(b); }); }
@@ -516,26 +546,26 @@
         <span class="rc-art">${artOf(r)}<span class="rc-tag t-${tc}">${esc(tl)}</span>${rateBadge(rs)}</span>
         <span class="rc-body"><span class="rc-name">${esc(r.name)}</span>
         <span class="rc-meta"><b>${f0(t.kcal)}</b> kcal · <b class="p">${f0(t.p)} g</b> Eiweiß</span>
-        <span class="rc-icons">${r.mc ? '<i title="Monsieur Cuisine">🤖</i>' : ''}${r.freeze ? '<i title="einfrierbar">❄️</i>' : ''}${r.time ? `<i>⏱ ${f0(r.time)}′</i>` : ''}</span></span></button>
-      <button class="rc-fav${fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${fav}" aria-label="Favorit">${fav ? '❤️' : '🤍'}</button></div>`;
+        <span class="rc-icons">${r.mc ? `<i title="Monsieur Cuisine">${ICON.chip}MC</i>` : ''}${r.freeze ? `<i title="einfrierbar">${ICON.snow}</i>` : ''}${r.time ? `<i>${ICON.clock}${f0(r.time)}′</i>` : ''}</span></span></button>
+      <button class="rc-fav${fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${fav}" aria-label="Favorit">${fav ? ICON.heartOn : ICON.heart}</button></div>`;
   }
   const grid = list => `<div class="rgrid">${list.map(r => card(r)).join('')}</div>`;
 
   // ---------- Bibliothek ----------
   const LFILTER = {
-    fav: { l: '❤️ Favoriten', f: r => isFav(r.id) },
-    top: { l: '😋 Top bewertet', f: r => KW.ratingSummary(db, r.id).good },
-    bf: { l: '🥣 Frühstück', f: r => r.cat === 'main' && KW.isBreakfast(r) },
-    main: { l: '🍲 Hauptgerichte', f: r => r.cat === 'main' && !KW.isBreakfast(r) },
-    snack: { l: '🍎 Snacks', f: r => r.cat === 'snack' || r.cat === 'hunger' },
-    emergency: { l: '🥫 Notfall', f: r => r.cat === 'emergency' },
-    mc: { l: '🤖 Monsieur Cuisine', f: r => !!r.mc },
+    fav: { l: 'Favoriten', f: r => isFav(r.id) },
+    top: { l: 'Top bewertet', f: r => KW.ratingSummary(db, r.id).good },
+    bf: { l: 'Frühstück', f: r => r.cat === 'main' && KW.isBreakfast(r) },
+    main: { l: 'Hauptgerichte', f: r => r.cat === 'main' && !KW.isBreakfast(r) },
+    snack: { l: 'Snacks', f: r => r.cat === 'snack' || r.cat === 'hunger' },
+    emergency: { l: 'Notfall', f: r => r.cat === 'emergency' },
+    mc: { l: 'Monsieur Cuisine', f: r => !!r.mc },
     never: { l: '🆕 Noch nie gekocht', f: r => !cookedList(r.id).length },
-    nophoto: { l: '📷 Ohne Foto', f: r => !photoOf(r) },
-    prot: { l: '💪 Viel Eiweiß', f: r => KW.recipeTotals(r).portion.p >= 45 },
-    fast: { l: '⚡ Schnell', f: r => r.time && r.time <= 30 },
-    frz: { l: '❄️ Einfrierbar', f: r => !!r.freeze },
-    bad: { l: '👎 Aussortieren', f: r => KW.ratingSummary(db, r.id).bad }
+    nophoto: { l: 'Ohne Foto', f: r => !photoOf(r) },
+    prot: { l: 'Viel Eiweiß', f: r => KW.recipeTotals(r).portion.p >= 45 },
+    fast: { l: 'Schnell', f: r => r.time && r.time <= 30 },
+    frz: { l: 'Einfrierbar', f: r => !!r.freeze },
+    bad: { l: 'Aussortieren', f: r => KW.ratingSummary(db, r.id).bad }
   };
   const SORTS = [['name', 'A–Z'], ['top', 'Beste zuerst'], ['prot', 'Meiste Eiweiß'], ['dens', 'Eiweiß pro kcal'], ['kcal', 'Wenigste kcal'], ['time', 'Schnellste'], ['new', 'Neueste'], ['recent', 'Zuletzt gekocht'], ['old', 'Lange nicht gekocht']];
   function sorted(list) {
@@ -552,24 +582,40 @@
     if (LFILTER[S.filter] === undefined && S.filter !== 'all') S.filter = 'all';
     const cn = cartItems().length;
     let h = `<div class="top"><div><div class="eyebrow">${all.length} Rezepte</div><h1>Bibliothek</h1></div><div class="acts">
-      <button class="circle cartbtn" data-act="cart-open" aria-label="Einkaufskorb">🛒${cn ? `<i class="badge-n">${cn}</i>` : ''}</button>
+      <button class="circle cartbtn" data-act="cart-open" aria-label="Einkaufskorb">${ICON.cart}${cn ? `<i class="badge-n">${cn}</i>` : ''}</button>
       <button class="circle" data-act="import" aria-label="Rezepte einfügen">${IC.imp}</button>
       <button class="circle" data-act="new" aria-label="Rezept anlegen">${IC.plus}</button></div></div>`;
-    if (all.length && backupDue()) h += `<div class="card backupcard"><span class="em">💾</span><div class="mid"><b>Zeit für eine Sicherung</b><span>${ui.lastBackup ? 'Die letzte ist ' + esc(agoText(ui.lastBackup.slice(0, 10))) + '. ' : ''}Deine Rezepte, Bewertungen und Fotos liegen nur auf diesem Gerät.</span></div>
+    if (all.length && backupDue()) h += `<div class="card backupcard"><span class="em">${ICON.archive}</span><div class="mid"><b>Zeit für eine Sicherung</b><span>${ui.lastBackup ? 'Die letzte ist ' + esc(agoText(ui.lastBackup.slice(0, 10))) + '. ' : ''}Deine Rezepte, Bewertungen und Fotos liegen nur auf diesem Gerät.</span></div>
       <div class="btns"><button class="btn small" data-act="backup-export">Jetzt sichern</button><button class="btn plain small" data-act="backup-later">Später</button></div></div>`;
     if (PAKET) h += `<button class="card cookcard" data-act="paket"><span class="em">📦</span><span class="mid"><b>${PAKET.list.length} ${PAKET.list.length === 1 ? 'neues Rezept' : 'neue Rezepte'} aus dem Chat</b><span>Antippen, ansehen und übernehmen</span></span><span class="add">›</span></button>`;
     if (!all.length) {
       return h + `<div class="card empty"><span class="em">📖</span><div><b>Noch keine Rezepte</b>Rezepttext einfach hineinkopieren (auch ein normaler Text aus dem Internet), oder im Claude-Chat „Kochwerk“ und ein Gericht schreiben.</div>
         <div class="btns" style="width:100%"><button class="btn" data-act="import">Rezepte einfügen</button><button class="btn plain" data-act="sample">Beispielrezepte laden</button><button class="btn plain" data-act="new">Von Hand anlegen</button></div></div>`;
     }
+    if (S.filter === 'all' && !S.q && (S.sort || 'name') === 'name') h += featuredHtml(recipes());
     h += `<label class="search">${IC.search}<input type="search" id="q" placeholder="Rezept oder Zutat suchen" value="${esc(S.q)}" autocomplete="off"></label>
-      <div class="quick2"><button data-act="have-open"><span>🥕</span>Was habe ich da?</button><button data-act="rand-open"><span>🎲</span>Was koche ich heute?</button></div>`;
+      <div class="quick2"><button data-act="have-open">${ICON.basket}<span>Was habe ich da?</span></button><button data-act="rand-open">${ICON.dice}<span>Was koche ich heute?</span></button></div>`;
     const n = k => all.filter(LFILTER[k].f).length;
     h += '<div class="chips">' + `<button class="chip" data-act="filter" data-f="all" aria-pressed="${S.filter === 'all'}">Alle</button>` +
       Object.keys(LFILTER).filter(k => n(k)).map(k => `<button class="chip${k === 'bad' ? ' warn' : ''}" data-act="filter" data-f="${k}" aria-pressed="${S.filter === k}">${LFILTER[k].l} ${n(k)}</button>`).join('') + '</div>';
     h += `<div class="sortrow"><span class="hint">Sortieren</span><select id="l-sort">${SORTS.map(([v, l]) => `<option value="${v}"${(S.sort || 'name') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
     h += '<div id="rlist">' + recipeList() + '</div>';
     return h;
+  }
+  // „Rezept des Tages“: pro Tag ein festes Rezept, bevorzugt Hauptgerichte mit Foto, die länger nicht gekocht wurden
+  function featured(list) {
+    const pool = list.filter(r => !KW.ratingSummary(db, r.id).bad && r.cat === 'main' && !KW.isBreakfast(r));
+    if (!pool.length) return null;
+    const ranked = pool.slice().sort((a, b) => ((photoOf(b) ? 1 : 0) - (photoOf(a) ? 1 : 0)) || ((lastCooked(a.id) || '0').localeCompare(lastCooked(b.id) || '0')) || a.name.localeCompare(b.name, 'de')).slice(0, Math.max(5, Math.ceil(pool.length / 3)));
+    let h = 0; for (const c of today()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return ranked[h % ranked.length];
+  }
+  function featuredHtml(list) {
+      const fr = featured(list);
+      return fr ? (() => { const t = KW.recipeTotals(fr).portion; return `<div class="feature"><span class="f-tag">Rezept des Tages</span><span class="f-art">${artOf(fr)}</span>
+        <div class="f-body"><div class="f-eyebrow">${esc(tagOf(fr)[1])}</div><div class="f-title">${esc(fr.name)}</div>
+        <div class="f-meta">${f0(t.kcal)} kcal · ${f0(t.p)} g Eiweiß${fr.time ? ' · ' + f0(fr.time) + ' min' : ''}</div>
+        <div class="f-acts"><button class="f-btn" data-act="open" data-id="${fr.id}">Ansehen</button><button class="f-btn ghost" data-act="cook-one" data-id="${fr.id}">Kochen</button></div></div></div>`; })() : '';
   }
   function recipeList() {
     const q = KW.norm(S.q);
@@ -580,9 +626,9 @@
     let h = S.filter === 'bad' ? '<p class="hint" style="margin:0 4px 10px">Nicht satt gemacht oder nicht lecker. Löschen oder im Chat verbessern lassen.</p>' : '';
     // Ohne Filter, Suche und Sortierung: Reihen zum seitlichen Wischen, „Alle ›“ öffnet die ganze Gruppe
     if (S.filter === 'all' && !q && (S.sort || 'name') === 'name') {
-      const groups = [['fav', '❤️ Favoriten', 'fav'], ['bf', 'Frühstück', 'bf'], ['main', 'Hauptgerichte', 'main'], ['snack', 'Snacks', 'snack'], ['emergency', 'Notfall aus dem Vorrat', 'emergency']];
+      const groups = [['fav', 'Favoriten', 'fav'], ['bf', 'Frühstück', 'bf'], ['main', 'Hauptgerichte', 'main'], ['snack', 'Snacks', 'snack'], ['emergency', 'Notfall aus dem Vorrat', 'emergency']];
       const recent = list.filter(r => lastCooked(r.id)).sort((a, b) => lastCooked(b.id).localeCompare(lastCooked(a.id))).slice(0, 8);
-      const top = recent.length ? `<section class="shelf"><div class="shelf-h"><h2><i class="dotc t-main"></i>🍳 Zuletzt gekocht</h2><button class="link" data-act="sort-recent">Alle ›</button></div><div class="hrow">${recent.map(r => card(r)).join('')}</div></section>` : '';
+      const top = recent.length ? `<section class="shelf"><div class="shelf-h"><h2><i class="dotc t-main"></i>Zuletzt gekocht</h2><button class="link" data-act="sort-recent">Alle ›</button></div><div class="hrow">${recent.map(r => card(r)).join('')}</div></section>` : '';
       return top + groups.map(([id, l, fk]) => { const g = sorted(list.filter(LFILTER[fk].f)); return g.length ? `<section class="shelf"><div class="shelf-h"><h2><i class="dotc t-${id}"></i>${l}</h2><button class="link" data-act="filter" data-f="${fk}">Alle ${g.length} ›</button></div><div class="hrow">${g.map(r => card(r)).join('')}</div></section>` : ''; }).join('');
     }
     return h + grid(sorted(list));
@@ -602,7 +648,7 @@
   // ---------- Einkaufskorb ----------
   let CART_DONE = new Set();
   function cartSheet() {
-    const items = cartItems(), head = `<div class="sheet-head"><span></span><h2>🛒 Einkaufskorb</h2><button class="r" data-act="close">Fertig</button></div>`;
+    const items = cartItems(), head = `<div class="sheet-head"><span></span><h2>Einkaufskorb</h2><button class="r" data-act="close">Fertig</button></div>`;
     if (!items.length) return head + `<div class="card empty"><span class="em">🛒</span><div><b>Noch nichts im Korb</b>Auf einer Rezeptseite „🛒 In den Korb“ antippen, oder beim Baukasten. Hier steht dann alles zusammen als Einkaufsliste, auch wenn mehrere Rezepte dieselbe Zutat brauchen.</div></div>`;
     const list = KW.LT.cartList(db, items);
     let h = head + '<div class="list">' + items.map((it, k) => {
@@ -620,7 +666,7 @@
       h += `<button class="row shop${done ? ' done' : ''}" data-act="cart-check" data-n="${esc(i.name)}"><span class="chk${done ? ' on' : ''}">${done ? '✓' : ''}</span><span class="mid"><span class="t">${esc(i.name)}</span><span class="s">${esc(i.recipes.join(', '))}</span></span><span class="right"><b>${esc(i.text)}</b>${i.packText ? `<span>${esc(i.packText)}</span>` : ''}</span></button>`;
     }
     h += `</div><p class="hint">Grundzutaten wie Öl und Gewürze stehen nicht dabei (Mehr → Grundzutaten).</p>
-      <div class="btns"><button class="btn" data-act="cart-share">📤 Einkaufsliste teilen</button><button class="btn plain" data-act="cart-clear">Korb leeren</button></div>`;
+      <div class="btns"><button class="btn" data-act="cart-share">Einkaufsliste teilen</button><button class="btn plain" data-act="cart-clear">Korb leeren</button></div>`;
     return h;
   }
 
@@ -628,7 +674,7 @@
   let HV = null;
   function haveSheet() {
     const tops = KW.LT.topIngredients(db, 44), res = KW.LT.whatHave(db, [...HV.have], [...HV.no]);
-    let h = `<div class="sheet-head"><span></span><h2>🥕 Was habe ich da?</h2><button class="r" data-act="close">Fertig</button></div>
+    let h = `<div class="sheet-head"><span></span><h2>Was habe ich da?</h2><button class="r" data-act="close">Fertig</button></div>
       <span class="lbl">Das habe ich zu Hause</span>
       <div class="chips wrap">${tops.map(t => `<button class="chip" data-act="have-t" data-k="${esc(t.key)}" aria-pressed="${HV.have.has(t.key)}">${esc(t.label)}</button>`).join('')}</div>
       <span class="lbl">Ohne …</span>
@@ -658,13 +704,13 @@
   }
   function randSheet() {
     const r = getRecipe(RN.id), t = r ? KW.recipeTotals(r).portion : null;
-    let h = `<div class="sheet-head"><span></span><h2>🎲 Was koche ich heute?</h2><button class="r" data-act="close">Fertig</button></div>
+    let h = `<div class="sheet-head"><span></span><h2>Was koche ich heute?</h2><button class="r" data-act="close">Fertig</button></div>
       <div class="chips wrap">${[['all', 'Alles'], ['bf', 'Frühstück'], ['main', 'Hauptgericht'], ['snack', 'Snack']].map(([v, l]) => `<button class="chip" data-act="rand-kind" data-v="${v}" aria-pressed="${RN.kind === v}">${l}</button>`).join('')}</div>`;
     if (!r) return h + '<div class="card empty">Nichts gefunden.</div>';
     const lc = lastCooked(r.id);
     h += `<div class="hero" style="aspect-ratio:3/2">${artOf(r)}</div><h2 style="margin:0;font-size:22px">${esc(r.name)}</h2>
       <p class="hint" style="margin:-8px 0 0"><b>${f0(t.kcal)}</b> kcal · <b>${f0(t.p)} g</b> Eiweiß${r.time ? ' · ' + f0(r.time) + ' min' : ''} · ${lc ? 'zuletzt ' + esc(agoText(lc)) : 'noch nie gekocht'}</p>
-      <div class="btns"><button class="btn" data-act="rand-cook" data-id="${r.id}">👨‍🍳 Das koche ich</button><div class="btnrow"><button class="btn tint" data-act="rand-again">🎲 Nochmal</button><button class="btn plain" data-act="rand-go" data-id="${r.id}">Ansehen</button></div></div>`;
+      <div class="btns"><button class="btn" data-act="rand-cook" data-id="${r.id}">Das koche ich</button><div class="btnrow"><button class="btn tint" data-act="rand-again">Nochmal</button><button class="btn plain" data-act="rand-go" data-id="${r.id}">Ansehen</button></div></div>`;
     return h;
   }
 
@@ -710,7 +756,7 @@
     KW.put(db, 'comps', rec); save();
     KW.COMP.setExtra(KW.live(db, 'comps'));
     S.kit = Object.assign({}, KIT_DEF, S.kit || {}, { [CM.g]: rec.id });
-    CM.id = null; refreshSheet(); render(true); toast('⭐ „' + name + '“ gespeichert');
+    CM.id = null; refreshSheet(); render(true); toast('„' + name + '“ gespeichert');
   }
 
   // ---------- Sicherung mit Fotos ----------
@@ -765,7 +811,7 @@
     return '<div class="list">' + cb.map(c => {
       const n = comboRecipe(c), t = KW.recipeTotals(n).portion;
       const open = c.kit ? `data-act="kit-open" data-id="${c.id}"` : `data-act="kombi-open" data-id="${c.rid}" data-side="${c.side}"`;
-      return `<div class="row combo-row"><span class="mini-art sq">${artOf(n)}</span><button class="mid" style="text-align:left" ${open}><span class="t">${esc(n.name)}</span><span class="s">${c.kit ? '🧩 Baukasten' : '🔀 Beilage getauscht'}${c.r != null ? ' · ' + ['👎', '👌', '😋'][c.r + 1] : ''} · ${f0(t.kcal)} kcal · ${f0(t.p)} g Eiweiß</span></button>${del ? `<button class="link" data-act="kombi-del" data-id="${c.id}" aria-label="Entfernen">✕</button>` : '<span class="chev">›</span>'}</div>`;
+      return `<div class="row combo-row"><span class="mini-art sq">${artOf(n)}</span><button class="mid" style="text-align:left" ${open}><span class="t">${esc(n.name)}</span><span class="s">${c.kit ? 'Baukasten' : 'Beilage getauscht'}${c.r != null ? ' · ' + ['👎', '👌', '😋'][c.r + 1] : ''} · ${f0(t.kcal)} kcal · ${f0(t.p)} g Eiweiß</span></button>${del ? `<button class="link" data-act="kombi-del" data-id="${c.id}" aria-label="Entfernen">✕</button>` : '<span class="chev">›</span>'}</div>`;
     }).join('') + '</div>';
   }
 
@@ -773,26 +819,29 @@
   function pageRecipe(r) {
     const T = KW.recipeTotals(r), t = T.portion, rs = KW.ratingSummary(db, r.id), L = libOf(r.id), [tc, tl] = tagOf(r);
     const tab = S.rTab || 'ing';
-    let h = backBtn(backLabel('Bibliothek'));
-    h += `<div class="hero" data-cat="${tc}">${artOf(r, { hero: true })}
-      <button class="hero-fav${L.fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${!!L.fav}" aria-label="Favorit">${L.fav ? '❤️' : '🤍'}</button>
+    const mp = t.p * 4, mc = t.c * 4, mf = t.f * 9, ms = (mp + mc + mf) || 1, pc = v => Math.round(v / ms * 100), ph = photoOf(r);
+    let h = `<div class="rtop" data-cat="${tc}">${artOf(r, { hero: true })}
+      <button class="rh-btn rh-back" data-act="back" aria-label="${esc(backLabel('Bibliothek'))}">${IC.back}</button>
+      <button class="rh-btn rh-fav${L.fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${!!L.fav}" aria-label="Favorit">${L.fav ? ICON.heartOn : ICON.heart}</button>
       <span class="rc-tag t-${tc}">${esc(tl)}</span>${rateBadge(rs)}
-      <button class="hero-cam${photoOf(r) ? '' : ' wide'}" data-act="photo-pick" data-id="${r.id}" aria-label="Eigenes Foto">📷${photoOf(r) ? '' : ' Foto hinzufügen'}</button></div>
+      <button class="rh-btn rh-cam${ph ? '' : ' wide'}" data-act="photo-pick" data-id="${r.id}" aria-label="Eigenes Foto">${ICON.camera}${ph ? '' : '<span>Foto hinzufügen</span>'}</button></div>
       <div class="rhead"><h1>${esc(r.name)}</h1>
-      <div class="facts"><span class="fact">🍽️ ${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Port.'}</span>${r.time ? `<span class="fact">⏱️ ${f0(r.time)} min</span>` : ''}${r.mc ? '<span class="fact mc">🤖 MC</span>' : ''}
-      <span class="fact">🧊 ${fNum(r.keepDays)} T.</span>${r.freeze ? '<span class="fact">❄️</span>' : ''}${lastCooked(r.id) ? `<span class="fact">🍳 ${cookedList(r.id).length}× · ${esc(agoText(lastCooked(r.id)))}</span>` : ''}${(L.cols || []).map(c => `<span class="colpill">📁 ${esc(c)}</span>`).join('')}</div></div>
-      <div class="nutrbar"><div class="k"><b>${f0(t.kcal)}</b><span>kcal</span></div><div class="p"><b>${f0(t.p)} g</b><span>Eiweiß</span></div><div class="c"><b>${f0(t.c)} g</b><span>KH</span></div><div class="f"><b>${f0(t.f)} g</b><span>Fett</span></div><div><b>${f0(t.g)} g</b><span>Portion</span></div></div>
+      <div class="facts"><span class="fact">${ICON.plate}${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Portionen'}</span>${r.time ? `<span class="fact">${ICON.clock}${f0(r.time)} min</span>` : ''}${r.mc ? `<span class="fact mc">${ICON.chip}Monsieur Cuisine</span>` : ''}
+      <span class="fact">${ICON.keep}${fNum(r.keepDays)} ${r.keepDays === 1 ? 'Tag' : 'Tage'}</span>${r.freeze ? `<span class="fact">${ICON.snow}einfrierbar</span>` : ''}${lastCooked(r.id) ? `<span class="fact">${ICON.flame}${cookedList(r.id).length}× · ${esc(agoText(lastCooked(r.id)))}</span>` : ''}${(L.cols || []).map(c => `<span class="colpill">${esc(c)}</span>`).join('')}</div></div>
+      <div class="macro"><div class="macro-top"><div class="macro-kcal">${f0(t.kcal)}<small>kcal</small></div><div class="macro-w">pro Portion<br>${f0(t.g)} g</div></div>
+        <div class="macro-bar" aria-hidden="true"><i class="p" style="flex:${Math.max(mp, 1)}"></i><i class="c" style="flex:${Math.max(mc, 1)}"></i><i class="f" style="flex:${Math.max(mf, 1)}"></i></div>
+        <div class="macro-leg"><div class="p"><span><i></i>Eiweiß</span><b>${f0(t.p)} g</b><em>${pc(mp)} %</em></div><div class="c"><span><i></i>Kohlenhydr.</span><b>${f0(t.c)} g</b><em>${pc(mc)} %</em></div><div class="f"><span><i></i>Fett</span><b>${f0(t.f)} g</b><em>${pc(mf)} %</em></div></div></div>
       ${T.missing ? '<div class="warnbox">Bei einigen Zutaten fehlen Werte. Die Zahlen sind deshalb zu niedrig.</div>' : ''}
-      <div class="ractions"><button class="btn" data-act="cook-one" data-id="${r.id}">👨‍🍳 Kochen</button><button class="btn tint" data-act="cart-add" data-id="${r.id}">${cartHas(r.id) ? '✓ Im Korb' : '🛒 In den Korb'}</button><button class="btn tint" data-act="rate" data-id="${r.id}">⭐ Bewerten</button><button class="btn tint" data-act="col-pick" data-id="${r.id}">📁 Sammlung</button></div>
+      <div class="ractions"><button class="btn" data-act="cook-one" data-id="${r.id}">${ICON.flame}Kochen</button><button class="btn tint" data-act="cart-add" data-id="${r.id}">${ICON.cart}${cartHas(r.id) ? 'Im Korb' : 'In den Korb'}</button><button class="btn tint" data-act="rate" data-id="${r.id}">${ICON.star}Bewerten</button><button class="btn tint" data-act="col-pick" data-id="${r.id}">${ICON.folder}Sammlung</button></div>
       <div class="seg big rtabs">${[['ing', 'Zutaten'], ['steps', 'Zubereitung'], ['info', 'Mehr']].map(([v, l]) => `<button data-act="r-tab" data-v="${v}" aria-pressed="${tab === v}">${l}</button>`).join('')}</div>`;
     if (tab === 'ing') {
       // Zutaten für die gewählte Zahl an Portionen (Standard: so viele, wie das Rezept ergibt) + Einkaufsliste
       const np = (S.rPort && S.rPort[r.id]) || r.portions, sr = KW.LT.scaleRecipe(r, np);
       h += `<div class="portrow"><span class="lbl">Zutaten für</span><div class="stepper sm"><button data-act="r-np" data-id="${r.id}" data-d="-1" aria-label="Weniger Portionen">−</button><b>${fNum(np)} ${np === 1 ? 'Portion' : 'Portionen'}</b><button data-act="r-np" data-id="${r.id}" data-d="1" aria-label="Mehr Portionen">＋</button></div></div>`;
       h += `<div class="list ings">` + sr.ingredients.map(i => `<div class="row ingchk"><span class="mid"><span class="t">${esc(i.name)}</span>${KW.isBasic(i, db) ? '<span class="s">Grundzutat</span>' : ''}</span><span class="right"><b>${esc(KW.amountText(i))}</b></span></div>`).join('') + '</div>';
-      h += `<div class="btnrow"><button class="btn tint" data-act="list-share" data-id="${r.id}">📤 Einkaufsliste teilen</button><button class="btn tint" data-act="cart-add" data-id="${r.id}">${cartHas(r.id) ? '✓ Im Korb' : '🛒 In den Korb'}</button></div>`;
+      h += `<div class="btnrow"><button class="btn tint" data-act="list-share" data-id="${r.id}">${ICON.share}Einkaufsliste teilen</button><button class="btn tint" data-act="cart-add" data-id="${r.id}">${ICON.cart}${cartHas(r.id) ? 'Im Korb' : 'In den Korb'}</button></div>`;
       const pr = KW.LT.pairing(db, r);
-      if (pr.length) h += `<div class="card pairing"><span class="lbl">💡 Passt dazu</span>${pr.map(x => `<div class="pair"><span class="pi">${x.icon}</span><span class="mid"><b>${esc(x.name)}</b><span>${esc(x.why)}</span></span><span class="pn">+${x.kcal} kcal<br>+${x.p} g Eiweiß</span></div>`).join('')}<button class="link" data-act="kombi-from" data-id="${r.id}" style="align-self:flex-start">Im Baukasten zusammenstellen ›</button></div>`;
+      if (pr.length) h += `<div class="card pairing"><span class="lbl">Passt dazu</span>${pr.map(x => `<div class="pair"><span class="pi">${x.icon}</span><span class="mid"><b>${esc(x.name)}</b><span>${esc(x.why)}</span></span><span class="pn">+${x.kcal} kcal<br>+${x.p} g Eiweiß</span></div>`).join('')}<button class="link" data-act="kombi-from" data-id="${r.id}" style="align-self:flex-start">Im Baukasten zusammenstellen ›</button></div>`;
       if (r.cat === 'main' && !KW.isBreakfast(r)) h += `<button class="card combocard" data-act="kombi-from" data-id="${r.id}"><span class="em">🔀</span><span class="mid"><b>Beilage tauschen</b><span>${hasSide(r) ? 'Statt ' + esc(r.ingredients.filter(isStarch).map(i => i.name.split(',')[0]).join(' und ')) + ' z. B. Kartoffeln oder Salat' : 'Reis, Nudeln, Kartoffeln oder Salat dazu'}</span></span><span class="add">›</span></button>`;
     } else if (tab === 'steps') {
       h += r.steps.length ? `<div class="steps">` + r.steps.map((s2, k) => `<div class="step"><span class="n">${k + 1}</span><div>
@@ -802,15 +851,15 @@
     } else {
       {
         const cl = cookedList(r.id);
-        h += `<div class="card cookhist"><span class="lbl">🍳 Gekocht</span><p style="margin:2px 0 8px;font-weight:600">${cl.length ? cl.length + '× · zuletzt ' + esc(agoText(cl[cl.length - 1])) : 'Noch nie gekocht'}</p>
+        h += `<div class="card cookhist"><span class="lbl">Gekocht</span><p style="margin:2px 0 8px;font-weight:600">${cl.length ? cl.length + '× · zuletzt ' + esc(agoText(cl[cl.length - 1])) : 'Noch nie gekocht'}</p>
           ${cl.length ? `<p class="hint" style="margin:0 0 8px">${cl.slice(-5).reverse().map(d => esc(new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }))).join(' · ')}</p>` : ''}
-          <button class="btn tint small" data-act="cooked-today" data-id="${r.id}">✓ Heute gekocht</button></div>`;
+          <button class="btn tint small" data-act="cooked-today" data-id="${r.id}">Heute gekocht</button></div>`;
       }
       h += `<div class="card rate"><div><span class="lbl">Bewertung</span><div class="face">${rs.n
         ? `${word(SATT, rs.satt).e} ${word(SATT, rs.satt).l} · ${word(LECKER, rs.lecker).e} ${word(LECKER, rs.lecker).l} <span class="muted">(${rs.n}×)</span>`
         : '<span class="muted">Noch nicht bewertet</span>'}</div></div><button class="btn tint small" data-act="rate" data-id="${r.id}">Bewerten</button></div>`;
       if (rs.bad) h += `<div class="errbox">Schlecht bewertet – zum Aussortieren vorgeschlagen.</div>`;
-      h += `<div class="card mynote"><span class="lbl">📝 Meine Notiz</span><textarea id="l-note" data-id="${r.id}" rows="2" placeholder="Was ich nächstes Mal anders mache …">${esc(L.note || '')}</textarea></div>`;
+      h += `<div class="card mynote"><span class="lbl">Meine Notiz</span><textarea id="l-note" data-id="${r.id}" rows="2" placeholder="Was ich nächstes Mal anders mache …">${esc(L.note || '')}</textarea></div>`;
       if (r.note) h += `<div class="card"><span class="lbl">Hinweis</span><p style="margin:4px 0 0;white-space:pre-line">${esc(r.note)}</p></div>`;
       const alt = n => KW.recipeTotals(Object.assign({}, r, { portions: n })).portion;
       const big = r.portions > 1 ? alt(r.portions - 1) : null, small = alt(r.portions + 1);
@@ -818,9 +867,9 @@
         <p class="hint" style="margin:0">${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Portionen'} à ${f0(t.g)} g. Dieselben Zutaten auf weniger oder mehr Portionen verteilen:</p>
         <div class="btnrow">${big ? `<button class="btn tint" data-act="r-port" data-id="${r.id}" data-d="-1">Größer<small>${fNum(r.portions - 1)} × ${f0(big.g)} g · ${f0(big.kcal)} kcal</small></button>` : ''}
         <button class="btn plain" data-act="r-port" data-id="${r.id}" data-d="1">Kleiner<small>${fNum(r.portions + 1)} × ${f0(small.g)} g · ${f0(small.kcal)} kcal</small></button></div></div>`;
-      h += `<div class="card"><span class="lbl">Foto</span><div class="btnrow" style="margin-top:8px"><button class="btn tint" data-act="photo-pick" data-id="${r.id}">📷 ${userPhoto(r) ? 'Anderes Foto' : 'Eigenes Foto'}</button>${userPhoto(r) ? `<button class="btn plain" data-act="photo-del" data-id="${r.id}">Entfernen</button>` : ''}</div></div>`;
+      h += `<div class="card"><span class="lbl">Foto</span><div class="btnrow" style="margin-top:8px"><button class="btn tint" data-act="photo-pick" data-id="${r.id}">${userPhoto(r) ? 'Anderes Foto' : 'Eigenes Foto'}</button>${userPhoto(r) ? `<button class="btn plain" data-act="photo-del" data-id="${r.id}">Entfernen</button>` : ''}</div></div>`;
       h += `<div class="btns"><button class="btn tint" data-act="edit" data-id="${r.id}">Bearbeiten</button>
-        <button class="btn tint" data-act="variant" data-id="${r.id}">🧬 Abwandeln (Kopie zum Ändern)</button>
+        <button class="btn tint" data-act="variant" data-id="${r.id}">Abwandeln (Kopie zum Ändern)</button>
         <button class="btn plain" data-act="share" data-id="${r.id}">Als Text teilen</button>
         <button class="btn danger" data-act="del" data-id="${r.id}">Rezept löschen</button></div>`;
     }
@@ -832,20 +881,20 @@
     const all = recipes(), favs = sorted(all.filter(r => isFav(r.id))), cols = allCols();
     const cur = S.col && cols.includes(S.col) ? S.col : null;
     let h = `<div class="top"><div><div class="eyebrow">${favs.length} Lieblinge</div><h1>Favoriten</h1></div><div class="acts"><button class="circle" data-act="col-new" aria-label="Neue Sammlung">${IC.plus}</button></div></div>`;
-    h += `<div class="chips colchips"><button class="chip" data-act="col-open" data-c="" aria-pressed="${!cur}">❤️ Favoriten ${favs.length}</button>` +
-      cols.map(c => { const n = all.filter(r => (libOf(r.id).cols || []).includes(c)).length; return `<button class="chip" data-act="col-open" data-c="${esc(c)}" aria-pressed="${cur === c}">📁 ${esc(c)} ${n}</button>`; }).join('') +
+    h += `<div class="chips colchips"><button class="chip" data-act="col-open" data-c="" aria-pressed="${!cur}">Favoriten ${favs.length}</button>` +
+      cols.map(c => { const n = all.filter(r => (libOf(r.id).cols || []).includes(c)).length; return `<button class="chip" data-act="col-open" data-c="${esc(c)}" aria-pressed="${cur === c}">${esc(c)} ${n}</button>`; }).join('') +
       `<button class="chip add" data-act="col-new">＋ Sammlung</button></div>`;
     if (cur) {
       const list = sorted(all.filter(r => (libOf(r.id).cols || []).includes(cur)));
-      h += `<div class="shelf-h"><h2>📁 ${esc(cur)}</h2><button class="link" data-act="col-del" data-c="${esc(cur)}">Löschen</button></div>`;
+      h += `<div class="shelf-h"><h2>${esc(cur)}</h2><button class="link" data-act="col-del" data-c="${esc(cur)}">Löschen</button></div>`;
       h += list.length ? grid(list) : '<div class="card empty">Noch leer. Auf einer Rezeptseite „📁 Sammlung“ antippen.</div>';
     } else {
       h += favs.length ? grid(favs) : `<div class="card empty"><span class="em">🤍</span><div><b>Noch keine Favoriten</b>Tippe in der Bibliothek auf das Herz bei einem Rezept.</div></div>`;
     }
     const cb = combos();
-    if (cb.length) h += `<section class="shelf"><div class="shelf-h"><h2>🔀 Meine Kombis</h2><span class="sect-r">${cb.length}</span></div>${comboList(cb)}</section>`;
+    if (cb.length) h += `<section class="shelf"><div class="shelf-h"><h2>Meine Kombis</h2><span class="sect-r">${cb.length}</span></div>${comboList(cb)}</section>`;
     const top = sorted(all.filter(r => KW.ratingSummary(db, r.id).good && !isFav(r.id)));
-    if (top.length) h += `<section class="shelf"><div class="shelf-h"><h2>😋 Gut bewertet</h2><span class="sect-r">${top.length}</span></div><div class="hrow">${top.map(r => card(r)).join('')}</div></section>`;
+    if (top.length) h += `<section class="shelf"><div class="shelf-h"><h2>Gut bewertet</h2><span class="sect-r">${top.length}</span></div><div class="hrow">${top.map(r => card(r)).join('')}</div></section>`;
     return h;
   }
   let CP = null;
@@ -861,7 +910,7 @@
   function pageKombi() {
     const mode = S.kMode || 'kit';
     let h = `<div class="top"><h1>Kombinieren</h1></div>
-      <div class="seg big">${[['kit', '🧩 Baukasten'], ['side', '🔀 Rezept + Beilage']].map(([v, l]) => `<button data-act="kombi-mode" data-v="${v}" aria-pressed="${mode === v}">${l}</button>`).join('')}</div>`;
+      <div class="seg big">${[['kit', 'Baukasten'], ['side', 'Rezept + Beilage']].map(([v, l]) => `<button data-act="kombi-mode" data-v="${v}" aria-pressed="${mode === v}">${l}</button>`).join('')}</div>`;
     h += mode === 'kit' ? kitView() : sideView();
     const cb = combos();
     if (cb.length) h += `<section class="shelf"><div class="shelf-h"><h2>Meine Kombis</h2><span class="sect-r">${cb.length}</span></div>${comboList(cb, true)}</section>`;
@@ -876,23 +925,23 @@
     let h = `<div class="card kitres"><div class="kit-top"><span class="kit-art">${artOf(rArt)}</span><div class="kit-info"><b class="kname">${esc(r.name)}</b>
       <span class="kit-nums"><b>${f0(t.kcal)}</b> kcal · <b class="p">${f0(t.p)} g</b> Eiweiß · ${f0(t.g)} g</span>
       <span class="hint">ca. ${f0(r.time)} min</span></div></div>
-      <div class="kit-acts"><button class="btn tint small" data-act="kit-rand">🎲 Zufall</button><button class="btn small" data-act="kit-cook">👨‍🍳 Kochen</button><button class="btn tint small" data-act="kit-save">💾 Merken</button><button class="btn plain small" data-act="kit-recipe">📖 Als Rezept</button></div></div>`;
+      <div class="kit-acts"><button class="btn tint small" data-act="kit-rand">${ICON.dice}Zufall</button><button class="btn small" data-act="kit-cook">${ICON.flame}Kochen</button><button class="btn tint small" data-act="kit-save">${ICON.bookmark}Merken</button><button class="btn plain small" data-act="kit-recipe">${ICON.book}Als Rezept</button></div></div>`;
     for (const g of CP.GROUPS) {
       const list = CP.all().filter(c => c.grp === g.id);
-      h += `<div class="kgroup"><span class="kg-l g-${g.id}">${g.icon} ${g.label}</span><div class="kchips">${list.map(c => {
+      h += `<div class="kgroup"><span class="kg-l g-${g.id}">${g.label}</span><div class="kchips">${list.map(c => {
         const k = c.ings.reduce((n, i) => n + i.g * i.per100.kcal / 100, 0);
         return `<button class="kchip g-${g.id}" data-act="kit-pick" data-g="${g.id}" data-v="${c.id}" aria-pressed="${sel[g.id] === c.id}"><span>${c.icon}</span>${esc(c.name)}${c.ings.length ? `<small>${f0(k)} kcal</small>` : ''}</button>`;
       }).join('')}<button class="kchip add" data-act="comp-new" data-g="${g.id}"><span>＋</span>Eigene</button></div></div>`;
     }
     if (sc) {
       const lp = db.photos && db.photos['k' + sc.id] && !db.photos['k' + sc.id].del;
-      h += `<div class="card savedkit"><span class="lbl">💾 Gemerkte Kombi</span><div class="btnrow">${[[-1, '👎'], [0, '👌'], [1, '😋']].map(([v, e]) => `<button class="btn ${sc.r === v ? '' : 'tint'} small" data-act="combo-rate" data-id="${sc.id}" data-v="${v}" aria-label="Bewertung ${e}">${e}</button>`).join('')}
-        <button class="btn tint small" data-act="combo-photo" data-id="${sc.id}">📷 ${lp ? 'Foto ändern' : 'Foto'}</button><button class="btn plain small" data-act="kombi-del" data-id="${sc.id}">Entfernen</button></div></div>`;
+      h += `<div class="card savedkit"><span class="lbl">Gemerkte Kombi</span><div class="btnrow">${[[-1, '👎'], [0, '👌'], [1, '😋']].map(([v, e]) => `<button class="btn ${sc.r === v ? '' : 'tint'} small" data-act="combo-rate" data-id="${sc.id}" data-v="${v}" aria-label="Bewertung ${e}">${e}</button>`).join('')}
+        <button class="btn tint small" data-act="combo-photo" data-id="${sc.id}">${lp ? 'Foto ändern' : 'Foto'}</button><button class="btn plain small" data-act="kombi-del" data-id="${sc.id}">Entfernen</button></div></div>`;
     }
     // Zutaten zum Einkaufen, für die gewählte Zahl an Portionen
-    h += `<div class="card kit-ings"><div class="shelf-h"><h2>🛒 Zutaten</h2><div class="stepper"><button data-act="kit-n" data-d="-1" aria-label="Weniger Portionen">−</button><b>${n} ${n === 1 ? 'Portion' : 'Portionen'}</b><button data-act="kit-n" data-d="1" aria-label="Mehr Portionen">＋</button></div></div>
+    h += `<div class="card kit-ings"><div class="shelf-h"><h2>Zutaten</h2><div class="stepper"><button data-act="kit-n" data-d="-1" aria-label="Weniger Portionen">−</button><b>${n} ${n === 1 ? 'Portion' : 'Portionen'}</b><button data-act="kit-n" data-d="1" aria-label="Mehr Portionen">＋</button></div></div>
       <div class="list ings">${rn.ingredients.map(i => `<div class="row ingchk"><span class="mid"><span class="t">${esc(i.name)}</span>${KW.isBasic(i, db) ? '<span class="s">Grundzutat</span>' : ''}</span><span class="right"><b>${esc(KW.amountText(i))}</b></span></div>`).join('')}</div>
-      <div class="btnrow"><button class="btn tint" data-act="kit-share">📤 Liste teilen</button><button class="btn tint" data-act="kit-cart">🛒 In den Korb</button></div></div>`;
+      <div class="btnrow"><button class="btn tint" data-act="kit-share">Liste teilen</button><button class="btn tint" data-act="kit-cart">In den Korb</button></div></div>`;
     if (r.steps.length) h += `<details class="card kit-steps"><summary>Zubereitung · ${r.steps.length} Schritte</summary><ol>${r.steps.map(s => `<li><b>${esc(s.comp)}:</b> ${esc(s.text)}${s.min ? ` <span class="muted">(${f0(s.min)} min${s.passive ? ', nebenbei' : ''})</span>` : ''}</li>`).join('')}</ol></details>`;
     return h;
   }
@@ -917,7 +966,7 @@
       ${side !== 'orig' ? `<p class="hint" style="margin:0">${dk === 0 ? 'Gleich viele kcal' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'} und ${dp >= 0 ? '+' : '−'}${Math.abs(dp)} g Eiweiß pro Portion gegenüber dem Original.</p>
         <div class="swap"><span>${old.length ? 'statt ' + esc(old.map(i => KW.amountText(i) + ' ' + i.name).join(', ')) : 'zusätzlich'}</span>${sd.ing ? `<b>→ ${esc(KW.amountText(n.ingredients[n.ingredients.length - 1]))} ${esc(sd.ing)}</b>` : '<b>→ ohne Beilage</b>'}</div>
         ${sd.how ? `<div class="tip">${esc(sd.how)}</div>` : ''}` : '<p class="hint" style="margin:0">Das Original. Wähle oben eine andere Beilage.</p>'}
-      <div class="btnrow">${side !== 'orig' ? `<button class="btn tint" data-act="kombi-save">💾 Als Kombi merken</button><button class="btn plain" data-act="kombi-recipe">Als Rezept anlegen</button>` : `<button class="btn tint" data-act="open" data-id="${base.id}">Rezept ansehen</button>`}</div></div>`;
+      <div class="btnrow">${side !== 'orig' ? `<button class="btn tint" data-act="kombi-save">Als Kombi merken</button><button class="btn plain" data-act="kombi-recipe">Als Rezept anlegen</button>` : `<button class="btn tint" data-act="open" data-id="${base.id}">Rezept ansehen</button>`}</div></div>`;
     return h;
   }
 
@@ -926,18 +975,18 @@
     const bad = recipes().filter(r => KW.ratingSummary(db, r.id).bad).length;
     let h = `<div class="top"><h1>Mehr</h1></div>`;
     h += `<div class="group-title">Rezepte</div><div class="set">
-      <button class="act" data-act="import"><span class="sl"><span class="si" style="--c:#34C759">📥</span>Rezepte einfügen</span><span class="chev">${IC.chev}</span></button>
-      <button class="act" data-act="new"><span class="sl"><span class="si" style="--c:#007AFF">✍️</span>Rezept von Hand anlegen</span><span class="chev">${IC.chev}</span></button>
-      <button class="act" data-act="home"><span class="sl"><span class="si" style="--c:#FF9500">🧂</span>Grundzutaten – immer zu Hause</span><small>${KW.homeStock(db).length} gewählt</small><span class="chev">${IC.chev}</span></button>
-      <button class="act" data-act="format"><span class="sl"><span class="si" style="--c:#5856D6">📄</span>Import-Format</span><span class="chev">${IC.chev}</span></button>
-      <button class="act" data-act="sample"><span class="sl"><span class="si" style="--c:#34C759">📖</span>Beispielrezepte laden</span><span class="chev">${IC.chev}</span></button>
-      ${bad ? `<button class="act" data-act="showbad"><span class="sl"><span class="si" style="--c:#FF3B30">👎</span>Zum Aussortieren</span><small>${bad}</small></button>` : ''}</div>
+      <button class="act" data-act="import"><span class="sl"><span class="si">${ICON.download}</span>Rezepte einfügen</span><span class="chev">${IC.chev}</span></button>
+      <button class="act" data-act="new"><span class="sl"><span class="si">${ICON.pen}</span>Rezept von Hand anlegen</span><span class="chev">${IC.chev}</span></button>
+      <button class="act" data-act="home"><span class="sl"><span class="si">${ICON.jar}</span>Grundzutaten – immer zu Hause</span><small>${KW.homeStock(db).length} gewählt</small><span class="chev">${IC.chev}</span></button>
+      <button class="act" data-act="format"><span class="sl"><span class="si">${ICON.doc}</span>Import-Format</span><span class="chev">${IC.chev}</span></button>
+      <button class="act" data-act="sample"><span class="sl"><span class="si">${ICON.book}</span>Beispielrezepte laden</span><span class="chev">${IC.chev}</span></button>
+      ${bad ? `<button class="act" data-act="showbad"><span class="sl"><span class="si">${ICON.archive}</span>Zum Aussortieren</span><small>${bad}</small></button>` : ''}</div>
       <div class="group-title">Darstellung</div><div class="set">
-      <div class="it"><span class="sl"><span class="si" style="--c:#5856D6">🎨</span>Farben</span><div class="seg" style="width:220px">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${ui.theme === v}">${l}</button>`).join('')}</div></div></div>
+      <div class="it"><span class="sl"><span class="si">${ICON.palette}</span>Farben</span><div class="seg" style="width:220px">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${ui.theme === v}">${l}</button>`).join('')}</div></div></div>
       <div class="group-title">Abgleich & Sicherung</div><div class="set">
-      <button class="act" data-act="sync-open"><span class="sl"><span class="si" style="--c:#007AFF">🔄</span>Abgleich mit dem iPad</span><small>${SC.on ? (SC.err ? '⚠️ Problem' : '✓ ' + esc(whenText(SC.last))) : 'aus'}</small></button>
-      <button class="act" data-act="backup-export"><span class="sl"><span class="si" style="--c:#34C759">📤</span>Sicherung exportieren</span><small>${ui.lastBackup ? esc(whenText(ui.lastBackup)) : ''}</small></button>
-      <button class="act" data-act="backup-import"><span class="sl"><span class="si" style="--c:#FF9500">📥</span>Sicherung importieren</span><span class="chev">${IC.chev}</span></button></div>
+      <button class="act" data-act="sync-open"><span class="sl"><span class="si">${ICON.sync}</span>Abgleich mit dem iPad</span><small>${SC.on ? (SC.err ? '⚠️ Problem' : '✓ ' + esc(whenText(SC.last))) : 'aus'}</small></button>
+      <button class="act" data-act="backup-export"><span class="sl"><span class="si">${ICON.upload}</span>Sicherung exportieren</span><small>${ui.lastBackup ? esc(whenText(ui.lastBackup)) : ''}</small></button>
+      <button class="act" data-act="backup-import"><span class="sl"><span class="si">${ICON.download}</span>Sicherung importieren</span><span class="chev">${IC.chev}</span></button></div>
       <p class="hint" style="text-align:center">Kochwerk ${VERSION} · Rezept-Bibliothek<br>${SC.on ? 'Abgleich über GitHub ist an.' : 'Die Daten liegen nur auf diesem Gerät.'}</p>`;
     return h;
   }
@@ -1071,7 +1120,7 @@
     }
     const sel = (f, list, cur) => `<select data-f="${f}">${list.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     let h = `<div class="sheet-top">${head}<div id="esum">${edSum()}</div></div><div class="page-in">
-      ${ED.isNew && !d.name && !d.ingredients.some(i => i.name) ? '<button class="btn tint" data-act="ed-import">📋 Ganzes Rezept als Text einfügen</button>' : ''}
+      ${ED.isNew && !d.name && !d.ingredients.some(i => i.name) ? '<button class="btn tint" data-act="ed-import">Ganzes Rezept als Text einfügen</button>' : ''}
       <div class="field"><label>Name</label><input data-f="name" value="${esc(d.name)}" placeholder="z. B. Chili con Carne"></div>
       <div class="field"><label>Kategorie</label>${sel('cat', KW.CATS.map(c => [c.id, c.icon + ' ' + c.label]), d.cat)}</div>
       <div class="grid2"><div class="field"><label>Portionen</label><input data-f="portions" inputmode="decimal" value="${esc(fNum(d.portions))}"></div>
@@ -1103,7 +1152,7 @@
     if (ED.paste) h += `<div class="ecard"><b>Zutaten einfügen</b><p class="hint" style="margin:0">Pro Zeile eine Zutat, z. B. „200 g Hähnchenbrust“, „1 Zwiebel“, „2 EL Öl“. Die Nährwerte werden automatisch gesucht.</p>
         <textarea id="ed-paste" rows="6" spellcheck="false" placeholder="200 g Hähnchenbrust&#10;1 Zwiebel&#10;2 EL Öl"></textarea>
         <div class="btnrow"><button class="btn plain" data-act="ed-paste-x">Abbrechen</button><button class="btn" data-act="ed-paste-go">Übernehmen</button></div></div>`;
-    h += `<div class="btnrow"><button class="btn tint" data-act="ing-add">+ Zutat</button><button class="btn tint" data-act="ed-paste">📋 Mehrere einfügen</button></div><h2 class="sec" style="margin-bottom:-4px">Schritte</h2>`;
+    h += `<div class="btnrow"><button class="btn tint" data-act="ing-add">+ Zutat</button><button class="btn tint" data-act="ed-paste">Mehrere einfügen</button></div><h2 class="sec" style="margin-bottom:-4px">Schritte</h2>`;
     d.steps.forEach((s, k) => {
       h += `<div class="ecard"><div class="inline"><b>Schritt ${k + 1}</b><span style="display:flex;gap:8px">
           ${k ? `<button class="x" data-act="step-up" data-s="${k}" aria-label="Nach oben">↑</button>` : ''}<button class="x red" data-act="step-del" data-s="${k}" aria-label="Schritt löschen">✕</button></span></div>
@@ -1390,7 +1439,7 @@ Schritte:
     'ck-rate': () => { const id = CK.single; if (id && getRecipe(id)) markCooked(id); CK.phase = 'end'; closeCook(); if (id && getRecipe(id)) openRate(id); },
     'cook-one': b => { const r = getRecipe(b.dataset.id); if (!r) return; const np = (S.rPort && S.rPort[r.id]) || r.portions; if (np !== r.portions) openCookOne(r.id, KW.LT.scaleRecipe(r, np)); else openCookOne(r.id); },
     fav: b => { const id = b.dataset.id, on = !isFav(id); setLib(id, { fav: on }); toast(on ? '❤️ Zu den Favoriten' : 'Aus den Favoriten entfernt');
-      document.querySelectorAll('[data-act="fav"][data-id="' + id + '"]').forEach(x => { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.textContent = on ? '❤️' : '🤍'; });
+      document.querySelectorAll('[data-act="fav"][data-id="' + id + '"]').forEach(x => { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.innerHTML = on ? ICON.heartOn : ICON.heart; });
       if (S.tab === 'fav') render(true); },
     'col-pick': b => { CP = { id: b.dataset.id }; openSheet(colSheet); },
     'col-t': b => { const c = b.dataset.c, cur = libOf(CP.id).cols || []; setLib(CP.id, { cols: cur.includes(c) ? cur.filter(x => x !== c) : cur.concat(c) }); refreshSheet(true); render(true); },
@@ -1411,7 +1460,7 @@ Schritte:
     'kit-n': b => { S.kitN = Math.max(1, Math.min(8, (S.kitN || 1) + (+b.dataset.d))); render(true); },
     'kit-share': () => { const r = KW.COMP.build(S.kit || KIT_DEF, S.kitN || 1), list = r.ingredients.filter(i => !KW.isBasic(i, db));
       shareText('Einkauf: ' + r.name, r.name + ' (' + (S.kitN || 1) + ' Portionen)\n\n' + list.map(i => '☐ ' + KW.amountText(i) + ' ' + i.name).join('\n')); },
-    'kit-cart': () => { cartAdd({ kit: Object.assign({}, KIT_DEF, S.kit || {}), n: S.kitN || 1 }); toast('🛒 Im Korb · ' + cartItems().length + ' ' + (cartItems().length === 1 ? 'Eintrag' : 'Einträge')); },
+    'kit-cart': () => { cartAdd({ kit: Object.assign({}, KIT_DEF, S.kit || {}), n: S.kitN || 1 }); toast('Im Korb · ' + cartItems().length + ' ' + (cartItems().length === 1 ? 'Eintrag' : 'Einträge')); },
     'combo-rate': b => { const c = db.combos[b.dataset.id]; if (!c) return; KW.put(db, 'combos', Object.assign({}, c, { r: c.r === +b.dataset.v ? null : +b.dataset.v })); save(); render(true); },
     'combo-photo': b => { PHID = 'k' + b.dataset.id; const el = $('#photo-file'); el.value = ''; el.click(); },
     'comp-new': b => { CM = { g: b.dataset.g, id: null }; openSheet(compSheet, { tall: true, modal: true }); },
@@ -1422,7 +1471,7 @@ Schritte:
       S.kit = { p: pick('p'), b: pick('b'), g: pick('g'), s: pick('s') }; ALIGN_SMOOTH = true; render(true); },
     'kit-cook': () => openCookOne('kit', KW.COMP.build(S.kit || KIT_DEF, 1)),
     'kit-save': () => { const k = Object.assign({}, KIT_DEF, S.kit || {}); if (combos().some(c => c.kit && ['p', 'b', 'g', 's'].every(g => c.kit[g] === k[g]))) { toast('Schon gemerkt'); return; }
-      KW.put(db, 'combos', { id: KW.uid(), kit: k }); save(); render(true); toast('🧩 Kombi gemerkt – auch unter Favoriten'); },
+      KW.put(db, 'combos', { id: KW.uid(), kit: k }); save(); render(true); toast('Kombi gemerkt – auch unter Favoriten'); },
     'kit-recipe': () => { const n = KW.COMP.build(S.kit || KIT_DEF, 2); delete n.kit; n.steps = n.steps.map(x => ({ text: x.comp + ': ' + x.text, min: x.min, passive: x.passive, tip: '' })); n.created = KW.isoDate();
       if (KW.findByName(db, n.name)) { toast('„' + n.name + '“ gibt es schon'); return; }
       const nr = KW.put(db, 'recipes', n); save(); go({ tab: 'rezepte', recipeId: nr.id }); toast('Als Rezept für 2 Portionen angelegt'); },
@@ -1432,7 +1481,7 @@ Schritte:
     // Korb, „Was habe ich da?“, Zufall, Kochhistorie
     'cart-open': () => openSheet(cartSheet, { tall: true }),
     'cart-add': b => { const r = getRecipe(b.dataset.id); if (!r) return; if (cartHas(r.id)) { openSheet(cartSheet, { tall: true }); return; }
-      cartAdd({ rid: r.id, n: (S.rPort && S.rPort[r.id]) || r.portions }); render(true); toast('🛒 Im Korb · ' + cartItems().length + ' ' + (cartItems().length === 1 ? 'Rezept' : 'Rezepte')); },
+      cartAdd({ rid: r.id, n: (S.rPort && S.rPort[r.id]) || r.portions }); render(true); toast('Im Korb · ' + cartItems().length + ' ' + (cartItems().length === 1 ? 'Rezept' : 'Rezepte')); },
     'cart-n': b => { const l = cartItems(), it = l[+b.dataset.k]; if (!it) return; const r = it.kit ? null : getRecipe(it.rid); it.n = Math.max(1, Math.min(24, (it.n || (r ? r.portions : 1)) + (+b.dataset.d))); setCart(l); refreshSheet(true); },
     'cart-del': b => { const l = cartItems(); l.splice(+b.dataset.k, 1); setCart(l); refreshSheet(true); render(true); },
     'cart-check': b => { const n = b.dataset.n; if (CART_DONE.has(n)) CART_DONE.delete(n); else CART_DONE.add(n); refreshSheet(true); },
@@ -1456,7 +1505,7 @@ Schritte:
     'r-tab': b => { S.rTab = b.dataset.v; render(true); },
     'kombi-base': b => { S.kBase = b.dataset.id; S.kSide = 'orig'; render(true); },
     'kombi-side': b => { S.kSide = b.dataset.v; render(true); },
-    'kombi-save': () => { if (combos().some(c => c.rid === S.kBase && c.side === S.kSide)) { toast('Schon gemerkt'); return; } KW.put(db, 'combos', { id: KW.uid(), rid: S.kBase, side: S.kSide }); save(); render(true); toast('🔀 Kombi gemerkt – auch unter Favoriten'); },
+    'kombi-save': () => { if (combos().some(c => c.rid === S.kBase && c.side === S.kSide)) { toast('Schon gemerkt'); return; } KW.put(db, 'combos', { id: KW.uid(), rid: S.kBase, side: S.kSide }); save(); render(true); toast('Kombi gemerkt – auch unter Favoriten'); },
     'kombi-del': b => { KW.remove(db, 'combos', b.dataset.id); save(); render(true); },
     'kombi-recipe': () => { const r = getRecipe(S.kBase); if (!r) return; const n = withSide(r, S.kSide), sd = SIDES.find(x => x.id === S.kSide);
       n.id = null; n.created = KW.isoDate(); delete n.side; if (sideNote(sd)) n.note = (n.note ? n.note + '\n' : '') + sideNote(sd);
@@ -1514,7 +1563,7 @@ Schritte:
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'cm-ings') { const pv = $('#cm-prev'); if (pv) pv.textContent = cmPreview(el.value); return; }
-    if (el.id === 'q') { S.q = el.value; const l = $('#rlist'); if (l) l.innerHTML = recipeList(); return; }
+    if (el.id === 'q') { S.q = el.value; const pg = document.querySelector('#view .page'); if (pg) pg.classList.toggle('searching', !!S.q.trim()); const l = $('#rlist'); if (l) l.innerHTML = recipeList(); return; }
     if (el.id === 'l-note') { clearTimeout(el._t); el._t = setTimeout(() => setLib(el.dataset.id, { note: el.value }), 500); return; }
     if (el.id === 'im-text' && IM) { IM.text = el.value; return; }
     if (el.dataset.f && ED && el.closest('#sheet')) onEditorInput(el, false);

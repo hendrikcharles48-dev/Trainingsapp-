@@ -67,3 +67,9 @@ Baukasten, Kochmodus. Planen, Einkaufsplanung, Kochtag/Boxen, Kalorienziel und T
   3:2, 600 px) aus dem Sammelbild des Nutzers; neue Bilder: Datei nach `img/` und Slug in `photos.js` eintragen.
 - Abgleich iPad: Datei `kochwerk-daten.json` im privaten Repo des Nutzers, Schlüssel nur in `kochwerk_sync`, `save()` stößt ihn an,
   `persist()` speichert ohne. Monsieur Cuisine (Lidl-Küchenmaschine): Feld `mc`, Filter, 20 Rezepte im Paket.
+
+## Design 5.0 „Cookbook“ (Nutzerwunsch 29.11.: Design-Award-Niveau)
+Warmes Papier (`--bg #F4EDE1`, dunkel Espresso `#15100B`), Terrakotta-Akzent `--accent #C0391B`, Salbeigrün `--prot`, Safran `--saffron`.
+Serifenschrift für Titel (`--serif`, New York auf iOS), Papierkorn, schwebende Pillen-Tableiste, „Rezept des Tages“ (`featuredHtml`) oben in der
+Bibliothek, Rezeptseite mit Vollbild-Foto (`.rtop`) + Makro-Balken, Kochmodus dunkel/immersiv. Linien-Icons nur aus `ICON` (keine Emojis in der Oberfläche),
+keine Verläufe außer den Foto-Abdunklungen. Farben immer über Variablen am Anfang von `style.css`.
