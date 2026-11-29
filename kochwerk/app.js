@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '2.6';
+  const VERSION = '3.0';
 
   // ---------- Speicher ----------
   function load() {
@@ -58,7 +58,7 @@
     const y = window.scrollY;
     const v = $('#view');
     if (S.tab === 'tagebuch') S.tab = 'heute';
-    const pages = { heute: pageHeute, woche: pageWoche, einkauf: pageEinkauf, rezepte: pageRezepte, kochen: pageKochen, mehr: pageMehr };
+    const pages = { rezepte: pageRezepte, fav: pageFav, kombi: pageKombi, mehr: pageMehr, heute: pageHeute, woche: pageWoche, einkauf: pageEinkauf, kochen: pageKochen };
     if (!pages[S.tab]) S.tab = 'rezepte';
     v.innerHTML = '<div class="page">' + pages[S.tab]() + '</div>';
     const cur = TAB_OF[S.tab] || S.tab;
@@ -77,7 +77,7 @@
 
   // ---------- Navigation: „Seite davor“ (Zurück-Knopf und Wischen vom linken Rand) ----------
   // Unterseiten gehören zu einem Reiter: Wochenplan → Kochen, Tagebuch → Mehr
-  const TAB_OF = { woche: 'kochen', heute: 'mehr' };
+  const TAB_OF = { woche: 'mehr', heute: 'mehr', kochen: 'mehr', einkauf: 'mehr' };
   const HIST = [];
   const snap = () => ({ tab: S.tab, recipeId: S.recipeId, week: S.week, day: S.day, y: window.scrollY });
   function go(ch) {
@@ -105,8 +105,8 @@
   function backLabel(fallback) {
     const prev = HIST[HIST.length - 1];
     if (!prev) return fallback;
-    if (prev.tab === 'rezepte') return prev.recipeId && getRecipe(prev.recipeId) ? 'Zurück' : 'Rezepte';
-    return { kochen: 'Kochen', einkauf: 'Einkauf', mehr: 'Mehr', woche: 'Wochenplan', heute: 'Tagebuch' }[prev.tab] || fallback;
+    if (prev.tab === 'rezepte') return prev.recipeId && getRecipe(prev.recipeId) ? 'Zurück' : 'Bibliothek';
+    return { fav: 'Favoriten', kombi: 'Kombinieren', kochen: 'Kochen', einkauf: 'Einkauf', mehr: 'Mehr', woche: 'Wochenplan', heute: 'Tagebuch' }[prev.tab] || fallback;
   }
   // Wischen vom linken Rand zur Mitte: Seite folgt dem Finger, ab ~⅓ Breite geht es zurück
   (function edgeSwipe() {
@@ -728,7 +728,7 @@
   function ckLoad() { try { return JSON.parse(localStorage.getItem(KEY_CK) || 'null'); } catch (e) { return null; } }
   // Standard: ein Rezept nach dem anderen (erst Zutaten bereitlegen, dann Schritt für Schritt). „Gleichzeitig“ verschachtelt alle.
   function ckPlan() {
-    const pots = SH3.weekPots(db, CK.week).filter(x => CK.sel.includes(x.r.id));
+    const pots = CK.single ? (getRecipe(CK.single) ? [{ r: getRecipe(CK.single), pots: 1 }] : []) : SH3.weekPots(db, CK.week).filter(x => CK.sel.includes(x.r.id));
     if (CK.mode === 'all') return CO.schedule(pots.map(x => ({ r: x.r, pots: x.pots })));
     const steps = [];
     pots.forEach((x, ri) => {
@@ -736,6 +736,14 @@
       x.r.steps.forEach((st, k) => steps.push({ ri, rid: x.r.id, name: x.r.name, k, n: k + 1, of: x.r.steps.length, text: st.text, tip: st.tip || '', min: st.min || null, passive: !!st.passive, pots: x.pots, no: ri + 1, count: pots.length }));
     });
     return { steps, total: steps.reduce((s, x) => s + (x.min || 0), 0) };
+  }
+  // Kochmodus für ein einzelnes Rezept aus der Bibliothek
+  function openCookOne(id) {
+    const old = ckLoad();
+    CK = old && old.single === id && old.phase === 'run' ? old : { single: id, week: null, phase: 'run', mode: 'one', sel: [id], idx: 0, timers: [] };
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; }
+    ckSave(); $('#cook').hidden = false; document.body.style.overflow = 'hidden';
+    renderCook();
   }
   function openCook(week) {
     const old = ckLoad();
@@ -814,6 +822,12 @@
       if (!ckTick) ckTick = setInterval(tickTimers, 1000);
       keepAwake();
     } else {
+      if (CK.single) {
+        const r = getRecipe(CK.single);
+        el.innerHTML = `<div class="in"><div class="bar"><span></span></div><div class="hero">${r ? artOf(r) : ''}</div><h1>Fertig! 🎉</h1><p class="lead">Guten Appetit${r ? ' mit „' + esc(r.name) + '“' : ''}. Wie war es? Eine Bewertung hilft dir, deine Lieblinge zu finden.</p>
+          <div class="grow"></div><div class="btnrow"><button class="btn tint" data-act="ck-rate">Bewerten</button><button class="btn" data-act="ck-finish">Fertig</button></div></div>`;
+        el.scrollTop = 0; return;
+      }
       const b = CO.boxes(db, start, { cookDate: today(), recipeIds: CK.sel });
       h = `<div class="in"><div class="bar"><span></span></div><h1>Fertig gekocht! 🎉</h1><p class="lead">So kommt alles in die Boxen. Die Übersicht findest du später unter Woche → Boxen.</p>
         ${boxesHtml(b)}<div class="grow"></div><button class="btn" data-act="ck-finish">Fertig</button></div>`;
@@ -1224,13 +1238,64 @@
   }
 
   // ---------- Rezeptbuch ----------
+  // ======================================================================
+  // Rezept-Bibliothek (ab 3.0, Nutzerwunsch 29.11.): sammeln, bewerten, Favoriten, Sammlungen, Beilagen kombinieren
+  // ======================================================================
+  const libOf = id => { const x = db.lib && db.lib[id]; return x && !x.del ? x : { id, fav: false, cols: [], note: '' }; };
+  function setLib(id, patch) { KW.put(db, 'lib', Object.assign({}, libOf(id), patch, { id })); save(); }
+  const isFav = id => !!libOf(id).fav;
+  function allCols() {
+    const set = new Set(KW.getSetting(db, 'collections') || []);
+    for (const x of KW.live(db, 'lib')) for (const c of x.cols || []) set.add(c);
+    return [...set].sort((a, b) => a.localeCompare(b, 'de'));
+  }
+  const artOf = (r, opt) => { try { return KW.art(r, opt); } catch (e) { return ''; } };
+  const CAT_TAG = { main: 'Hauptgericht', snack: 'Snack', hunger: 'Hungersnack', emergency: 'Notfall' };
+  const tagOf = r => P.isBreakfast(r) && r.cat === 'main' ? ['bf', 'Frühstück'] : [r.cat, CAT_TAG[r.cat] || 'Rezept'];
+  function rateBadge(rs) {
+    if (!rs.n) return '';
+    if (rs.bad) return '<span class="rb bad">👎</span>';
+    const l = rs.lecker >= 0.5, s = rs.satt >= 0.5;
+    return `<span class="rb">${l && s ? '😋 Top' : l ? '😋' : s ? '💪 satt' : '👌'}</span>`;
+  }
+  function card(r, opt = {}) {
+    const t = KW.recipeTotals(r).portion, rs = KW.ratingSummary(db, r.id), [tc, tl] = tagOf(r), fav = isFav(r.id);
+    return `<div class="rcard" data-cat="${tc}"><button class="rc-open" data-act="open" data-id="${r.id}" aria-label="${esc(r.name)} öffnen">
+        <span class="rc-art">${artOf(r)}<span class="rc-tag t-${tc}">${esc(tl)}</span>${rateBadge(rs)}</span>
+        <span class="rc-body"><span class="rc-name">${esc(r.name)}</span>
+        <span class="rc-meta"><b>${f0(t.kcal)}</b> kcal · <b class="p">${f0(t.p)} g</b> Eiweiß</span>
+        <span class="rc-icons">${r.mc ? '<i title="Monsieur Cuisine">🤖</i>' : ''}${r.freeze ? '<i title="einfrierbar">❄️</i>' : ''}${r.time ? `<i>⏱ ${f0(r.time)}′</i>` : ''}</span></span></button>
+      <button class="rc-fav${fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${fav}" aria-label="Favorit">${fav ? '❤️' : '🤍'}</button></div>`;
+  }
+  const grid = list => `<div class="rgrid">${list.map(r => card(r)).join('')}</div>`;
+
+  // ---------- Bibliothek ----------
+  const LFILTER = {
+    fav: { l: '❤️ Favoriten', f: r => isFav(r.id) },
+    top: { l: '😋 Top bewertet', f: r => KW.ratingSummary(db, r.id).good },
+    bf: { l: '🥣 Frühstück', f: r => r.cat === 'main' && P.isBreakfast(r) },
+    main: { l: '🍲 Hauptgerichte', f: r => r.cat === 'main' && !P.isBreakfast(r) },
+    snack: { l: '🍎 Snacks', f: r => r.cat === 'snack' || r.cat === 'hunger' },
+    emergency: { l: '🥫 Notfall', f: r => r.cat === 'emergency' },
+    mc: { l: '🤖 Monsieur Cuisine', f: r => !!r.mc },
+    prot: { l: '💪 Viel Eiweiß', f: r => KW.recipeTotals(r).portion.p >= 45 },
+    fast: { l: '⚡ Schnell', f: r => r.time && r.time <= 30 },
+    frz: { l: '❄️ Einfrierbar', f: r => !!r.freeze },
+    bad: { l: '👎 Aussortieren', f: r => KW.ratingSummary(db, r.id).bad }
+  };
+  const SORTS = [['name', 'A–Z'], ['top', 'Beste zuerst'], ['prot', 'Meiste Eiweiß'], ['kcal', 'Wenigste kcal'], ['time', 'Schnellste'], ['new', 'Neueste']];
+  function sorted(list) {
+    const k = S.sort || 'name', T = r => KW.recipeTotals(r).portion;
+    const by = { name: (a, b) => a.name.localeCompare(b.name, 'de'), top: (a, b) => (KW.ratingSummary(db, b.id).score + (isFav(b.id) ? 3 : 0)) - (KW.ratingSummary(db, a.id).score + (isFav(a.id) ? 3 : 0)),
+      prot: (a, b) => T(b).p - T(a).p, kcal: (a, b) => T(a).kcal - T(b).kcal, time: (a, b) => (a.time || 999) - (b.time || 999), new: (a, b) => String(b.created || '').localeCompare(String(a.created || '')) };
+    return list.slice().sort((a, b) => by[k](a, b) || a.name.localeCompare(b.name, 'de'));
+  }
   function pageRezepte() {
     if (S.recipeId && getRecipe(S.recipeId)) return pageRecipe(getRecipe(S.recipeId));
     S.recipeId = null;
     const all = recipes();
-    const bad = all.filter(r => KW.ratingSummary(db, r.id).bad);
-    if (S.filter === 'bad' && !bad.length) S.filter = 'all';
-    let h = `<div class="top"><h1>Rezepte</h1><div class="acts">
+    if (LFILTER[S.filter] === undefined && S.filter !== 'all') S.filter = 'all';
+    let h = `<div class="top"><div><div class="eyebrow">${all.length} Rezepte</div><h1>Bibliothek</h1></div><div class="acts">
       <button class="circle" data-act="import" aria-label="Rezepte einfügen">${IC.imp}</button>
       <button class="circle" data-act="new" aria-label="Rezept anlegen">${IC.plus}</button></div></div>`;
     if (PAKET) h += `<button class="card cookcard" data-act="paket"><span class="em">📦</span><span class="mid"><b>${PAKET.list.length} ${PAKET.list.length === 1 ? 'neues Rezept' : 'neue Rezepte'} aus dem Chat</b><span>Antippen, ansehen und übernehmen</span></span><span class="add">›</span></button>`;
@@ -1239,94 +1304,117 @@
         <div class="btns" style="width:100%"><button class="btn" data-act="import">Rezepte einfügen</button><button class="btn plain" data-act="sample">Beispielrezepte laden</button><button class="btn plain" data-act="new">Von Hand anlegen</button></div></div>`;
     }
     h += `<label class="search">${IC.search}<input type="search" id="q" placeholder="Rezept oder Zutat suchen" value="${esc(S.q)}" autocomplete="off"></label>`;
-    const count = id => all.filter(r => r.cat === id).length;
-    const prepN = k => all.filter(PREP[k].f).length;
-    h += '<div class="chips">' + `<button class="chip" data-act="filter" data-f="all" aria-pressed="${S.filter === 'all'}">Alle ${all.length}</button>` +
-      Object.keys(PREP).filter(k => prepN(k)).map(k => `<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${S.filter === k}">${PREP[k].l} ${prepN(k)}</button>`).join('') +
-      KW.CATS.filter(c => count(c.id)).map(c => `<button class="chip" data-act="filter" data-f="${c.id}" aria-pressed="${S.filter === c.id}">${c.icon} ${esc(c.short)} ${count(c.id)}</button>`).join('') +
-      (bad.length ? `<button class="chip warn" data-act="filter" data-f="bad" aria-pressed="${S.filter === 'bad'}">👎 Zum Aussortieren ${bad.length}</button>` : '') + '</div>';
+    const n = k => all.filter(LFILTER[k].f).length;
+    h += '<div class="chips">' + `<button class="chip" data-act="filter" data-f="all" aria-pressed="${S.filter === 'all'}">Alle</button>` +
+      Object.keys(LFILTER).filter(k => n(k)).map(k => `<button class="chip${k === 'bad' ? ' warn' : ''}" data-act="filter" data-f="${k}" aria-pressed="${S.filter === k}">${LFILTER[k].l} ${n(k)}</button>`).join('') + '</div>';
+    h += `<div class="sortrow"><span class="hint">Sortieren</span><select id="l-sort">${SORTS.map(([v, l]) => `<option value="${v}"${(S.sort || 'name') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>`;
     h += '<div id="rlist">' + recipeList() + '</div>';
     return h;
   }
-  // Meal-Prep-Filter: was sich gut vorkochen lässt
-  const PREP = {
-    mc: { l: '🤖 Monsieur Cuisine', f: r => !!r.mc },
-    frz: { l: '❄️ Einfrierbar', f: r => !!r.freeze },
-    keep: { l: '🧊 4+ Tage', f: r => r.keepDays >= 4 },
-    big: { l: '🥡 4+ Boxen', f: r => r.portions >= 4 },
-    prot: { l: '💪 Viel Protein', f: r => KW.recipeTotals(r).portion.p >= 35 },
-    fast: { l: '⚡ Schnell', f: r => r.time && r.time <= 30 }
-  };
   function recipeList() {
     const q = KW.norm(S.q);
     let list = recipes();
-    if (S.filter === 'bad') list = list.filter(r => KW.ratingSummary(db, r.id).bad);
-    else if (PREP[S.filter]) list = list.filter(PREP[S.filter].f);
-    else if (S.filter !== 'all') list = list.filter(r => r.cat === S.filter);
+    if (LFILTER[S.filter]) list = list.filter(LFILTER[S.filter].f);
     if (q) list = list.filter(r => KW.norm(r.name).includes(q) || r.ingredients.some(i => KW.norm(i.name).includes(q)));
-    let h = '';
-    if (S.filter === 'bad') h += '<p class="hint" style="margin:0 4px 10px">Diese Rezepte waren nicht satt machend oder nicht lecker. Löschen oder im Chat verbessern lassen.</p>';
-    if (!list.length) return h + '<div class="card empty">Nichts gefunden.</div>';
-    const row = r => {
-      const c = KW.catById(r.cat), t = KW.recipeTotals(r).portion, rs = KW.ratingSummary(db, r.id);
-      const bits = ['🥡 ' + fNum(r.portions) + (r.portions === 1 ? ' Box' : ' Boxen'), '🧊 ' + fNum(r.keepDays) + ' Tage'];
-      if (r.mc) bits.unshift('🤖 MC');
-      if (r.time) bits.push('⏱ ' + f0(r.time) + ' min');
-      if (r.freeze) bits.push('❄️');
-      if (rs.good) bits.push('👍'); else if (rs.bad) bits.push('👎');
-      return `<button class="row rrow" data-act="open" data-id="${r.id}"><span class="ico c-${r.cat}">${KW.recipeIcon(r)}</span>
-        <span class="mid"><span class="t">${esc(r.name)}</span><span class="s">${esc(bits.join(' · '))}</span></span>
-        <span class="right"><b>${f0(t.kcal)}</b><span>${f0(t.p)} g P</span></span></button>`;
-    };
-    // „Alle“ ohne Suche: nach Kategorie gruppiert
-    if (S.filter === 'all' && !q) {
-      return KW.CATS.map(c => { const l = list.filter(r => r.cat === c.id); return l.length ? `<div class="sect"><h2 class="sec">${esc(c.label)}</h2><span class="sect-r">${l.length}</span></div><div class="list">${l.map(row).join('')}</div>` : ''; }).join('');
+    if (!list.length) return '<div class="card empty">Nichts gefunden.</div>';
+    let h = S.filter === 'bad' ? '<p class="hint" style="margin:0 4px 10px">Nicht satt gemacht oder nicht lecker. Löschen oder im Chat verbessern lassen.</p>' : '';
+    // Ohne Filter, Suche und Sortierung: nach Art gruppiert
+    if (S.filter === 'all' && !q && (S.sort || 'name') === 'name') {
+      const groups = [['bf', 'Frühstück', LFILTER.bf.f], ['main', 'Hauptgerichte', LFILTER.main.f], ['snack', 'Snacks', LFILTER.snack.f], ['emergency', 'Notfall aus dem Vorrat', LFILTER.emergency.f]];
+      return groups.map(([id, l, fn]) => { const g = sorted(list.filter(fn)); return g.length ? `<div class="sect"><h2 class="sec"><i class="dotc t-${id}"></i>${l}</h2><span class="sect-r">${g.length}</span></div>${grid(g)}` : ''; }).join('');
     }
-    return h + '<div class="list">' + list.map(row).join('') + '</div>';
+    return h + grid(sorted(list));
   }
 
   const SATT = [{ v: -1, e: '😕', l: 'Nicht satt' }, { v: 0, e: '😐', l: 'Geht so' }, { v: 1, e: '😋', l: 'Satt' }];
   const LECKER = [{ v: -1, e: '👎', l: 'Nicht so' }, { v: 0, e: '👌', l: 'Okay' }, { v: 1, e: '👍', l: 'Lecker' }];
   const word = (arr, v) => v == null ? '' : (v <= -0.5 ? arr[0] : v >= 0.5 ? arr[2] : arr[1]);
 
-  function pageRecipe(r) {
-    const c = KW.catById(r.cat), T = KW.recipeTotals(r), t = T.portion, rs = KW.ratingSummary(db, r.id);
-    let h = backBtn(backLabel('Rezepte')) + `
-      <div class="rhead"><span class="rhero ico c-${r.cat}">${KW.recipeIcon(r)}</span><span class="eyebrow">${esc(c.label)}</span><h1>${esc(r.name)}</h1>
-      <div class="facts"><span class="fact">🥡 ${fNum(r.portions)} ${r.portions === 1 ? 'Box' : 'Boxen'}</span>
-      <span class="fact">🧊 ${fNum(r.keepDays)} ${r.keepDays === 1 ? 'Tag' : 'Tage'} haltbar</span>
-      ${r.mc ? '<span class="fact mc">🤖 Monsieur Cuisine</span>' : ''}<span class="fact${r.freeze ? '' : ' no'}">❄️ Einfrierbar</span><span class="fact${r.box ? '' : ' no'}">🥡 Boxtauglich</span>
-      ${r.time ? `<span class="fact">⏱️ ${f0(r.time)} min</span>` : ''}</div></div>`;
-    h += `<div class="card" style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Pro Box</span>
-      <div class="tiles"><div><b>${f0(t.kcal)}</b><span>kcal</span></div><div class="p"><b>${f0(t.p)}<small> g</small></b><span>Protein</span></div>
-      <div><b>${f0(t.c)}<small> g</small></b><span>Kohlenhydr.</span></div><div><b>${f0(t.f)}<small> g</small></b><span>Fett</span></div></div>
-      <p class="hint">Eine Box wiegt etwa ${f0(t.g)} g. Gesamt ${f0(T.total.kcal)} kcal und ${f0(T.total.p)} g Protein.</p>
-      ${T.missing ? '<div class="warnbox">Bei einigen Zutaten fehlen Werte. Die Zahlen sind deshalb zu niedrig.</div>' : ''}</div>`;
-    {
-      const alt = n => { const x = Object.assign({}, r, { portions: n }); return KW.recipeTotals(x).portion; };
-      const big = r.portions > 1 ? alt(r.portions - 1) : null, small = alt(r.portions + 1);
-      h += `<div class="card boxsize"><span class="lbl">Boxengröße</span>
-        <p class="hint" style="margin:0">Das Rezept ergibt <b>${fNum(r.portions)} ${r.portions === 1 ? 'Box' : 'Boxen'}</b> mit je ${f0(t.g)} g und ${f0(t.kcal)} kcal. Zu wenig für dich? Dann dieselben Zutaten auf weniger Boxen verteilen – jede wird größer.</p>
-        <div class="btnrow">${big ? `<button class="btn tint" data-act="r-port" data-id="${r.id}" data-d="-1">Größere Boxen<small>${fNum(r.portions - 1)} × ${f0(big.g)} g · ${f0(big.kcal)} kcal</small></button>` : ''}
-        <button class="btn plain" data-act="r-port" data-id="${r.id}" data-d="1">Kleinere Boxen<small>${fNum(r.portions + 1)} × ${f0(small.g)} g · ${f0(small.kcal)} kcal</small></button></div></div>`;
+  // ---------- Beilagen tauschen ----------
+  // Grundrezept = alles außer der Sättigungsbeilage; Beilage frei wählbar, Menge pro Portion (roh)
+  const SIDES = [
+    { id: 'orig', icon: '↩︎', name: 'Wie im Rezept' },
+    { id: 'reis', icon: '🍚', name: 'Reis', ing: 'Basmatireis', g: 70, pack: { kind: 'Packung', size: 500, unit: 'g' }, area: 'trocken', per100: { kcal: 350, p: 7.5, c: 77, f: 0.6 }, how: 'Reis in Wasser aus dem Wasserkocher 12 Minuten garen.' },
+    { id: 'nudeln', icon: '🍝', name: 'Vollkornnudeln', ing: 'Vollkornnudeln', g: 75, pack: { kind: 'Packung', size: 500, unit: 'g' }, area: 'trocken', per100: { kcal: 350, p: 13, c: 64, f: 2.5 }, how: 'Nudeln nach Packung bissfest garen.' },
+    { id: 'kartoffeln', icon: '🥔', name: 'Kartoffeln', ing: 'Kartoffeln, festkochend', g: 350, pack: { kind: 'Netz', size: 2000, unit: 'g' }, area: 'obst', per100: { kcal: 72, p: 2, c: 15, f: 0.1 }, how: 'Kartoffeln in Stücken 18 Minuten kochen.' },
+    { id: 'couscous', icon: '🌾', name: 'Couscous', ing: 'Couscous', g: 70, pack: { kind: 'Packung', size: 500, unit: 'g' }, area: 'trocken', per100: { kcal: 355, p: 12, c: 72, f: 1.5 }, how: 'Couscous mit der gleichen Menge kochendem Wasser übergießen, 5 Minuten quellen lassen.' },
+    { id: 'bulgur', icon: '🥣', name: 'Bulgur', ing: 'Bulgur', g: 70, pack: { kind: 'Packung', size: 500, unit: 'g' }, area: 'trocken', per100: { kcal: 340, p: 12, c: 70, f: 1.5 }, how: 'Bulgur in doppelter Menge Wasser 10 Minuten köcheln.' },
+    { id: 'blumenkohlreis', icon: '🥦', name: 'Blumenkohlreis', ing: 'Blumenkohlreis (TK)', g: 300, pack: { kind: 'Beutel', size: 750, unit: 'g' }, area: 'tk', per100: { kcal: 25, p: 2, c: 2.3, f: 0.3 }, how: 'Blumenkohlreis 5 Minuten in der Pfanne garen.' },
+    { id: 'brokkoli', icon: '🥦', name: 'Brokkoli', ing: 'Brokkoli (TK)', g: 300, pack: { kind: 'Beutel', size: 750, unit: 'g' }, area: 'tk', per100: { kcal: 34, p: 3, c: 2.7, f: 0.4 }, how: 'Brokkoli 6 Minuten dämpfen oder kochen.' },
+    { id: 'salat', icon: '🥗', name: 'Salat', ing: 'Salatgurke', g: 250, pack: { kind: 'Stück', size: 1, unit: 'Stück' }, area: 'obst', per100: { kcal: 15, p: 0.6, c: 3, f: 0.1 }, pieceG: 400, how: 'Gurke in Scheiben, mit Essig, Salz und Pfeffer anmachen.' },
+    { id: 'brot', icon: '🍞', name: 'Vollkornbrot', ing: 'Vollkornbrot', g: 100, pack: { kind: 'Packung', size: 500, unit: 'g' }, area: 'brot', per100: { kcal: 220, p: 7, c: 40, f: 1.5 }, how: 'Zwei Scheiben Brot dazu.' },
+    { id: 'ohne', icon: '🚫', name: 'Ohne Beilage', how: '' }
+  ];
+  const STARCH_RE = /reis(?!s)|basmati|nudel|spaghetti|penne|pasta|couscous|bulgur|quinoa|kartoffel|brot|wrap|tortilla/;
+  const isStarch = i => STARCH_RE.test(String(i.name || '').toLowerCase()) && !KW.isFixedBasic(i);
+  const hasSide = r => r.ingredients.some(isStarch);
+  function withSide(r, sideId) {
+    const sd = SIDES.find(x => x.id === sideId);
+    if (!sd || sd.id === 'orig') return r;
+    const n = JSON.parse(JSON.stringify(r));
+    n.ingredients = n.ingredients.filter(i => !isStarch(i));
+    if (sd.ing) {
+      // Sättigungsbeilagen: gleich viele kcal wie die Original-Beilage (sonst Standardmenge); Gemüse: feste große Menge
+      const oldK = r.ingredients.filter(isStarch).reduce((t, i) => t + KW.ingGrams(i) * ((i.per100 && i.per100.kcal) || 0) / 100, 0);
+      const veg = sd.per100.kcal < 60 && sd.id !== 'kartoffeln';
+      const per = !veg && oldK > 0 ? oldK / n.portions / sd.per100.kcal * 100 : sd.g;
+      const q = Math.round(per * n.portions / 10) * 10;
+      n.ingredients.push(sd.pieceG ? { name: sd.ing, qty: Math.max(1, Math.round(q / sd.pieceG)), unit: 'Stück', pieceG: sd.pieceG, g: 0, pack: sd.pack, pantry: false, area: sd.area, per100: sd.per100 }
+        : { name: sd.ing, qty: q, unit: 'g', pieceG: null, g: q, pack: sd.pack, pantry: false, area: sd.area, per100: sd.per100 });
     }
-    h += `<div class="card rate"><div><span class="lbl">Bewertung</span><div class="face">${rs.n
+    const baseName = r.name.replace(/\s+(mit|und|auf)\s+(reis|basmatireis|vollkornnudeln|nudeln|couscous|kartoffeln|bulgur)$/i, '');
+    n.name = baseName + (sd.ing ? (/ mit /.test(baseName) ? ' + ' : ' mit ') + sd.name : ' (ohne Beilage)');
+    n.side = sd.id;
+    return n;
+  }
+  function sideNote(sd) { return sd && sd.how ? 'Beilage: ' + sd.how : ''; }
+  const combos = () => KW.live(db, 'combos').filter(c => getRecipe(c.rid));
+
+  // ---------- Rezeptseite ----------
+  function pageRecipe(r) {
+    const T = KW.recipeTotals(r), t = T.portion, rs = KW.ratingSummary(db, r.id), L = libOf(r.id), [tc, tl] = tagOf(r);
+    let h = backBtn(backLabel('Bibliothek'));
+    h += `<div class="hero" data-cat="${tc}">${artOf(r, { hero: true })}
+      <button class="hero-fav${L.fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${!!L.fav}" aria-label="Favorit">${L.fav ? '❤️' : '🤍'}</button></div>
+      <div class="rhead"><span class="rc-tag t-${tc} inline">${esc(tl)}</span><h1>${esc(r.name)}</h1>
+      <div class="facts"><span class="fact">🍽️ ${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Portionen'}</span>
+      ${r.time ? `<span class="fact">⏱️ ${f0(r.time)} min</span>` : ''}${r.mc ? '<span class="fact mc">🤖 Monsieur Cuisine</span>' : ''}
+      <span class="fact">🧊 ${fNum(r.keepDays)} ${r.keepDays === 1 ? 'Tag' : 'Tage'}</span>${r.freeze ? '<span class="fact">❄️ Einfrierbar</span>' : ''}</div>
+      ${(L.cols || []).length ? `<div class="colrow">${L.cols.map(c => `<span class="colpill">📁 ${esc(c)}</span>`).join('')}</div>` : ''}</div>`;
+    h += `<div class="btnrow"><button class="btn" data-act="cook-one" data-id="${r.id}">👨‍🍳 Jetzt kochen</button><button class="btn tint" data-act="col-pick" data-id="${r.id}">📁 Sammlung</button></div>`;
+    h += `<div class="card nutri"><span class="lbl">Pro Portion · ${f0(t.g)} g</span>
+      <div class="tiles"><div class="k"><b>${f0(t.kcal)}</b><span>kcal</span></div><div class="p"><b>${f0(t.p)}<small> g</small></b><span>Eiweiß</span></div>
+      <div class="c"><b>${f0(t.c)}<small> g</small></b><span>Kohlenhydr.</span></div><div class="f"><b>${f0(t.f)}<small> g</small></b><span>Fett</span></div></div>
+      ${T.missing ? '<div class="warnbox">Bei einigen Zutaten fehlen Werte. Die Zahlen sind deshalb zu niedrig.</div>' : ''}</div>`;
+    // Bewertung + eigene Notiz
+    h += `<div class="card rate"><div><span class="lbl">Wie findest du es?</span><div class="face">${rs.n
       ? `${word(SATT, rs.satt).e} ${word(SATT, rs.satt).l} · ${word(LECKER, rs.lecker).e} ${word(LECKER, rs.lecker).l} <span class="muted">(${rs.n}×)</span>`
       : '<span class="muted">Noch nicht bewertet</span>'}</div></div><button class="btn tint small" data-act="rate" data-id="${r.id}">Bewerten</button></div>`;
-    if (rs.bad) h += `<div class="errbox">Schlecht bewertet – zum Aussortieren vorgeschlagen. Im Plan wird es nicht mehr bevorzugt.</div>`;
-    if (r.note) h += `<div class="card"><span class="lbl">Notiz</span><p style="margin:4px 0 0;white-space:pre-line">${esc(r.note)}</p></div>`;
+    if (rs.bad) h += `<div class="errbox">Schlecht bewertet – zum Aussortieren vorgeschlagen.</div>`;
+    h += `<div class="card mynote"><span class="lbl">📝 Meine Notiz</span><textarea id="l-note" data-id="${r.id}" rows="2" placeholder="Was ich nächstes Mal anders mache, was gut dazu passt …">${esc(L.note || '')}</textarea></div>`;
+    // Beilage tauschen
+    if (r.cat === 'main' && !P.isBreakfast(r)) {
+      h += `<button class="card combocard" data-act="kombi-from" data-id="${r.id}"><span class="em">🔀</span><span class="mid"><b>Beilage tauschen</b><span>${hasSide(r) ? 'Statt ' + esc(r.ingredients.filter(isStarch).map(i => i.name.split(',')[0]).join(' und ')) + ' z. B. Kartoffeln, Blumenkohlreis oder Salat' : 'Reis, Nudeln, Kartoffeln oder Salat dazu'}</span></span><span class="add">›</span></button>`;
+    }
+    if (r.note) h += `<div class="card"><span class="lbl">Hinweis</span><p style="margin:4px 0 0;white-space:pre-line">${esc(r.note)}</p></div>`;
     for (const tip of r.tips || []) h += `<div class="tip">${esc(tip)}</div>`;
     h += `<h2 class="sec">Zutaten</h2><div class="list ings">` + r.ingredients.map(i => {
-      const g = KW.ingGrams(i), k = i.per100 && i.per100.kcal != null ? g * i.per100.kcal / 100 : null;
-      const fb = !i.pack && KW.fallbackPack(i);
-      const pk = KW.isBasic(i, db) ? 'Grundzutat' : i.pack ? KW.packText(i.pack) : fb ? KW.packText(fb) : 'ohne Packung';
-      return `<div class="row"><span class="mid"><span class="t">${esc(i.name)}</span><span class="s">${esc(pk)} · ${esc(KW.areaById(i.area).label)}</span></span>
-        <span class="right"><b>${esc(KW.amountText(i))}</b><span class="muted" style="color:var(--label-2);font-weight:500">${k == null ? 'Werte fehlen' : f0(k) + ' kcal'}</span></span></div>`;
+      const basic = KW.isBasic(i, db);
+      return `<div class="row ingchk"><span class="mid"><span class="t">${esc(i.name)}</span>${basic ? '<span class="s">Grundzutat</span>' : ''}</span>
+        <span class="right"><b>${esc(KW.amountText(i))}</b></span></div>`;
     }).join('') + '</div>';
     if (r.steps.length) {
-      h += `<h2 class="sec">Schritte</h2><div class="steps">` + r.steps.map((s, k) => `<div class="step"><span class="n">${k + 1}</span><div>
+      h += `<h2 class="sec">Zubereitung</h2><div class="steps">` + r.steps.map((s, k) => `<div class="step"><span class="n">${k + 1}</span><div>
         <p>${esc(s.text)}</p>${s.min ? `<div class="meta"><span class="badge ${s.passive ? 'ok' : ''}">⏱ ${fNum(s.min)} min${s.passive ? ' · nebenbei' : ''}</span></div>` : ''}
         ${s.tip ? `<div class="tip">${esc(s.tip)}</div>` : ''}</div></div>`).join('') + '</div>';
+    }
+    {
+      const alt = n => KW.recipeTotals(Object.assign({}, r, { portions: n })).portion;
+      const big = r.portions > 1 ? alt(r.portions - 1) : null, small = alt(r.portions + 1);
+      h += `<div class="card boxsize"><span class="lbl">Portionsgröße</span>
+        <p class="hint" style="margin:0">Das Rezept ergibt <b>${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Portionen'}</b> à ${f0(t.g)} g. Zu wenig? Dieselben Zutaten auf weniger Portionen verteilen.</p>
+        <div class="btnrow">${big ? `<button class="btn tint" data-act="r-port" data-id="${r.id}" data-d="-1">Größer<small>${fNum(r.portions - 1)} × ${f0(big.g)} g · ${f0(big.kcal)} kcal</small></button>` : ''}
+        <button class="btn plain" data-act="r-port" data-id="${r.id}" data-d="1">Kleiner<small>${fNum(r.portions + 1)} × ${f0(small.g)} g · ${f0(small.kcal)} kcal</small></button></div></div>`;
     }
     h += `<div class="btns"><button class="btn tint" data-act="edit" data-id="${r.id}">Bearbeiten</button>
       <button class="btn plain" data-act="share" data-id="${r.id}">Als Text teilen</button>
@@ -1334,53 +1422,91 @@
     return h;
   }
 
+  // ---------- Favoriten & Sammlungen ----------
+  function pageFav() {
+    const all = recipes(), favs = sorted(all.filter(r => isFav(r.id))), cols = allCols();
+    const cur = S.col && cols.includes(S.col) ? S.col : null;
+    let h = `<div class="top"><div><div class="eyebrow">${favs.length} Lieblinge</div><h1>Favoriten</h1></div><div class="acts"><button class="circle" data-act="col-new" aria-label="Neue Sammlung">${IC.plus}</button></div></div>`;
+    h += `<div class="colgrid"><button class="colcard${cur ? '' : ' on'}" data-act="col-open" data-c=""><span class="cc-ic">❤️</span><b>Favoriten</b><span>${favs.length}</span></button>` +
+      cols.map(c => { const n = all.filter(r => (libOf(r.id).cols || []).includes(c)).length; return `<button class="colcard${cur === c ? ' on' : ''}" data-act="col-open" data-c="${esc(c)}"><span class="cc-ic">📁</span><b>${esc(c)}</b><span>${n}</span></button>`; }).join('') +
+      `<button class="colcard add" data-act="col-new"><span class="cc-ic">＋</span><b>Neue Sammlung</b><span>z. B. „Sonntags“</span></button></div>`;
+    if (cur) {
+      const list = sorted(all.filter(r => (libOf(r.id).cols || []).includes(cur)));
+      h += `<div class="sect"><h2 class="sec">📁 ${esc(cur)}</h2><button class="link" data-act="col-del" data-c="${esc(cur)}">Sammlung löschen</button></div>`;
+      h += list.length ? grid(list) : '<div class="card empty">Noch leer. Auf einer Rezeptseite „📁 Sammlung“ antippen.</div>';
+    } else {
+      h += favs.length ? grid(favs) : `<div class="card empty"><span class="em">🤍</span><div><b>Noch keine Favoriten</b>Tippe in der Bibliothek auf das Herz bei einem Rezept.</div></div>`;
+    }
+    const cb = combos();
+    if (cb.length) {
+      h += `<div class="sect"><h2 class="sec">🔀 Meine Kombis</h2><span class="sect-r">${cb.length}</span></div><div class="list">` + cb.map(c => {
+        const r = getRecipe(c.rid), sd = SIDES.find(x => x.id === c.side), n = withSide(r, c.side), t = KW.recipeTotals(n).portion;
+        return `<button class="row" data-act="kombi-open" data-id="${c.rid}" data-side="${c.side}"><span class="ico c-main">${sd ? sd.icon : '🍽️'}</span><span class="mid"><span class="t">${esc(n.name)}</span><span class="s">${esc(r.name)} + ${esc(sd ? sd.name : '')}</span></span><span class="right"><b>${f0(t.kcal)}</b><span>${f0(t.p)} g P</span></span></button>`;
+      }).join('') + '</div>';
+    }
+    const top = sorted(all.filter(r => KW.ratingSummary(db, r.id).good && !isFav(r.id)));
+    if (top.length) h += `<div class="sect"><h2 class="sec">😋 Gut bewertet</h2><span class="sect-r">${top.length}</span></div>` + grid(top.slice(0, 6));
+    return h;
+  }
+  let CP = null;
+  function colSheet() {
+    const r = getRecipe(CP.id), cols = allCols(), mine = libOf(CP.id).cols || [];
+    return `<div class="sheet-head"><span></span><h2>Sammlungen</h2><button class="r" data-act="close">Fertig</button></div>
+      <p style="margin:0;font-weight:600">${esc(r ? r.name : '')}</p>
+      <div class="opts">${cols.map(c => `<button class="opt" data-act="col-t" data-c="${esc(c)}" aria-pressed="${mine.includes(c)}"><span class="chk">${mine.includes(c) ? '✓' : ''}</span><span class="mid"><span class="t">📁 ${esc(c)}</span></span></button>`).join('') || '<p class="hint">Noch keine Sammlungen.</p>'}</div>
+      <div class="field"><label for="col-name">Neue Sammlung</label><div class="inline" style="gap:8px"><input id="col-name" placeholder="z. B. Für Gäste" style="flex:1"><button class="btn small" data-act="col-add">Anlegen</button></div></div>`;
+  }
+
+  // ---------- Kombinieren ----------
+  function pageKombi() {
+    const mains = recipes().filter(r => r.cat === 'main' && !P.isBreakfast(r));
+    let h = `<div class="top"><div><div class="eyebrow">Grundrezept + Beilage</div><h1>Kombinieren</h1></div></div>`;
+    if (!mains.length) return h + '<div class="card empty">Noch keine Hauptgerichte in der Bibliothek.</div>';
+    const base = getRecipe(S.kBase) || sorted(mains.filter(r => isFav(r.id)))[0] || mains.find(hasSide) || mains[0];
+    S.kBase = base.id;
+    const side = S.kSide || 'orig';
+    h += `<span class="lbl">1 · Grundrezept wählen</span><div class="hscroll">${sorted(mains).sort((a, b) => (b.id === base.id) - (a.id === base.id) || isFav(b.id) - isFav(a.id)).map(r => `<button class="mini${r.id === base.id ? ' on' : ''}" data-act="kombi-base" data-id="${r.id}"><span class="mini-art">${artOf(r)}</span><span class="mini-n">${esc(r.name)}</span></button>`).join('')}</div>`;
+    h += `<span class="lbl">2 · Beilage aussuchen</span><div class="sidegrid">${SIDES.map(sd => {
+      const n = withSide(base, sd.id), t = KW.recipeTotals(n).portion;
+      return `<button class="side${side === sd.id ? ' on' : ''}" data-act="kombi-side" data-v="${sd.id}"><span class="sd-ic">${sd.icon}</span><b>${esc(sd.name)}</b><span>${f0(t.kcal)} kcal</span></button>`;
+    }).join('')}</div>`;
+    const n = withSide(base, side), T0 = KW.recipeTotals(base).portion, T1 = KW.recipeTotals(n).portion, sd = SIDES.find(x => x.id === side);
+    const dk = Math.round(T1.kcal - T0.kcal), dp = Math.round(T1.p - T0.p);
+    const old = base.ingredients.filter(isStarch);
+    h += `<div class="card kres"><div class="hero small">${artOf(n)}</div>
+      <h2 class="kname">${esc(n.name)}</h2>
+      <div class="tiles"><div class="k"><b>${f0(T1.kcal)}</b><span>kcal</span></div><div class="p"><b>${f0(T1.p)}<small> g</small></b><span>Eiweiß</span></div><div class="c"><b>${f0(T1.c)}<small> g</small></b><span>Kohlenhydr.</span></div><div><b>${f0(T1.g)}<small> g</small></b><span>Portion</span></div></div>
+      ${side !== 'orig' ? `<p class="hint" style="margin:0">${dk === 0 ? 'Gleich viele kcal' : (dk > 0 ? '+' : '−') + Math.abs(dk) + ' kcal'} und ${dp >= 0 ? '+' : '−'}${Math.abs(dp)} g Eiweiß pro Portion gegenüber dem Original.</p>
+        <div class="swap"><span>${old.length ? 'statt ' + esc(old.map(i => KW.amountText(i) + ' ' + i.name).join(', ')) : 'zusätzlich'}</span>${sd.ing ? `<b>→ ${esc(KW.amountText(n.ingredients[n.ingredients.length - 1]))} ${esc(sd.ing)}</b>` : '<b>→ ohne Beilage</b>'}</div>
+        ${sd.how ? `<div class="tip">${esc(sd.how)}</div>` : ''}` : '<p class="hint" style="margin:0">Das Original. Wähle oben eine andere Beilage.</p>'}
+      <div class="btnrow">${side !== 'orig' ? `<button class="btn tint" data-act="kombi-save">💾 Als Kombi merken</button><button class="btn plain" data-act="kombi-recipe">Als Rezept anlegen</button>` : `<button class="btn tint" data-act="open" data-id="${base.id}">Rezept ansehen</button>`}</div></div>`;
+    const cb = combos();
+    if (cb.length) h += `<div class="sect"><h2 class="sec">Meine Kombis</h2><span class="sect-r">${cb.length}</span></div><div class="list">` + cb.map(c => { const r = getRecipe(c.rid), s2 = SIDES.find(x => x.id === c.side), nn = withSide(r, c.side), t = KW.recipeTotals(nn).portion;
+      return `<div class="row"><span class="ico c-main">${s2 ? s2.icon : ''}</span><button class="mid" style="text-align:left" data-act="kombi-open" data-id="${c.rid}" data-side="${c.side}"><span class="t">${esc(nn.name)}</span><span class="s">${f0(t.kcal)} kcal · ${f0(t.p)} g Eiweiß</span></button><button class="link" data-act="kombi-del" data-id="${c.id}" aria-label="Entfernen">✕</button></div>`; }).join('') + '</div>';
+    return h;
+  }
+
   // ---------- Mehr / Einstellungen ----------
   function pageMehr() {
-    const p = KW.profile(db), t = KW.calcTargets(p);
     const bad = recipes().filter(r => KW.ratingSummary(db, r.id).bad).length;
-    const opt = (list, cur, val, lab) => list.map(o => `<option value="${esc(val(o))}"${String(val(o)) === String(cur) ? ' selected' : ''}>${esc(lab(o))}</option>`).join('');
-    const days = [1, 2, 3, 4, 5, 6, 0];
-    const facs = []; for (let f = 0.3; f <= 1.51; f += 0.1) facs.push(Math.round(f * 10) / 10);
     let h = `<div class="top"><h1>Mehr</h1></div>`;
-    if (t) {
-      h += `<div class="card" style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Dein Ziel</span>
-        <div class="tiles t3"><div class="p"><b>${f0(t.target)}</b><span>kcal pro Tag</span></div><div><b>${f0(t.tdee)}</b><span>Verbrauch</span></div><div><b>−${f0(t.deficit)}</b><span>Defizit</span></div></div>
-        <p class="hint">Damit etwa ${f1(t.kgWeek)} kg weniger pro Woche. Grundumsatz ${f0(t.bmr)} kcal.${t.capped ? ' Das Defizit ist auf 25 % gedeckelt, damit die Muskeln bleiben.' : ''}${t.floored ? ' Das Ziel bleibt beim Grundumsatz, tiefer wäre zu wenig.' : ''}</p></div>`;
-    }
-    h += `<div class="group-title">Körper</div><div class="set">
-      <div class="it"><span class="sl"><span class="si" style="--c:#8E8E93">🧍</span>Geschlecht</span><div class="seg"><button data-act="setv" data-k="sex" data-v="m" aria-pressed="${p.sex === 'm'}">Mann</button><button data-act="setv" data-k="sex" data-v="w" aria-pressed="${p.sex === 'w'}">Frau</button></div></div>
-      <div class="it"><label for="s-age"><span class="si" style="--c:#FF9F0A">🎂</span>Alter</label><input id="s-age" data-set="age" inputmode="numeric" value="${esc(p.age)}"></div>
-      <div class="it"><label for="s-height"><span class="si" style="--c:#5AC8FA">📏</span>Größe (cm)</label><input id="s-height" data-set="height" inputmode="numeric" value="${esc(p.height)}"></div>
-      <div class="it"><label for="s-weight"><span class="si" style="--c:#34C759">⚖️</span>Gewicht (kg)</label><input id="s-weight" data-set="weight" inputmode="decimal" value="${esc(fNum(p.weight))}"></div>
-      <div class="it"><label for="s-act"><span class="si" style="--c:#FF3B30">🏃</span>Aktivität</label><select id="s-act" data-set="activity">${opt(KW.ACTIVITY, p.activity, o => o.v, o => o.label)}</select></div>
-      <div class="it"><label for="s-tempo"><span class="si" style="--c:#AF52DE">📉</span>Abnehmtempo</label><select id="s-tempo" data-set="tempo">${opt(KW.TEMPO, p.tempo, o => o.id, o => o.label)}</select></div></div>
-      <div class="group-title">Ziele</div><div class="set">
-      <div class="it"><label for="s-prot"><span class="si" style="--c:#34C759">🥚</span>Protein pro Tag (g)</label><input id="s-prot" data-set="protein" inputmode="numeric" value="${esc(p.protein)}"></div>
-      <div class="it"><label for="s-meal"><span class="si" style="--c:#FF9F0A">🍽️</span>Mahlzeit (kcal)</label><input id="s-meal" data-set="mealKcal" inputmode="numeric" value="${esc(p.mealKcal)}"></div></div>
-      <p class="hint" style="margin:-12px 4px 0">Danach rechnet der Wochenplan die Portionen. Mit der normalen Mahlzeit zeigt das Tagebuch den Spielraum an, z. B. „noch Platz für etwa 2 normale Mahlzeiten“.</p>
-      <div class="group-title">Kochen</div><div class="set">
-      <div class="it"><label for="s-day"><span class="si" style="--c:#FF9500">🍳</span>Standard-Kochtag</label><select id="s-day" data-set="cookDay">${opt(days, p.cookDay, d => d, d => KW.WEEKDAYS[d])}</select></div>
-      <div class="it"><label for="s-fac"><span class="si" style="--c:#FF2D55">👫</span>Portion Freundin</label><select id="s-fac" data-set="partnerFactor">${opt(facs, p.partnerFactor, f => f, f => Math.round(f * 100) + ' %')}</select></div></div>
-      <div class="group-title">Rezepte</div><div class="set">
+    h += `<div class="group-title">Rezepte</div><div class="set">
+      <button class="act" data-act="import"><span class="sl"><span class="si" style="--c:#34C759">📥</span>Rezepte einfügen</span><span class="chev">${IC.chev}</span></button>
+      <button class="act" data-act="new"><span class="sl"><span class="si" style="--c:#007AFF">✍️</span>Rezept von Hand anlegen</span><span class="chev">${IC.chev}</span></button>
       <button class="act" data-act="home"><span class="sl"><span class="si" style="--c:#FF9500">🧂</span>Grundzutaten – immer zu Hause</span><small>${KW.homeStock(db).length} gewählt</small><span class="chev">${IC.chev}</span></button>
-      <button class="act" data-act="format"><span class="sl"><span class="si" style="--c:#007AFF">📄</span>Import-Format</span><span class="chev">${IC.chev}</span></button>
+      <button class="act" data-act="format"><span class="sl"><span class="si" style="--c:#5856D6">📄</span>Import-Format</span><span class="chev">${IC.chev}</span></button>
       <button class="act" data-act="sample"><span class="sl"><span class="si" style="--c:#34C759">📖</span>Beispielrezepte laden</span><span class="chev">${IC.chev}</span></button>
-      <button class="act" data-act="packs"><span class="sl"><span class="si" style="--c:#A2845E">📦</span>Packungsgrößen</span><span class="chev">${IC.chev}</span></button>
       ${bad ? `<button class="act" data-act="showbad"><span class="sl"><span class="si" style="--c:#FF3B30">👎</span>Zum Aussortieren</span><small>${bad}</small></button>` : ''}</div>
-      <div class="group-title">Kalorien-Tagebuch</div><div class="set">
-      <div class="it"><span class="sl"><span class="si" style="--c:#007AFF">📒</span>Tagebuch & Tracking</span><button class="switch" data-act="track-on" role="switch" aria-checked="${!!ui.track}" aria-label="Tagebuch an oder aus"><span></span></button></div>
-      ${ui.track ? `<button class="act" data-act="tab" data-tab="heute"><span class="sl"><span class="si" style="--c:#34C759">🍽️</span>Tagebuch öffnen</span><small>${esc(P.room(db, today()).text)}</small><span class="chev">${IC.chev}</span></button>` : ''}</div>
-      <p class="hint" style="margin:-12px 4px 0">Optional: einzelne Lebensmittel eintragen, Barcode scannen, Spielraum pro Tag. Deine Einträge bleiben auch ausgeschaltet erhalten.</p>
       <div class="group-title">Darstellung</div><div class="set">
       <div class="it"><span class="sl"><span class="si" style="--c:#5856D6">🎨</span>Farben</span><div class="seg" style="width:220px">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${ui.theme === v}">${l}</button>`).join('')}</div></div></div>
       <div class="group-title">Abgleich & Sicherung</div><div class="set">
       <button class="act" data-act="sync-open"><span class="sl"><span class="si" style="--c:#007AFF">🔄</span>Abgleich mit dem iPad</span><small>${SC.on ? (SC.err ? '⚠️ Problem' : '✓ ' + esc(whenText(SC.last))) : 'aus'}</small></button>
       <button class="act" data-act="backup-export"><span class="sl"><span class="si" style="--c:#34C759">📤</span>Sicherung exportieren</span><small>${ui.lastBackup ? esc(whenText(ui.lastBackup)) : ''}</small></button>
       <button class="act" data-act="backup-import"><span class="sl"><span class="si" style="--c:#FF9500">📥</span>Sicherung importieren</span><span class="chev">${IC.chev}</span></button></div>
-      <div class="set"><button class="act" data-act="setup"><span class="sl"><span class="si" style="--c:#8E8E93">📝</span>Fragebogen neu durchlaufen</span><span class="chev">${IC.chev}</span></button></div>
-      <p class="hint" style="text-align:center">Kochwerk ${VERSION}<br>${SC.on ? 'Abgleich über GitHub ist an.' : 'Die Daten liegen nur auf diesem Gerät.'}</p>`;
+      <p class="hint" style="text-align:center">Kochwerk ${VERSION} · Rezept-Bibliothek<br>${SC.on ? 'Abgleich über GitHub ist an.' : 'Die Daten liegen nur auf diesem Gerät.'}</p>`;
     return h;
   }
+
   const RANGES = { age: [12, 99], height: [120, 230], weight: [35, 250], protein: [40, 400], mealKcal: [150, 1500] };
   function onSetting(el) {
     const k = el.dataset.set;
@@ -1998,7 +2124,34 @@ Schritte:
     'ck-timer-x': b => { const t = CK.timers.find(x => x.id === b.dataset.id); if (!t) return; if (t.end <= Date.now()) { CK.timers = CK.timers.filter(x => x !== t); ckSave(); tickTimers(); } else toast('Läuft noch ' + mmss((t.end - Date.now()) / 1000)); },
     'ck-next': () => { const n = ckPlan().steps.length; CK.idx++; if (CK.idx >= n) CK.phase = 'end'; ckSave(); renderCook(); },
     'ck-prev': () => { CK.idx = Math.max(0, CK.idx - 1); ckSave(); renderCook(); },
-    'ck-finish': () => { CO.finishCooking(db, CK.week, today(), CK.sel); save(); closeCook(); toast('Guten Appetit!'); },
+    'ck-finish': () => { if (!CK.single) { CO.finishCooking(db, CK.week, today(), CK.sel); save(); } CK.phase = 'end'; closeCook(); toast('Guten Appetit!'); },
+    'ck-rate': () => { const id = CK.single; CK.phase = 'end'; closeCook(); if (id) openRate(id); },
+    'cook-one': b => openCookOne(b.dataset.id),
+    fav: b => { const id = b.dataset.id, on = !isFav(id); setLib(id, { fav: on }); toast(on ? '❤️ Zu den Favoriten' : 'Aus den Favoriten entfernt');
+      document.querySelectorAll('[data-act="fav"][data-id="' + id + '"]').forEach(x => { x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); x.textContent = on ? '❤️' : '🤍'; });
+      if (S.tab === 'fav') render(true); },
+    'col-pick': b => { CP = { id: b.dataset.id }; openSheet(colSheet); },
+    'col-t': b => { const c = b.dataset.c, cur = libOf(CP.id).cols || []; setLib(CP.id, { cols: cur.includes(c) ? cur.filter(x => x !== c) : cur.concat(c) }); refreshSheet(true); render(true); },
+    'col-add': () => { const el = $('#col-name'), v = el ? el.value.trim() : ''; if (!v) return; const cols = KW.getSetting(db, 'collections') || [];
+      if (!cols.includes(v)) KW.setSetting(db, 'collections', cols.concat(v)); if (CP) { const cur = libOf(CP.id).cols || []; if (!cur.includes(v)) setLib(CP.id, { cols: cur.concat(v) }); } else save();
+      refreshSheet(true); render(true); toast('Sammlung „' + v + '“ angelegt'); },
+    'col-new': () => { CP = null; openSheet(() => `<div class="sheet-head"><span></span><h2>Neue Sammlung</h2><button class="r" data-act="close">Abbrechen</button></div>
+      <div class="field"><label for="col-name">Name</label><input id="col-name" placeholder="z. B. Sonntags, Für Gäste, Schnell nach dem Training"></div><button class="btn" data-act="col-add">Anlegen</button>`); },
+    'col-open': b => { S.col = b.dataset.c || null; render(true); },
+    'col-del': b => { const c = b.dataset.c; confirmSheet('Sammlung löschen?', '„' + c + '“ wird entfernt. Die Rezepte bleiben in der Bibliothek.', 'Löschen', () => {
+      KW.setSetting(db, 'collections', (KW.getSetting(db, 'collections') || []).filter(x => x !== c));
+      for (const x of KW.live(db, 'lib')) if ((x.cols || []).includes(c)) KW.put(db, 'lib', Object.assign({}, x, { cols: x.cols.filter(y => y !== c) }));
+      save(); S.col = null; closeSheet(); render(); }); },
+    'kombi-from': b => { S.kBase = b.dataset.id; S.kSide = 'kartoffeln'; go({ tab: 'kombi', recipeId: null }); },
+    'kombi-open': b => { S.kBase = b.dataset.id; S.kSide = b.dataset.side; go({ tab: 'kombi', recipeId: null }); },
+    'kombi-base': b => { S.kBase = b.dataset.id; S.kSide = 'orig'; render(true); },
+    'kombi-side': b => { S.kSide = b.dataset.v; render(true); },
+    'kombi-save': () => { if (combos().some(c => c.rid === S.kBase && c.side === S.kSide)) { toast('Schon gemerkt'); return; } KW.put(db, 'combos', { id: KW.uid(), rid: S.kBase, side: S.kSide }); save(); render(true); toast('🔀 Kombi gemerkt – auch unter Favoriten'); },
+    'kombi-del': b => { KW.remove(db, 'combos', b.dataset.id); save(); render(true); },
+    'kombi-recipe': () => { const r = getRecipe(S.kBase); if (!r) return; const n = withSide(r, S.kSide), sd = SIDES.find(x => x.id === S.kSide);
+      n.id = null; n.created = KW.isoDate(); delete n.side; if (sideNote(sd)) n.note = (n.note ? n.note + '\n' : '') + sideNote(sd);
+      if (KW.findByName(db, n.name)) { toast('„' + n.name + '“ gibt es schon'); return; }
+      const nr = KW.put(db, 'recipes', n); save(); go({ tab: 'rezepte', recipeId: nr.id }); toast('Neues Rezept angelegt'); },
     // Einkauf
     'shop-tab': b => { S.shopTab = b.dataset.v; render(); },
     'shop-week': b => { S.shopOwn = true; S.shopWeek = P.addDays(S.shopWeek || defaultWeek(), +b.dataset.d); render(); },
@@ -2097,6 +2250,7 @@ Schritte:
     if (el.id === 'pq' && PK) { PK.q = el.value; const meal = PK.entryId ? db.plan[PK.entryId].meal : 'snack'; $('#pklist').innerHTML = pickList(PK.all ? KW.CATS.map(c => c.id) : P.catsFor(meal), meal); return; }
     if (el.id === 'ps' && PL) { PL.q = el.value; const q = KW.norm(PL.q); $('#pslist').innerHTML = packRows(SH3.packList(db).filter(p => !q || (p.names || [p.name]).some(n => KW.norm(n).includes(q)))); return; }
     if (el.id === 'q') { S.q = el.value; const l = $('#rlist'); if (l) l.innerHTML = recipeList(); return; }
+    if (el.id === 'l-note') { clearTimeout(el._t); el._t = setTimeout(() => setLib(el.dataset.id, { note: el.value }), 500); return; }
     if (el.id === 'im-text' && IM) { IM.text = el.value; return; }
     if (el.dataset.w && WZ) { WZ.p[el.dataset.w] = el.value; const n = $('#wnext'); if (n) n.disabled = !wValid(); return; }
     if (el.dataset.f && ED && el.closest('#sheet')) onEditorInput(el, false);
@@ -2104,6 +2258,7 @@ Schritte:
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.dataset.set) { onSetting(el); return; }
+    if (el.id === 'l-sort') { S.sort = el.value; const l = $('#rlist'); if (l) l.innerHTML = recipeList(); return; }
     if (el.id === 'bk-file' && el.files && el.files[0]) {
       el.files[0].text().then(t => { const b = Y.parseBackup(t); if (b.error) { toast(b.error); return; } BK = b; openSheet(backupSheet); });
       return;

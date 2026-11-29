@@ -3,7 +3,20 @@
 Wird nur geladen, wenn in diesem Ordner gearbeitet wird. Allgemeine Satzwerk-Regeln stehen in der CLAUDE.md im Repo-Wurzelordner.
 Wichtig beim Deploy: `CLAUDE.md` nie nach `docs/kochwerk/` kopieren.
 
-Abnehm-App ohne Tracking, alle 5 Etappen fertig (Rezepte, Tages-/Wochenplan, Einkauf, Kochsession/Boxen,
+**Ab 3.0 (Nutzerwunsch 29.11.): reine Rezept-Bibliothek** – sammeln, bewerten, Favoriten, Sammlungen, Beilagen kombinieren.
+Reiter Bibliothek (`rezepte`) · Favoriten (`fav`) · Kombinieren (`kombi`) · Mehr. Planen, Einkauf, Kochtag/Boxen und Tagebuch sind
+ausgeblendet (Code und Daten bleiben, Seiten `woche`/`einkauf`/`kochen`/`heute` sind nicht mehr verlinkt). Die Punkte weiter unten zu
+Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
+- Bilder: `art.js` (`KW.art(r)`) zeichnet aus den Zutaten ein SVG (Teller/Schüssel, Soße, Beilage, Eiweiß, Gemüse, Hintergrund
+  je Art). Nichts wird gespeichert. Farben je Art: `--c-main/-bf/-snack/-hunger/-emergency` in `style.css`.
+- Sammlung `lib` (id = Rezept-id: `fav`, `cols` = Sammlungen, `note` = eigene Notiz), Einstellung `collections` (leere Sammlungen),
+  Sammlung `combos` (`rid`, `side`). Beilagen: `SIDES`/`withSide` in `app.js`: die Sättigungsbeilage (`isStarch`) wird ersetzt,
+  mit gleichen kcal wie die Original-Beilage, Gemüse-Beilagen mit fester Menge. „Als Rezept anlegen“ macht daraus ein eigenes Rezept.
+- Rezeptseite: großes Bild, Herz, Sammlung, „Jetzt kochen“ (`openCookOne`: Kochmodus Schritt für Schritt für ein Rezept),
+  Bewertung, Notiz, „Beilage tauschen“, Portionsgröße.
+- Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.
+
+Früher: Abnehm-App ohne Tracking, alle 5 Etappen fertig (Rezepte, Tages-/Wochenplan, Einkauf, Kochsession/Boxen,
 Abgleich iPad über privates GitHub-Repo + Export/Import). Bei größeren Änderungen erst kurz den Plan zeigen.
 - Satzwerk dafür nie anfassen. Speicher nur mit Präfix `kochwerk_`. Keine Fotos speichern.
 - Deploy: Dateien aus `kochwerk/` (inkl. `vendor/`) nach `docs/kochwerk/` kopieren (ohne `test.js`, `IMPORT-FORMAT.md`),

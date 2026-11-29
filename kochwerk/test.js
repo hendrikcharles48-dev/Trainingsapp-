@@ -464,6 +464,16 @@ eq('Packung 1 Stück', KW.parsePack('Packung 1 Stück').pack, { kind: 'Stück', 
   eq('Ohne Schalter: abwechslungsreich', new Set(P.weekEntries(O2, W).map(e => e.recipeId)).size > 1, true);
 }
 
+// Gezeichnete Rezeptbilder
+{
+  const art = require('./art.js');
+  const pk = KW.parseRecipes(fs.readFileSync(path.join(__dirname, 'rezepte-paket.txt'), 'utf8')).map(x => x.recipe);
+  eq('Bild für jedes Rezept', pk.filter(r => !/^<svg[\s\S]*<\/svg>$/.test(art(r))).map(r => r.name), []);
+  eq('Bild ist pro Rezept gleich', art(pk[0]) === art(pk[0]), true);
+  const a = art.analyse(pk.find(r => /Curry-Hähnchen mit TK/.test(r.name)));
+  eq('Curry: orange Soße, Hähnchen erkannt', [a.sauce, a.rest.includes('chicken')], ['curry', true]);
+}
+
 // ---------- Tagebuch (track.js) ----------
 {
   const T = require('./track.js');
