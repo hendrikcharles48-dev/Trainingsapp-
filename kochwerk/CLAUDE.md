@@ -24,11 +24,16 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
   Mitgelieferte Dateien – nichts wird in den Nutzerdaten gespeichert. Quelle ist klein (~170 px pro Bild), daher etwas unscharf.
 - Rezeptseite: großes Bild, Herz, Sammlung, „Jetzt kochen“ (`openCookOne`: Kochmodus Schritt für Schritt für ein Rezept),
   Bewertung, Notiz, „Beilage tauschen“, Portionsgröße.
+- Eigene Fotos ERLAUBT (Nutzer 29.11.: „Doch Fotos erlauben“, hebt „Keine Fotos speichern“ für Rezeptfotos auf):
+  📷 auf dem Rezeptbild bzw. Reiter Mehr → Foto. Verkleinert (max. 1200 px, JPEG) in IndexedDB `kochwerk_fotos` (Schlüssel
+  `<rezeptId>_<v>`), Hinweis in Sammlung `photos` ({id, v}, wird normal abgeglichen). Datei beim Abgleich nach
+  `kochwerk-fotos/<id>_<v>.jpg` im privaten Repo (`syncPhotos`, hochgeladene Schlüssel lokal in `kochwerk_fotos_up`).
+  Eigenes Foto hat Vorrang vor `img/`-Foto und Zeichnung. Fotos sind nicht in der Sicherungsdatei.
 - Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.
 
 Früher: Abnehm-App ohne Tracking, alle 5 Etappen fertig (Rezepte, Tages-/Wochenplan, Einkauf, Kochsession/Boxen,
 Abgleich iPad über privates GitHub-Repo + Export/Import). Bei größeren Änderungen erst kurz den Plan zeigen.
-- Satzwerk dafür nie anfassen. Speicher nur mit Präfix `kochwerk_`. Keine Fotos speichern.
+- Satzwerk dafür nie anfassen. Speicher nur mit Präfix `kochwerk_`. (Fotos: siehe oben, Rezeptfotos erlaubt.)
 - Deploy: Dateien aus `kochwerk/` (inkl. `vendor/`) nach `docs/kochwerk/` kopieren (ohne `test.js`, `IMPORT-FORMAT.md`),
   `CACHE` in `kochwerk/sw.js` hochzählen. Tests: `node kochwerk/test.js`.
 - Import-Format: `kochwerk/IMPORT-FORMAT.md`, passt zum Chat-Skill „kochwerk-rezept“. Format nur zusammen ändern.

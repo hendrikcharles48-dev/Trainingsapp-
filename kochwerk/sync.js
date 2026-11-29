@@ -117,5 +117,5 @@
     return { data: KW.upgrade(d), exported: j.exported || null, recipes: KW.live(KW.upgrade(d), 'recipes').length };
   }
 
-  return { FILE, b64encode, b64decode, cleanRepo, test, syncOnce, accessCode, parseAccess, exportText, parseBackup };
+  return { FILE, client, b64encode, b64decode, cleanRepo, test, syncOnce, accessCode, parseAccess, exportText, parseBackup };
 });

@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '3.2';
+  const VERSION = '3.3';
 
   // ---------- Speicher ----------
   function load() {
@@ -939,6 +939,7 @@
         if (manual === true) toast(res.error);
       }
       saveSync();
+      if (res.ok) syncPhotos();
       if (S.tab === 'mehr' && !SH && !WZ && !CK) render(true);
       if (SH && SH.fn === syncSheet) refreshSheet(true);
       return res;
@@ -1251,7 +1252,80 @@
   }
   // Bild: Foto aus img/ (wenn vorhanden), sonst gezeichnet. Kombis und eigene Rezepte bekommen die Zeichnung.
   const PHOTO = new Set(KW.PHOTOS || []);
-  const photoOf = r => { const sl = r && r.name ? KW.norm(r.name).replace(/ /g, '-') : ''; return !r.kit && !r.side && PHOTO.has(sl) ? 'img/' + sl + '.jpg' : null; };
+  const userPhoto = r => { const m = r && r.id && db.photos && db.photos[r.id]; return m && !m.del && PURL[r.id] && PURL[r.id].v === m.v ? PURL[r.id].url : null; };
+  const photoOf = r => { if (!r || r.kit || r.side) return null; const u = userPhoto(r); if (u) return u; const sl = r.name ? KW.norm(r.name).replace(/ /g, '-') : ''; return PHOTO.has(sl) ? 'img/' + sl + '.jpg' : null; };
+
+  // ---------- Eigene Fotos (Nutzerwunsch 29.11.: Fotos erlauben) ----------
+  // Bild liegt verkleinert in IndexedDB „kochwerk_fotos“ (Schlüssel <Rezept-id>_<v>), Hinweis darauf in der Sammlung `photos`
+  // ({id: Rezept-id, v}), damit das andere Gerät weiß, dass es ein Foto gibt. Die Datei selbst geht beim Abgleich nach
+  // kochwerk-fotos/<id>_<v>.jpg im privaten Repo.
+  const PURL = {};
+  let fdbP = null;
+  function fdb() {
+    if (!fdbP) fdbP = new Promise((ok, no) => { try { const q = indexedDB.open('kochwerk_fotos', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); } catch (e) { no(e); } });
+    return fdbP;
+  }
+  async function fop(mode, fn) { const d = await fdb(); return new Promise(ok => { try { const q = fn(d.transaction('p', mode).objectStore('p')); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); } catch (e) { ok(null); } }); }
+  const fget = k => fop('readonly', s => s.get(k)), fput = (k, v) => fop('readwrite', s => s.put(v, k)), fdel = k => fop('readwrite', s => s.delete(k));
+  const pkey = m => m.id + '_' + m.v;
+  async function loadPhotos() {
+    let changed = false;
+    for (const m of KW.live(db, 'photos')) {
+      if (PURL[m.id] && PURL[m.id].v === m.v) continue;
+      const b = await fget(pkey(m)).catch(() => null);
+      if (b) { if (PURL[m.id]) URL.revokeObjectURL(PURL[m.id].url); PURL[m.id] = { v: m.v, url: URL.createObjectURL(b) }; changed = true; }
+    }
+    if (changed && !SH && !WZ && !CK) render(true);
+  }
+  // Auf höchstens 1200 px verkleinern, als JPEG
+  function shrink(file) {
+    return new Promise((ok, no) => {
+      const u = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+        c.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/jpeg', 0.82);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); no(new Error('img')); };
+      img.src = u;
+    });
+  }
+  let PHID = null;
+  async function onPhotoFile(file) {
+    const id = PHID; PHID = null;
+    if (!id || !file) return;
+    try {
+      const b = await shrink(file), v = KW.uid();
+      const old = db.photos && db.photos[id];
+      await fput(id + '_' + v, b);
+      if (old && !old.del) fdel(pkey(old));
+      KW.put(db, 'photos', { id, v }); save();
+      PURL[id] = { v, url: URL.createObjectURL(b) }; render(true); toast('📷 Foto gespeichert');
+    } catch (e) { toast('Das Foto konnte nicht gelesen werden'); }
+  }
+  async function blobB64(b) { return new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(b); }); }
+  const UPKEY = 'kochwerk_fotos_up';
+  async function syncPhotos() {
+    if (!SC.on || !window.indexedDB) return;
+    const gh = Y.client(SC), repo = Y.cleanRepo(SC.repo);
+    let up; try { up = new Set(JSON.parse(localStorage.getItem(UPKEY) || '[]')); } catch (e) { up = new Set(); }
+    for (const m of KW.live(db, 'photos')) {
+      const k = pkey(m), path = '/repos/' + repo + '/contents/kochwerk-fotos/' + k + '.jpg';
+      try {
+        const b = await fget(k);
+        if (b && !up.has(k)) {
+          const r = await gh(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Kochwerk: Foto', content: await blobB64(b) }) });
+          if (r.ok || r.status === 422) up.add(k);
+        } else if (!b) {
+          const r = await gh(path, { headers: { Accept: 'application/vnd.github.raw+json' } });
+          if (r.ok) { await fput(k, await r.blob()); up.add(k); }
+        }
+      } catch (e) { /* offline: beim nächsten Mal */ }
+    }
+    try { localStorage.setItem(UPKEY, JSON.stringify([...up])); } catch (e) { /* egal */ }
+    loadPhotos();
+  }
   const artOf = (r, opt) => { const ph = photoOf(r); if (ph) return `<img class="photo" src="${ph}" alt="" loading="lazy" decoding="async">`; try { return KW.art(r, opt); } catch (e) { return ''; } };
   const CAT_TAG = { main: 'Hauptgericht', snack: 'Snack', hunger: 'Hungersnack', emergency: 'Notfall' };
   const tagOf = r => P.isBreakfast(r) && r.cat === 'main' ? ['bf', 'Frühstück'] : [r.cat, CAT_TAG[r.cat] || 'Rezept'];
@@ -1389,7 +1463,8 @@
     let h = backBtn(backLabel('Bibliothek'));
     h += `<div class="hero" data-cat="${tc}">${artOf(r, { hero: true })}
       <button class="hero-fav${L.fav ? ' on' : ''}" data-act="fav" data-id="${r.id}" aria-pressed="${!!L.fav}" aria-label="Favorit">${L.fav ? '❤️' : '🤍'}</button>
-      <span class="rc-tag t-${tc}">${esc(tl)}</span>${rateBadge(rs)}</div>
+      <span class="rc-tag t-${tc}">${esc(tl)}</span>${rateBadge(rs)}
+      <button class="hero-cam" data-act="photo-pick" data-id="${r.id}" aria-label="Eigenes Foto">📷</button></div>
       <div class="rhead"><h1>${esc(r.name)}</h1>
       <div class="facts"><span class="fact">🍽️ ${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Port.'}</span>${r.time ? `<span class="fact">⏱️ ${f0(r.time)} min</span>` : ''}${r.mc ? '<span class="fact mc">🤖 MC</span>' : ''}
       <span class="fact">🧊 ${fNum(r.keepDays)} T.</span>${r.freeze ? '<span class="fact">❄️</span>' : ''}${(L.cols || []).map(c => `<span class="colpill">📁 ${esc(c)}</span>`).join('')}</div></div>
@@ -1418,6 +1493,7 @@
         <p class="hint" style="margin:0">${fNum(r.portions)} ${r.portions === 1 ? 'Portion' : 'Portionen'} à ${f0(t.g)} g. Dieselben Zutaten auf weniger oder mehr Portionen verteilen:</p>
         <div class="btnrow">${big ? `<button class="btn tint" data-act="r-port" data-id="${r.id}" data-d="-1">Größer<small>${fNum(r.portions - 1)} × ${f0(big.g)} g · ${f0(big.kcal)} kcal</small></button>` : ''}
         <button class="btn plain" data-act="r-port" data-id="${r.id}" data-d="1">Kleiner<small>${fNum(r.portions + 1)} × ${f0(small.g)} g · ${f0(small.kcal)} kcal</small></button></div></div>`;
+      h += `<div class="card"><span class="lbl">Foto</span><div class="btnrow" style="margin-top:8px"><button class="btn tint" data-act="photo-pick" data-id="${r.id}">📷 ${userPhoto(r) ? 'Anderes Foto' : 'Eigenes Foto'}</button>${userPhoto(r) ? `<button class="btn plain" data-act="photo-del" data-id="${r.id}">Entfernen</button>` : ''}</div></div>`;
       h += `<div class="btns"><button class="btn tint" data-act="edit" data-id="${r.id}">Bearbeiten</button>
         <button class="btn plain" data-act="share" data-id="${r.id}">Als Text teilen</button>
         <button class="btn danger" data-act="del" data-id="${r.id}">Rezept löschen</button></div>`;
@@ -2177,6 +2253,8 @@ Schritte:
       if (KW.findByName(db, n.name)) { toast('„' + n.name + '“ gibt es schon'); return; }
       const nr = KW.put(db, 'recipes', n); save(); go({ tab: 'rezepte', recipeId: nr.id }); toast('Als Rezept für 2 Portionen angelegt'); },
     'kit-open': b => { const c = db.combos[b.dataset.id]; if (!c || !c.kit) return; S.kMode = 'kit'; S.kit = Object.assign({}, c.kit); go({ tab: 'kombi', recipeId: null }); },
+    'photo-pick': b => { PHID = b.dataset.id; const el = $('#photo-file'); el.value = ''; el.click(); },
+    'photo-del': b => { const id = b.dataset.id, m = db.photos && db.photos[id]; if (m && !m.del) fdel(pkey(m)); KW.remove(db, 'photos', id); if (PURL[id]) { URL.revokeObjectURL(PURL[id].url); delete PURL[id]; } save(); render(true); toast('Foto entfernt'); },
     'r-tab': b => { S.rTab = b.dataset.v; render(true); },
     'kombi-base': b => { S.kBase = b.dataset.id; S.kSide = 'orig'; render(true); },
     'kombi-side': b => { S.kSide = b.dataset.v; render(true); },
@@ -2292,6 +2370,7 @@ Schritte:
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.dataset.set) { onSetting(el); return; }
+    if (el.id === 'photo-file') { onPhotoFile(el.files && el.files[0]); return; }
     if (el.id === 'l-sort') { S.sort = el.value; const l = $('#rlist'); if (l) l.innerHTML = recipeList(); return; }
     if (el.id === 'bk-file' && el.files && el.files[0]) {
       el.files[0].text().then(t => { const b = Y.parseBackup(t); if (b.error) { toast(b.error); return; } BK = b; openSheet(backupSheet); });
@@ -2323,6 +2402,7 @@ Schritte:
   if (!KW.getSetting(db, 'setupDone')) openSetup(); else askRating();
   if (SC.on) runSync('quiet');
   checkPaket();
+  loadPhotos();
   addEventListener('online', () => { if (SC.on) runSync('quiet'); });
   // Zurück in die App (z. B. am nächsten Tag): Heute neu zeichnen und einmal nach dem letzten Gericht fragen
   let lastDay = today();
