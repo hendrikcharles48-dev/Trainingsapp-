@@ -30,7 +30,7 @@
       };
     }).filter(e => e.sets.length);
     const end = w.ts || Date.parse(w.date + 'T18:00:00');
-    const p = { id: String(w.id), date: w.date, start: w.dur ? end - w.dur * 1000 : null, end, name: w.name || '', source: 'satzwerk', exercises };
+    const p = { id: String(w.id), date: w.date, start: w.dur > 0 && w.dur <= 5 * 3600 ? end - w.dur * 1000 : null, end, name: w.name || '', source: 'satzwerk', exercises };
     p.sig = hash(JSON.stringify(p));
     return p;
   }

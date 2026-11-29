@@ -70,7 +70,7 @@ function facts(f, summaryF, checkF) {
   const out = {
     today: iso(new Date()), appVersion: b.appVersion, exported: b.exported, goal: (p.answers || {}).goal, recomp: E.isCut(p), name: (p.answers || {}).name || null,
     plan: plan ? { id: plan.id, name: plan.name, custom: !!plan.custom, edited: !!plan.edited, auto: !plan.custom && !plan.edited, days: plan.days.length, meso: plan.meso, mesoWeek: E.mesoWeek(plan), forceDeload: !!plan.forceDeload, loc } : null,
-    week: { sessions: wk.length, prevSessions: prev.length, planned: plan ? plan.days.length : null, list: wk.map(w => ({ date: w.date, name: w.name, min: Math.round((w.dur || 0) / 60), rating: w.rating || null, prs: (w.prs || []).length })) },
+    week: { sessions: wk.length, prevSessions: prev.length, planned: plan ? plan.days.length : null, list: wk.map(w => ({ date: w.date, name: w.name, min: (w.dur > 0 && w.dur <= 5 * 3600 ? Math.round(w.dur / 60) : null), rating: w.rating || null, prs: (w.prs || []).length })) },
     totalWorkouts: ws.length, lastWorkout: ws.length ? ws[ws.length - 1].date : null,
     muscles, slots, rir, weight,
     checkins: (p.checkins || []).slice(-3), sportDays: p.sportDays || [],

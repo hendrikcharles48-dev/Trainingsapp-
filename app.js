@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.31.0';
+  const APP_VERSION = '3.32.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -400,7 +400,8 @@
   }
   function estMinutes(day, loc, prof, pl) { return trainTime(slotItems(day, loc, prof, pl)).total; }
   function dateDE(iso, opts) { const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso); return d.toLocaleDateString('de-DE', opts || { weekday: 'short', day: 'numeric', month: 'short' }); }
-  function durTxt(sec) { const m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
+  const durOk = sec => sec > 0 && sec <= 5 * 3600; // 3.32: länger = Training nicht beendet → Dauer zählt nirgends
+  function durTxt(sec) { if (!durOk(sec)) return '–'; const m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
   function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   function rirLabel(r, ex) {
     if (ex && ex.kind === 'hold') return r * 3 >= 15 ? '15+ s' : (r * 3) + ' s';
@@ -882,7 +883,7 @@
     const sets = W.reduce((t, w) => t + w.exercises.reduce((u, e) => u + e.sets.length, 0), 0);
     const prs = W.reduce((t, w) => t + ((w.prs || []).length), 0);
     const vol = W.reduce((t, w) => t + (w.vol || 0), 0);
-    const early = W.some(w => new Date((w.ts || 0) - (w.dur || 0) * 1000).getHours() < 8);
+    const early = W.some(w => new Date((w.ts || 0) - (durOk(w.dur) ? w.dur : 0) * 1000).getHours() < 8);
     const skill = W.some(w => w.exercises.some(e => { const x = getEx(e.exId); return x && x.role === 's'; }));
     const both = new Set(W.map(w => w.loc)).size > 1;
     const streak = weeksStreak();
@@ -1514,6 +1515,16 @@
   }
   /* Volumen lernen (3.19): einmal pro Woche für die aktiven Pläne (je Ort) – Ziele je Muskel + Reserve, dann schrittweise
      ausgleichen (höchstens ±2 Sätze je Muskel). Vorher Sicherung, Karte auf Heute mit Rückgängig. Deload-Woche: nichts ändern. */
+  // 3.32 (Nutzerwunsch 29.11.: „lass meine Pläne so“): nach dem Ausgleich nur Zuwächse behalten – gestrichene, getauschte oder gekürzte Übungen kommen zurück
+  function growOnly(pl, origDays) {
+    const out = []; const by = P().planBy || {}; const loc = pl.place || Object.keys(by).find(l => by[l] === pl.id) || defLoc(); const nm = sl => { const id = sl.ex[loc] || Object.values(sl.ex || {}).find(Boolean); const e = id && getEx(id); return e ? e.name : 'Übung'; };
+    pl.days = pl.days.map(d => { const od = origDays.find(x => x.id === d.id); if (!od) return d;
+      const slots = od.slots.map(os => { const ns = d.slots.find(s => s.id === os.id); if (!ns || JSON.stringify(ns.ex) !== JSON.stringify(os.ex)) return os;
+        if (ns.sets > os.sets) { out.push('+' + (ns.sets - os.sets) + (ns.sets - os.sets > 1 ? ' Sätze ' : ' Satz ') + nm(ns) + ' (' + d.name + ')'); return ns; } return Object.assign({}, ns, { sets: os.sets }); });
+      for (const ns of d.slots) if (!od.slots.some(o => o.id === ns.id)) { slots.push(ns); out.push('Neu: ' + nm(ns) + ', ' + ns.sets + ' Sätze (' + d.name + ')'); }
+      return Object.assign({}, d, { slots }); });
+    return out;
+  }
   function learnPlan(pl, opts) {
     opts = opts || {}; const pr = P(); const L = pl.learn = pl.learn || { auto: true };
     const wk = E.todayISO(E.startOfWeek());
@@ -1531,7 +1542,8 @@
       if (!autoDays.length) ch = [];
       else {
         if (autoDays.length < pl.days.length) { const other = E.planVolume(Object.assign({}, pl, { days: pl.days.filter(d => d.noAuto) }), pr, pl.place || undefined).week; for (const m in Ts) Ts[m] = Math.max(0, Ts[m] - other[m]); }
-        ch = E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1 });
+        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1 });
+        ch = growOnly(pl, undo.days);
       }
     }
     const all = tCh.concat(r.rir !== r.rirWas ? [r.rir > r.rirWas ? 'Reserve +1 Wdh. – mehr Puffer zum Erholen' : 'Reserve wieder normal'] : [], ch);
@@ -1559,7 +1571,7 @@
       if (rep) L.rep = rep;
       if (E.weekInfo(pl, pr).deload) { L.wk = forWk; any = true; continue; }
       if (!snap) { Backup.snapshot('vor-volumen'); snap = true; }
-      if (adjMode() === 'confirm') stagePlan(pl, rep, forWk); else { learnPlan(pl); if (L.last) L.last.rep = rep; } L.wk = forWk; any = true;
+      stagePlan(pl, rep, forWk); L.wk = forWk; any = true; // 3.32: Plan-Änderungen immer als Frage (auch im Modus „Vollautomatisch“)
     }
     if (any) { Store.saveProfile(true); render(); }
   }
@@ -1590,7 +1602,7 @@
     const setsOf = w => (w.exercises || []).reduce((t, e) => t + (e.sets || []).filter(s => s.done !== false).length, 0);
     const sum = (L, f) => L.reduce((t, w) => t + f(w), 0);
     const kp = (lbl, a, b, unit) => { const d = a - b; const dt = !prev.length || (lbl === 'Minuten' && !b) ? '' : d === 0 ? '= gleich' : (d > 0 ? '↑ +' : '↓ −') + fmt(Math.abs(d), 0); return `<div class="rkpi"><b>${fmt(a, 0)}${unit || ''}</b><span>${lbl}</span><i>${dt}</i></div>`; };
-    const dur = w => (w.dur > 0 && w.dur < 5 * 3600 ? w.dur / 60 : 0);
+    const dur = w => (durOk(w.dur) ? w.dur / 60 : 0);
     const prsN = w => Array.isArray(w.prs) ? w.prs.length : +w.prs || 0;
     const kpis = `<div class="rkpis">${kp('Trainings', cur.length, prev.length)}${kp('Sätze', sum(cur, setsOf), sum(prev, setsOf))}${kp('Rekorde', sum(cur, prsN), sum(prev, prsN))}${kp('Minuten', sum(cur, dur), sum(prev, dur))}</div>`;
     // Muskeln: Sätze gegen Ziel
