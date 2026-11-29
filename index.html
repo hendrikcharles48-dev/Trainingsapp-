@@ -738,6 +738,34 @@ button.card{border:1px solid var(--line);color:inherit;font:inherit;cursor:point
 
 /* 3.27.5: Favoriten-Stern nicht mehr auf dem Übungsbild, sondern rechts neben den Muskeln */
 .favbtn.inl{position:static;flex:none;width:44px;height:44px;font-size:21px}
+
+/* 3.30: Wochenbericht als Tabellen */
+.rhead{font:700 12px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.rkpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.rkpi{background:var(--surface2);border-radius:18px;padding:10px 8px;min-width:0;text-align:center}
+.rkpi b{display:block;font:800 22px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.rkpi span{display:block;font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.rkpi i{display:block;font-style:normal;font-size:11px;font-weight:700;color:var(--accent);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtab{display:flex;flex-direction:column;background:var(--surface2);border-radius:20px;overflow:hidden}
+.rrow{display:grid;align-items:center;gap:10px;padding:10px 14px;position:relative}
+.rrow+.rrow::before{content:"";position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--line)}
+.rrow.rm{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto}
+.rrow.rm .rs{grid-column:1 / -1;font-size:11px;color:var(--muted);font-weight:700;margin-top:-6px}
+.rrow.rm.low .rs{color:var(--highlight)}
+.rn{font-weight:700;font-size:14px;min-width:0}
+.rbarw{height:8px;border-radius:99px;background:var(--navy2);overflow:hidden}
+.rbarw i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.rrow.low .rbarw i{background:var(--muted)}
+.rv{font:700 13px var(--display);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.rrow.re{grid-template-columns:minmax(0,1fr) auto}
+.rl{min-width:0}.rsub{font-size:12px;color:var(--muted)}
+.rr2{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:3px;min-width:0}
+.rr2 b{font:800 14px var(--display);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rtag{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
+.rtag.up{color:var(--highlight)}.rtag.dn{color:var(--ink2)}
+.rfw{font-size:13px;color:var(--ink2);background:var(--navy);border-radius:16px;padding:10px 14px}
+.rpoints .li{display:flex;gap:10px;align-items:flex-start}
+.rdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:6px}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>

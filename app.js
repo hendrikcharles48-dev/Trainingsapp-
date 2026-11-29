@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.29.0';
+  const APP_VERSION = '3.30.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -1562,6 +1562,44 @@
     return `<div class="card flat stack" style="gap:6px"><b>${esc(pd.plan)}</b><ul class="difflist">${pd.ch.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
       ${pd.no ? '<div class="small muted">Abgelehnt – Plan bleibt</div>' : `<div class="row"><button class="btn primary grow" data-a="volAccept" data-id="${pl.id}">Übernehmen</button><button class="btn grow" data-a="volReject" data-id="${pl.id}">Nein</button></div>`}</div>`;
   }
+  /* 3.30 (Nutzerwunsch 29.11.): Wochenbericht als Tabellen – Zahlen rechnet die App aus deinen Trainings der Berichtswoche (id „JJJJ-Www“), die Texte bleiben vom Trainer */
+  function coachWeek(id) {
+    const m = /^(\d{4})-W(\d{1,2})$/.exec(id || ''); if (!m) return null;
+    const j4 = new Date(Date.UTC(+m[1], 0, 4)); const mon = new Date(j4.getTime() - ((j4.getUTCDay() + 6) % 7) * 864e5 + (+m[2] - 1) * 7 * 864e5);
+    const iso = d => d.toISOString().slice(0, 10); const add = n => new Date(mon.getTime() + n * 864e5);
+    return { w: +m[2], from: iso(mon), to: iso(add(6)), pFrom: iso(add(-7)), pTo: iso(add(-1)), dm: d => d.slice(8, 10).replace(/^0/, '') + '.' + d.slice(5, 7).replace(/^0/, '') + '.' };
+  }
+  function coachTables(c) {
+    const wk = coachWeek(c.id); if (!wk) return '';
+    const inR = (w, a, b) => w.date >= a && w.date <= b;
+    const cur = st.workouts.filter(w => inR(w, wk.from, wk.to)), prev = st.workouts.filter(w => inR(w, wk.pFrom, wk.pTo)), before = st.workouts.filter(w => w.date < wk.from);
+    if (!cur.length) return `<div class="small muted">In dieser Woche (${wk.dm(wk.from)}–${wk.dm(wk.to)}) sind keine Trainings gespeichert.</div>`;
+    const setsOf = w => (w.exercises || []).reduce((t, e) => t + (e.sets || []).filter(s => s.done !== false).length, 0);
+    const sum = (L, f) => L.reduce((t, w) => t + f(w), 0);
+    const kp = (lbl, a, b, unit) => { const d = a - b; const dt = !prev.length || (lbl === 'Minuten' && !b) ? '' : d === 0 ? '= gleich' : (d > 0 ? '↑ +' : '↓ −') + fmt(Math.abs(d), 0); return `<div class="rkpi"><b>${fmt(a, 0)}${unit || ''}</b><span>${lbl}</span><i>${dt}</i></div>`; };
+    const dur = w => (w.dur > 0 && w.dur < 5 * 3600 ? w.dur / 60 : 0);
+    const prsN = w => Array.isArray(w.prs) ? w.prs.length : +w.prs || 0;
+    const kpis = `<div class="rkpis">${kp('Trainings', cur.length, prev.length)}${kp('Sätze', sum(cur, setsOf), sum(prev, setsOf))}${kp('Rekorde', sum(cur, prsN), sum(prev, prsN))}${kp('Minuten', sum(cur, dur), sum(prev, dur))}</div>`;
+    // Muskeln: Sätze gegen Ziel
+    const T = E.volTargets(P(), plan()) || {}; const got = E.weeklyMuscleSets(cur, wk.from);
+    const rows = Object.keys(T).filter(k => T[k] > 0 && D.MUSCLES[k]).map(k => { const s = Math.round((got[k] || 0) * 2) / 2, t = T[k]; const r = s / t; return { k, s, t, r, st: r < 0.8 ? 0 : r > 1.25 ? 2 : 1 }; })
+      .sort((a, b) => a.st === 0 && b.st === 0 ? a.r - b.r : (a.st === 0 ? -1 : b.st === 0 ? 1 : a.st - b.st || b.r - a.r));
+    const STX = ['zu wenig', 'im Ziel', 'viel'];
+    const mus = `<div class="lbl">Muskeln · Sätze gegen Ziel</div><div class="rtab">${rows.map(x => `<div class="rrow rm ${x.st === 0 ? 'low' : ''}"><div class="rn ell">${esc(D.MUSCLES[x.k])}</div><div class="rbarw"><i style="width:${Math.min(100, Math.round(x.r * 100))}%"></i></div><div class="rv">${fmt(x.s, 1)} / ${fmt(x.t, 0)}</div><div class="rs">${STX[x.st]}</div></div>`).join('')}</div>`;
+    // Übungen: beste Satzleistung diese Woche gegen vorher
+    const bw = E.bodyweight(P()); const top = new Map();
+    const setTxt = (ex, s) => ex.kind === 'hold' || ex.kind === 'int' ? fmt(s.sec, 0) + ' s' : ex.kind === 'bw' && !(ex.bwf > 0) ? fmt(s.reps, 0) + ' Wdh.' : (s.w ? fmt(s.w) + ' kg × ' : '') + fmt(s.reps, 0);
+    const bestSet = (ex, L) => { let b = null, v = 0; for (const w of L) for (const e of w.exercises || []) if (e.exId === ex.id) for (const s of e.sets || []) { const sc = E.setScore(ex, s, w.bw || bw); if (sc > v) { v = sc; b = s; } } return b ? { s: b, v } : null; };
+    for (const w of cur) for (const e of w.exercises || []) if (!top.has(e.exId)) top.set(e.exId, getEx(e.exId));
+    const ex = [...top.values()].filter(Boolean).map(x => { const a = bestSet(x, cur), b = bestSet(x, before); return { x, a, b }; }).filter(r => r.a).slice(0, 12);
+    const exs = ex.length ? `<div class="lbl">Übungen · beste Leistung</div><div class="rtab">${ex.map(r => { const d = !r.b ? 'neu' : r.a.v > r.b.v * 1.01 ? 'up' : r.a.v < r.b.v * 0.99 ? 'down' : 'same';
+      const tag = d === 'neu' ? '<span class="rtag">neu</span>' : d === 'up' ? '<span class="rtag up">↑ Rekord</span>' : d === 'down' ? '<span class="rtag dn">↓ schwächer</span>' : '<span class="rtag">= gleich</span>';
+      return `<div class="rrow re"><div class="rl"><div class="rn ell">${esc(r.x.name)}</div><div class="rsub ell">${r.b ? 'bisher ' + esc(setTxt(r.x, r.b.s)) : 'zum ersten Mal'}</div></div><div class="rr2"><b>${esc(setTxt(r.x, r.a.s))}</b>${tag}</div></div>`; }).join('')}</div>` : '';
+    // Formwerk: Erholung der letzten 7 Tage
+    const vs = FW.volSignals(); const w0 = vs && vs.weeks && vs.weeks[0], w1 = vs && vs.weeks && vs.weeks[1];
+    const fw = w0 && w0.avg != null ? `<div class="rfw"><b>Erholung Ø ${fmt(w0.avg, 0)} %</b> in den letzten 7 Tagen${w1 && w1.avg != null ? ` (davor ${fmt(w1.avg, 0)} %)` : ''}${w0.bad ? ` · ${w0.bad} Tage gelb/rot` : ''}</div>` : '';
+    return `<div class="rhead">Woche ${wk.w} · ${wk.dm(wk.from)}–${wk.dm(wk.to)}</div>${kpis}${mus}${exs}${fw}`;
+  }
   function volReport(repId) {
     const pend = (P().plans || []).filter(x => x.learn && x.learn.pending && x.learn.pending.rep === repId);
     if (pend.length) return `<div class="lbl">Volumen für nächste Woche – bitte bestätigen</div>${pend.map(volPendingHTML).join('')}<div class="small muted">Gelernt aus deiner Kraftentwicklung und deiner Erholung (Formwerk). Vor dem Übernehmen wird gesichert.</div>`;
@@ -1849,7 +1887,8 @@
           : `<div class="row"><button class="btn primary grow" data-a="coachYes" data-id="${esc(a.id)}">Übernehmen</button><button class="btn grow" data-a="coachNo" data-id="${esc(a.id)}">Nein</button></div>`}</div>`; }).join('');
       return `<div class="stack"><div><div class="eyebrow">Wochenbericht · ${esc(c.id)}</div><h2>${esc(c.title)}</h2></div>
         <div>${esc(c.summary)}</div>
-        ${(c.points || []).length ? `<div class="list">${c.points.map(p => `<div class="li"><div class="grow"><b>${esc(p.t)}</b>${p.d ? `<div class="small muted">${esc(p.d)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
+        ${coachTables(c)}
+        ${(c.points || []).length ? `<div class="lbl">Worauf du achten solltest</div><div class="list rpoints">${c.points.map(p => `<div class="li"><span class="rdot"></span><div class="grow"><b>${esc(p.t)}</b>${p.d ? `<div class="small muted">${esc(p.d)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
         ${volReport(c.id)}
         ${act ? `<div class="lbl">Vorschläge für den Plan</div>${act}<div class="small muted">Vor jeder Änderung legt die App eine Sicherung an.</div>` : ''}
         ${pendingCustom().length ? `<div class="lbl">Neue feste Übungen – bitte prüfen</div>${pendingCustom().map(x => `<button class="card flat row" style="width:100%;text-align:left;gap:10px" data-a="cxReady" data-id="${x.c.id}">${thumb(x.b)}<div class="grow" style="min-width:0"><b class="ell">${esc(x.b.name)}</b><div class="small muted ell">aus „${esc(x.c.name)}“</div></div><span class="chev">${I.chev}</span></button>`).join('')}` : (c.built || []).length ? `<div class="small muted">Neu eingebaut: ${c.built.map(esc).join(', ')}</div>` : ''}
