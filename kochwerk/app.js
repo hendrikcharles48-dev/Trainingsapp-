@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '3.3';
+  const VERSION = '3.4';
 
   // ---------- Speicher ----------
   function load() {
@@ -64,8 +64,20 @@
     const cur = TAB_OF[S.tab] || S.tab;
     document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === cur ? 'page' : 'false'));
     window.scrollTo(0, typeof keepScroll === 'number' ? keepScroll : keepScroll ? y : 0);
+    alignChips();
     navTitle();
   }
+  // Baukasten: gewählte Komponente in jeder Reihe an den Anfang schieben (bei Zufall sieht man alles untereinander)
+  function alignChips() {
+    document.querySelectorAll('#view .kchips').forEach(row => {
+      const on = row.querySelector('[aria-pressed="true"]');
+      if (!on) return;
+      const x = Math.max(0, on.offsetLeft - row.offsetLeft - 16);
+      try { row.scrollTo({ left: x, behavior: ALIGN_SMOOTH ? 'smooth' : 'auto' }); } catch (e) { row.scrollLeft = x; }
+    });
+    ALIGN_SMOOTH = false;
+  }
+  let ALIGN_SMOOTH = false;
   // Kompakte Titelleiste wie bei iOS, sobald der große Titel weggescrollt ist
   function navTitle() {
     const nb = $('#navbar'), h1 = document.querySelector('#view .top h1');
@@ -1544,7 +1556,7 @@
   const KIT_DEF = { p: 'hack', b: 'kartoffeln', g: 'brokkoli', s: 'tomate' };
   function kitView() {
     const CP = KW.COMP, sel = S.kit = Object.assign({}, KIT_DEF, S.kit || {});
-    const r = CP.build(sel, 1), t = KW.recipeTotals(r).portion;
+    const n = S.kitN || 1, r = CP.build(sel, 1), t = KW.recipeTotals(r).portion, rn = CP.build(sel, n);
     let h = `<div class="card kitres"><div class="kit-top"><span class="kit-art">${artOf(r)}</span><div class="kit-info"><b class="kname">${esc(r.name)}</b>
       <span class="kit-nums"><b>${f0(t.kcal)}</b> kcal · <b class="p">${f0(t.p)} g</b> Eiweiß · ${f0(t.g)} g</span>
       <span class="hint">ca. ${f0(r.time)} min</span></div></div>
@@ -1556,6 +1568,10 @@
         return `<button class="kchip g-${g.id}" data-act="kit-pick" data-g="${g.id}" data-v="${c.id}" aria-pressed="${sel[g.id] === c.id}"><span>${c.icon}</span>${esc(c.name)}${c.ings.length ? `<small>${f0(k)} kcal</small>` : ''}</button>`;
       }).join('')}</div></div>`;
     }
+    // Zutaten zum Einkaufen, für die gewählte Zahl an Portionen
+    h += `<div class="card kit-ings"><div class="shelf-h"><h2>🛒 Zutaten</h2><div class="stepper"><button data-act="kit-n" data-d="-1" aria-label="Weniger Portionen">−</button><b>${n} ${n === 1 ? 'Portion' : 'Portionen'}</b><button data-act="kit-n" data-d="1" aria-label="Mehr Portionen">＋</button></div></div>
+      <div class="list ings">${rn.ingredients.map(i => `<div class="row ingchk"><span class="mid"><span class="t">${esc(i.name)}</span>${KW.isBasic(i, db) ? '<span class="s">Grundzutat</span>' : ''}</span><span class="right"><b>${esc(KW.amountText(i))}</b></span></div>`).join('')}</div>
+      <button class="btn tint" data-act="kit-share">📤 Einkaufsliste teilen</button></div>`;
     if (r.steps.length) h += `<details class="card kit-steps"><summary>Zubereitung · ${r.steps.length} Schritte</summary><ol>${r.steps.map(s => `<li><b>${esc(s.comp)}:</b> ${esc(s.text)}${s.min ? ` <span class="muted">(${f0(s.min)} min${s.passive ? ', nebenbei' : ''})</span>` : ''}</li>`).join('')}</ol></details>`;
     return h;
   }
@@ -2244,8 +2260,11 @@ Schritte:
     'kombi-open': b => { S.kMode = 'side'; S.kBase = b.dataset.id; S.kSide = b.dataset.side; go({ tab: 'kombi', recipeId: null }); },
     'kombi-mode': b => { S.kMode = b.dataset.v; render(true); },
     'kit-pick': b => { S.kit = Object.assign({}, KIT_DEF, S.kit || {}, { [b.dataset.g]: b.dataset.v }); render(true); },
+    'kit-n': b => { S.kitN = Math.max(1, Math.min(8, (S.kitN || 1) + (+b.dataset.d))); render(true); },
+    'kit-share': () => { const r = KW.COMP.build(S.kit || KIT_DEF, S.kitN || 1), list = r.ingredients.filter(i => !KW.isBasic(i, db));
+      shareText('Einkauf: ' + r.name, r.name + ' (' + (S.kitN || 1) + ' Portionen)\n\n' + list.map(i => '☐ ' + KW.amountText(i) + ' ' + i.name).join('\n')); },
     'kit-rand': () => { const L = KW.COMP.LIST, pick = g => { const l = L.filter(c => c.grp === g && c.ings.length); return l[Math.floor(Math.random() * l.length)].id; };
-      S.kit = { p: pick('p'), b: pick('b'), g: pick('g'), s: pick('s') }; render(true); },
+      S.kit = { p: pick('p'), b: pick('b'), g: pick('g'), s: pick('s') }; ALIGN_SMOOTH = true; render(true); },
     'kit-cook': () => openCookOne('kit', KW.COMP.build(S.kit || KIT_DEF, 1)),
     'kit-save': () => { const k = Object.assign({}, KIT_DEF, S.kit || {}); if (combos().some(c => c.kit && ['p', 'b', 'g', 's'].every(g => c.kit[g] === k[g]))) { toast('Schon gemerkt'); return; }
       KW.put(db, 'combos', { id: KW.uid(), kit: k }); save(); render(true); toast('🧩 Kombi gemerkt – auch unter Favoriten'); },

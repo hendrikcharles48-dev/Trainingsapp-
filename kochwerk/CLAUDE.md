@@ -18,6 +18,9 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
 - Kombinieren hat zwei Modi (`S.kMode`): 🧩 Baukasten (`components.js`, `KW.COMP`: Komponenten Eiweiß/Beilage/Gemüse/Soße mit Mengen
   pro Portion, `build(sel, n)` → Rezept für Nährwerte, Bild, Kochmodus und „Als Rezept“; Test: keine Kombi über 800 kcal) und
   🔀 Rezept + Beilage. Gemerkte Kombis in `combos`: `{kit:{p,b,g,s}}` oder `{rid, side}`.
+  3.4 (Nutzerwunsch 30.11.): Nach jedem Rendern schiebt `alignChips` die gewählte Komponente jeder Reihe an den Anfang
+  (bei Zufall weich), damit alles untereinander steht (Platzhalter `.kchips::after`). Zutatenliste mit Portionen −/+ (`S.kitN`)
+  und „Einkaufsliste teilen“ (ohne Grundzutaten) unter dem Baukasten.
 - Fotos (3.2): Der Nutzer hat mit einer Bild-KI ein Sammelbild für alle 62 Paket-Rezepte geliefert (Reihenfolge der Prompt-Liste:
   Frühstück, Hauptgerichte, Snacks, Notfall). Zerschnitten nach `img/<slug>.jpg` (slug = `KW.norm(name)` mit Bindestrichen),
   Liste in `photos.js` (`KW.PHOTOS`). `artOf` nimmt das Foto, sonst die Zeichnung (`art.js`; Kombis/eigene Rezepte immer Zeichnung).
