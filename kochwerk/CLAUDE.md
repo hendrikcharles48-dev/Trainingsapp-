@@ -35,6 +35,9 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
 - 3.5 (Nutzerwunsch 30.11.): Fenster nach unten wegwischen (`sheetSwipe`: am Griff/Kopf immer, im Inhalt nur ganz oben;
   modale Fenster mit Eingaben bleiben offen + Hinweis, leere schließen über ihren Abbrechen-Knopf). Statusleiste: `applyTheme`
   setzt `meta theme-color` und `color-scheme` passend zur gewählten Farbe (vorher schwarz im hellen Modus bei dunklem iPhone).
+- 3.6 (Prüfung 30.11.): Nichts darf Inhalt verdecken. Reiter-Leiste der Rezeptseite (`.rtabs`) klebt NICHT mehr (schnitt Text ab);
+  `--glass` (obere/untere Leiste) 96 % deckend. Keine neuen `position:sticky`-Elemente einbauen. Prüfung: Seiten bis ganz unten
+  scrollen (Abstand letztes Element zur Tab-Leiste ≥ 8 px) und mitten im Inhalt fotografieren.
 - Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.
 
 Früher: Abnehm-App ohne Tracking, alle 5 Etappen fertig (Rezepte, Tages-/Wochenplan, Einkauf, Kochsession/Boxen,
