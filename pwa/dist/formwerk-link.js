@@ -122,7 +122,7 @@
       <span style="width:12px;height:12px;flex:0 0 12px;border-radius:50%;background:${COLOR[r.color] || COLOR.none}"></span>
       <span style="flex:1;min-width:0"><span style="display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted,#8D97A8);font-weight:600">Formwerk · Erholung ${esc(val)}</span>
       <b style="display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.title || '–')}</b>
-      ${good ? `<span style="display:block;font-size:13px;color:var(--muted,#8D97A8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Gut heute: ${esc(good)}</span>` : ''}${(d.pain || []).length ? `<span style="display:block;font-size:13px;color:var(--highlight,#C9D8EA);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Schonen: ${esc(d.pain.map(p => p.label).join(', '))}</span>` : ''}</span></button>`;
+      ${good ? `<span style="display:block;font-size:13px;color:var(--muted,#8D97A8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Gut heute: ${esc(good)}</span>` : ''}${(d.pain || []).length ? `<span style="display:block;font-size:13px;color:var(--highlight,#C9D8EA);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${d.pain.some(p => p.lvl >= 2) ? `Schonen: ${esc(d.pain.filter(p => p.lvl >= 2).map(p => p.label).join(', '))}` : `Leichter Schmerz: ${esc(d.pain.map(p => p.label).join(', '))}`}</span>` : ''}</span></button>`;
   }
 
   // Fenster „Formwerk“ (Einstellungen + heutige Details). Knöpfe über data-fw, nicht über Satzwerks data-a.

@@ -183,6 +183,9 @@ aus allen Plänen nehmen (anderer Ort springt ein, sonst Platz weg), aus Favorit
   im Startfenster (`SHEETS.time`, nur noch „Zeit“) und im Training. `planDiff` wertet Tagesanpassungen nicht als Planänderung (`adjRemoved`, `adjEx`).
   Auf Heute steht Formwerk nur noch als eine Zeile in der „Nächste Einheit“-Kachel (`fwBox`, Erholung · Titel · Änderungen/Gut heute, Tipp öffnet das Formwerk-Fenster) – keine eigene Karte oben mehr (3.24.2).
   Wochen-Check-in nur ohne Formwerk. Platz unten im Training = Höhe der Leiste (`--rbh`). Tests: `node tools/engine.test.js`.
+- Schmerz in 3 Stufen (3.29, Nutzerwunsch 29.11.): Formwerk-Morgen-Check pro Stelle Keiner · Leicht (1) · Stark (3 = altes „ja“), Worker `/v1/readiness` `pain[].lvl`.
+  `E.adjustDay`: leicht → Übung bleibt, −1 Satz, Gewicht −10 % (`_loadF`), keine Steigerung (`_noUp`) nur für Übungen mit passendem `inj`; stark (lvl ≥ 2) → ersetzen/streichen wie zuvor;
+  **Stufe unbekannt (kein `lvl`) = kein Schmerz, es geht voll**. Muskeln mit leichtem Schmerz bleiben in „Gut heute“ (Worker `applyPain`).
 - Automatische Progression (3.24, Auftrag 19.11.): Doppelprogression mit festen Stufen (`progStep`: Langhantel +2,5 kg Oberkörper / +5 kg
   Unterkörper, sonst kleinste Stufe; Wdh. zurück ans untere Ende, `rec.up`). Sätze je Muskel (`learnVolume`): +1 bei 2 guten Wochen
   (`fw.weeks`, Worker 2.8) und steigender Leistung, −1 bei oft gelb/rot (≥ 4 Tage), Grenzen 10–20. Leichtere Woche −40 % Sätze (`prescription`),

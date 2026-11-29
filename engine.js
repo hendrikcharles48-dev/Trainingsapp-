@@ -675,7 +675,7 @@
   const BB_G = new Set(['schultern', 'brust', 'griff', 'rumpf']);
   function groupsOfEx(ex) { return Object.keys(ADJ_G).filter(g => ex.prim.some(m => ADJ_G[g].includes(m))); }
   // 3.27.6 (Nutzerwunsch 19.11., wie Formwerk-Worker bbRelevant): Baseball zählt nur mit Schmerz oder Muskelkater an Schultern, Armen oder Beinen
-  function bbHurt(rd) { return !!rd && ((rd.pain || []).length > 0 || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => ((rd.sore || {})[g] || 0) > 0)); }
+  function bbHurt(rd) { return !!rd && ((rd.pain || []).some(p => +p.lvl >= 1) || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => ((rd.sore || {})[g] || 0) > 0)); }
   function adjustDay(day, loc, profile, plan, rd, opts) {
     opts = opts || {};
     if (rd && rd.yesterdayBaseball && !bbHurt(rd)) rd = Object.assign({}, rd, { yesterdayBaseball: false });
@@ -684,8 +684,11 @@
     const base = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc]));
     if (!rd || (!rd.checkin && (!rd.color || rd.color === 'none') && !rd.yesterdayBaseball)) { out.slots = base.map(sl => Object.assign({}, sl, { _adj: [] })); return out; }
     const ok = id => !opts.only || opts.only.has(id);
-    const sore = rd.sore || {}; const inj = new Set((rd.pain || []).map(p => p.inj).filter(Boolean));
-    const painLbl = t => ((rd.pain || []).find(p => p.inj === t) || {}).label || t;
+    // 3.29 (Nutzerwunsch 29.11.): Schmerz in 3 Stufen – keiner · leicht (lvl 1: Training geht, −1 Satz, −10 %, keine Steigerung) · stark (lvl ≥ 2: ersetzen/streichen).
+    // Stufe unbekannt (kein lvl) = kein Schmerz, es geht voll.
+    const lvOf = p => +p.lvl || 0; const painStrong = (rd.pain || []).filter(p => lvOf(p) >= 2), painMild = (rd.pain || []).filter(p => lvOf(p) === 1);
+    const sore = rd.sore || {}; const inj = new Set(painStrong.map(p => p.inj).filter(Boolean)); const injMild = new Set(painMild.map(p => p.inj).filter(Boolean));
+    const painLbl = t => ((painStrong.concat(painMild)).find(p => p.inj === t) || {}).label || t;
     const strongM = new Set(); for (const g in sore) if (sore[g] >= 3) (ADJ_G[g] || []).forEach(m => strongM.add(m));
     const bad = ex => (ex.inj || []).some(t => inj.has(t)) || ex.prim.some(m => strongM.has(m));
     const used = new Set(base.map(sl => sl.ex[loc]));
@@ -733,6 +736,13 @@
         }
         if (sv === 2 && ex.kind === 'load' && ok(id + ':w')) { o._loadF = 0.9; add(o, id + ':w', 'load', 'Gewicht −10 %: Muskelkater mittel'); }
       }
+      // Schmerz leicht an einer Stelle, die diese Übung belastet → Übung bleibt, aber −1 Satz, Gewicht −10 %, heute keine Steigerung
+      const mildT = (ex.inj || []).filter(t => injMild.has(t) && !inj.has(t));
+      if (mildT.length) {
+        const id = 'pain1:' + o.id; const lb = painLbl(mildT[0]);
+        if (ok(id)) { if (o.sets > 1) { o.sets -= 1; add(o, id, 'sets', '−1 Satz: Schmerz leicht (' + lb + ')'); } else add(o, id, 'sets', 'Schmerz leicht (' + lb + '): vorsichtig, nichts Schmerzhaftes'); o._noUp = true; }
+        if (ex.kind === 'load' && ok(id + ':w')) { o._loadF = 0.9; add(o, id + ':w', 'load', 'Gewicht −10 %: Schmerz leicht (' + lb + ')'); }
+      }
       // gestern Baseball
       if (rd.yesterdayBaseball) {
         const press = ['hpush', 'vpush', 'dip'].includes(ex.pat); const elbow = (ex.inj || []).includes('elbow') || (ex.inj || []).includes('shoulder');
@@ -757,7 +767,8 @@
       out.changes.push({ id: 'red', kind: 'volume', text: 'Erholung rot (' + rd.recovery + ' %): Volumen −30 %, keine Gewichtssteigerung' }); out.any = true; out.noUp = true;
     } else if (rd.color === 'yellow' && ok('yellow')) { out.changes.push({ id: 'yellow', kind: 'noup', text: 'Erholung gelb (' + rd.recovery + ' %): heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
     if (rd.sick) out.banner.push('Krank eingetragen – heute lieber Pause.');
-    if ((rd.pain || []).some(p => !p.inj)) out.banner.push('Schmerz „' + rd.pain.filter(p => !p.inj).map(p => p.label).join(', ') + '“: nichts machen, was dort wehtut.');
+    if (painStrong.some(p => !p.inj)) out.banner.push('Schmerz „' + painStrong.filter(p => !p.inj).map(p => p.label).join(', ') + '“: nichts machen, was dort wehtut.');
+    if (painMild.some(p => !p.inj)) out.banner.push('Schmerz leicht „' + painMild.filter(p => !p.inj).map(p => p.label).join(', ') + '“: vorsichtig, nichts Schmerzhaftes.');
     return out;
   }
 

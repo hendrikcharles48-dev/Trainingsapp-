@@ -587,7 +587,7 @@ export function applyPain(r, pain, muscles) {
   const hard = pain.filter(p => p.lvl >= 4);
   if (hard.length && x.level !== 'done') { x.level = 'rest'; x.title = 'Pause'; x.text = `Starker Schmerz (${hard.map(p => p.label).join(', ')}): heute keine Kraft. Schonen, nur was schmerzfrei geht.`; x.good = []; }
   for (const p of pain) {
-    x.notes.unshift(p.lvl >= 2 ? `${p.label} schmerzt (${p.lvl}/5): schonen – keine Übungen, die ${p.label === 'Nacken' ? 'den Nacken' : 'diese Stelle'} belasten.` : `${p.label} leicht spürbar (1/5) – im Blick behalten.`);
+    x.notes.unshift(p.lvl >= 2 ? `${p.label} schmerzt (${p.lvl}/5): schonen – keine Übungen, die ${p.label === 'Nacken' ? 'den Nacken' : 'diese Stelle'} belasten.` : `${p.label} leicht: Training geht, an dieser Stelle etwas weniger (−1 Satz, −10 % Gewicht).`);
     if (p.days >= 3) x.notes.unshift(`${p.label} schmerzt seit ${p.days} von 5 Tagen – bitte abklären lassen (Arzt oder Physio).`);
   }
   const blocked = new Set(pain.filter(p => p.lvl >= 2).flatMap(p => p.groups));
@@ -852,7 +852,7 @@ export function readinessFor({ days, ckBy, S = DEFAULT_SETTINGS, acts = {}, date
   const rec = recIn || recovery(days, date, { ck: ckBy[date], settled: date < today });
   const score = rec && rec.score != null ? Math.round(rec.score) : null;
   const sore = {}; for (const [k, v] of Object.entries((ck && ck.sore) || {})) { const c = soreCat(+v); if (c) sore[k] = c; }
-  const pain = Object.entries((ck && ck.pain) || {}).filter(([, v]) => +v >= 1).map(([k]) => { const a = PAIN_AREAS.find(x => x.k === k) || { k, label: k }; return { k, label: a.label, inj: a.inj || null }; });
+  const pain = Object.entries((ck && ck.pain) || {}).filter(([, v]) => +v >= 1).map(([k, v]) => { const a = PAIN_AREAS.find(x => x.k === k) || { k, label: k }; return { k, label: a.label, inj: a.inj || null, lvl: +v }; }); // lvl: 1 leicht (Training geht, weniger) · ≥ 2 stark (ersetzen/streichen)
   const y = baseballDay(ckBy, S, addDays(date, -1), acts);
   return { date, recovery: score, color: color(score), building: !!(rec && rec.building), estimated: !!(rec && rec.estimated),
     checkin: !!ck, sick: !!(ck && ck.sick), sore, pain, yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,

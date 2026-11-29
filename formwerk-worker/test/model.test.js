@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { painToday, applyPain, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -335,6 +335,15 @@ await t('Readiness: Stufen, Schmerz ja/nein, gestern Baseball', () => {
   assert.equal(r2.checkin, false); assert.equal(r2.yesterdayBaseball, false); assert.equal(r2.color, 'none');
   const r3 = readinessFor({ days: {}, ckBy: { [d]: { date: d, bb: true, sore: {}, pain: {} } }, acts: {}, date: d, today: d, rec: { score: 70 } });
   assert.equal(r3.yesterdayBaseball, true, 'Schalter am Morgen'); assert.equal(r3.color, 'green');
+});
+await t('Schmerz in 3 Stufen: leicht (1) bleibt im Training, stark (3) wird geschont', () => {
+  const d = '2026-11-19'; const ckBy = { [d]: { date: d, v: 5, sore: {}, pain: { schulter: 1, ellbogen: 3 } } };
+  const r = readinessFor({ days: {}, ckBy, acts: {}, date: d, today: d, rec: { score: 70 } });
+  assert.deepEqual(r.pain.map(p => p.k + ':' + p.lvl), ['schulter:1', 'ellbogen:3']);
+  const pt = painToday(ckBy, d); const muscles = [{ k: 'sdelt', label: 'Schulter seitlich' }, { k: 'triceps', label: 'Trizeps' }];
+  const out = applyPain({ level: 'light', title: 'x', text: 'x', notes: [], good: ['Schulter seitlich', 'Trizeps'] }, pt, [{ k: 'sdelt', label: 'Schulter seitlich' }, { k: 'triceps', label: 'Trizeps' }]);
+  assert.ok(out.notes.some(n => /Schulter leicht: Training geht/.test(n)), out.notes.join(' | '));
+  assert.ok(out.notes.some(n => /Ellbogen schmerzt/.test(n)), out.notes.join(' | '));
 });
 await t('Worker: /v1/readiness', async () => {
   const j = await (await call('/v1/readiness')).json(); assert.ok('recovery' in j && 'sore' in j && 'pain' in j && 'yesterdayBaseball' in j, JSON.stringify(j).slice(0, 200));

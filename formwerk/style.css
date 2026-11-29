@@ -256,3 +256,7 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .rec.compact .notes { margin-top: 8px; gap: 4px; }
 .rec.compact .notes li { font-size: 13px; }
 .rec.compact .weekdots { margin-top: 10px; padding-top: 9px; font-size: 13px; }
+
+.ckpick-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ckpick-row.three .ckl b { font-size: 15px; }
+.ckl.lv3 b { color: var(--yellow); }
