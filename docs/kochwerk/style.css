@@ -701,3 +701,5 @@ details.more[open] summary::after{content:"⌃"}
 .sheet>*{flex-shrink:0}
 .sheet .page-in>*{flex-shrink:0}
 .cartrow .t{white-space:normal;line-height:1.25}
+.morebtn{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;border-radius:14px;background:var(--fill-2);font-weight:600;font-size:15px;color:var(--label-2);text-align:left}
+.more-in.boxed{background:var(--fill-2);border-radius:14px;padding:12px 14px}

@@ -167,241 +167,6 @@ eq('schlecht bewertet', KW.ratingSummary(D, 'x').bad, true);
 KW.put(D, 'ratings', { recipeId: 'y', satt: 1, lecker: 1 });
 eq('gut bewertet', KW.ratingSummary(D, 'y').good, true);
 
-// ---------- Planung (plan.js) ----------
-const P = require('./plan.js');
-eq('Wochentag Mo', P.wd('2026-11-09'), 0);
-eq('Wochentag So', P.wd('2026-11-08'), 6);
-eq('Wochenstart', P.weekStart('2026-11-08'), '2026-11-02');
-eq('Tage addieren über Monatsende', P.addDays('2026-10-30', 3), '2026-11-02');
-eq('Sommerzeit egal', P.addDays('2026-03-28', 2), '2026-03-30');
-eq('KW', P.isoWeek('2026-11-04'), 45);
-eq('KW Jahreswechsel', P.isoWeek('2027-01-01'), 53);
-eq('Tag kurz', P.dayLabel('2026-11-09'), 'Mo 9.11.');
-
-const Q = KW.emptyDb();
-KW.setSetting(Q, 'age', 25); KW.setSetting(Q, 'height', 180); KW.setWeight(Q, 85, '2026-11-02');
-KW.setSetting(Q, 'activity', 1.55); KW.setSetting(Q, 'cookDay', 0);
-const mk = (name, kcal, p, opt = {}) => { const r = Object.assign({ name, cat: 'main', portions: 4, keepDays: 4, freeze: false, box: true, tips: [], steps: [] }, opt);
-  r.ingredients = [{ name: name + ' Zutat', qty: 100 * r.portions, unit: 'g', g: 100 * r.portions, pack: null, pantry: false, area: 'sonst', per100: { kcal, p, c: 10, f: 5 } }];
-  return KW.importRecipe(Q, r, 'new'); };
-const hi = mk('Protein hoch', 500, 55), mid = mk('Protein mittel', 600, 40, { freeze: true }), lowR = mk('Kaum Protein', 700, 10, { box: false });
-mk('Protein gut', 550, 45, { freeze: true });
-const snack = mk('Quark', 200, 25, { cat: 'snack', portions: 1 });
-const day = '2026-11-09';
-P.setMeal(Q, day, 'box', true); P.setMeal(Q, day, 'dinner', true);
-eq('Mahlzeiten angewählt', P.entries(Q, day).map(e => e.meal), ['box', 'dinner']);
-P.setMeal(Q, day, 'box', true);
-eq('doppelt anwählen bleibt eins', P.entries(Q, day).length, 2);
-P.update(Q, P.mainId(day, 'box'), { recipeId: hi.id });
-P.addSnack(Q, day, 25, snack.id);
-eq('Snack an der richtigen Stelle', P.entries(Q, day).map(e => e.meal), ['box', 'snack', 'dinner']);
-const rm = P.room(Q, day);
-eq('Spielraum kcal', Math.round(rm.used), 700);
-eq('Ziel', rm.target, 2410);
-eq('Mahlzeiten frei', rm.meals, 2.5);
-eq('Text', rm.text, 'Noch Platz für etwa 2½ normale Mahlzeiten');
-eq('Protein offen', Math.round(rm.pOpen), 100);
-P.update(Q, P.mainId(day, 'dinner'), { recipeId: mid.id, partner: true });
-eq('Freundin zählt nicht', Math.round(P.room(Q, day).used), 1300);
-eq('über dem Ziel', P.roomText(-300, 0), 'Heute schon etwa 300 kcal über dem Ziel');
-eq('kleiner Snack', P.roomText(200, 0), 'Noch Platz für einen kleinen Snack');
-eq('eine Mahlzeit', P.roomText(650, 1), 'Noch Platz für etwa eine normale Mahlzeit');
-P.setMeal(Q, day, 'dinner', false);
-eq('abwählen', P.entries(Q, day).map(e => e.meal), ['box', 'snack']);
-
-// Wochenvorschlag: Mo–Fr Box + Abend, Box schon mit „Protein hoch“ belegt
-const wk = P.weekStart(day);
-eq('Kochtag Sonntag vor der Woche', P.cookDate(Q, wk), '2026-11-08');
-for (let k = 0; k < 5; k++) { const d = P.addDays(wk, k); P.setMeal(Q, d, 'box', true); P.setMeal(Q, d, 'dinner', true); }
-const sugAll = P.suggestWeek(Q, wk), sug = sugAll.fill;
-eq('nichts offen', sugAll.open, []);
-eq('9 leere Plätze gefüllt', sug.length, 9);
-eq('Box nur boxtauglich', sug.filter(s => s.id.endsWith('box')).every(s => Q.recipes[s.recipeId].box), true);
-eq('kein Rezept mit wenig Protein, solange genug da', sug.some(s => s.recipeId === lowR.id), false);
-const cnt = {}; for (const s of sug) cnt[s.recipeId] = (cnt[s.recipeId] || 0) + 1;
-eq('wenige Rezepte pro Woche (Meal-Prep)', Object.keys(cnt).length <= 3, true);
-eq('erster Topf wird erst leer gegessen', (cnt[hi.id] || 0) + 1, 4);
-eq('nicht zweimal dasselbe am selben Tag', [...new Set(sug.map(s => s.date))].every(d => { const ids = sug.filter(s => s.date === d).map(s => s.recipeId).concat(P.entries(Q, d).map(e => e.recipeId).filter(Boolean)); return new Set(ids).size === ids.length; }), true);
-P.applySuggestions(Q, sug);
-eq('alles belegt', P.weekEntries(Q, wk).filter(e => P.isMain(e) && !e.recipeId).length, 0);
-// Haltbarkeit: nicht einfrierbar, 2 Tage haltbar → nicht für Freitag
-const shortR = mk('Kurz haltbar', 400, 60, { keepDays: 2 });
-const Fr = P.addDays(wk, 4); P.setMeal(Q, Fr, 'lunch', true);
-eq('Haltbarkeit beachtet', P.suggestWeek(Q, wk).fill.every(s => s.recipeId !== shortR.id), true);
-const Z = KW.emptyDb(); KW.importRecipe(Z, Object.assign({}, KW.parseRecipes(sample)[0].recipe, { freeze: false }), 'new');
-P.setMeal(Z, P.addDays(wk, 4), 'dinner', true);
-eq('offen mit Grund Haltbarkeit', P.suggestWeek(Z, wk).open.map(o => o.why), ['keep']);
-
-// Tauschen
-const opt = P.swapOptions(Q, P.entries(Q, day)[0]);
-eq('Tauschen ohne aktuelles Rezept', opt.every(o => o.r.id !== hi.id), true);
-eq('Tauschen nur boxtauglich', opt.every(o => o.r.box), true);
-eq('Tauschen ähnliche kcal', opt.every(o => Math.abs(o.dk) <= 500 * 0.35 + 1), true);
-
-// Lieblingswoche
-const fav = P.saveFavWeek(Q, wk, 'Schulwoche');
-const next = P.addDays(wk, 7);
-P.applyFavWeek(Q, fav, next);
-eq('Lieblingswoche übernommen', P.weekEntries(Q, next).length, P.weekEntries(Q, wk).length);
-eq('Lieblingswoche gleiche Rezepte', P.weekEntries(Q, next).map(e => e.recipeId).join(), P.weekEntries(Q, wk).map(e => e.recipeId).join());
-
-// Bewertungsfrage
-eq('Frage nach letztem Gericht', P.ratingCandidate(Q, P.addDays(wk, 5)).date, Fr);
-const cand = P.ratingCandidate(Q, P.addDays(wk, 5));
-KW.put(Q, 'ratings', { id: 'r' + cand.id, recipeId: cand.recipeId, skip: true });
-eq('nur einmal fragen', (P.ratingCandidate(Q, P.addDays(wk, 5)) || {}).id !== cand.id, true);
-eq('übersprungen zählt nicht', KW.ratingSummary(Q, cand.recipeId).n, 0);
-
-// Wochen-Check
-const W = KW.emptyDb();
-KW.setWeight(W, 88, '2026-10-19'); KW.setWeight(W, 87.5, '2026-10-26'); KW.setWeight(W, 87.6, '2026-11-02'); KW.setWeight(W, 87.9, '2026-11-09');
-eq('Wochenwerte', P.weeklyWeights(W).map(w => w.kg), [88, 87.5, 87.6, 87.9]);
-eq('Stillstand erkannt', !!P.stall(W, '2026-11-10'), true);
-KW.setWeight(W, 87.0, '2026-11-11');
-eq('kein Stillstand bei Abnahme', P.stall(W, '2026-11-11'), null);
-KW.setWeight(W, 87.9, '2026-11-11');
-KW.setSetting(W, 'stallAck', P.stall(W, '2026-11-11').last.id);
-eq('Hinweis weggeklickt', P.stall(W, '2026-11-11'), null);
-
-// Leichter machen
-const rice = { name: 'R', portions: 2, ingredients: [
-  { name: 'Reis', qty: 250, unit: 'g', per100: { kcal: 350, p: 7.5, c: 77, f: 0.6 } },
-  { name: 'Hähnchen', qty: 500, unit: 'g', per100: { kcal: 105, p: 23.5, c: 0, f: 1.2 } },
-  { name: 'Linsen', qty: 100, unit: 'g', per100: { kcal: 340, p: 24, c: 49, f: 1.5 } },
-  { name: 'Brötchen', qty: 2, unit: 'Stück', pieceG: 60, per100: { kcal: 270, p: 9, c: 52, f: 2 } }] };
-const li = P.lighten(rice);
-eq('nur Kohlenhydrat-Zutaten', li.changed, ['Reis', 'Brötchen']);
-eq('Reis −25 %', li.recipe.ingredients[0].qty, 190);
-eq('Brötchen −25 %', li.recipe.ingredients[3].qty, 1.5);
-eq('Protein bleibt fast gleich', Math.abs(KW.recipeTotals(li.recipe).portion.p - KW.recipeTotals(rice).portion.p) < 5, true);
-
-// ---------- Einkauf (shop.js) ----------
-const S = require('./shop.js');
-const pk = n => (S.findPack(KW.emptyDb(), n) || {}).name;
-eq('Packung Hähnchenbrustfilet', pk('Hähnchenbrustfilet'), 'Hähnchenbrustfilet');
-eq('Packung TK vor frisch', pk('Brokkoli (TK)'), 'Brokkoli TK');
-eq('Packung frisch', pk('Brokkoli'), 'Brokkoli');
-eq('Packung Ei', pk('Ei'), 'Eier');
-eq('Ei passt nicht zu Eiweißpulver', pk('Eiweißpulver'), undefined);
-eq('Rote Zwiebeln', pk('Rote Zwiebeln'), 'Rote Zwiebeln');
-eq('Zwiebeln', pk('Zwiebeln'), 'Zwiebeln');
-eq('Standardliste groß genug', S.DEFAULT_PACKS.length >= 75, true);
-
-const E = KW.emptyDb();
-KW.setSetting(E, 'partnerFactor', 0.8);
-const pf = KW.importRecipe(E, KW.parseRecipes(sample)[0].recipe, 'new');
-const sk2 = KW.importRecipe(E, KW.parseRecipes(sample)[1].recipe, 'new');
-const W1 = '2026-11-09', W2 = '2026-11-16';
-for (let k = 0; k < 3; k++) { P.setMeal(E, P.addDays(W1, k), 'box', true); P.update(E, P.mainId(P.addDays(W1, k), 'box'), { recipeId: pf.id }); }
-eq('3 Portionen = 1 Topf', S.weekPots(E, W1)[0].pots, 1);
-P.update(E, P.mainId(W1, 'box'), { partner: true });
-eq('mit Freundin 3,8 Portionen = 1 Topf', S.weekPots(E, W1)[0].pots, 1);
-P.setMeal(E, P.addDays(W1, 3), 'box', true); P.update(E, P.mainId(P.addDays(W1, 3), 'box'), { recipeId: pf.id });
-eq('4,8 Portionen = 2 Töpfe', S.weekPots(E, W1)[0].pots, 2);
-P.update(E, P.mainId(W1, 'box'), { partner: false });
-const L1 = S.weekList(E, W1);
-const it = n => L1.items.find(i => i.name.startsWith(n));
-eq('Hähnchen 2 × 500 g (Rezept-Packung)', [it('Hähnchen').packs, it('Hähnchen').pack.size, it('Hähnchen').need], [2, 500, 1000]);
-eq('Reis halbe Packung = 1 Packung', it('Basmati').packs, 1);
-eq('Paprika in Stück', [it('Paprika').packs, it('Paprika').unit, it('Paprika').need], [1, 'Stück', 3]);
-eq('Zwiebeln Stück in g umgerechnet', [it('Zwiebeln').need, it('Zwiebeln').packs], [160, 1]);
-eq('Vorrat nicht auf der Liste', L1.items.some(i => i.name === 'Olivenöl'), false);
-eq('Grundvorrat: nur echte Grundzutaten', L1.stock.map(v => v.name).sort(), ['Gemüsebrühe (Pulver)', 'Olivenöl', 'Paprikapulver edelsüß']);
-eq('Grundzutaten erkannt', ['Öl', 'Rapsöl', 'Salz', 'Pfeffer', 'Mehl', 'Zucker', 'Speisestärke', 'Gemüsebrühe, Pulver', 'Brühwürfel', 'Currypulver', 'Paprikapulver edelsüß', 'Chili-Gewürz', 'Zimt', 'Kreuzkümmel'].filter(n => !KW.isBasic(n)), []);
-eq('keine Grundzutaten', ['Knoblauch', 'Honig', 'Tomatenmark', 'Sojasoße', 'Senf (mittelscharf)', 'Zitronensaft', 'Backkakao', 'Skyr natur', 'Haferflocken', 'Paprika', 'Kräuter (TK)', 'Rote Linsen', 'Thunfisch im eigenen Saft'].filter(n => KW.isFixedBasic(n)), []);
-{
-  const H = KW.emptyDb();
-  eq('Standard: immer zu Hause', ['Knoblauch', 'Honig', 'Tomatenmark', 'Senf (mittelscharf)', 'Sojasoße', 'Zitronensaft'].filter(n => !KW.isBasic(n, H)), []);
-  KW.setSetting(H, 'homeStock', ['Eier', 'Kräuter (TK)', 'Kokosmilch']);
-  eq('selbst gewählt', [KW.isBasic('Eier', H), KW.isBasic('Kräuter (TK)', H), KW.isBasic('Kokosmilch light', H), KW.isBasic('Eiersalat', H), KW.isBasic('Knoblauch', H)], [true, true, true, false, false]);
-}
-eq('„Vorrat“-Knoblauch bekommt Packung Knolle', KW.fallbackPack({ name: 'Knoblauch' }).kind, 'Knolle');
-eq('sortiert nach Bereichen', L1.items[0].area, 'obst');
-eq('frisch erst ab Do: Hinweis', L1.items.filter(i => i.lateHint).map(i => i.name), []);
-// eigene Packungsgröße gilt ab dann
-KW.put(E, 'packs', { id: S.packKey('Hähnchenbrustfilet'), name: 'Hähnchenbrustfilet', kind: 'Packung', size: 400, unit: 'g', area: 'fleisch' });
-eq('eigene Packung hat Vorrang', S.weekList(E, W1).items.find(i => i.name.startsWith('Hähnchen')).packs, 3);
-// Abhaken, Nachkauf, Grundvorrat kaufen
-for (const i of S.weekList(E, W1).items) S.check(E, W1, i, true);
-KW.put(E, 'packs', { id: S.packKey('Hähnchenbrustfilet'), name: 'Hähnchenbrustfilet', kind: 'Packung', size: 1000, unit: 'g', area: 'fleisch' });
-eq('abgehakt bleibt gekaufte Menge', S.weekList(E, W1).items.find(i => i.name.startsWith('Hähnchen')).packs, 3);
-S.setPantry(E, W1, KW.norm('Olivenöl'), 'buy');
-eq('Grundvorrat „kaufen“ kommt auf die Liste', S.weekList(E, W1).items.some(i => i.name === 'Olivenöl'), true);
-S.setPantry(E, W1, KW.norm('Olivenöl'), 'have');
-S.setLater(E, W1, KW.norm('Paprika'), true);
-eq('später kaufen → Nachkauf', [S.weekList(E, W1).items.some(i => i.name === 'Paprika'), S.weekList(E, W1).later.map(i => i.name)], [false, ['Paprika']]);
-// Reste
-const R = S.rests(E);
-eq('Rest Reis', R[KW.norm('Basmatireis (roh)')].amount, 250);
-eq('Rest Hähnchen 3×400 − 1000', R[KW.norm('Hähnchenbrustfilet')].amount, 200);
-eq('Rest Zwiebeln', R[KW.norm('Zwiebeln')].amount, 840);
-eq('kein Rest bei Paprika', R[KW.norm('Paprika')], undefined);
-// Nächste Woche: Reste werden zuerst verbraucht
-P.setMeal(E, W2, 'box', true); P.update(E, P.mainId(W2, 'box'), { recipeId: pf.id });
-const L2 = S.weekList(E, W2);
-eq('Reis aus Resten', L2.fromRest.map(i => i.name).includes('Basmatireis (roh)'), true);
-eq('Hähnchen nur Rest abziehen', L2.items.find(i => i.name.startsWith('Hähnchen')).buy, 800);
-// Rest von Hand: Zwiebeln weg
-S.setRest(E, KW.norm('Zwiebeln'), 'Zwiebeln', 'obst', 'g', 0);
-eq('Rest weg', S.rests(E)[KW.norm('Zwiebeln')], undefined);
-S.setRest(E, KW.norm('Haferflocken'), 'Haferflocken', 'trocken', 'g', 300);
-eq('Rest von Hand ergänzt', S.rests(E)[KW.norm('Haferflocken')].amount, 300);
-eq('Restekarte schlägt Rezept vor', S.restRecipes(E)[0].r.id, pf.id);
-// Teilen
-const txt = S.shareText('Einkauf', S.weekList(E, W2).items);
-eq('Teilen-Text mit Bereichen', /Fleisch & Fisch\n☐ /.test(txt), true);
-eq('Teilen ganze Packungen', /☐ \d × Hähnchenbrustfilet \(Packung 1 kg\)|☐ Hähnchenbrustfilet \(Packung 1 kg\)/.test(txt), true);
-
-{
-// ---------- Kochsession, Boxen (cook.js) ----------
-const C = require('./cook.js');
-const rA = KW.parseRecipes(sample)[0].recipe;
-const sch = C.schedule([{ r: rA, pots: 1 }]);
-eq('alle Schritte im Ablauf', sch.steps.length, rA.steps.length);
-eq('Reihenfolge im Rezept bleibt', sch.steps.map(s => s.n), [1, 2, 3, 4, 5, 6, 7]);
-eq('Schneiden während der Reis köchelt', sch.steps.find(s => s.n === 3).start < sch.steps.find(s => s.n === 2).end, true);
-eq('Reis erst, wenn das Wasser kocht', sch.steps.find(s => s.n === 2).start >= sch.steps.find(s => s.n === 1).end, true);
-eq('letzter Schritt wartet auf alles', sch.steps[6].start >= Math.max(...sch.steps.slice(0, 6).filter(s => s.passive).map(s => s.end)), true);
-eq('schneller als nacheinander', sch.total < sch.sequential, true);
-const rB = { id: 'b', name: 'Ofengemüse', steps: [{ text: 'Schneiden', min: 10 }, { text: 'Ofen', min: 30, passive: true }, { text: 'Verteilen', min: 3 }] };
-const twoS = C.schedule([{ r: rA }, { r: rB }]);
-eq('zwei Rezepte: alle Schritte', twoS.steps.length, 10);
-eq('zwei Rezepte gleichzeitig schneller', twoS.total < twoS.sequential, true);
-eq('Hände nie doppelt belegt', (() => { let t = 0; for (const s of twoS.steps) { if (s.start < t - 1e-9) return false; t = s.start + (s.passive ? Math.min(1, s.min || 3) : (s.min || 3)); } return true; })(), true);
-
-// Boxen: Kochtag So 8.11., Hähnchen 3 Tage haltbar, einfrierbar
-const B = KW.emptyDb();
-const hb = KW.importRecipe(B, KW.parseRecipes(sample)[0].recipe, 'new');
-const wB = '2026-11-09';
-for (let k = 0; k < 5; k++) { const d = P.addDays(wB, k); P.setMeal(B, d, 'box', true); P.update(B, P.mainId(d, 'box'), { recipeId: hb.id }); }
-const bx = C.boxes(B, wB);
-eq('Kochtag', bx.cookDate, '2026-11-08');
-eq('Mo–Mi Kühlschrank, Do–Fr Gefrierfach', bx.list.map(b => b.place), ['fridge', 'fridge', 'fridge', 'freezer', 'freezer']);
-eq('Auftauen am Vorabend', bx.list[3].thaw, '2026-11-11');
-eq('2 Töpfe für 5 Portionen: 3 Reserve', bx.reserve[0].count, 3);
-const nf = KW.importRecipe(B, Object.assign({}, KW.parseRecipes(sample)[0].recipe, { name: 'Salat', freeze: false, keepDays: 2 }), 'new');
-P.update(B, P.mainId(P.addDays(wB, 4), 'box'), { recipeId: nf.id });
-eq('nicht einfrierbar und zu spät: Warnung', C.boxes(B, wB).list[4].place, 'late');
-P.update(B, P.mainId(P.addDays(wB, 4), 'box'), { recipeId: hb.id });
-eq('vor dem Kochen kein Hinweis', C.thawHints(B, '2026-11-11'), []);
-C.finishCooking(B, wB, '2026-11-08', [hb.id]);
-eq('Auftau-Hinweis am Vorabend', C.thawHints(B, '2026-11-11').map(h => [h.date, h.when]), [['2026-11-12', 'evening']]);
-eq('vergessen: am Tag selbst', C.thawHints(B, '2026-11-12').map(h => h.when), ['today', 'evening']);
-C.thawDone(B, bx.list[3].id);
-eq('erledigt: weg', C.thawHints(B, '2026-11-11'), []);
-
-// Hungerknopf und Notfall
-const H = KW.emptyDb();
-for (const [n, p] of [['Skyr', 25], ['Quark', 30], ['Jerky', 20], ['Riegel', 15], ['Ei', 12]]) KW.importRecipe(H, { name: n, cat: 'hunger', portions: 1, keepDays: 3, freeze: false, box: true, tips: [], steps: [], ingredients: [{ name: n, qty: 100, unit: 'g', per100: { kcal: 150, p, c: 5, f: 3 } }] }, 'new');
-KW.importRecipe(H, { name: 'Linsen-Dal', cat: 'emergency', portions: 2, keepDays: 3, freeze: true, box: true, tips: [], steps: [], ingredients: [{ name: 'Linsen', qty: 200, unit: 'g', per100: { kcal: 340, p: 24, c: 49, f: 1.5 } }] }, 'new');
-const hi3 = C.hungerIdeas(H, '2026-11-04');
-eq('Hungerknopf: 3 Ideen', hi3.length, 3);
-eq('Hungerknopf: nur Hungersnacks', hi3.every(x => x.r.cat === 'hunger'), true);
-eq('Hungerknopf: proteinreich zuerst', hi3[0].t.p >= hi3[2].t.p, true);
-eq('Notfall', C.emergencyIdeas(H).map(x => x.r.name), ['Linsen-Dal']);
-
-}
-
 // ---------- Rezeptpaket aus dem Chat (rezepte-paket.txt) ----------
 {
   const paket = KW.parseRecipes(fs.readFileSync(path.join(__dirname, 'rezepte-paket.txt'), 'utf8'));
@@ -432,36 +197,10 @@ eq('Packung Knolle', KW.parsePack('Packung 1 Knolle').pack, { kind: 'Knolle', si
 eq('Packung Stück ca.', KW.parsePack('Packung 1 Stück (ca. 800 g)').pack, { kind: 'Stück', size: 800, unit: 'g', label: 'Stück (ca. 800 g)' });
 eq('Packung Tube', KW.parsePack('Packung Tube 200 ml').pack, { kind: 'Tube', size: 200, unit: 'ml' });
 eq('Packung 1 Stück', KW.parsePack('Packung 1 Stück').pack, { kind: 'Stück', size: 1, unit: 'Stück' });
-{
-  const Z = KW.emptyDb(); KW.setSetting(Z, 'homeStock', []);
-  const r = KW.importRecipe(Z, KW.parseRecipes('Name: Dip\nPortionen: 2\nZutaten:\n- Knoblauch | 2 Zehen à 4 g | Packung 1 Knolle | Obst/Gemüse | 140 kcal, 6 P, 28 K, 0,1 F\n- Spitzkohl | 800 g | Packung 1 Stück (ca. 800 g) | Obst/Gemüse | 28 kcal, 1,6 P, 4 K, 0,3 F\n- Mais, abgetropft | 140 g | Packung Dose 150 g (140 g abgetropft) | Konserven | 85 kcal, 3 P, 15 K, 1,2 F')[0].recipe, 'new');
-  P.setMeal(Z, '2026-11-09', 'box', true); P.update(Z, P.mainId('2026-11-09', 'box'), { recipeId: r.id });
-  const L = S.weekList(Z, '2026-11-09');
-  const it = n => L.items.find(i => i.name.startsWith(n));
-  eq('2 Zehen = 1 Knolle', it('Knoblauch').packs, 1);
-  eq('Spitzkohl 1 Stück', [it('Spitzkohl').packs, it('Spitzkohl').pack.label], [1, 'Stück (ca. 800 g)']);
-  eq('Mais 1 Dose', [it('Mais').packs, it('Mais').pack.label], [1, 'Dose 150 g (140 g abgetropft)']);
-}
 // Rezeptblock aus dem Chat vom 5.11.: alles muss ohne Warnung durchgehen
 {
   const p2 = fs.existsSync(path.join(__dirname, 'rezepte-paket.txt')) ? KW.parseRecipes(fs.readFileSync(path.join(__dirname, 'rezepte-paket.txt'), 'utf8')) : [];
   eq('Chat-Rezepte im Paket ohne Warnung', p2.filter(x => x.warnings.length || x.errors.length).map(x => x.recipe.name + ': ' + x.warnings.concat(x.errors).join('; ')), []);
-}
-
-// Ein Gericht für die ganze Woche
-{
-  const O = KW.emptyDb();
-  for (const x of KW.parseRecipes(fs.readFileSync(path.join(__dirname, 'rezepte-paket.txt'), 'utf8'))) KW.importRecipe(O, x.recipe, 'new');
-  const W = P.weekStart('2026-11-16');
-  const res = P.autoPlan(O, W, ['lunch'], [0, 1, 2, 3, 4, 5, 6], false, { one: true });
-  const ids = new Set(P.weekEntries(O, W).map(e => e.recipeId));
-  const r = O.recipes[[...ids][0]];
-  eq('Ein Gericht: 7 Mittage, ein Rezept', [res.one, ids.size], [7, 1]);
-  eq('Ein Gericht: höchstens doppelt gekocht, hält oder ist einfrierbar', S.weekPots(O, W)[0].pots <= 2 && (r.freeze || r.keepDays >= 6), true);
-  const O2 = KW.emptyDb();
-  for (const x of KW.parseRecipes(fs.readFileSync(path.join(__dirname, 'rezepte-paket.txt'), 'utf8'))) KW.importRecipe(O2, x.recipe, 'new');
-  P.autoPlan(O2, W, ['lunch'], [0, 1, 2, 3, 4, 5, 6], false, { one: false });
-  eq('Ohne Schalter: abwechslungsreich', new Set(P.weekEntries(O2, W).map(e => e.recipeId)).size > 1, true);
 }
 
 // Gezeichnete Rezeptbilder
@@ -531,54 +270,6 @@ eq('Packung 1 Stück', KW.parsePack('Packung 1 Stück').pack, { kind: 'Stück', 
   eq('Sicherung ohne Fotos bleibt gültig', Object.keys(Y.parseBackup(Y.exportText(D)).fotos).length, 0);
 }
 
-// ---------- Tagebuch (track.js) ----------
-{
-  const T = require('./track.js');
-  eq('Grundliste groß', T.BASE.length >= 170, true);
-  eq('Grundliste: alle 8 Werte', T.BASE.filter(f => T.FIELDS.some(k => f.per100[k] == null || !isFinite(f.per100[k]))).map(f => f.name), []);
-  eq('Grundliste: kcal passen zu Nährstoffen (±25 %)', T.BASE.filter(f => { const v = f.per100, e = v.p * 4 + v.c * 4 + v.f * 9 + v.fib * 2; return f.name !== 'Bier' && v.kcal > 20 && Math.abs(e - v.kcal) / v.kcal > 0.25; }).map(f => f.name), []);
-  eq('Grundliste: ids eindeutig', new Set(T.BASE.map(f => f.id)).size, T.BASE.length);
-  const D2 = KW.emptyDb();
-  KW.setSetting(D2, 'age', 25); KW.setSetting(D2, 'height', 180); KW.setWeight(D2, 85, '2026-11-02');
-  eq('Suche Karotte findet Möhre', T.search(D2, 'karotte')[0].name, 'Möhre');
-  eq('Suche Anfang zuerst', T.search(D2, 'Ei')[0].name, 'Ei');
-  eq('Suche Döner', T.search(D2, 'döner')[0].name, 'Döner Kebab');
-  const pf = KW.importRecipe(D2, KW.parseRecipes(sample)[0].recipe, 'new');
-  eq('Rezept als Lebensmittel', T.search(D2, 'hähnchen-paprika')[0].src, 'recipe');
-  const d = '2026-11-09';
-  P.setMeal(D2, d, 'box', true); P.update(D2, P.mainId(d, 'box'), { recipeId: pf.id });
-  const apfel = T.findFood(D2, 'b:apfel');
-  T.addLog(D2, d, 'snack', apfel, 150, '1 Stück');
-  const items = T.dayItems(D2, d);
-  eq('Tag: Plan + Apfel', items.map(i => [i.name, i.meal]), [['Hähnchen-Paprika-Pfanne mit Reis', 'box'], ['Apfel', 'snack']]);
-  const tt = T.dayTotals(D2, d);
-  near('Tag kcal = Rezeptportion + Apfel', tt.kcal, KW.recipeTotals(pf).portion.kcal + 78, 1);
-  eq('Zucker beim Rezept unbekannt', tt.partial.sug, true);
-  eq('Spielraum zieht Getracktes ab', Math.round(P.room(D2, d).used), Math.round(tt.kcal));
-  T.setPlanFactor(D2, P.mainId(d, 'box'), d, 0);
-  near('nicht gegessen zählt nicht', T.dayTotals(D2, d).kcal, 78, 0.5);
-  T.setPlanFactor(D2, P.mainId(d, 'box'), d, 0.5);
-  near('halbe Portion', T.dayTotals(D2, d).kcal, KW.recipeTotals(pf).portion.kcal / 2 + 78, 1);
-  eq('Zuletzt gegessen', T.recent(D2).map(f => f.name), ['Apfel']);
-  T.toggleFav(D2, apfel);
-  eq('Favorit Grundliste', [T.isFav(D2, apfel), T.favorites(D2).map(f => f.name)], [true, ['Apfel']]);
-  eq('Favorit-Marke taucht nicht als Lebensmittel auf', T.search(D2, 'apfel').filter(f => f.name === 'Apfel').length, 1);
-  const own = T.saveFood(D2, { name: 'Omas Kuchen', per100: { kcal: 350, p: 5, c: 45, sug: 30, f: 16, sat: 9, fib: 1, salt: 0.3 }, portions: [{ label: '1 Stück', g: 90 }] });
-  eq('Eigenes Lebensmittel suchbar', T.search(D2, 'omas')[0].id, own.id);
-  // Open Food Facts (nachgebaute Antworten)
-  const prod = { code: '4061458061727', product_name: 'Skyr Natur', brands: 'Milbona,Lidl', quantity: '500 g', serving_size: '150 g', serving_quantity: 150,
-    nutriments: { 'energy-kcal_100g': 63, proteins_100g: 11, carbohydrates_100g: 4, sugars_100g: 4, fat_100g: 0.2, 'saturated-fat_100g': 0.1, fiber_100g: 0, salt_100g: 0.1 } };
-  const fakeOff = async url => ({ ok: true, status: 200, json: async () => /product\//.test(url) ? (url.includes('4061458061727') ? { status: 1, product: prod } : { status: 0 }) : { products: [prod, { code: '1', product_name: 'ohne Werte' }] } });
-  (async () => {
-    const f = await T.offBarcode('4061458061727', fakeOff);
-    eq('OFF Barcode', [f.name, f.brand, f.per100.p, f.per100.salt, f.portions.map(p => p.g)], ['Skyr Natur', 'Milbona', 11, 0.1, [150, 500]]);
-    eq('OFF Barcode unbekannt', await T.offBarcode('123', fakeOff), null);
-    eq('OFF Suche ohne kaputte Treffer', (await T.offSearch('skyr', fakeOff)).length, 1);
-    eq('OFF kJ umgerechnet', T.fromOff({ code: '2', product_name: 'X', nutriments: { energy_100g: 418.4 } }).per100.kcal, 100);
-  })();
-  eq('Barcode erkannt', [T.isBarcode('4061458061727'), T.isBarcode('skyr')], [true, false]);
-}
-
 // ---------- Abgleich (sync.js) mit nachgebautem GitHub ----------
 (async () => {
   const Y = require('./sync.js');
@@ -611,11 +302,11 @@ eq('Packung 1 Stück', KW.parsePack('Packung 1 Stück').pack, { kind: 'Stück', 
   // beide ändern verschiedene Dinge
   await new Promise(r => setTimeout(r, 5));
   KW.setSetting(B2, 'protein', 170);
-  P.setMeal(A, '2026-11-09', 'box', true);
+  KW.put(A, 'lib', { id: 'x1', fav: true, cols: [], note: '' });
   A = (await Y.syncOnce(cfg, A, fake, 'iPhone')).data;
   B2 = (await Y.syncOnce(cfg, B2, fake, 'iPad')).data;
   A = (await Y.syncOnce(cfg, A, fake, 'iPhone')).data;
-  eq('Änderungen beider Geräte zusammengeführt', [KW.getSetting(A, 'protein'), KW.getSetting(B2, 'protein'), !!A.plan[P.mainId('2026-11-09', 'box')], !!B2.plan[P.mainId('2026-11-09', 'box')]], [170, 170, true, true]);
+  eq('Änderungen beider Geräte zusammengeführt', [KW.getSetting(A, 'protein'), KW.getSetting(B2, 'protein'), !!A.lib.x1, !!B2.lib.x1], [170, 170, true, true]);
   // gleicher Eintrag auf beiden Geräten: neueste Änderung gewinnt
   KW.put(A, 'recipes', Object.assign({}, A.recipes[ra.id], { name: 'Name vom iPhone' }));
   await new Promise(r => setTimeout(r, 5));

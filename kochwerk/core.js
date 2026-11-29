@@ -497,6 +497,10 @@
     for (const [re, p] of FALLBACK_PACKS) if (re.test(n)) return Object.assign({}, p);
     return null;
   }
+  // Frühstücksgericht? (aus dem Namen)
+  const BREAKFAST_RE = /frühstück|bowl|porridge|oats|haferflocken|müsli|granola|overnight|frittata|omelett|shakshuka|rührei|pancake|pfannkuchen|waffel|quark|skyr|joghurt|brot|toast|bagel|muffin/;
+  const NOT_BREAKFAST_RE = /hummus|aufstrich|dip\b|fajita|gyros|burrito|hack|hähnchen|pute|fisch|lachs|thunfisch|kartoffel|reis|nudel|curry|chili|sticks/;
+  const isBreakfast = r => { const n = String(r.name || '').toLowerCase(); return BREAKFAST_RE.test(n) && !NOT_BREAKFAST_RE.test(n); };
   // Fingerabdruck eines Rezepts (Name + Zutatenmengen + Portionen): erkennt, ob ein Paket-Rezept unverändert übernommen wurde
   function recipeFp(r) {
     const str = norm(r.name) + '#' + r.portions + '#' + (r.ingredients || []).map(i => norm(i.name) + ':' + Math.round(ingGrams(i))).join(',');
@@ -611,7 +615,7 @@
   const KW = {
     uid, num, round, norm, isoDate, fmtNum, CATS, catById, recipeIcon, AREAS, areaById, ACTIVITY, TEMPO, WEEKDAYS, DEFAULTS, COUNT_UNITS,
     parseAmount, parsePack, packText, parseNutr, parseCat, parseArea, parseBool, parseStepMeta, parseRecipes,
-    ingGrams, recipeTotals, calcTargets, amountText, nutrText, recipeToText, recipeFp, isBasic, isFixedBasic, isHome, homeStock, HOME_CHOICES, HOME_DEFAULT, fallbackPack,
+    ingGrams, recipeTotals, calcTargets, amountText, nutrText, recipeToText, recipeFp, isBreakfast, isBasic, isFixedBasic, isHome, homeStock, HOME_CHOICES, HOME_DEFAULT, fallbackPack,
     COLLECTIONS, emptyDb, upgrade, live, put, remove, getSetting, setSetting, profile, latestWeight, setWeight,
     ratingSummary, merge, findByName, importRecipe
   };
