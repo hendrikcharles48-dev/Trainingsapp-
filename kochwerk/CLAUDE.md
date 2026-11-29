@@ -12,6 +12,14 @@ Plan/Einkauf/Kochtag beschreiben diesen ruhenden Teil.
 - Sammlung `lib` (id = Rezept-id: `fav`, `cols` = Sammlungen, `note` = eigene Notiz), Einstellung `collections` (leere Sammlungen),
   Sammlung `combos` (`rid`, `side`). Beilagen: `SIDES`/`withSide` in `app.js`: die Sättigungsbeilage (`isStarch`) wird ersetzt,
   mit gleichen kcal wie die Original-Beilage, Gemüse-Beilagen mit fester Menge. „Als Rezept anlegen“ macht daraus ein eigenes Rezept.
+- 3.1 (Nutzerwunsch 29.11.: weniger scrollen, geordneter, nichts übereinander): Bibliothek ohne Filter = Reihen zum seitlichen
+  Wischen (`.shelf`/`.hrow`, „Alle N ›“ setzt den Filter). Rezeptseite mit Reitern Zutaten · Zubereitung · Mehr (`S.rTab`).
+  Favoriten: Sammlungen als Chip-Leiste. Keine `position:sticky`-Karten, die Inhalt verdecken (nur die Reiter-Leiste der Rezeptseite).
+- Kombinieren hat zwei Modi (`S.kMode`): 🧩 Baukasten (`components.js`, `KW.COMP`: Komponenten Eiweiß/Beilage/Gemüse/Soße mit Mengen
+  pro Portion, `build(sel, n)` → Rezept für Nährwerte, Bild, Kochmodus und „Als Rezept“; Test: keine Kombi über 800 kcal) und
+  🔀 Rezept + Beilage. Gemerkte Kombis in `combos`: `{kit:{p,b,g,s}}` oder `{rid, side}`.
+- Bilder: Der Nutzer lässt evtl. Bilder von einer anderen KI machen (Prompt-Liste mit Dateinamen = `KW.norm(name)` mit Bindestrichen).
+  Eigene Bilder einbauen ginge nur mit Speichern von Bildern – vorher mit dem Nutzer klären (alte Regel „keine Fotos speichern“).
 - Rezeptseite: großes Bild, Herz, Sammlung, „Jetzt kochen“ (`openCookOne`: Kochmodus Schritt für Schritt für ein Rezept),
   Bewertung, Notiz, „Beilage tauschen“, Portionsgröße.
 - Deploy-Schleife: `CLAUDE.md`, `test.js` und `IMPORT-FORMAT.md` nicht nach `docs/kochwerk/` kopieren.

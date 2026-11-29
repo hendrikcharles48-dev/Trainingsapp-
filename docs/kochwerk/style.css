@@ -579,3 +579,58 @@ body.swiping{overflow-x:hidden}
 .kname{margin:0;font-size:20px;line-height:1.2}
 .swap{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:var(--fill-2);font-size:14px}.swap span{color:var(--label-2)}.swap b{color:var(--c-main)}
 .cook .hero{margin:8px 0}
+
+/* ===== 3.1 – geordneter, weniger scrollen ===== */
+#rlist{display:flex;flex-direction:column;gap:22px}
+.shelf{display:flex;flex-direction:column;gap:10px}
+.shelf-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 2px}
+.shelf-h h2{margin:0;font-size:19px;font-weight:700;display:flex;align-items:center}
+.shelf-h .link{font-size:15px;font-weight:600;padding:4px 0}
+.hrow{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:2px 16px 8px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.hrow::-webkit-scrollbar{display:none}
+.hrow .rcard{flex:0 0 calc(50% - 22px);max-width:200px;scroll-snap-align:start}
+.dotc.t-fav{background:#E5487A}.dotc.t-mc{background:#2F7BEA}
+.colchips .chip.add{background:transparent;box-shadow:inset 0 0 0 1.5px var(--sep)}
+/* Rezeptseite */
+.hero{aspect-ratio:2/1}
+.hero .rc-tag{left:12px;top:12px;font-size:12px;padding:4px 10px}
+.hero .rb{left:12px;bottom:12px;font-size:12px}
+.rhead h1{font-size:26px}
+.facts{gap:5px}.facts .fact{padding:4px 9px;font-size:13px}
+.nutrbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-radius:16px;padding:10px 4px}
+.nutrbar div{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.nutrbar b{font-size:16px;font-weight:800;white-space:nowrap}.nutrbar span{font-size:11px;color:var(--label-2)}
+.nutrbar .k b{color:var(--c-main)}.nutrbar .p b{color:var(--accent)}.nutrbar .c b{color:var(--c-bf)}.nutrbar .f b{color:var(--c-snack)}
+.ractions{display:grid;grid-template-columns:1fr 1fr 56px;gap:8px}
+.ractions .btn{padding-left:6px;padding-right:6px}
+.rtabs{position:sticky;top:calc(var(--safe-t) + 44px);z-index:5}
+/* Kombis-Liste */
+.combo-row{grid-template-columns:64px minmax(0,1fr) auto}
+.mini-art.sq{width:64px;height:44px;border-radius:10px;overflow:hidden;display:block}
+.mini-art.sq svg{width:100%;height:100%}
+.combo-row .chev{color:var(--label-3)}
+/* Baukasten */
+.kitres{display:flex;flex-direction:column;gap:10px;padding:12px;position:sticky;top:calc(var(--safe-t) + 44px);z-index:6;box-shadow:0 8px 24px -14px rgba(0,0,0,.35)}
+.kit-top{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center}
+.kit-art{display:block;width:110px;aspect-ratio:3/2;border-radius:12px;overflow:hidden}.kit-art svg{width:100%;height:100%}
+.kit-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.kit-info .kname{font-size:16px;line-height:1.25}
+.kit-nums{font-size:13.5px;color:var(--label-2)}.kit-nums b{color:var(--label)}.kit-nums b.p{color:var(--accent)}
+.kit-acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.kit-acts .btn{padding:9px 2px;font-size:13px;white-space:nowrap}
+.kgroup{display:flex;flex-direction:column;gap:6px}
+.kg-l{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--label-2);margin-left:2px}
+.kchips{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:2px 16px 4px;scrollbar-width:none}
+.kchips::-webkit-scrollbar{display:none}
+.kchip{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:92px;max-width:120px;padding:8px 8px;border-radius:14px;background:var(--card);font-size:12.5px;font-weight:600;line-height:1.2;text-align:center;border:2px solid transparent;box-shadow:var(--card-sh,0 1px 2px rgba(0,0,0,.05))}
+.kchip span{font-size:22px}.kchip small{font-size:11px;font-weight:500;color:var(--label-2)}
+.kchip.g-p[aria-pressed="true"]{border-color:#E5487A;background:linear-gradient(180deg,rgba(229,72,122,.12),var(--card))}
+.kchip.g-b[aria-pressed="true"]{border-color:#E9A100;background:linear-gradient(180deg,rgba(233,161,0,.14),var(--card))}
+.kchip.g-g[aria-pressed="true"]{border-color:#1E9A4E;background:linear-gradient(180deg,rgba(30,154,78,.12),var(--card))}
+.kchip.g-s[aria-pressed="true"]{border-color:#F26B3A;background:linear-gradient(180deg,rgba(242,107,58,.13),var(--card))}
+.kg-l.g-p{color:#E5487A}.kg-l.g-b{color:#C98A00}.kg-l.g-g{color:var(--accent)}.kg-l.g-s{color:#F26B3A}
+.kit-steps summary{font-weight:700;cursor:pointer}.kit-steps ol{margin:10px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14.5px}
+.rtabs{background:var(--card);box-shadow:0 0 0 6px var(--bg)}
+.kitres{position:static;box-shadow:var(--card-sh,0 1px 2px rgba(0,0,0,.05))}
+.hrow,.kchips,.hscroll{scroll-padding:0 16px}
+.kchip{min-width:84px;padding:7px 7px}.kchip span{font-size:20px}

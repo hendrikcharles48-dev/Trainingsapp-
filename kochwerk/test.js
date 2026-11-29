@@ -474,6 +474,18 @@ eq('Packung 1 Stück', KW.parsePack('Packung 1 Stück').pack, { kind: 'Stück', 
   eq('Curry: orange Soße, Hähnchen erkannt', [a.sauce, a.rest.includes('chicken')], ['curry', true]);
 }
 
+// Baukasten
+{
+  const C = require('./components.js');
+  eq('Baukasten: 4 Gruppen mit Auswahl', C.GROUPS.map(g => C.LIST.filter(c => c.grp === g.id).length >= 8), [true, true, true, true]);
+  const r = C.build({ p: 'hack', b: 'kartoffeln', g: 'brokkoli', s: 'tomate' }, 1), t = KW.recipeTotals(r).portion;
+  eq('Hack + Kartoffeln + Brokkoli + Tomatensoße: satt und moderat', [t.g >= 650, t.kcal <= 700, t.p >= 40], [true, true, true]);
+  eq('Baukasten: Name und Schritte', [r.name, r.steps.length], ['Hack mit Kartoffeln & Brokkoli und Tomatensoße', 4]);
+  eq('Baukasten: Portionen vervielfachen Mengen', C.build({ p: 'hack', b: 'reis', g: 'keineg', s: 'keines' }, 3).ingredients.find(i => i.name === 'Basmatireis').qty, 180);
+  const all = []; for (const p of C.LIST.filter(c => c.grp === 'p')) for (const b of C.LIST.filter(c => c.grp === 'b' && c.ings.length)) all.push(KW.recipeTotals(C.build({ p: p.id, b: b.id, g: 'brokkoli', s: 'tomate' }, 1)).portion.kcal);
+  eq('Baukasten: keine Kombi über 800 kcal', Math.max(...all) <= 800, true);
+}
+
 // ---------- Tagebuch (track.js) ----------
 {
   const T = require('./track.js');
