@@ -2949,6 +2949,7 @@
     if (e.key === 'Escape' && !$('#sheet').hidden) { closeSheet(); return; }
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault();
+    if (e.target.id === 'lock-pw') { $('#lock-form').dispatchEvent(new Event('submit', { cancelable: true })); return; }
     if (e.target.id === 'foto-add') { fotoAddFromInput(); return; }
     if (e.target.id === 'q') { const box = $('#q-res'); if (box && box._res && box._res.length) openHit(box._res[0]); return; }
     const scope = e.target.closest('.card') || document;
@@ -2989,8 +2990,29 @@
   }
 
   applyTheme(store.get('theme', 'auto'));
-  cutExpire();
-  render();
+  // Einfache Sperre: beim ersten Öffnen Passwort, danach merkt sich das Gerät die Freigabe
+  const APP_PW = '1234';
+  function start() { cutExpire(); render(); }
+  if (store.get('unlocked', false)) start();
+  else {
+    view.innerHTML = `<div class="page lock">
+      <div class="lock-ico">${I.caliper}</div>
+      <h1 class="large-title">Toleranzen</h1>
+      <form class="card" id="lock-form" autocomplete="off">
+        <div class="field"><label for="lock-pw">Passwort</label><div class="inp big"><input id="lock-pw" type="password" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="Passwort eingeben"></div></div>
+        <div id="lock-msg" aria-live="polite"></div>
+        <button type="submit" class="btn primary">Öffnen</button>
+        <p class="foot">Nur beim ersten Mal nötig.</p>
+      </form>
+    </div>`;
+    $('#lock-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const inp = $('#lock-pw');
+      if (inp.value.trim() === APP_PW) { store.set('unlocked', true); start(); }
+      else { $('#lock-msg').innerHTML = msgHTML('Das Passwort stimmt nicht.', 'warn'); inp.value = ''; inp.focus(); }
+    });
+    setTimeout(() => { const i = $('#lock-pw'); if (i) i.focus(); }, 300);
+  }
   // Zurück in die App: nach langer Pause sind die Schnittdaten leer
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { cutTouch(); return; }

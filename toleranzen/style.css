@@ -757,3 +757,8 @@ details.fold[open] summary .chev { transform: rotate(90deg); }
 .blk-b svg { width: 18px; height: 18px; stroke-width: 2.2; }
 .blk.lifting { position: relative; z-index: 10; }
 .blk.lifting .blk-bar { box-shadow: 0 8px 24px rgba(0, 0, 0, .18); background: var(--card); }
+/* Passwort beim ersten Öffnen */
+.lock { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding-block: 40px; max-width: 460px; margin-inline: auto; }
+.lock-ico { width: 64px; height: 64px; border-radius: 18px; background: var(--tint-soft); color: var(--tint); display: grid; place-items: center; }
+.lock-ico svg { width: 34px; height: 34px; }
+.lock .card { display: flex; flex-direction: column; gap: 12px; }
