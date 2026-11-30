@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.33.0';
+  const APP_VERSION = '3.34.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -801,6 +801,12 @@
       ${dayVolCard(p, di, loc)}
     </div>`;
   }
+  // 3.34: bessere Übungen für den aktiven Plan (je Platz bis zu 3, Favoriten zuerst); „Behalten“ merkt sich das bis zum nächsten Tausch
+  function betterList(p, loc) {
+    const no = P().betterNo || {}; const out = [];
+    p.days.forEach((d, di) => d.slots.forEach((sl, si) => { const id = sl.ex && sl.ex[loc]; if (!id || no[sl.id + '@' + loc] === id) return; const o = E.betterOptions(d, si, loc, P()); if (o.length) out.push({ d, di, sl, si, cur: getEx(id), o }); }));
+    return out;
+  }
   function planView() {
     if (placeMismatch()) return `<div class="topbar"><h1>Plan</h1><button class="btn sm" data-a="plans" style="margin-left:auto">Pläne</button></div><div class="stack">${noPlanCard()}</div>`;
     const p = plan(); const loc = p.place || st.planLoc || defLoc(); const wi = E.weekInfo(p, P());
@@ -814,6 +820,7 @@
       return `<button class="li ${SLp[si] ? 'ss' : ''}" data-a="slotSheet" data-drag="1" data-d="${di}" data-s="${si}">${thumb(ex)}<div class="grow"><div class="ell" style="font-weight:700">${SLp[si] ? `<span class="sstag">${SLp[si]}</span>` : ''}${favMark(ex.id)}${esc(ex.name)}</div><div class="small muted ell">${ROLE[sl.r][1]} · ${pr.sets} × ${rrText(pr.rr, ex)}${ex.uni ? ' pro Seite' : ''} · ${sl.rest} s</div>${noteChip(ex.id)}</div><span class="chev">${I.chev}</span></button>`; };
     return `<div class="topbar"><h1>Plan</h1><button class="btn sm" data-a="plans" style="margin-left:auto">Pläne${(P().plans || []).length > 1 ? ' (' + P().plans.length + ')' : ''}</button><button class="iconbtn" data-a="planTools" aria-label="Plan verwalten">${I.more}</button></div>
     <div class="stack">
+      ${(() => { const L = betterList(p, loc); const n = L.reduce((t, x) => t + 1, 0); return n ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="betterOpen"><div class="grow" style="min-width:0"><b>Bessere Übungen gefunden</b><div class="small muted ell">${n === 1 ? 'Für 1 Übung' : 'Für ' + n + ' Übungen'} gibt es passendere – du entscheidest</div></div><span class="chev">${I.chev}</span></button>` : ''; })()}
       <div class="card navy stack" style="gap:12px">
         ${p.place ? locSeg() : ''}
         <div style="min-width:0"><div class="eyebrow">Aktiver Plan${p.place ? ' · ' + LOCN[p.place] : ''}</div><h2 class="ell" style="margin-top:2px">${esc(p.name || p.splitName)}</h2><div class="small ink2 ell">${esc(sub)}</div></div>
@@ -1989,6 +1996,15 @@
       return `<div class="stack"><h2>Einheit wählen</h2><div class="list">${p.days.map((d, i) => `<button class="li" data-a="pickDay" data-i="${i}" ${i === cur ? 'style="background:var(--navy)"' : ''}>${thumb(heroEx(d, loc))}<div class="grow"><div class="ell" style="font-weight:700">${esc(d.name)}</div><div class="small muted ell">${d.slots.filter(s => s.ex[loc]).length} Übungen · ${estMinutes(d, loc)} min${i === nd ? ' · als Nächstes' : ''}</div>${(() => { const r = readyFor(i, loc); return r ? `<div class="tiny ell" style="color:var(--accent)">${r.kept} von ${r.total} Übungen bereit</div>` : ''; })()}</div>${i === cur ? `<span style="color:var(--accent)">${I.check.replace('<svg', '<svg width="20" height="20"')}</span>` : ''}</button>`).join('')}</div>
         <div class="tiny muted">Die Reihenfolge im Plan bleibt; nach dem Training ist der Tag danach dran.</div></div>`;
     },
+    better(s) {
+      const p = plan(); const loc = p.place || st.planLoc || defLoc(); const L = betterList(p, loc); const fav = new Set(P().favs || []);
+      if (!L.length) return `<div class="stack"><h2>Bessere Übungen</h2><div class="small muted">Für deinen Plan passt gerade alles – keine klar bessere Übung gefunden.</div><button class="btn" data-a="closeSheet">Schließen</button></div>`;
+      return `<div class="stack"><div><div class="eyebrow">${esc(p.name || p.splitName)} · ${LOCN[loc]}</div><h2>Bessere Übungen</h2><div class="small muted">Für diese Plätze passen andere Übungen besser – deine Favoriten zuerst. Antippen tauscht im Plan (vorher Sicherung), „Behalten“ blendet den Vorschlag aus.</div></div>
+        ${L.map(x => `<div class="card flat stack" style="gap:8px"><div class="small muted ell">${esc(x.d.name)} · jetzt</div><b class="ell">${esc(x.cur.name)}</b>
+          ${x.o.map(o => `<button class="li card" style="width:100%;text-align:left;gap:10px" data-a="betterPick" data-d="${x.di}" data-s="${x.si}" data-id="${o.ex.id}">${thumb(o.ex)}<div class="grow" style="min-width:0"><div class="ell" style="font-weight:700">${fav.has(o.ex.id) ? '★ ' : ''}${esc(o.ex.name)}</div><div class="small muted clamp2">${esc((o.reasons || []).filter(r => !/Lieblingsübung/.test(r)).join(' · ') || (fav.has(o.ex.id) ? 'Dein Favorit' : 'Passt besser zu diesem Platz'))}</div></div><span class="chev">${I.chev}</span></button>`).join('')}
+          <button class="btn sm ghost" data-a="betterKeep" data-k="${x.sl.id}@${loc}" data-id="${x.cur.id}">${esc(x.cur.name.length > 28 ? 'Behalten' : x.cur.name + ' behalten')}</button></div>`).join('')}
+        <button class="btn" data-a="closeSheet">Fertig</button></div>`;
+    },
     stale(s) {
       const a = st.active; const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0); const last = lastSetTs(a);
       const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -2484,6 +2500,12 @@
     slotDelYes() { const s = st.sheet; plan().days[s.d].slots.splice(s.s, 1); touchPlan(); Store.saveProfile(); closeSheet(); render(); },
     deloadToggle() { const p = plan(); p.forceDeload = !p.forceDeload; if (!p.forceDeload) p.meso.start = E.todayISO(); Store.saveProfile(); render(); toast(p.forceDeload ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Neuer Zyklus startet mit Woche 1'); },
     rebuildAsk() { openSheet({ type: 'rebuild' }); },
+    betterOpen() { openSheet({ type: 'better' }); },
+    betterPick(t) { const p = plan(); const loc = p.place || st.planLoc || defLoc(); const sl = p.days[+t.dataset.d].slots[+t.dataset.s]; const ex = getEx(t.dataset.id); if (!sl || !ex) return;
+      Backup.snapshot('vor-tausch'); const old = getEx(sl.ex[loc]); sl.ex[loc] = ex.id; sl.why = sl.why || {}; sl.why[loc] = ['Von dir gewählt (bessere Übung)']; sl.locked = Object.assign({}, sl.locked, { [loc]: true });
+      const pd = p.learn && p.learn.pending; if (pd && pd.days) for (const d of pd.days) for (const q of d.slots || []) if (q.id === sl.id) q.ex = Object.assign({}, q.ex, { [loc]: ex.id }); // offene Wochen-Frage soll den Tausch nicht zurückdrehen
+      touchPlan(); Store.saveProfile(); renderSheet(); render(); toast((old ? old.name + ' → ' : '') + ex.name); },
+    betterKeep(t) { const pr = P(); pr.betterNo = pr.betterNo || {}; pr.betterNo[t.dataset.k] = t.dataset.id; Store.saveProfile(); renderSheet(); render(); },
     rebuildYes() { Backup.snapshot('vor-plan'); const old = plan(); const np = E.buildPlan(P()); np.meso = clone(old.meso); np.next = 0; np.name = np.splitName; if (old.name && !/\(vorher\)$/.test(old.name)) old.name += ' (vorher)'; addPlan(np, true); closeSheet(); render(); toast('Neuer Plan aktiv – der alte bleibt unter „Pläne“'); },
     progSeg(t) { st.progSeg = t.dataset.k; render(); },
     chartTip(t) { const el = $('#chartTip', t.closest('.card, .sheet')) || $('#chartTip'); if (el) el.textContent = t.dataset.t; },
