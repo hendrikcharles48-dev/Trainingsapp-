@@ -262,6 +262,17 @@
     if (fav && !bad && !dayUsed.has(ex.id) && ((used.favN || {})[ex.id] || 0) < 2) { s += 5; reasons.unshift('★ Deine Lieblingsübung'); }
     return { s, reasons: [...new Set(reasons)].slice(0, 3) };
   }
+  // 3.34 (Nutzerwunsch 30.11.): 2–3 Übungen, die für diesen Platz klar besser passen als die jetzige (Favoriten zuerst) – nur Vorschlag, der Nutzer wählt
+  function betterOptions(day, si, loc, profile) {
+    const sl = day.slots[si]; const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id)); const cur = exOf(sl && sl.ex && sl.ex[loc]);
+    if (!cur || !sl.p || !sl.p.length || ['skill', 'cond'].includes(sl.r)) return [];
+    const dayUsed = new Set(day.slots.filter((x, j) => j !== si).map(x => x.ex && x.ex[loc]).filter(Boolean));
+    const ctx = { profile, loc, eqSet: locEquip(profile, loc), used: new Set(), dayUsed, ab: abilities(profile.answers || {}), seed: 'better' };
+    const c = scoreExercise(cur, sl, ctx); const base = c ? c.s : -Infinity; const fav = new Set(profile.favs || []);
+    const sameM = o => o.ex.prim[0] === cur.prim[0] || o.ex.prim.filter(m => cur.prim.includes(m)).length >= Math.min(2, cur.prim.length);
+    return rankFor(sl, ctx).filter(o => o.ex.id !== cur.id && !dayUsed.has(o.ex.id) && o.ex.pat === cur.pat && sameM(o) && (cur.role !== 'c' || o.ex.role === 'c') && o.s >= base + 2 && o.s > -5) // gleiche Bewegung, gleicher Hauptmuskel, Grundübung bleibt Grundübung
+      .sort((a, b) => (fav.has(b.ex.id) - fav.has(a.ex.id)) || b.s - a.s).slice(0, 3);
+  }
   function levelReason(ex, ab) {
     const t = ab.tests;
     if (ex.grp === 'pull' || ex.grp === 'row') return `Passt zu deinem Level (${t.P === 0 ? 'noch kein Klimmzug' : '≈' + t.P + (t.P === 1 ? ' Klimmzug' : ' Klimmzüge')})`;
@@ -1202,7 +1213,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, locEquip, available, skipMuscles, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, locEquip, available, skipMuscles, betterOptions, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
