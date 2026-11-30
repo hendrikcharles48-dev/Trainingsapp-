@@ -1082,7 +1082,7 @@
           notes.push(!easier ? 'Gleiches Gewicht und gleiche Wdh. – letztes Mal war es härter als geplant' : plus === 2 ? 'Gleiches Gewicht, 2 Wdh. mehr – hier steigerst du dich schnell' : 'Gleiches Gewicht, 1 Wdh. mehr als letztes Mal');
         }
         out.w = w; out.reps = reps; out.dp = true;
-        if (ex.kind === 'load' && presc.role === 'main' && w >= 20) out.warmup = warmups(w, opts);
+        if (ex.kind === 'load' && ((presc.role === 'main' && w >= 20) || (presc.role === 'sec' && w >= 40))) out.warmup = warmups(w, opts, presc.role === 'sec');
         return out;
       }
       if (dayForm == null || Math.abs(dayForm) < 0.08) {
@@ -1114,7 +1114,7 @@
       notes.push(opts[opts.length - 1] <= bestO ? 'Schwerstes verfügbares Gewicht: Wdh. über dem Zielbereich sind okay, langsameres Tempo macht es härter' : 'Mehr Wdh. als geplant');
     }
     if (r < lo - 0.5) notes.push(opts[0] >= bestO ? 'Leichtestes Gewicht: so viele Wdh. wie sauber möglich' : 'Wdh. unter dem Zielbereich');
-    if (!done.length && ex.kind === 'load' && presc.role === 'main' && bestO >= 20) out.warmup = warmups(bestO, opts);
+    if (!done.length && ex.kind === 'load' && ((presc.role === 'main' && bestO >= 20) || (presc.role === 'sec' && bestO >= 40))) out.warmup = warmups(bestO, opts, presc.role === 'sec');
     if (calib && !done.length) notes.unshift('Erste Einheit mit dieser Übung: Gewicht ist geschätzt, dein erster Satz kalibriert alles Weitere');
     return out;
   }
@@ -1128,9 +1128,9 @@
   }
   function clampReps(r, hi) { return Math.max(1, Math.min(Math.floor(r + 0.35), hi + 6)); }
   function pct(x) { return (x > 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' %'; }
-  function warmups(w, opts) {
+  function warmups(w, opts, short) {
     const out = []; const seen = new Set([w]);
-    for (const [p, r] of [[0.45, 8], [0.65, 4], [0.82, 2]]) {
+    for (const [p, r] of short ? [[0.6, 5], [0.8, 2]] : [[0.45, 8], [0.65, 4], [0.82, 2]]) {
       const v = snap(w * p, opts); if (!seen.has(v) && v > 0) { seen.add(v); out.push({ w: v, reps: r }); }
     }
     return out;

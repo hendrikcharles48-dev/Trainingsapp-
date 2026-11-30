@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.32.0';
+  const APP_VERSION = '3.33.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -400,6 +400,9 @@
   }
   function estMinutes(day, loc, prof, pl) { return trainTime(slotItems(day, loc, prof, pl)).total; }
   function dateDE(iso, opts) { const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso); return d.toLocaleDateString('de-DE', opts || { weekday: 'short', day: 'numeric', month: 'short' }); }
+  // 3.33: letzter Satz (Zeitpunkt) eines laufenden Trainings; „vergessen“ = mind. 1 Satz und seit 45 min nichts mehr (keine Pause/Halten läuft)
+  function lastSetTs(a) { return Math.max(a.start || 0, ...a.exercises.flatMap(e => e.sets.filter(s => s.done).map(s => s.t || 0))); }
+  function idleActive() { const a = st.active; if (!a || st.hold) return false; const n = a.exercises.some(e => e.sets.some(s => s.done)); return n && Date.now() - lastSetTs(a) > 45 * 60e3; }
   const durOk = sec => sec > 0 && sec <= 5 * 3600; // 3.32: länger = Training nicht beendet → Dauer zählt nirgends
   function durTxt(sec) { if (!durOk(sec)) return '–'; const m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
   function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -1350,7 +1353,7 @@
           return `<div class="qadj">${isHold ? cell('sec', 'Sekunden', nextS) : (showW ? cell('w', kind === 'bw' ? 'Zusatz kg' : 'kg', nextW) : '') + cell('reps', 'Wdh.', nextR)}</div>`; })()}
         ${recordLine(ex, S, nextW, nextR)}
         <div class="note">Ziel ${rrText(presc.rr, ex)}${unitNote}${prevSets[done.length] ? ' · Letztes Mal: ' + shortSet(ex, prevSets[done.length]) : ''}</div>
-        ${rec.warmup && rec.warmup.length ? `<div class="note">Aufwärmen: ${rec.warmup.map(w => fmt(w.w) + ' kg × ' + w.reps).join(' · ')}</div>` : ''}
+        ${rec.warmup && rec.warmup.length && !done.length ? `<div class="wup"><span>Aufwärmen</span>${rec.warmup.map(w => `<b>${fmt(w.w)} kg × ${w.reps}</b>`).join('')}<i>zählt nicht als Satz · kurze Pause</i></div>` : ''}
         ${rec.upPending ? `<button class="btn sm upbtn" data-a="upOk" data-i="${idx}">Alle Sätze oben geschafft – auf ${fmt(rec.upPending.to)} kg steigern?</button>` : ''}
         ${rec.notes.map(t => `<div class="note">${esc(t)}</div>`).join('')}
         ${rec.stop && !entry.ignoreStop ? `<div class="row"><button class="btn sm" data-a="ignoreStop" data-i="${idx}">Trotzdem weiter</button></div>` : ''}
@@ -1519,7 +1522,11 @@
   function growOnly(pl, origDays) {
     const out = []; const by = P().planBy || {}; const loc = pl.place || Object.keys(by).find(l => by[l] === pl.id) || defLoc(); const nm = sl => { const id = sl.ex[loc] || Object.values(sl.ex || {}).find(Boolean); const e = id && getEx(id); return e ? e.name : 'Übung'; };
     pl.days = pl.days.map(d => { const od = origDays.find(x => x.id === d.id); if (!od) return d;
-      const slots = od.slots.map(os => { const ns = d.slots.find(s => s.id === os.id); if (!ns || JSON.stringify(ns.ex) !== JSON.stringify(os.ex)) return os;
+      const slots = od.slots.map(os => { const ns = d.slots.find(s => s.id === os.id); if (!ns) return os;
+        if (JSON.stringify(ns.ex) !== JSON.stringify(os.ex)) { // 3.33: Tausch nur zu einem Favoriten und nie weg von einem Favoriten (Nutzerwunsch: Favoriten zuerst, anzeigen und fragen)
+          const oid = os.ex[loc], nid = ns.ex[loc]; const fav = new Set(P().favs || []);
+          if (!oid || !nid || oid === nid || fav.has(oid) || !fav.has(nid)) return os;
+          out.push('Tausch: ' + nm(os) + ' → ' + nm(ns) + ' (Favorit, ' + d.name + ')'); return Object.assign({}, os, { ex: Object.assign({}, os.ex, { [loc]: nid }), sets: Math.max(os.sets, ns.sets) }); }
         if (ns.sets > os.sets) { out.push('+' + (ns.sets - os.sets) + (ns.sets - os.sets > 1 ? ' Sätze ' : ' Satz ') + nm(ns) + ' (' + d.name + ')'); return ns; } return Object.assign({}, ns, { sets: os.sets }); });
       for (const ns of d.slots) if (!od.slots.some(o => o.id === ns.id)) { slots.push(ns); out.push('Neu: ' + nm(ns) + ', ' + ns.sets + ' Sätze (' + d.name + ')'); }
       return Object.assign({}, d, { slots }); });
@@ -1983,8 +1990,10 @@
         <div class="tiny muted">Die Reihenfolge im Plan bleibt; nach dem Training ist der Tag danach dran.</div></div>`;
     },
     stale(s) {
-      const a = st.active; const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0);
-      return `<div class="stack"><h2>Training noch offen</h2><div class="small muted">${esc(a.name)} · begonnen ${dateDE(E.todayISO(new Date(a.start)))} · ${n} Sätze erledigt</div>
+      const a = st.active; const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0); const last = lastSetTs(a);
+      const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="stack"><h2>${n ? 'Training vergessen zu beenden?' : 'Training noch offen'}</h2><div class="small muted">${esc(a.name)} · begonnen ${dateDE(E.todayISO(new Date(a.start)))} um ${hm(a.start)} · ${n} Sätze erledigt${n ? ' · letzter Satz um ' + hm(last) : ''}</div>
+        ${n ? `<div class="small">Beim Speichern endet das Training mit dem letzten Satz – die Dauer stimmt dann (${durTxt((last - a.start) / 1000 + 60)}).</div>` : ''}
         <button class="btn primary big" data-a="staleSave" ${n ? '' : 'disabled'}>Speichern und beenden</button>
         <button class="btn" data-a="staleGo">Weiter trainieren</button>
         ${s.confirm ? '<button class="btn danger" data-a="staleDropYes">Wirklich verwerfen</button>' : '<button class="btn ghost" data-a="staleDrop">Verwerfen</button>'}</div>`;
@@ -2396,7 +2405,7 @@
     impReplace() { st.sheet.confirm = true; renderSheet(); },
     async impReplaceYes() { const d = st.sheet.d; await Backup.snapshot('vor-import'); replaceAll(d); closeSheet(); st.ov = null; render(); toast('Backup übernommen: ' + (d.workouts || []).length + ' Trainings'); },
     staleGo() { closeSheet(); openWorkout(); },
-    staleSave() { const a = st.active; const ts = a.exercises.flatMap(e => e.sets.map(s => s.t || 0)); closeSheet(); finishWorkout(true, Math.max(a.start, ...ts)); },
+    staleSave() { const a = st.active; closeSheet(); finishWorkout(true, lastSetTs(a) + 60e3); },
     staleDrop() { st.sheet.confirm = true; renderSheet(); },
     staleDropYes() { closeSheet(); finishWorkout(false); },
     doneSet(t) {
@@ -2958,9 +2967,11 @@
     if (st.corrupt || missing) Backup.list().then(l => { if (l.length || st.corrupt) A.backups(); });
     // Laufendes Training sofort wieder öffnen (iOS lädt die App nach Sperren/App-Wechsel oft neu)
     if (st.profile && st.profile.plan && st.active) {
-      if (Date.now() - (st.active.start || 0) < 12 * 3600e3) openWorkout();
+      if (Date.now() - (st.active.start || 0) < 12 * 3600e3 && !idleActive()) openWorkout();
       else openSheet({ type: 'stale' });
     }
+    // 3.33: kommt die App nach langer Pause zurück (ohne Neuladen), ebenfalls fragen
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.active && idleActive() && !(st.sheet && st.sheet.type === 'stale') && !st.rest) { st.ov = null; renderOverlay(); renderRest(); openSheet({ type: 'stale' }); } });
     if (balCh && balCh.length) setTimeout(() => openSheet({ type: 'balanceInfo', ch: balCh }), 700);
     // 3.24: leichtere Woche spätestens alle 6 Wochen – Zykluslänge einmalig auf 6 (alter Wert bleibt in meso.lenOld), vorher Sicherung
     if (((st.profile && st.profile.plans) || []).some(pl => pl.meso && !pl.mesoV)) { Backup.snapshot('vor-zyklus'); for (const pl of st.profile.plans) if (pl.meso && !pl.mesoV) { if (pl.meso.len !== 6) { pl.meso.lenOld = pl.meso.len; pl.meso.len = 6; } pl.mesoV = 2; } Store.saveProfile(true); }

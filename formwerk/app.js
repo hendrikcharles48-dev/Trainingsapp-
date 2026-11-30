@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -122,7 +122,7 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${weightNudge(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
   }
   function ringCard(d) {
     const r = d.recovery, v = d.vitals;
@@ -287,6 +287,12 @@
       ${list || `<div class="small muted" style="padding-top:8px;border-top:1px solid var(--line)">${I2.enough ? 'Keine wiederkehrenden Beschwerden – gut so.' : `Noch ${Math.max(0, 14 - I2.checkins)} Morgen-Checks, dann erkennt Formwerk deine Muster und lernt, wie lange du nach Kraft und Baseball brauchst.`}</div>`}</div>`;
   }
 
+  // 1.12: Gewicht seit mehr als 3 Tagen nicht eingetragen → eine schmale Zeile direkt unter der Erholung (Nutzerwunsch 30.11.)
+  function weightNudge(d) {
+    const L = d.weight && d.weight.latest; const days = L ? Math.round((new Date(todayIso() + 'T12:00:00') - new Date(L.date + 'T12:00:00')) / 864e5) : null;
+    if (L && days <= 3) return '';
+    return `<button class="wnudge" data-a="weightSheet"><span>Körpergewicht</span><b>${L ? 'zuletzt vor ' + days + ' Tagen' : 'noch nicht eingetragen'}</b><i>Eintragen</i></button>`;
+  }
   function weightCard(d) {
     const w = d.weight || {}; const L = w.latest; const tr = w.trend;
     const when = L ? (L.date === todayIso() ? 'heute' : dShort(L.date)) + (L.src === 'garmin' ? ' · Garmin' : '') : '';
