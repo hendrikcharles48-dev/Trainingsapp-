@@ -165,5 +165,15 @@ t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => 
   assert.ok(a.rirGuard, 'Schutz greift'); assert.ok(!b.rirGuard, 'mit Reserve kein Schutz');
 });
 
+t('1× pro Woche: je Muskel höchstens 6 Sätze (3.35)', () => {
+  const T = E.volTargets({ answers: {}, settings: { freq: 1 } }, { learn: { T: { chest: 14 } } }); assert.equal(T.chest, 6); assert.equal(T.calves, 0);
+  assert.equal(E.volTargets({ answers: {}, settings: { freq: 2 } }, { learn: { T: { chest: 14 } } }).chest, 14);
+});
+t('Gefühl und Alkohol in der Tagesanpassung (3.35)', () => {
+  assert.equal(adj({ checkin: true, color: 'yellow', recovery: 50, sore: {}, pain: [], feel: 3 }).noUp, false, 'fit hebt gelb auf');
+  assert.equal(adj({ checkin: true, color: 'green', recovery: 80, sore: {}, pain: [], feel: 1 }).noUp, true, 'schlapp bremst');
+  const a = adj({ checkin: true, color: 'green', recovery: 80, sore: {}, pain: [], alc: true }); assert.equal(a.noUp, true); assert.ok(a.changes.some(c => c.id === 'alc'));
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

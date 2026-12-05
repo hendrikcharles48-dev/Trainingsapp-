@@ -382,7 +382,10 @@
     const pr = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) pr.add(m);
     const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
-    const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10; return t;
+    const f1 = +(((profile.settings || {}).freq)) === 1; // 3.35: nur 1× pro Woche → Deckel je Einheit
+    const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10;
+    if (f1) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 8 : 6);
+    return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
   function planVolume(plan, profile, loc) {
@@ -698,7 +701,7 @@
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
     const out = { slots: [], removed: [], changes: [], banner: [], any: false, noUp: false };
     const base = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc]));
-    if (!rd || (!rd.checkin && (!rd.color || rd.color === 'none') && !rd.yesterdayBaseball)) { out.slots = base.map(sl => Object.assign({}, sl, { _adj: [] })); return out; }
+    if (!rd || (!rd.checkin && (!rd.color || rd.color === 'none') && !rd.yesterdayBaseball && !rd.alc)) { out.slots = base.map(sl => Object.assign({}, sl, { _adj: [] })); return out; }
     const ok = id => !opts.only || opts.only.has(id);
     // 3.29 (Nutzerwunsch 29.11.): Schmerz in 3 Stufen – keiner · leicht (lvl 1: Training geht, −1 Satz, −10 %, keine Steigerung) · stark (lvl ≥ 2: ersetzen/streichen).
     // Stufe unbekannt (kein lvl) = kein Schmerz, es geht voll.
@@ -781,7 +784,10 @@
       for (let k = 0; cut > 0 && k < 20; k++) { const s = order.filter(x => x.sets > 1).sort((a, b) => b.sets - a.sets || (KEEP[a.r] ?? 2) - (KEEP[b.r] ?? 2))[0]; if (!s) break; s.sets--; s._red = (s._red || 0) + 1; cut--; }
       for (const s of out.slots) if (s._red) s._adj.push('−' + s._red + (s._red > 1 ? ' Sätze' : ' Satz') + ': Erholung rot');
       out.changes.push({ id: 'red', kind: 'volume', text: 'Erholung rot (' + rd.recovery + ' %): Volumen −30 %, keine Gewichtssteigerung' }); out.any = true; out.noUp = true;
-    } else if (rd.color === 'yellow' && ok('yellow')) { out.changes.push({ id: 'yellow', kind: 'noup', text: 'Erholung gelb (' + rd.recovery + ' %): heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
+    } else if (rd.color === 'yellow' && rd.feel !== 3 && ok('yellow')) { out.changes.push({ id: 'yellow', kind: 'noup', text: 'Erholung gelb (' + rd.recovery + ' %): heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
+    // 3.35 (Nutzerwunsch 30.11.): eigenes Gefühl zählt mit (fit hebt „gelb“ auf, schlapp bremst), Alkohol gestern → keine Steigerung
+    if (rd.feel === 1 && rd.color !== 'red' && rd.color !== 'yellow' && ok('feel')) { out.changes.push({ id: 'feel', kind: 'noup', text: 'Du fühlst dich schlapp: heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
+    if (rd.alc && ok('alc')) { out.changes.push({ id: 'alc', kind: 'noup', text: 'Gestern Alkohol: heute keine Gewichtssteigerung, keine Rekordversuche' }); out.any = true; out.noUp = true; }
     if (rd.sick) out.banner.push('Krank eingetragen – heute lieber Pause.');
     if (painStrong.some(p => !p.inj)) out.banner.push('Schmerz „' + painStrong.filter(p => !p.inj).map(p => p.label).join(', ') + '“: nichts machen, was dort wehtut.');
     if (painMild.some(p => !p.inj)) out.banner.push('Schmerz leicht „' + painMild.filter(p => !p.inj).map(p => p.label).join(', ') + '“: vorsichtig, nichts Schmerzhaftes.');

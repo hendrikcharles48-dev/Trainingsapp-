@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.13.2';
+export const WORKER_VERSION = '2.14.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -381,6 +381,9 @@ export class FormwerkStore {
       else if (b.sleepEst && typeof b.sleepEst === 'object') { const h = Math.round(+b.sleepEst.h * 2) / 2, q = +b.sleepEst.q; if (h >= 3 && h <= 12) c.sleepEst = { h, q: [0, 1, 2].includes(q) ? q : 1 }; }
       else if (old && old.sleepEst) c.sleepEst = old.sleepEst;
       if (b.sick === true || b.sick === false) c.sick = b.sick; else if (old && old.sick != null) c.sick = old.sick;
+      // 2.14 (Nutzerwunsch 30.11.): Alkohol gestern (ja/nein), Gefühl 1 schlapp / 2 normal / 3 fit, Stress hoch (ja/nein)
+      for (const f of ['alc', 'stress']) { if (b[f] === true || b[f] === false) c[f] = b[f]; else if (old && old[f] != null) c[f] = old[f]; }
+      if ([1, 2, 3].includes(b.feel)) c.feel = b.feel; else if (b.feel === null) delete c.feel; else if (old && old.feel) c.feel = old.feel;
       return c;
     };
     if (b.bbOnly) { const c0 = flags(Object.assign({ date, sore: {}, pain: {} }, old || { partial: true }, { t: Date.now() })); await this.st.put('c:' + date, c0); return { ok: true, checkin: c0 }; }

@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.34.0';
+  const APP_VERSION = '3.35.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -587,6 +587,7 @@
     const so = Object.entries(rd.sore || {}).map(([k, v]) => (g[k] || k) + ' ' + ['', 'leicht', 'mittel', 'stark'][v]); if (so.length) parts.push('Muskelkater ' + so.join(', '));
     { const ps = (rd.pain || []).filter(x => +x.lvl >= 2), pm = (rd.pain || []).filter(x => +x.lvl === 1); if (ps.length) parts.push('Schmerz ' + ps.map(x => x.label).join(', ')); if (pm.length) parts.push('Schmerz leicht ' + pm.map(x => x.label).join(', ')); }
     if (rd.yesterdayBaseball && E.bbHurt(rd)) parts.push('gestern Baseball');
+    if (rd.feel) parts.push(['', 'fühlst dich schlapp', 'Gefühl normal', 'fühlst dich fit'][rd.feel]); if (rd.alc) parts.push('gestern Alkohol'); if (rd.stress) parts.push('viel Stress');
     return { rd, adj: a, all, line: parts.join(' · '), day: Object.assign({}, d, { slots: a.slots }), counts: true };
   }
   // 3.24.2 (Nutzerwunsch 19.11.): Formwerk steht nur noch in der „Nächste Einheit“-Kachel – eine Zeile: wie fit, was es für heute heißt
@@ -600,12 +601,20 @@
   const M2G = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', fdelt: 'schultern', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', forearms: 'griff', abs: 'rumpf', obliques: 'rumpf', lowback: 'rumpf', quads: 'vorn', hams: 'hinten', glutes: 'hinten', calves: 'waden' };
   /* Satz-Vorschläge: Wochenvolumen je Muskel (diese Woche schon + heute + noch offene Einheiten des Plans) gegen das Ziel (`volTargets`).
      Zu wenig (≥ 2 unter Ziel, Muskel nicht wund) → +1 Satz, deutlich zu viel (≥ 3 drüber) → −1 Satz. Höchstens 4, je Übung eine. */
+  function ssPairs(slots, loc) {
+    const ok = slots.filter(sl => ['sec', 'iso', 'core'].includes(sl.r) && !sl.ss && getEx(sl.ex[loc]) && getEx(sl.ex[loc]).role !== 'c'); const used = new Set(); const out = []; // schwere Mehrgelenksübungen nie im Supersatz (Kraft geht vor)
+    const grp = sl => new Set(getEx(sl.ex[loc]).prim.map(m => M2G[m]).filter(Boolean));
+    for (const a of ok) { if (used.has(a.id) || out.length >= 3) continue; const ga = grp(a);
+      const b = ok.find(x => x !== a && !used.has(x.id) && ![...grp(x)].some(g => ga.has(g)) && !(ga.has('vorn') && grp(x).has('hinten')) && !(ga.has('hinten') && grp(x).has('vorn')));
+      if (b) { used.add(a.id); used.add(b.id); out.push([a, b]); } }
+    return out;
+  }
   function setSuggestions(day, di, loc, rd) {
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(st.workouts, sowIso);
     const doneIds = new Set(st.workouts.filter(w => w.date >= sowIso && (!w.planId || w.planId === p.id)).map(w => w.dayId).filter(Boolean));
-    const vol = E.planVolume(p, P(), loc); const rest = {};
-    p.days.forEach((d, j) => { if (j === di || doneIds.has(d.id)) return; for (const m in vol.perDay[j]) rest[m] = (rest[m] || 0) + vol.perDay[j][m]; });
+    const vol = E.planVolume(p, P(), loc); const rest = {}; const f1 = +settings().freq === 1;
+    if (!f1) p.days.forEach((d, j) => { if (j === di || doneIds.has(d.id)) return; for (const m in vol.perDay[j]) rest[m] = (rest[m] || 0) + vol.perDay[j][m]; });
     const slots = day.slots.filter(sl => sl.ex[loc] && getEx(sl.ex[loc])); const sess = {};
     for (const sl of slots) { const ex = getEx(sl.ex[loc]); if (ex.role === 's' || ex.role === 'x') continue; for (const m of ex.prim) sess[m] = (sess[m] || 0) + sl.sets; for (const m of ex.sec || []) sess[m] = (sess[m] || 0) + sl.sets * 0.5; }
     const sore = (rd && rd.sore) || {}; const out = []; const usedSlot = new Set();
@@ -630,6 +639,9 @@
       if (!sl) continue; const ex = getEx(sl.ex[loc]); const tech = ex.kind === 'load' ? 'drop' : 'myo';
       out.push({ id: 'dp:' + sl.id, slotId: sl.id, tech, text: (tech === 'drop' ? 'Dropsatz: ' : 'Myo-Reps: ') + ex.name, why: D.MUSCLES[m] + ': Woche ≈ ' + Math.round(gap) + ' Sätze unter Ziel – letzter Satz zählt dann 1,5' }); nt++;
     }
+    // 3.35: 1× pro Woche → Supersätze aus Übungen, die sich nicht stören (keine Grundübung, verschiedene Muskelgruppen) – spart Pausenzeit
+    if (f1) { const pr = ssPairs(slots, loc); if (pr.length) { const save = Math.round(pr.reduce((t, [a]) => t + a.sets * Math.max(0, (E.prescription(a, getEx(a.ex[loc]), P(), p).rest || 0) - 15), 0) / 60);
+      out.push({ id: 'ssauto', ssAuto: true, text: 'Supersätze bilden (' + pr.map(([a, b]) => getEx(a.ex[loc]).name.split(' ')[0] + ' + ' + getEx(b.ex[loc]).name.split(' ')[0]).join(', ') + ')', why: 'Spart ≈ ' + save + ' min – passt mehr Sätze in deine eine Einheit' }); } }
     // 3.31: Muskel mit Ziel, aber in den letzten 21 Tagen 0 Sätze und heute keine Übung dafür → eine kurze Übung für heute vorschlagen (höchstens 1;
     // im Plan landet sie nur über „Speichern & Plan übernehmen“). Muskeln mit Ziel 0 (z. B. Waden) nie.
     const d21 = E.todayISO(new Date(Date.now() - 21 * 864e5)); const w21 = E.weeklyMuscleSets(st.workouts, d21);
@@ -652,12 +664,13 @@
     let day = A ? A.day : base; day = Object.assign({}, day, { slots: day.slots.map(sl => Object.assign({}, sl)) });
     const sug = setSuggestions(day, s.d, loc, A && A.rd); const sgOn = id => (s.sg && id in s.sg ? s.sg[id] : adjMode() === 'auto');
     const clampS = n => Math.max(1, Math.min(8, n)); const find = id => day.slots.find(q => q.id === id);
-    for (const x of sug) if (sgOn(x.id)) { if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
+    for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
     for (const [id, dl] of Object.entries(s.dm || {})) { const sl = find(id); if (sl) sl.sets = clampS(sl.sets + dl); }
     const delta = tfDelta({ ti: s.ti ?? 1 }); const tp = delta ? E.timePlan(day, loc, delta, P(), p) : null; const ra = (P().restAdj || {});
     const items = tp ? tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
         return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: (it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), role: it.role, adj: it.slot ? (it.slot._adj || []) : [] }; })
       : slotItems(day, loc);
+    { const ssOf = id => (day.slots.find(q => q.id === id) || {}).ss; const seen = new Set(); for (const it of items) { const g = it.slotId && ssOf(it.slotId); if (g && /^ssa/.test(g) && !seen.has(g)) { seen.add(g); it.rest = 15; } } } // Supersatz: nach dem ersten Partner nur 15 s
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
     return { A, day, sug, sgOn, delta, tp, items, time: trainTime(items) };
   }
@@ -2157,7 +2170,7 @@
         ${head('Anpassungen')}<div class="seg">${[['confirm', 'Bestätigen'], ['auto', 'Vollautomatisch']].map(([k, n]) => `<button data-a="adjModeSet" data-k="${k}" aria-pressed="${adjMode() === k}">${n}</button>`).join('')}</div>
         ${head('Muskeln nicht trainieren')}<div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(E.volTargets(P(), null)).concat([...E.skipMuscles(P())]).filter((m, i, a) => a.indexOf(m) === i && D.MUSCLES[m]).map(m => `<button class="chip ${E.skipMuscles(P()).has(m) ? 'on' : ''}" data-a="skipM" data-k="${m}" aria-pressed="${E.skipMuscles(P()).has(m)}">${esc(D.MUSCLES[m])}</button>`).join('')}</div><div class="tiny muted">Markierte Muskeln bekommen kein Ziel, keine Vorschläge und zählen im Wochenbericht nicht.</div>
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
-        ${head('Training')}<div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
+        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${+settings().freq === 1 ? 'Eine Einheit pro Woche: je Muskel 6 Sätze (Schwerpunkte 8), mehr bringt in einer Einheit kaum etwas. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
         ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>
         ${head('Baseball-Tage')}${FW.plan() ? `<div class="card flat small">Kommen aus Formwerk (Mehr → Feste Baseball-Zeiten): <b>${sportDaysEff().length ? sportDaysEff().map(k => DAYS[k]).join(', ') : 'keine festen Tage'}</b>. Einmal-Termine und Absagen trägst du in Formwerk auf „Heute“ ein.</div>` : `<div class="seg">${DAYS.map((d, k) => `<button data-a="sportDay" data-k="${k}" aria-pressed="${(P().sportDays || []).includes(k)}">${d}</button>`).join('')}</div>`}
@@ -2481,6 +2494,7 @@
       pl.days = pd.days; Object.assign(L, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now() }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
+    freqSet(t) { P().settings = Object.assign(settings(), { freq: +t.dataset.v }); Store.saveProfile(); renderSheet(); render(); },
     skipM(t) { const s = [...E.skipMuscles(P())]; const k = t.dataset.k; const n = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); P().settings = Object.assign(settings(), { skipM: n }); Store.saveProfile(); renderSheet(); },
     adjModeSet(t) { P().settings = Object.assign(settings(), { adjMode: t.dataset.k }); Store.saveProfile(); renderSheet(); toast(t.dataset.k === 'auto' ? 'Vollautomatisch: Anpassungen ohne Nachfrage' : 'Jede Anpassung mit einem Tipp bestätigen'); },
     upOk(t) { const e = st.active.exercises[+t.dataset.i]; if (!e) return; e.upOk = true; e.draft = null; Store.saveActive(); renderOverlay(); },

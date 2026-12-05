@@ -266,3 +266,9 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .wnudge span { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .wnudge b { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wnudge i { font-style: normal; font-size: 13px; font-weight: 800; color: var(--accent); }
+
+/* 1.13: Gefühl + Alkohol/Stress im Morgen-Check */
+.ckfeel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ckfeel button { min-height: 44px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); font: inherit; font-weight: 700; }
+.ckfeel button[aria-pressed="true"] { background: var(--navy); border-color: var(--accent); }
+.ckchip.ckflag[aria-pressed="true"] { border-color: var(--accent); background: var(--navy); }

@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { painToday, applyPain, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -344,6 +344,15 @@ await t('Schmerz in 3 Stufen: leicht (1) bleibt im Training, stark (3) wird gesc
   const out = applyPain({ level: 'light', title: 'x', text: 'x', notes: [], good: ['Schulter seitlich', 'Trizeps'] }, pt, [{ k: 'sdelt', label: 'Schulter seitlich' }, { k: 'triceps', label: 'Trizeps' }]);
   assert.ok(out.notes.some(n => /Schulter leicht: Training geht/.test(n)), out.notes.join(' | '));
   assert.ok(out.notes.some(n => /Ellbogen schmerzt/.test(n)), out.notes.join(' | '));
+});
+await t('Gefühl, Alkohol, Stress im Morgen-Check (2.14)', () => {
+  const light = { level: 'light', title: 'Kraft leicht / Technik', text: '', notes: [], good: [] }, full = { level: 'full', title: 'Kraft voll', text: '', notes: [], good: [] };
+  assert.equal(applyFeel(light, { feel: 3 }, { color: 'yellow' }).level, 'full', 'fit hebt gelb/leicht');
+  assert.equal(applyFeel(light, { feel: 3 }, { color: 'red' }).level, 'light', 'rot bleibt');
+  assert.equal(applyFeel(full, { feel: 1 }, { color: 'green' }).level, 'light', 'schlapp senkt');
+  const a = applyFeel(full, { alc: true }, { color: 'green' }); assert.equal(a.noUp, true); assert.ok(/Alkohol/.test(a.notes[0]));
+  const d = '2026-11-30'; const r = readinessFor({ days: {}, ckBy: { [d]: { date: d, v: 5, sore: {}, pain: {}, alc: true, feel: 3, stress: true } }, acts: {}, date: d, today: d, rec: { score: 60 } });
+  assert.equal(r.alc, true); assert.equal(r.feel, 3); assert.equal(r.stress, true);
 });
 await t('Worker: /v1/readiness', async () => {
   const j = await (await call('/v1/readiness')).json(); assert.ok('recovery' in j && 'sore' in j && 'pain' in j && 'yesterdayBaseball' in j, JSON.stringify(j).slice(0, 200));
