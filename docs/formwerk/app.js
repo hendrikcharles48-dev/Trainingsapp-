@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.12.0';
+  const VERSION = '1.13.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -257,9 +257,10 @@
     const sore = Object.entries(c.sore || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
     const pain = Object.entries(c.pain || {}).map(([k, v]) => painLabel(k) + (v >= 2 ? ' (stark)' : ' (leicht)'));
     const txt = c.sick ? 'Krank' + (sore.length || pain.length ? ' · ' : '.') + [sore.join(', '), pain.join(', ')].filter(Boolean).join(' · ') : !sore.length && !pain.length ? 'Alles gut.' : [sore.length ? 'Muskelkater: ' + sore.join(', ') : '', pain.length ? 'Schmerz: ' + pain.join(', ') : ''].filter(Boolean).join(' · ');
+    const extra = [c.feel ? ['', 'Gefühl schlapp', 'Gefühl normal', 'Gefühl fit'][c.feel] : '', c.alc ? 'Alkohol gestern' : '', c.stress ? 'viel Stress' : ''].filter(Boolean); const txt2 = extra.length ? (txt === 'Alles gut.' ? '' : txt.replace(/\.$/, '') + ' · ') + extra.join(' · ') : txt;
     // fertig: kompakte Zeile – nur noch kurz, was eingetragen ist, plus die beiden Baseball-Schalter als kleine Pillen
     const pill = (k, x, l) => `<button class="ckpill ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`}>${bbLabel(x, l)}${x.on ? ' ✓' : ''}</button>`;
-    return `<div class="card ckdone"><button class="ckline" data-a="ckOpen"><span class="ckok">${I.check}</span><span class="ell small ink2" style="flex:1">${esc(txt)}</span><span class="tiny muted">Ändern</span></button>
+    return `<div class="card ckdone"><button class="ckline" data-a="ckOpen"><span class="ckok">${I.check}</span><span class="ell small ink2" style="flex:1">${esc(txt2)}</span><span class="tiny muted">Ändern</span></button>
       ${bbQ || `<div class="ckpills">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`}</div>`;
   }
   function ckSheet() {
@@ -267,6 +268,8 @@
     const chip = (kind, k, label, v) => `<button class="ckchip${lvCls(kind, v)}" data-a="ckTap" data-kind="${kind}" data-k="${k}" data-label="${esc(label)}" id="ck-${kind}-${k}"><b class="ell">${esc(label)}</b><span>${lvTxt(kind, v)}</span></button>`;
     const areas = PAIN5.concat(Object.keys(c.pain).filter(k => !PAIN5.some(a => a[0] === k)).map(k => [k, painLabel(k)]));
     openSheet(`<div class="stack"><div><div class="eyebrow">Morgen-Check</div><h2>Muskelkater & Schmerz</h2><div class="small muted">Muskel antippen und die Stufe 1–5 wählen. Schmerz: Stelle antippen und Keiner, Leicht oder Stark wählen. Nichts antippen = alles gut.</div></div>
+      <div><div class="lblf">Wie fühlst du dich?</div><div class="ckfeel">${[[1, 'Schlapp'], [2, 'Normal'], [3, 'Fit']].map(([v, l]) => `<button data-a="ckFeel" data-v="${v}" aria-pressed="${c.feel === v}">${l}</button>`).join('')}</div></div>
+      <div class="ckgrid"><button class="ckchip ckflag" data-a="ckFlagT" data-k="alc" aria-pressed="${!!c.alc}"><b>Gestern Alkohol</b><span>${c.alc ? 'ja' : 'nein'}</span></button><button class="ckchip ckflag" data-a="ckFlagT" data-k="stress" aria-pressed="${!!c.stress}"><b>Viel Stress</b><span>${c.stress ? 'ja' : 'nein'}</span></button></div>
       <button class="ckchip ${c.sick ? 'on lv5' : ''}" data-a="ckSick" id="ck-sick" style="width:100%"><b>Krank / angeschlagen</b><span>${c.sick ? 'ja – heute Pause' : '–'}</span></button>
       <div><div class="lblf">Muskelkater</div><div class="ckgrid">${ms.map(m => chip('sore', m.k, m.label, c.sore[m.k] || 0)).join('')}</div></div>
       <div><div class="lblf">Schmerz – kein Muskelkater (Gelenke, Sehnen, stechend) · Leicht = Training geht mit weniger, Stark = diese Stelle nicht belasten</div><div class="ckgrid">${areas.map(([k, l]) => chip('pain', k, l, c.pain[k] || 0)).join('')}</div></div>
@@ -469,7 +472,7 @@
       ckSend({ bbOnly: true, sleepEst: se }).then(() => toast('Schlaf eingetragen – Erholung neu geschätzt')); },
     ckOk() { ckSend({ sore: {}, pain: {}, sick: false }).then(() => toast('Eingetragen')); },
     ckSick() { st.ck.sick = !st.ck.sick; const b = $('#ck-sick'); if (b) { b.className = 'ckchip' + (st.ck.sick ? ' on lv5' : ''); b.querySelector('span').textContent = st.ck.sick ? 'ja – heute Pause' : '–'; } },
-    ckOpen() { const c = (st.data && st.data.body && st.data.body.checkin) || {}; st.ck = { sore: Object.assign({}, c.sore), pain: Object.assign({}, c.pain), sick: !!c.sick }; ckSheet(); },
+    ckOpen() { const c = (st.data && st.data.body && st.data.body.checkin) || {}; st.ck = { sore: Object.assign({}, c.sore), pain: Object.assign({}, c.pain), sick: !!c.sick, alc: !!c.alc, stress: !!c.stress, feel: c.feel || null }; ckSheet(); },
     // Kachel antippen → Auswahl 0–5 unten im Fenster
     // Muskelkater: antippen → Stufen 0–5 unten im Fenster · Schmerz: ein Tipp schaltet ja/nein
     ckTap(t) { const kind = t.dataset.kind, k = t.dataset.k; const cur = st.ck[kind][k] || 0;
@@ -482,7 +485,9 @@
     ckSet(t) { const kind = t.dataset.kind || 'sore', k = t.dataset.k, v = +t.dataset.v; if (v) st.ck[kind][k] = v; else delete st.ck[kind][k];
       const chip = $('#ck-' + kind + '-' + k); if (chip) { chip.className = 'ckchip' + lvCls(kind, v); chip.querySelector('span').textContent = lvTxt(kind, v); }
       const box = $('#ckPick'); box.hidden = true; box.innerHTML = ''; },
-    ckSave() { ckSend({ sore: st.ck.sore, pain: st.ck.pain, sick: !!st.ck.sick }); },
+    ckSave() { ckSend({ sore: st.ck.sore, pain: st.ck.pain, sick: !!st.ck.sick, alc: !!st.ck.alc, stress: !!st.ck.stress, feel: st.ck.feel || null }); },
+    ckFeel(t) { const v = +t.dataset.v; st.ck.feel = st.ck.feel === v ? null : v; document.querySelectorAll('[data-a="ckFeel"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st.ck.feel))); },
+    ckFlagT(t) { const k = t.dataset.k; st.ck[k] = !st.ck[k]; t.setAttribute('aria-pressed', String(!!st.ck[k])); t.querySelector('span').textContent = st.ck[k] ? 'ja' : 'nein'; },
     ckFlag(t) { ckSend({ bbOnly: true, [t.dataset.k]: t.dataset.on !== '1' }).then(() => toast(t.dataset.on !== '1' ? (t.dataset.k === 'bb' ? 'Gestern Baseball eingetragen' : 'Heute Baseball – Empfehlung angepasst') : 'Entfernt')); },
     ckBB(t) { const c = (st.data && st.data.body && st.data.body.checkin); ckSend({ bbOnly: true, bb: t.dataset.v === '1' }); },
     wAdj(t) { st.wIn = Math.min(300, Math.max(25, Math.round((st.wIn + +t.dataset.d) * 10) / 10)); const v = $('#wVal'); if (v) v.textContent = fmt(st.wIn, 1); },

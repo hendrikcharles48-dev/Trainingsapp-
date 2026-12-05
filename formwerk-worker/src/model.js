@@ -419,6 +419,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   const S2 = Object.assign({}, S, { bbRelevant, sportDays: bbT.on ? [...new Set(S.sportDays.concat(weekday(today)))] : S.sportDays.filter(x => x !== weekday(today)) });
   let recommendation = applyPain(recommend({ date: today, rec, muscles, sessions: allStrength, ratio, sleepPart, settings: S2, now }), pain, muscles);
   recommendation = applyLife(recommendation, { today, ck: ckBy[today], allStrength, watchStrength, rec });
+  recommendation = applyFeel(recommendation, ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, rec);
   const body = { flags: { bb: ckT.bb ?? null, bbToday: ckT.bbToday ?? null, sleepEst: ckT.sleepEst || null }, baseball: { today: bbT, yesterday: bbY }, checkin: ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, askBaseball: bbY.planned && !bbY.recorded && bbY.auto == null && ckT.bb == null && !(ckBy[addDays(today, -1)] && ckBy[addDays(today, -1)].bbToday != null) ? { date: addDays(today, -1), from: bbY.from } : false, sick: !!ckT.sick, watchStrength: watchStrength.filter(w => w.date >= addDays(today, -3)), pain, calib, insights: insights({ ckBy, allActs, today, calib, settings: S }) };
   const t = days[today] || {};
   const history = [];
@@ -764,6 +765,18 @@ export function prefillFor({ days, today, history, ckBy, rec, sleep, recommendat
    ≥ 10 Tage ohne Kraft: „Wiedereinstieg“ (höchstens leicht), danach wieder normal.
    Krafttraining nur auf der Uhr (ohne Satzwerk): zählt grob, Hinweis „in Satzwerk nachtragen“.
    ===================================================================== */
+/* 2.14 (Nutzerwunsch 30.11.): eigenes Gefühl, Alkohol, Stress aus dem Morgen-Check.
+   Fit trotz schlechter Nacht (gelb, Stufe leicht) → wieder voll, aber mit Hinweis; schlapp trotz guter Werte → leicht.
+   Alkohol gestern → Training normal, aber keine Steigerung/Rekordversuche (noUp). Stress hoch → nur Hinweis. */
+export function applyFeel(r, ck, rec) {
+  if (!ck || r.level === 'done' || r.level === 'rest' && (ck.sick || r.title !== 'Pause')) return r;
+  const x = Object.assign({}, r, { notes: r.notes.slice() });
+  if (ck.feel === 3 && x.level === 'light' && x.title === 'Kraft leicht / Technik' && !(rec && rec.color === 'red')) { x.level = 'full'; x.title = 'Kraft voll'; x.text = 'Du fühlst dich fit – normale Einheit, 1–2 Wdh. Reserve. Werte sind etwas schwächer: sauber bleiben.'; x.notes.unshift('Dein Gefühl (fit) zählt heute mehr als die Nachtwerte.'); }
+  else if (ck.feel === 1 && x.level === 'full') { x.level = 'light'; x.title = 'Kraft leicht / Technik'; x.text = 'Du fühlst dich schlapp – etwa ⅔ der Sätze, 3 Wdh. Reserve.'; x.notes.unshift('Dein Gefühl (schlapp) zählt heute mehr als die guten Werte.'); }
+  if (ck.alc) { x.noUp = true; x.notes.unshift('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.'); }
+  if (ck.stress) x.notes.push('Viel Stress: Schlaf und Pausen sind heute besonders wichtig – lieber eine Übung weniger als ein schlechter Satz.');
+  return x;
+}
 export function applyLife(r, { today, ck, allStrength, watchStrength, rec }) {
   const x = Object.assign({}, r, { notes: r.notes.slice() });
   if (ck && ck.sick) {
@@ -855,6 +868,6 @@ export function readinessFor({ days, ckBy, S = DEFAULT_SETTINGS, acts = {}, date
   const pain = Object.entries((ck && ck.pain) || {}).filter(([, v]) => +v >= 1).map(([k, v]) => { const a = PAIN_AREAS.find(x => x.k === k) || { k, label: k }; return { k, label: a.label, inj: a.inj || null, lvl: +v }; }); // lvl: 1 leicht (Training geht, weniger) · ≥ 2 stark (ersetzen/streichen)
   const y = baseballDay(ckBy, S, addDays(date, -1), acts);
   return { date, recovery: score, color: color(score), building: !!(rec && rec.building), estimated: !!(rec && rec.estimated),
-    checkin: !!ck, sick: !!(ck && ck.sick), sore, pain, yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
+    checkin: !!ck, sick: !!(ck && ck.sick), sore, pain, alc: !!(ck && ck.alc), feel: (ck && ck.feel) || null, stress: !!(ck && ck.stress), yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
     synced: (days[date] && days[date].syncedUntil) || null };
 }
