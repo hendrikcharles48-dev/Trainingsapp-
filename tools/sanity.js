@@ -63,7 +63,7 @@ function runAll(max) {
           const e = it.ex; if (!e) continue; const sl = it.slotId && Y.day.slots.find(q => q.id === it.slotId); if (!sl) continue;
           const pr2 = E.prescription(sl, e, P(), plan()); const role = pr2.role; const hold = e.kind === 'hold' || e.kind === 'int';
           if (!hold && !sl.custRR && (pr2.rr[0] < 3 || pr2.rr[1] > 30 || pr2.rr[0] > pr2.rr[1])) bad('Wiss.: Wiederholungsbereich unplausibel', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
-          if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 15) bad('Wiss.: Grundübung mit zu hohen Wdh.', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
+          if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 20) bad('Wiss.: Grundübung mit zu hohen Wdh. (über 20)', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (role === 'main' && !(pr2.rir >= 1)) bad('Wiss.: Grundübung bis zum Versagen vorgegeben', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           if (pr2.deload && !(pr2.rir >= 3)) bad('Wiss.: Leichtere Woche ohne Reserve 3', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);

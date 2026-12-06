@@ -2,8 +2,9 @@
 /* Erzeugt eine erfundene Beispiel-Sicherung (keine echten Daten!) für tools/sanity.js und den GitHub-Check.
    Aufruf: node tools/make-fixture.js > /tmp/fixture.json
    Zwei Pläne (Zuhause/Studio), Favoriten, 6 Wochen Verlauf mit steigenden Gewichten. */
+// feste Zufallszahlen: jede Ausführung (lokal, GitHub) erzeugt dieselben Pläne
+let seed = 12345; Math.random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
 global.window = global; require('../exercises.js'); require('../engine.js');
-const Eg = window.ENGINE;
 const E = window.ENGINE, D = window.EXDB;
 const answers = { location: 'both', homeEq: ['bar', 'rings', 'db', 'cable', 'band', 'bench'], skills: ['pullup', 'pistol'], priority: ['Brust', 'Rücken', 'Arme'], injuries: [], name: 'Test', sex: 'm', age: 30, bw: 85, exp: 'exp', goal: 'recomp', dbSetup: { count: 1, type: 'adj', list: [12.5], min: 2, max: 20, step: 2 }, cableSetup: { min: 5, max: 50, step: 2 }, addw: 'no', days: '2', duration: '60', split: 'auto', pullups: '5', pushups: '38', dips: '3', legs: '1', core: '0', intensity: 'hard', sleep: '7', stress: 'low', finisher: 'no', _seed: 3 };
 const profile = { answers, settings: { adjMode: 'confirm' }, favs: ['bench', 'cable-lateral', 'machine-high-row', 'leg-press-single', 'ring-dips', 'gym-pushdown', 'db-lateral', 'ring-row'].filter(id => D.byId[id]), plans: [], bwLog: [{ date: E.todayISO(new Date(Date.now() - 3 * 864e5)), kg: 85 }], custom: [], checkins: [] };
