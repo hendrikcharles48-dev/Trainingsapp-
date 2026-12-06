@@ -275,6 +275,9 @@ Ruhepuls/Schlaf – zu wenig Nutzen. Die Tagesform kommt aus der Satzleistung (`
   alle Kombinationen (Pläne, Tage, Ort, 1×/2× pro Woche, grün/gelb/rot, Schmerz leicht/stark, Muskelkater, Alkohol, Gefühl, Baseball, Zeit knapp/normal/viel, mit/ohne alle Vorschläge) durch und prüft feste Trainer-Regeln
   (Dauer gültig ≤ 130 min, keine doppelte Übung, Schmerz stark → keine belastende Übung, Schmerz leicht → Anpassung, Tausch wegen Schmerz in derselben Muskelgruppe, keine Mehrgelenksübung im Supersatz,
   ≤ 12 (1×/Woche ≤ 10) Sätze je Muskel und Einheit, keine Steigerung bei rot/Alkohol/schlapp, keine Vorschläge für weggelassene Muskeln, nächste Einheit mit Grundübung). Muss „0 Verstöße“ melden.
+  Sportwissenschaft (`Wiss.:`): Wdh.-Bereich 3–30 (Grundübung ≤ 15), Grundübung nie bis zum Versagen, leichtere Woche Reserve 3 und Gewicht nie höher, Pausen (Grund ≥ 150 s, Ergänzung ≥ 90 s,
+  Isolation/Rumpf ≥ 45 s außer echter Supersatz), Wochenziele je Muskel 8–20 (1×/Woche 4–8), Doppelprogression an jeder Gewichtsübung (oben → schwerer, höchstens eine Stufe bzw. ≤ 15 %, Wdh. zurück
+  ans untere Ende; unter dem Bereich → nicht schwerer; Mitte → Wdh. halten/steigern), Aufwärmsätze aufsteigend unter dem Arbeitsgewicht. Weiche Hinweise (kein Fehler): Reihenfolge, Muskel nie im Plan.
   Sicherung: `GET /v1/backup/satzwerk` vom Formwerk-Worker ins Scratchpad. Neue Wünsche des Nutzers immer auch als Regel in `tools/sanity.js` ergänzen. Verstöße reparieren: Sonnet (Trainingslogik: Opus).
 
 ## Sparregeln (gelten immer)

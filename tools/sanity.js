@@ -16,7 +16,9 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
 // ---- läuft im Browser: alle Fälle durchspielen, Regeln prüfen ----
 function runAll(max) {
   const S = window.__SATZ; const { E, P, plan, getEx, M2G } = S; const out = []; const today = E.todayISO(); const cov = { sug: 0, add: 0, drop: 0, ss: 0, swap: 0, pain: 0 };
-  const bad = (rule, ctx, msg) => out.push({ rule, ctx, msg });
+  const bad = (rule, ctx, msg) => out.push({ rule, ctx, msg }); const warn = [];
+  const hint = (rule, ctx, msg) => warn.push({ rule, ctx, msg });
+  const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 };
   const PAIN = { schulter: 'shoulder', ellbogen: 'elbow', knie: 'knee', ruecken: 'lowback' }; const LBL = { schulter: 'Schulter', ellbogen: 'Ellenbogen', knie: 'Knie', ruecken: 'Rücken' };
   const colors = [['green', 85], ['yellow', 50], ['red', 25]];
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
@@ -55,6 +57,21 @@ function runAll(max) {
           // Schmerz stark (Standard: tauschen) → keine Übung mit dieser Belastung mehr
           for (const [k, lvl] of pain) if (lvl >= 2 && (e.inj || []).includes(PAIN[k])) bad('Schmerz stark, Übung belastet die Stelle trotzdem', ctx + tag, e.name);
         }
+        // ---- Sportwissenschaft je Übung (Regeln aus CLAUDE.md „Wissenschaftliche Regeln“) ----
+        let lastOrd = -1;
+        for (const it of Y.items) {
+          const e = it.ex; if (!e) continue; const sl = it.slotId && Y.day.slots.find(q => q.id === it.slotId); if (!sl) continue;
+          const pr2 = E.prescription(sl, e, P(), plan()); const role = pr2.role; const hold = e.kind === 'hold' || e.kind === 'int';
+          if (!hold && !sl.custRR && (pr2.rr[0] < 3 || pr2.rr[1] > 30 || pr2.rr[0] > pr2.rr[1])) bad('Wiss.: Wiederholungsbereich unplausibel', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
+          if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 15) bad('Wiss.: Grundübung mit zu hohen Wdh.', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
+          if (role === 'main' && !(pr2.rir >= 1)) bad('Wiss.: Grundübung bis zum Versagen vorgegeben', ctx + tag, e.name + ' Reserve ' + pr2.rir);
+          if (pr2.deload && !(pr2.rir >= 3)) bad('Wiss.: Leichtere Woche ohne Reserve 3', ctx + tag, e.name + ' Reserve ' + pr2.rir);
+          const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);
+          if (!inSS && role === 'main' && it.rest < 150) bad('Wiss.: Pause bei Grundübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
+          if (!inSS && role === 'sec' && it.rest < 90) bad('Wiss.: Pause bei Ergänzungsübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
+          if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
+          const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) hint('Reihenfolge: schwere Übung nach leichter', pl.name + ' · ' + pl.days[di].name + ' · ' + loc, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
+        }
         // Supersätze nie mit Mehrgelenksübungen
         const grp = {}; for (const sl of Y.day.slots) if (sl.ss && /^ssa/.test(sl.ss)) (grp[sl.ss] = grp[sl.ss] || []).push(getEx(sl.ex[loc]));
         for (const g in grp) for (const e of grp[g]) if (e && e.role === 'c') bad('Mehrgelenksübung im Supersatz', ctx + tag, e.name);
@@ -78,7 +95,30 @@ function runAll(max) {
       for (const x of X.sug) { const e = x.add ? getEx(x.add.exId) : x.slotId ? getEx((Y => (Y.find(s => s.id === x.slotId) || { ex: {} }).ex[loc])(X.day.slots)) : null; if (e && x.delta !== -1 && e.prim.some(m => skip.has(m))) bad('Vorschlag für weggelassenen Muskel', ctx, x.text); }
   }
   pr.settings = orig;
-  return { n, out, cov, total: combos.length };
+  // ---- Sportwissenschaft einmalig je Plan ----
+  for (const pl of plans) for (const loc of (pl.place ? [pl.place] : (pl.locs || ['gym']))) {
+    pr.planId = pl.id; pr.plan = pl; pr.planBy = Object.assign({}, pr.planBy, { [loc]: pl.id }); S.st.homeLoc = loc; const c0 = pl.name + ' · ' + loc;
+    for (const freq of freqs) { pr.settings = Object.assign({}, orig, { freq }); const T = E.volTargets(pr, pl);
+      for (const m in T) { const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 8 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
+    pr.settings = orig;
+    const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
+    for (const m in T) if (T[m] > 0 && !(vol[m] > 0)) hint('Muskel hat ein Ziel, kommt im Plan aber nie vor (App schlägt dann eine Übung vor)', c0, m);
+    // Doppelprogression an jeder Gewichtsübung mit künstlichem Verlauf
+    const seen = new Set();
+    for (const d of pl.days) for (const sl of d.slots) {
+      const e = getEx(sl.ex && sl.ex[loc]); if (!e || e.kind !== 'load' || seen.has(e.id)) continue; seen.add(e.id);
+      const pr2 = E.prescription(sl, e, pr, pl); const [lo, hi] = pr2.rr; const opts = E.loadOptions(e, loc, pr) || []; const w0 = opts.length ? opts[Math.floor(opts.length / 2)] : 40; if (!(w0 > 0)) continue;
+      const H = (reps, rir) => [{ date: E.todayISO(new Date(Date.now() - 9 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: w0, reps, rir })) } }, { date: E.todayISO(new Date(Date.now() - 4 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: w0, reps, rir })) } }];
+      const rc = (h, dl) => { try { return E.recommend(e, Object.assign({}, pr2, { noUp: false, loadF: 1, deload: !!dl, rir: dl ? 3 : Math.min(pr2.rir, 2) }), [], h, { profile: pr, loc }); } catch (err) { bad('Programmfehler (Empfehlung)', c0, e.name + ': ' + err.message); return null; } };
+      const top = rc(H(hi, Math.min(pr2.rir, 2))); if (top) { if (top.w < w0 - 1e-9) bad('Wiss.: Alle Sätze oben, Empfehlung leichter', c0, e.name + ' ' + w0 + ' → ' + top.w); { const nxt = opts.filter(o => o > w0 + 1e-9).sort((a, b) => a - b); const step2 = nxt[1]; if (top.w > w0 && (top.w - w0) / w0 > 0.15 && step2 != null && top.w >= step2 - 1e-9) bad('Wiss.: Gewichtssprung über 15 % und mehr als eine Stufe', c0, e.name + ' ' + w0 + ' → ' + top.w); } if (top.w > w0 && top.reps > lo + 1) bad('Wiss.: Nach Steigerung Wdh. nicht zurück ans untere Ende', c0, e.name + ' ' + top.reps + ' (unten ' + lo + ')'); }
+      const dl = rc(H(hi, 3), true); if (dl && dl.w > w0 + 1e-9) bad('Wiss.: Leichtere Woche, trotzdem schwerer', c0, e.name + ' ' + w0 + ' → ' + dl.w);
+      const fail = rc(H(Math.max(1, lo - 3), 0)); if (fail && fail.w > w0 + 1e-9) bad('Wiss.: Unter dem Zielbereich, trotzdem schwerer', c0, e.name + ' ' + w0 + ' → ' + fail.w);
+      const mid = Math.round((lo + hi) / 2); const mm = rc(H(mid, Math.min(pr2.rir, 2))); if (mm && (Math.abs(mm.w - w0) > 1e-9 && !(opts.length && mm.w === opts.find(o => o >= w0)))) hint('Mitten im Bereich anderes Gewicht', c0, e.name + ' ' + w0 + ' → ' + mm.w); if (mm && mm.reps < mid - 1) bad('Wiss.: Mitten im Bereich weniger Wdh. vorgegeben', c0, e.name + ' ' + mid + ' → ' + mm.reps);
+      if (top && top.warmup) { let prev = 0; for (const wu of top.warmup) { if (!(wu.w > prev) || wu.w >= top.w) bad('Wiss.: Aufwärmsätze nicht aufsteigend unter dem Arbeitsgewicht', c0, e.name + ' ' + top.warmup.map(x => x.w).join('/') + ' → ' + top.w); prev = wu.w; } }
+    }
+  }
+  pr.settings = orig;
+  return { n, out, cov, total: combos.length, warn };
 }
 
 (async () => {
@@ -95,6 +135,8 @@ function runAll(max) {
   const rules = Object.keys(by);
   console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain}`);
   for (const r of rules) { console.log(`\n✗ ${r}: ${by[r].length}×`); for (const v of by[r].slice(0, 4)) console.log(`   ${v.ctx}${v.msg ? ' → ' + v.msg : ''}`); if (by[r].length > 4) console.log(`   … und ${by[r].length - 4} weitere`); }
-  console.log(rules.length ? `\n${rules.length} Regel(n) verletzt.` : '0 Verstöße.');
+  const wb = {}; for (const v of R.warn) (wb[v.rule] = wb[v.rule] || new Set()).add(v.ctx + (v.msg ? ' → ' + v.msg : ''));
+  for (const r in wb) { const L = [...wb[r]]; console.log(`\nHinweis – ${r}: ${L.length}×`); for (const v of L.slice(0, 3)) console.log('   ' + v); }
+  console.log(rules.length ? `\n${rules.length} Regel(n) verletzt.` : '\n0 Verstöße.');
   await b.close(); srv.close(); process.exit(rules.length ? 1 : 0);
 })();

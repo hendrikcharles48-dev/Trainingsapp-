@@ -984,6 +984,10 @@
       const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
       if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.reps = presc.rr[1]; out.notes = out.notes.filter(n => !/Gewicht, Wdh\.|Progression/.test(n)); out.notes.push('Heute keine Gewichtssteigerung: Erholung ' + (presc.noUp === 'red' ? 'rot' : 'gelb')); }
     }
+    if (presc.deload) { // 3.38.1 (gefunden von tools/sanity.js): leichtere Woche = Gewicht bleibt, nie höher als zuletzt
+      const lastH = hist.length ? hist[hist.length - 1] : null; const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
+      if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.notes.push('Leichtere Woche: Gewicht bleibt, Reserve 3'); }
+    }
     if (presc.loadF && presc.loadF < 1) { const w = floorTo(out.w * presc.loadF); if (w < out.w) { out.w = w; out.notes.push('Gewicht −' + Math.round((1 - presc.loadF) * 100) + ' % heute (Muskelkater oder leichter Schmerz)'); } }
     return out;
   }
