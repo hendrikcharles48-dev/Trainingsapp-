@@ -84,6 +84,7 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   regelmäßig ≥ 30 s länger pausiert ohne Verlust → echte Pause übernehmen. Timer ist Untergrenze: nach Ablauf normales Panel mit
   „+0:40“ und „Satz fertig“ (bis 15 min). Alte Pläne einmalig angehoben (`restV 3`, nur Werte auf altem Standard). Supersätze nur bei
   Übungen, die sich nicht stören.
+- Erholung (3.39, Nutzerwunsch 07.12.): eine Woche ganz ohne Training (Schmerz, krank, Urlaub) ist schon die Erholung → Zyklus beginnt bei Woche 1, keine zusätzliche leichtere Woche (`E.restedLately`, `mesoWeek`); Übungsreihenfolge im heutigen Training Skill → Grund → Ergänzung → Isolation → Rumpf (`startCalc`).
 - Deload: Zyklus zählt nur trainierte Wochen (`mesoWeek`, `E.setWorkouts`), Länge 4/5/6/8 wählbar (`meso.len`),
   nach ≥ 14 Tagen Pause Neustart (`mesoBreak`); zusätzlich nach Bedarf (Check-in, `deloadNeeded` bei fallender Leistung):
   halbe Sätze, Reserve 3, Gewicht bleibt.
@@ -274,10 +275,11 @@ Ruhepuls/Schlaf – zu wenig Nutzen. Die Tagesform kommt aus der Satzleistung (`
 - **Trainingslogik (Satzwerk, bei JEDEM Update Pflicht, auch mit Haiku):** `node pwa/build.js && node tools/sanity.js <sicherung.json> --max 1200` spielt gleichmäßig verteilt
   alle Kombinationen (Pläne, Tage, Ort, 1×/2× pro Woche, grün/gelb/rot, Schmerz leicht/stark, Muskelkater, Alkohol, Gefühl, Baseball, Zeit knapp/normal/viel, mit/ohne alle Vorschläge) durch und prüft feste Trainer-Regeln
   (Dauer gültig ≤ 130 min, keine doppelte Übung, Schmerz stark → keine belastende Übung, Schmerz leicht → Anpassung, Tausch wegen Schmerz in derselben Muskelgruppe, keine Mehrgelenksübung im Supersatz,
-  ≤ 12 (1×/Woche ≤ 10) Sätze je Muskel und Einheit, keine Steigerung bei rot/Alkohol/schlapp, keine Vorschläge für weggelassene Muskeln, nächste Einheit mit Grundübung). Muss „0 Verstöße“ melden.
+  ≤ 12 Sätze je Muskel und Einheit, keine Steigerung bei rot/Alkohol/schlapp, keine Vorschläge für weggelassene Muskeln, nächste Einheit mit Grundübung). Muss „0 Verstöße“ melden.
   Sportwissenschaft (`Wiss.:`): Wdh.-Bereich 3–30 (Grundübung ≤ 15), Grundübung nie bis zum Versagen, leichtere Woche Reserve 3 und Gewicht nie höher, Pausen (Grund ≥ 150 s, Ergänzung ≥ 90 s,
   Isolation/Rumpf ≥ 45 s außer echter Supersatz), Wochenziele je Muskel 8–20 (1×/Woche 4–8), Doppelprogression an jeder Gewichtsübung (oben → schwerer, höchstens eine Stufe bzw. ≤ 15 %, Wdh. zurück
   ans untere Ende; unter dem Bereich → nicht schwerer; Mitte → Wdh. halten/steigern), Aufwärmsätze aufsteigend unter dem Arbeitsgewicht. Weiche Hinweise (kein Fehler): Reihenfolge, Muskel nie im Plan.
+  GitHub prüft dasselbe bei jedem Update automatisch (`.github/workflows/pruefen.yml`, erfundene Daten aus `tools/make-fixture.js`); Skill `satzwerk-pruefen` fasst alle Prüfungen zusammen.
   Sicherung: `GET /v1/backup/satzwerk` vom Formwerk-Worker ins Scratchpad. Neue Wünsche des Nutzers immer auch als Regel in `tools/sanity.js` ergänzen. Verstöße reparieren: Sonnet (Trainingslogik: Opus).
 
 ## Sparregeln (gelten immer)

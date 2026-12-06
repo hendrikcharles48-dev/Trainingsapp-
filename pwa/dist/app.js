@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.38.1';
+  const APP_VERSION = '3.39.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -663,6 +663,8 @@
     const p = plan(); const base = p.days[s.d]; const loc = s.l;
     const A = dayAdjust(s.d, loc, s.acc || null, s.pm || null);
     let day = A ? A.day : base; day = Object.assign({}, day, { slots: day.slots.map(sl => Object.assign({}, sl)) });
+    { const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 }; // 3.39: sinnvolle Reihenfolge – schwere, ermüdende Übungen zuerst (Nutzerwunsch 07.12.)
+      day.slots = day.slots.map((sl, i) => ({ sl, i })).sort((a, b) => (ORD[a.sl.r] ?? 3) - (ORD[b.sl.r] ?? 3) || a.i - b.i).map(x => x.sl); }
     const sug = setSuggestions(day, s.d, loc, A && A.rd); const sgOn = id => (s.sg && id in s.sg ? s.sg[id] : adjMode() === 'auto');
     const clampS = n => Math.max(1, Math.min(8, n)); const find = id => day.slots.find(q => q.id === id);
     for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], rest: E.defaultRest(ex.role === 'k' ? 'core' : 'iso'), ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
@@ -2800,6 +2802,7 @@
   // Leistung fällt bei mehreren Grund-/Ergänzungsübungen zweimal hintereinander (> 3 %) → Deload vorschlagen
   function deloadNeeded() {
     const p = plan(); if (!p || E.weekInfo(p, P()).deload) return false;
+    if (E.restedLately(p)) return false; // 3.39: Erholung hat schon stattgefunden (trainingsfreie Woche)
     const asked = P().dlAsk; if (asked && (Date.now() - new Date(asked + 'T12:00:00').getTime()) / 864e5 < 21) return false;
     const ids = new Set(); for (const d of p.days) for (const sl of d.slots) if (sl.r === 'main' || sl.r === 'sec') for (const l of p.locs || []) if (sl.ex[l]) ids.add(sl.ex[l]);
     let falling = 0;
