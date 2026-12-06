@@ -744,7 +744,9 @@
         const why = painT.length ? 'Schmerz ' + painLbl(painT[0]) : 'Muskelkater ' + ADJ_GL[strongG[0]] + ' stark';
         const id = 'swap:' + o.id;
         if (ok(id)) {
-          const nx = pick(o, !!painT.length);
+          let nx = pick(o, !!painT.length);
+          // 3.39 (gefunden von tools/sanity.js): Tausch wegen Schmerz nur gegen eine Übung desselben Muskels – sonst streichen (z. B. kein Liegestütz statt Rudern)
+          if (nx && painT.length && !groupsOfEx(nx).some(g => groupsOfEx(ex).includes(g))) nx = null;
           if (nx) { used.add(nx.id); out.changes.push({ id, kind: 'swap', slotId: o.id, text: ex.name + ' → ' + nx.name + ': ' + why }); out.any = true; o._adj.push('Ersetzt ' + ex.name + ': ' + why); o._from = ex.id; o.ex[loc] = nx.id; ex = nx; }
           else { out.removed.push({ ex, why, slotId: o.id }); out.changes.push({ id, kind: 'drop', slotId: o.id, text: 'Gestrichen: ' + ex.name + ' (' + why + ')' }); out.any = true; continue; }
         }
@@ -774,7 +776,7 @@
         const overhead = ex.pat === 'vpush' && (ex.kind === 'load' || o.r === 'main');
         if (overhead && ok('bbo:' + o.id)) {
           const nx = pick(Object.assign({}, o, { p: ['side', 'rear'], r: 'iso' }), false);
-          if (nx) { used.add(nx.id); out.changes.push({ id: 'bbo:' + o.id, kind: 'swap', slotId: o.id, text: ex.name + ' → ' + nx.name + ': gestern Baseball' }); out.any = true; o._adj.push('Ersetzt ' + ex.name + ': keine schweren Überkopf-Übungen nach Baseball'); o._from = o._from || ex.id; o.ex[loc] = nx.id; ex = nx; }
+          if (nx) { used.add(nx.id); out.changes.push({ id: 'bbo:' + o.id, kind: 'swap', slotId: o.id, text: ex.name + ' → ' + nx.name + ': gestern Baseball' }); out.any = true; o._adj.push('Ersetzt ' + ex.name + ': keine schweren Überkopf-Übungen nach Baseball'); o._from = o._from || ex.id; o.ex[loc] = nx.id; o.r = 'iso'; o.sets = Math.min(o.sets, 3); ex = nx; }
           else { out.removed.push({ ex, why: 'gestern Baseball', slotId: o.id }); out.changes.push({ id: 'bbo:' + o.id, kind: 'drop', slotId: o.id, text: 'Gestrichen: ' + ex.name + ' (gestern Baseball, Überkopf)' }); out.any = true; continue; }
         } else if (hit && ok('bb:' + o.id) && o.sets > 1) {
           const d = o.sets >= 4 ? 2 : 1; add(o, 'bb:' + o.id, 'sets', '−' + d + (d > 1 ? ' Sätze' : ' Satz') + ': gestern Baseball'); o.sets = Math.max(1, o.sets - d);
@@ -815,9 +817,12 @@
       return ((diff % len) + len) % len + 1;
     }
     const s = todayISO(startOfWeek(new Date(plan.meso.start + 'T12:00:00'))), cur = todayISO(startOfWeek(date || new Date()));
-    const weeks = new Set();
-    for (const w of ws) if (w.date >= s && w.date < cur) weeks.add(todayISO(startOfWeek(new Date(w.date + 'T12:00:00'))));
-    return weeks.size % len + 1;
+    // 3.39 (Nutzerwunsch 07.12.): eine ganze Woche ohne Training (Schmerz, krank, Urlaub) ist schon die Erholung – danach beginnt der Zyklus wieder bei Woche 1,
+    // statt nach dem Ausfall gleich eine leichtere Woche zu verlangen
+    const trained = new Set(); for (const w of ws) if (w.date >= s && w.date < cur) trained.add(todayISO(startOfWeek(new Date(w.date + 'T12:00:00'))));
+    let streak = 0, started = false;
+    for (let d = new Date(s + 'T12:00:00'); todayISO(d) < cur; d.setDate(d.getDate() + 7)) { if (trained.has(todayISO(d))) { streak++; started = true; } else if (started) streak = 0; }
+    return streak % len + 1;
   }
   // Nach ≥ 14 Tagen ohne Training beginnt der Zyklus neu (Einstiegswoche statt plötzlichem Deload)
   function mesoBreak(plan) {
@@ -826,6 +831,13 @@
     const cur = todayISO(startOfWeek());
     if (!last || (Date.now() - new Date(last + 'T12:00:00').getTime()) / 864e5 < 14 || plan.meso.start >= cur) return false;
     plan.meso.start = cur; return true;
+  }
+  // 3.39: die letzte volle Woche war trainingsfrei (oder das letzte Training liegt ≥ 7 Tage zurück) → Erholung hat schon stattgefunden, keine zusätzliche leichtere Woche nötig
+  function restedLately(plan) {
+    const ws = WK && WK(); if (!ws || !ws.length) return false; const cur = todayISO(startOfWeek()); const prev = todayISO(new Date(startOfWeek().getTime() - 7 * 864e5));
+    const last = ws.reduce((m, w) => w.date > m ? w.date : m, ''); if (!last) return false;
+    if (!ws.some(w => w.date >= prev && w.date < cur) && ws.some(w => w.date < prev)) return true;
+    return (Date.now() - new Date(last + 'T12:00:00').getTime()) / 864e5 >= 7 && last < cur;
   }
   // Phase 0–3 (Einstieg, Aufbau, Aufbau, Peak) für beliebige Zykluslänge
   function phaseOf(w, len) { return Math.max(0, Math.min(3, Math.round((w - 1) / Math.max(1, len - 2) * 3))); }
@@ -1228,7 +1240,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, locEquip, available, skipMuscles, betterOptions, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, locEquip, available, skipMuscles, betterOptions, restedLately, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

@@ -1,0 +1,37 @@
+name: Pruefen
+# Läuft bei jedem Update (Push/Pull Request): Tests, Trainingslogik (sanity), Anzeige (uicheck). Kostet keine Tokens.
+# Verwendet nur erfundene Beispieldaten (tools/make-fixture.js) – keine persönlichen Daten im Repository.
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Playwright installieren
+        run: |
+          npm init -y >/dev/null
+          npm i playwright@1.49.1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+      - name: Bauen und Tests
+        run: |
+          node pwa/build.js
+          node tools/engine.test.js
+          node tools/sw-push.test.js
+          node formwerk-worker/test/model.test.js
+          node kochwerk/test.js
+      - name: Trainingslogik prüfen (Plausibilität + Sportwissenschaft)
+        run: |
+          node tools/make-fixture.js > /tmp/fixture.json
+          node tools/sanity.js /tmp/fixture.json --max 1000
+      - name: Anzeige prüfen (Satzwerk, Formwerk, Kochwerk, Stunden, Toleranzen)
+        run: |
+          node -e "const b=require('/tmp/fixture.json');require('fs').writeFileSync('/tmp/seed.json',JSON.stringify({'satzwerk.profile':b.profile,'satzwerk.workouts':b.workouts,'satzwerk.meta':{schema:2},'satzwerk.cloudState':{off:true,wOff:true}}))"
+          node tools/uicheck.js index.html --root pwa/dist --width 375,390 --deep --storage /tmp/seed.json
+          for p in formwerk/index.html kochwerk/index.html stunden/index.html toleranzen/index.html; do node tools/uicheck.js $p --width 375,390; done

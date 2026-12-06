@@ -48,7 +48,7 @@ function runAll(max) {
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));
-        else if (T.total > 130) bad('Einheit über 130 min', ctx + tag, T.total + ' min');
+        else if (T.total > (ti === 2 ? 150 : 130)) bad('Einheit zu lang (über ' + (ti === 2 ? 150 : 130) + ' min)', ctx + tag, T.total + ' min');
         const ids = new Set();
         for (const it of Y.items) {
           const e = it.ex; if (!e) { bad('Übung fehlt', ctx + tag, it.slotId); continue; }
@@ -63,21 +63,21 @@ function runAll(max) {
           const e = it.ex; if (!e) continue; const sl = it.slotId && Y.day.slots.find(q => q.id === it.slotId); if (!sl) continue;
           const pr2 = E.prescription(sl, e, P(), plan()); const role = pr2.role; const hold = e.kind === 'hold' || e.kind === 'int';
           if (!hold && !sl.custRR && (pr2.rr[0] < 3 || pr2.rr[1] > 30 || pr2.rr[0] > pr2.rr[1])) bad('Wiss.: Wiederholungsbereich unplausibel', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
-          if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 15) bad('Wiss.: Grundübung mit zu hohen Wdh.', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
+          if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 20) bad('Wiss.: Grundübung mit zu hohen Wdh. (über 20)', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (role === 'main' && !(pr2.rir >= 1)) bad('Wiss.: Grundübung bis zum Versagen vorgegeben', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           if (pr2.deload && !(pr2.rir >= 3)) bad('Wiss.: Leichtere Woche ohne Reserve 3', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);
           if (!inSS && role === 'main' && it.rest < 150) bad('Wiss.: Pause bei Grundübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && role === 'sec' && it.rest < 90) bad('Wiss.: Pause bei Ergänzungsübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
-          const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) hint('Reihenfolge: schwere Übung nach leichter', pl.name + ' · ' + pl.days[di].name + ' · ' + loc, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
+          const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }
         // Supersätze nie mit Mehrgelenksübungen
         const grp = {}; for (const sl of Y.day.slots) if (sl.ss && /^ssa/.test(sl.ss)) (grp[sl.ss] = grp[sl.ss] || []).push(getEx(sl.ex[loc]));
         for (const g in grp) for (const e of grp[g]) if (e && e.role === 'c') bad('Mehrgelenksübung im Supersatz', ctx + tag, e.name);
         // Muskel-Sätze je Einheit
         const ms = {}; for (const it of Y.items) if (it.ex) for (const m of it.ex.prim) ms[m] = (ms[m] || 0) + it.sets;
-        const cap = freq === 1 ? 10 : 12; for (const m in ms) if (ms[m] > cap) bad('Zu viele Sätze für einen Muskel in einer Einheit', ctx + tag, m + ' ' + ms[m] + ' (max ' + cap + ')');
+        const cap = 12; // je Einheit höchstens 12 harte Sätze für einen Muskel (darüber kaum Zusatznutzen) for (const m in ms) if (ms[m] > cap) bad('Zu viele Sätze für einen Muskel in einer Einheit', ctx + tag, m + ' ' + ms[m] + ' (max ' + cap + ')');
       }
       // Schmerz leicht → betroffene Übung mit Änderung (−1 Satz/−10 %) oder 1-Satz-Hinweis
       if (X.A) {

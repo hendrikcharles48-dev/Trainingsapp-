@@ -175,5 +175,13 @@ t('Gefühl und Alkohol in der Tagesanpassung (3.35)', () => {
   const a = adj({ checkin: true, color: 'green', recovery: 80, sore: {}, pain: [], alc: true }); assert.equal(a.noUp, true); assert.ok(a.changes.some(c => c.id === 'alc'));
 });
 
+t('Trainingsfreie Woche = Erholung: Zyklus beginnt neu, keine zusätzliche leichtere Woche (3.39)', () => {
+  const mon = E.startOfWeek(); const iso = off => E.todayISO(new Date(mon.getTime() + off * 864e5));
+  const ws = [-35, -28, -21, -14].map(o => ({ date: iso(o + 1) })); // 4 trainierte Wochen, dann Woche −7 ohne Training
+  E.setWorkouts(() => ws); const plan = { meso: { start: iso(-35), len: 5 } };
+  assert.equal(E.mesoWeek(plan), 1, 'nach Ausfallwoche wieder Woche 1'); assert.equal(E.restedLately(plan), true);
+    E.setWorkouts(() => ws.slice(1).concat([{ date: iso(-6) }])); assert.equal(E.mesoWeek(plan), 5, '4 Wochen am Stück trainiert → leichtere Woche (5/5)');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
