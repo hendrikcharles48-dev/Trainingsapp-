@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.14.0';
+export const WORKER_VERSION = '2.15.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -121,6 +121,10 @@ export class FormwerkStore {
       if (p === '/v1/backup/satzwerk' && req.method === 'PUT') return json(await this.putBackup('satzwerk', await req.text()));
       if (p === '/v1/backup/satzwerk') return this.getBackup('satzwerk');
       if (p === '/v1/coach' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putCoach(await req.text()));
+      // 2.15 (Nutzerwunsch 06.12.): Nachrichten an den Trainer (Claude liest sie bei Updates und im Wochenbericht)
+      if (p === '/v1/inbox' && req.method === 'POST') { const b = await req.json(); const txt = String((b && b.text) || '').trim().slice(0, 2000); if (!txt) return json({ ok: false, error: 'leer' }); const L = (await this.st.get('inbox')) || []; L.push({ id: 'm' + Date.now().toString(36), t: Date.now(), text: txt, done: false }); await this.st.put('inbox', L.slice(-50)); return json({ ok: true, items: L.slice(-50) }); }
+      if (p === '/v1/inbox/done' && req.method === 'POST') { const b = await req.json(); const L = (await this.st.get('inbox')) || []; for (const m of L) if (m.id === (b && b.id)) { m.done = true; m.answer = String((b && b.answer) || '').slice(0, 2000); m.doneT = Date.now(); } await this.st.put('inbox', L); return json({ ok: true, items: L }); }
+      if (p === '/v1/inbox') return json({ items: (await this.st.get('inbox')) || [] });
       if (p === '/v1/coach') return json({ coach: (await this.st.get('coach')) || null, prev: (await this.st.get('coachPrev')) || null });
       if (p === '/v1/refetch' && req.method === 'POST') { const m = await this.meta(); m.backfilled = false; m.lastFetch = 0; await this.st.put('meta', m); await this.refresh('force'); return json({ ok: true, meta: await this.meta() }); }
       return json({ error: 'not_found' }, 404);

@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.36.0';
+  const APP_VERSION = '3.37.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -578,15 +578,16 @@
   // Formwerk meldet müde Muskeln → Vorschlag ohne sie (engine readyDay), Plan bleibt unverändert
   /* 3.23: Tagesanpassung aus Formwerk (/v1/readiness). acc = Set angenommener Änderungen (nur im Modus „bestätigen“). */
   function adjMode() { return (settings().adjMode) || 'confirm'; } // 3.24: „Anpassungen bestätigen“ (Standard) oder „Vollautomatisch“
-  function dayAdjust(di, loc, acc) {
+  function dayAdjust(di, loc, acc, pm) {
     const rd = FW.readyData(); const p = plan(); const d = p && p.days[di]; if (!rd || !d) return null;
-    const a = E.adjustDay(d, loc, P(), p, rd, { plans: P().plans, only: acc || undefined });
-    const all = acc ? E.adjustDay(d, loc, P(), p, rd, { plans: P().plans }) : a;
+    const a = E.adjustDay(d, loc, P(), p, rd, { plans: P().plans, only: acc || undefined, painMode: pm || undefined });
+    const all = acc ? E.adjustDay(d, loc, P(), p, rd, { plans: P().plans, painMode: pm || undefined }) : a;
     const g = { brust: 'Brust', ruecken: 'Rücken', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
     const parts = []; if (rd.recovery != null) parts.push('Erholung ' + rd.recovery + ' %');
     const so = Object.entries(rd.sore || {}).map(([k, v]) => (g[k] || k) + ' ' + ['', 'leicht', 'mittel', 'stark'][v]); if (so.length) parts.push('Muskelkater ' + so.join(', '));
     { const ps = (rd.pain || []).filter(x => +x.lvl >= 2), pm = (rd.pain || []).filter(x => +x.lvl === 1); if (ps.length) parts.push('Schmerz ' + ps.map(x => x.label).join(', ')); if (pm.length) parts.push('Schmerz leicht ' + pm.map(x => x.label).join(', ')); }
     if (rd.yesterdayBaseball && E.bbHurt(rd)) parts.push('gestern Baseball');
+    if (rd.prev) parts.push('Morgen-Check von gestern');
     if (rd.feel) parts.push(['', 'fühlst dich schlapp', 'Gefühl normal', 'fühlst dich fit'][rd.feel]); if (rd.alc) parts.push('gestern Alkohol'); if (rd.stress) parts.push('viel Stress');
     return { rd, adj: a, all, line: parts.join(' · '), day: Object.assign({}, d, { slots: a.slots }), counts: true };
   }
@@ -660,7 +661,7 @@
   // Alles fürs Startfenster: Tagesanpassung → bestätigte Vorschläge → eigene Satz-Änderungen → Zeit (kürzer/länger)
   function startCalc(s) {
     const p = plan(); const base = p.days[s.d]; const loc = s.l;
-    const A = dayAdjust(s.d, loc, s.acc || null);
+    const A = dayAdjust(s.d, loc, s.acc || null, s.pm || null);
     let day = A ? A.day : base; day = Object.assign({}, day, { slots: day.slots.map(sl => Object.assign({}, sl)) });
     const sug = setSuggestions(day, s.d, loc, A && A.rd); const sgOn = id => (s.sg && id in s.sg ? s.sg[id] : adjMode() === 'auto');
     const clampS = n => Math.max(1, Math.min(8, n)); const find = id => day.slots.find(q => q.id === id);
@@ -721,7 +722,7 @@
         ${fwBox(di, loc)}
         <div class="minis"><div><b>${slots.length}</b><span>Übungen</span></div><div><b>${setsPlan}</b><span>Sätze</span></div><div><b>${estMinutes(day, loc)}</b><span>Minuten</span></div></div>
         <button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button></div>`;
-    return `<div class="homebar compact"><div class="row" style="align-items:center;gap:8px"><div class="grow" style="min-width:0"><div class="eyebrow ell">${dateTxt}</div><h1 class="ell">Moin${name ? ', ' + esc(name) : ''}</h1></div><button class="iconbtn" data-a="tab" data-k="timer" aria-label="Timer">${I.timer}</button><button class="iconbtn" data-a="settings" aria-label="Einstellungen">${I.gear}</button></div></div>
+    return `<div class="homebar compact"><div class="row" style="align-items:center;gap:8px"><div class="grow" style="min-width:0"><div class="eyebrow ell">${dateTxt}</div><h1 class="ell">Moin${name ? ', ' + esc(name) : ''}</h1></div><button class="iconbtn" data-a="trainer" aria-label="Nachricht an deinen Trainer">${I.user}</button><button class="iconbtn" data-a="tab" data-k="timer" aria-label="Timer">${I.timer}</button><button class="iconbtn" data-a="settings" aria-label="Einstellungen">${I.gear}</button></div></div>
     <div class="stack">
       ${!st.active && coachUnseen() ? coachCard() : ''}
       <div class="weekstrip" aria-label="Diese Woche">${week}</div>
@@ -2030,6 +2031,24 @@
           <button class="btn sm ghost" data-a="betterKeep" data-k="${x.sl.id}@${loc}" data-id="${x.cur.id}">${esc(x.cur.name.length > 28 ? 'Behalten' : x.cur.name + ' behalten')}</button></div>`).join('')}
         <button class="btn" data-a="closeSheet">Fertig</button></div>`;
     },
+    qck(s) {
+      const areas = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
+      return `<div class="stack"><div><div class="eyebrow">Kurzer Morgen-Check</div><h2>Wie geht's dir heute?</h2><div class="small muted">Wird in Formwerk gespeichert. Muskelkater trägst du in Formwerk ein.</div></div>
+        <div class="seg">${[[1, 'Schlapp'], [2, 'Normal'], [3, 'Fit']].map(([v, l]) => `<button data-a="qckFeel" data-v="${v}" aria-pressed="${s.feel === v}">${l}</button>`).join('')}</div>
+        <div class="stack" style="gap:6px"><div class="eyebrow">Schmerz</div>${areas.map(([k, l]) => `<div class="row between" style="gap:8px"><span style="font-weight:700">${l}</span><div class="seg" style="flex:0 0 210px">${[[0, 'Keiner'], [1, 'Leicht'], [3, 'Stark']].map(([v, n]) => `<button data-a="qckPain" data-k="${k}" data-v="${v}" aria-pressed="${(s.pain[k] || 0) === v}">${n}</button>`).join('')}</div></div>`).join('')}</div>
+        <button class="li accrow" data-a="qckAlc" aria-pressed="${s.alc}"><span class="accbox">${s.alc ? I.check : ''}</span><div class="grow"><b>Gestern Alkohol</b></div></button>
+        ${s.err ? `<div class="small" style="color:var(--highlight)">${esc(s.err)}</div>` : ''}
+        <button class="btn primary big" data-a="qckSave" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Speichere …' : 'Speichern und Training anpassen'}</button><button class="btn" data-a="closeSheet">Abbrechen</button></div>`;
+    },
+    trainer(s) {
+      const it = s.items; const dt = t => new Date(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+      return `<div class="stack"><div><div class="eyebrow">Dein Trainer</div><h2>Nachricht an Claude</h2><div class="small muted">Schreib, was beim Training nicht passt oder was du dir wünschst. Claude liest es beim nächsten Update und im Wochenbericht und antwortet hier.</div></div>
+        <textarea id="trainerTxt" rows="4" placeholder="z. B. Rücken blockiert bei Kreuzheben – bitte schonender" style="width:100%;font-size:16px;border-radius:18px;padding:12px 14px;background:var(--surface2);color:var(--ink);border:1px solid var(--line)"></textarea>
+        ${s.err ? `<div class="small" style="color:var(--highlight)">${esc(s.err)}</div>` : ''}
+        <button class="btn primary big" data-a="trainerSend" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Sende …' : s.sent ? 'Gesendet – noch eine schicken' : 'Schicken'}</button>
+        ${it === null ? '<div class="small muted">Lade Nachrichten …</div>' : it && it.length ? `<div class="eyebrow">Deine Nachrichten</div><div class="list">${it.slice().reverse().slice(0, 10).map(m => `<div class="li" style="display:block"><div class="small muted">${dt(m.t)} · ${m.done ? 'erledigt' : 'offen'}</div><div style="white-space:pre-wrap">${esc(m.text)}</div>${m.answer ? `<div class="small" style="margin-top:6px;color:var(--accent)">${esc(m.answer)}</div>` : ''}</div>`).join('')}</div>` : FW.configured() ? '' : '<div class="small muted">Dafür muss Formwerk verbunden sein (Einstellungen → Formwerk).</div>'}
+      </div>`;
+    },
     stale(s) {
       const a = st.active; const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0); const last = lastSetTs(a);
       const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -2099,6 +2118,8 @@
           <div class="small muted">${A ? (A.line ? 'Formwerk: ' + esc(A.line) + '.' : 'Formwerk: keine Auffälligkeiten.') + (A.adj.any ? ' Plan für heute angepasst.' : '') : FW.configured() ? 'Noch keine Formwerk-Daten für heute – normaler Plan.' : 'Normaler Plan.'}</div></div>
         <div class="card navy stack" style="gap:4px"><div class="row between" style="align-items:flex-end"><div><div class="eyebrow">Dauer ungefähr${label ? ' · ' + label : ''}</div><div style="font-size:30px;font-weight:900;line-height:1.1" class="num">≈ ${T.total} min</div></div><span class="small ink2 num">${T.sets} Sätze</span></div><div class="tiny ink2">Sätze ≈ ${T.work} min · Pausen ≈ ${T.rest} min · Aufwärmen ≈ ${T.warm} min</div></div>
         ${A && A.adj.banner.length ? `<div class="card flat small" style="border:1px solid var(--highlight)">${A.adj.banner.map(esc).join('<br>')}</div>` : ''}
+        ${FW.configured() && !(FW.readyData() && (FW.readyData().checkin || FW.readyData().prev)) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.</div></div><span class="chev">${I.chev}</span></button>` : ''}
+        ${A && A.all.painSlots.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Schmerz heute – du entscheidest je Übung</div>${A.all.painSlots.map(x => `<div class="card flat stack" style="gap:6px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.name)}</b><span class="tiny muted" style="flex:none">${esc(x.lbl)}</span></div><div class="seg">${[['normal', 'Normal'], ['light', 'Leichter'], ['swap', 'Tauschen']].map(([k, l]) => `<button data-a="pmSet" data-id="${esc(x.slotId)}" data-v="${k}" aria-pressed="${((s.pm || {})[x.slotId] || x.def) === k}">${l}</button>`).join('')}</div></div>`).join('')}<div class="tiny muted">Leichter = 1 Satz weniger, −10 % Gewicht · Tauschen = schonende Übung für denselben Muskel · nur für heute</div></div>` : ''}
         ${conf ? `<div class="stack" style="gap:6px"><div class="row between"><div class="eyebrow">Anpassungen – antippen zum Bestätigen</div><button class="btn ghost sm" data-a="accAll">Alle</button></div>${A.all.changes.map(c => `<button class="li accrow" data-a="accTog" data-id="${esc(c.id)}" aria-pressed="${s.acc.has(c.id)}"><span class="accbox">${s.acc.has(c.id) ? I.check : ''}</span><div class="grow small">${esc(c.text)}</div></button>`).join('')}</div>` : ''}
         ${X.sug.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Vorschläge für deine Muskeln – antippen zum Übernehmen</div>${X.sug.map(x => `<button class="li accrow" data-a="sgTog" data-id="${esc(x.id)}" aria-pressed="${X.sgOn(x.id)}"><span class="accbox">${X.sgOn(x.id) ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">${esc(x.text)}</div><div class="tiny muted">${esc(x.why)}</div></div></button>`).join('')}</div>` : ''}
         <div><div class="eyebrow" style="margin-bottom:8px">Zeit</div><div class="tfrow">${['Knapp', 'Normal', 'Viel'].map((o, k) => `<button class="tf" data-a="tfPick" data-k="ti" data-v="${k}" aria-pressed="${ti === k}">${o}</button>`).join('')}</div></div>
@@ -2391,6 +2412,19 @@
     setDelta(t) { const s = st.sheet; s.dm = Object.assign({}, s.dm); s.dm[t.dataset.id] = (s.dm[t.dataset.id] || 0) + +t.dataset.d; renderSheet(); },
     sgTog(t) { const s = st.sheet; const id = t.dataset.id; const cur = s.sg && id in s.sg ? s.sg[id] : adjMode() === 'auto'; s.sg = Object.assign({}, s.sg, { [id]: !cur }); renderSheet(); },
     accTog(t) { const a = st.sheet.acc; if (!a) return; const id = t.dataset.id; if (a.has(id)) a.delete(id); else a.add(id); renderSheet(); },
+    pmSet(t) { const s = st.sheet; const id = t.dataset.id, v = t.dataset.v; s.pm = Object.assign({}, s.pm, { [id]: v });
+      if (s.acc) { for (const k of ['swap:' + id, 'pain1:' + id, 'pain1:' + id + ':w']) s.acc.delete(k); if (v === 'swap') s.acc.add('swap:' + id); if (v === 'light') { s.acc.add('pain1:' + id); s.acc.add('pain1:' + id + ':w'); } }
+      renderSheet(); },
+    qckOpen() { const back = st.sheet; openSheet({ type: 'qck', back, feel: null, alc: false, pain: {} }); },
+    qckFeel(t) { const s = st.sheet; s.feel = s.feel === +t.dataset.v ? null : +t.dataset.v; renderSheet(); },
+    qckPain(t) { const s = st.sheet; const v = +t.dataset.v; if (v) s.pain[t.dataset.k] = v; else delete s.pain[t.dataset.k]; renderSheet(); },
+    qckAlc() { st.sheet.alc = !st.sheet.alc; renderSheet(); },
+    async qckSave() { const s = st.sheet; s.busy = true; renderSheet();
+      try { await FW.quickCheck({ feel: s.feel || null, alc: s.alc, pain: s.pain, sore: {} }); toast('Morgen-Check gespeichert'); const b = s.back; st.sheet = null; if (b) { b.acc = adjMode() === 'confirm' ? new Set() : null; openSheet(b); } else closeSheet(); render(); }
+      catch (e) { s.busy = false; s.err = e.message; renderSheet(); } },
+    trainer() { openSheet({ type: 'trainer', items: null }); FW.inbox().then(it => { if (st.sheet && st.sheet.type === 'trainer') { st.sheet.items = it; renderSheet(); } }); },
+    async trainerSend() { const ta = $('#trainerTxt'); const txt = ta ? ta.value.trim() : ''; if (!txt) return; const s = st.sheet; s.busy = true; renderSheet();
+      try { const j = await FW.inboxSend(txt); s.items = (j && j.items) || s.items; s.busy = false; s.sent = true; renderSheet(); toast('An deinen Trainer geschickt'); } catch (e) { s.busy = false; s.err = e.message; renderSheet(); } },
     accAll() { const s = st.sheet; const A = dayAdjust(s.d, s.l, null); if (A) s.acc = new Set(A.adj.changes.map(c => c.id)); renderSheet(); },
     tfMode(t) { st.sheet.mode = t.dataset.k; renderSheet(); },
     timePick(t) { const d = st.sheet.d, l = st.sheet.l; closeSheet(); startWorkout(d, l, +t.dataset.delta); },

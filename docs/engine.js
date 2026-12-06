@@ -699,9 +699,9 @@
     opts = opts || {};
     if (rd && rd.yesterdayBaseball && !bbHurt(rd)) rd = Object.assign({}, rd, { yesterdayBaseball: false });
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
-    const out = { slots: [], removed: [], changes: [], banner: [], any: false, noUp: false };
+    const out = { slots: [], removed: [], changes: [], banner: [], any: false, noUp: false, painSlots: [] };
     const base = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc]));
-    if (!rd || (!rd.checkin && (!rd.color || rd.color === 'none') && !rd.yesterdayBaseball && !rd.alc)) { out.slots = base.map(sl => Object.assign({}, sl, { _adj: [] })); return out; }
+    if (!rd || (!rd.checkin && (!rd.color || rd.color === 'none') && !rd.yesterdayBaseball && !rd.alc && !rd.prev)) { out.slots = base.map(sl => Object.assign({}, sl, { _adj: [] })); return out; }
     const ok = id => !opts.only || opts.only.has(id);
     // 3.29 (Nutzerwunsch 29.11.): Schmerz in 3 Stufen – keiner · leicht (lvl 1: Training geht, −1 Satz, −10 %, keine Steigerung) · stark (lvl ≥ 2: ersetzen/streichen).
     // Stufe unbekannt (kein lvl) = kein Schmerz, es geht voll.
@@ -733,7 +733,12 @@
     for (const sl0 of base) {
       const o = Object.assign({}, sl0, { ex: Object.assign({}, sl0.ex), _adj: [] }); let ex = exOf(o.ex[loc]);
       // Schmerz / starker Muskelkater → ersetzen oder streichen
-      const painT = (ex.inj || []).filter(t => inj.has(t));
+      // 3.37 (Nutzerwunsch 06.12.): je Übung selbst wählbar (opts.painMode[slotId] = normal | light | swap), Standard aus der Schmerzstufe
+      const allPainT = (ex.inj || []).filter(t => inj.has(t) || injMild.has(t)); const pm = (opts.painMode || {})[o.id];
+      const defMode = (ex.inj || []).some(t => inj.has(t)) ? 'swap' : 'light';
+      if (allPainT.length) out.painSlots.push({ slotId: o.id, name: ex.name, lbl: painLbl(allPainT[0]), def: defMode, mode: pm || defMode });
+      const mode = allPainT.length ? (pm || defMode) : null;
+      const painT = mode === 'swap' ? allPainT : [];
       const strongG = groupsOfEx(ex).filter(g => sore[g] >= 3);
       if (painT.length || strongG.length) {
         const why = painT.length ? 'Schmerz ' + painLbl(painT[0]) : 'Muskelkater ' + ADJ_GL[strongG[0]] + ' stark';
@@ -756,7 +761,7 @@
         if (sv === 2 && ex.kind === 'load' && ok(id + ':w')) { o._loadF = 0.9; add(o, id + ':w', 'load', 'Gewicht −10 %: Muskelkater mittel'); }
       }
       // Schmerz leicht an einer Stelle, die diese Übung belastet → Übung bleibt, aber −1 Satz, Gewicht −10 %, heute keine Steigerung
-      const mildT = (ex.inj || []).filter(t => injMild.has(t) && !inj.has(t));
+      const mildT = mode === 'light' ? allPainT : [];
       if (mildT.length) {
         const id = 'pain1:' + o.id; const lb = painLbl(mildT[0]);
         if (ok(id)) { if (o.sets > 1) { o.sets -= 1; add(o, id, 'sets', '−1 Satz: Schmerz leicht (' + lb + ')'); } else add(o, id, 'sets', 'Schmerz leicht (' + lb + '): vorsichtig, nichts Schmerzhaftes'); o._noUp = true; }
