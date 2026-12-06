@@ -271,6 +271,11 @@ Ruhepuls/Schlaf – zu wenig Nutzen. Die Tagesform kommt aus der Satzleistung (`
 
 ## App-Prüfung (alle Apps, auch mit Haiku)
 - `node tools/uicheck.js <seite unter docs/> --width 375,390 --deep` findet Programmfehler, Überlappungen und Überlauf; Ablauf und Grenzen in `tools/UICHECK.md`.
+- **Trainingslogik (Satzwerk, bei JEDEM Update Pflicht, auch mit Haiku):** `node pwa/build.js && node tools/sanity.js <sicherung.json> --max 1200` spielt gleichmäßig verteilt
+  alle Kombinationen (Pläne, Tage, Ort, 1×/2× pro Woche, grün/gelb/rot, Schmerz leicht/stark, Muskelkater, Alkohol, Gefühl, Baseball, Zeit knapp/normal/viel, mit/ohne alle Vorschläge) durch und prüft feste Trainer-Regeln
+  (Dauer gültig ≤ 130 min, keine doppelte Übung, Schmerz stark → keine belastende Übung, Schmerz leicht → Anpassung, Tausch wegen Schmerz in derselben Muskelgruppe, keine Mehrgelenksübung im Supersatz,
+  ≤ 12 (1×/Woche ≤ 10) Sätze je Muskel und Einheit, keine Steigerung bei rot/Alkohol/schlapp, keine Vorschläge für weggelassene Muskeln, nächste Einheit mit Grundübung). Muss „0 Verstöße“ melden.
+  Sicherung: `GET /v1/backup/satzwerk` vom Formwerk-Worker ins Scratchpad. Neue Wünsche des Nutzers immer auch als Regel in `tools/sanity.js` ergänzen. Verstöße reparieren: Sonnet (Trainingslogik: Opus).
 
 ## Sparregeln (gelten immer)
 - Große Dateien nie komplett lesen: erst `grep -n`, dann gezielt Zeilenbereiche. Dieselbe Datei nicht mehrfach lesen.

@@ -25,3 +25,6 @@ Ziel: Anzeigefehler finden und beheben – **ohne** an Funktionen oder gespeiche
 - Wenn eine Funktion anders arbeitet, als es in `CLAUDE.md` steht.
 - Wenn eine CSS-Korrektur nach 2 Versuchen den Fund nicht beseitigt.
 Diese Punkte kommen in die Schlussmeldung unter „Für Sonnet“ – mit Seite, Knopf, Fundtext und vermuteter Datei.
+
+## Trainingslogik prüfen (Satzwerk)
+`node pwa/build.js && node tools/sanity.js <sicherung.json> --max 1200` – muss „0 Verstöße“ melden. Bei Verstößen nicht selbst an der Logik schrauben, sondern unter „Für Sonnet“ melden.
