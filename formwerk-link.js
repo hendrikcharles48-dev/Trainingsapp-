@@ -200,6 +200,10 @@
     weekPrefill() { const d = this.today(); return (d && d.prefill && d.prefill.week) || null; },
     signals() { const d = this.today(); return (d && d.signals) || null; },
     fetchReadiness, liveEnable, liveDisable, live,
+    // 3.37: Nachrichten an den Trainer (Worker 2.15) und kurzer Morgen-Check direkt aus Satzwerk
+    async inbox() { try { const j = await api('/v1/inbox'); return (j && j.items) || []; } catch (e) { return null; } },
+    async inboxSend(text) { return api('/v1/inbox', { method: 'POST', body: { text } }); },
+    async quickCheck(body) { const j = await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: iso(new Date()) }, body) }); await fetchReadiness(true); return j; },
     readyData() { const R = get(K.ready, null); return cfg() && R && R.data && R.data.date === iso(new Date()) ? R.data : null; },
     // Volumen-Signale (Worker 2.5): Erholung 7/28 Tage, Muskelkater nach dem Training je Gruppe – auch vom Vortag noch gültig
     volSignals() { const T = get(K.today, null); const d = T && T.data; return cfg() && d && d.vol && Date.now() - (T.t || 0) < 3 * 864e5 ? d.vol : null; },

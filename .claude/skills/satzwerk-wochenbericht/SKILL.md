@@ -20,7 +20,12 @@ curl -sf -H "$H" $U/v1/backup/satzwerk -o $S/bk.json
 curl -sf -H "$H" "$U/v1/summary" -o $S/summary.json
 curl -sf -H "$H" "$U/v1/checkin?days=21" -o $S/checkins.json
 curl -sf -H "$H" $U/v1/coach -o $S/coach-alt.json
+curl -sf -H "$H" $U/v1/inbox -o $S/inbox.json
 ```
+
+**Trainer-Nachrichten (seit 3.37):** `inbox.json` → `items` mit `done: false` sind Wünsche/Probleme des Nutzers zum Training. Im Bericht darauf eingehen
+(als Punkt und, wenn es den Plan betrifft, als Vorschlag in `actions`), danach jede beantworten:
+`curl -sf -X POST -H "$H" -H "Content-Type: application/json" -d '{"id":"<id>","answer":"<kurze Antwort>"}' $U/v1/inbox/done`.
 
 Kommt 401/403 oder „no rule allows host“: einmal etwa eine Minute warten und wiederholen. Klappt es dann nicht,
 abbrechen und melden (Zugangsdaten fehlen) – nichts erfinden.

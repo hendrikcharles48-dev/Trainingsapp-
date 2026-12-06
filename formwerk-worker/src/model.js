@@ -861,13 +861,15 @@ export function volumeSignals({ checkins = [], sessions = [], history = [], toda
    ===================================================================== */
 export const soreCat = v => (!v ? 0 : v <= 2 ? 1 : v === 3 ? 2 : 3);
 export function readinessFor({ days, ckBy, S = DEFAULT_SETTINGS, acts = {}, date, today, rec: recIn = null }) {
-  const ck = ckBy[date] && !ckBy[date].partial ? normCheckin(ckBy[date]) : null;
+  let ck = ckBy[date] && !ckBy[date].partial ? normCheckin(ckBy[date]) : null; let prev = false;
+  // 2.15 (Nutzerwunsch 06.12.): heute noch kein Morgen-Check → Muskelkater und Schmerz von gestern gelten weiter (Gefühl/Alkohol nicht)
+  const yc = ckBy[addDays(date, -1)]; if (!ck && yc && !yc.partial) { const n = normCheckin(yc); ck = { sore: n.sore, pain: n.pain }; prev = true; }
   const rec = recIn || recovery(days, date, { ck: ckBy[date], settled: date < today });
   const score = rec && rec.score != null ? Math.round(rec.score) : null;
   const sore = {}; for (const [k, v] of Object.entries((ck && ck.sore) || {})) { const c = soreCat(+v); if (c) sore[k] = c; }
   const pain = Object.entries((ck && ck.pain) || {}).filter(([, v]) => +v >= 1).map(([k, v]) => { const a = PAIN_AREAS.find(x => x.k === k) || { k, label: k }; return { k, label: a.label, inj: a.inj || null, lvl: +v }; }); // lvl: 1 leicht (Training geht, weniger) · ≥ 2 stark (ersetzen/streichen)
   const y = baseballDay(ckBy, S, addDays(date, -1), acts);
   return { date, recovery: score, color: color(score), building: !!(rec && rec.building), estimated: !!(rec && rec.estimated),
-    checkin: !!ck, sick: !!(ck && ck.sick), sore, pain, alc: !!(ck && ck.alc), feel: (ck && ck.feel) || null, stress: !!(ck && ck.stress), yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
+    checkin: !!ck && !prev, prev, sick: !!(ck && ck.sick), sore, pain, alc: !!(ck && ck.alc), feel: (ck && ck.feel) || null, stress: !!(ck && ck.stress), yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
     synced: (days[date] && days[date].syncedUntil) || null };
 }

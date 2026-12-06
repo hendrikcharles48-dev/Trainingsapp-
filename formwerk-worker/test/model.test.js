@@ -354,6 +354,11 @@ await t('Gefühl, Alkohol, Stress im Morgen-Check (2.14)', () => {
   const d = '2026-11-30'; const r = readinessFor({ days: {}, ckBy: { [d]: { date: d, v: 5, sore: {}, pain: {}, alc: true, feel: 3, stress: true } }, acts: {}, date: d, today: d, rec: { score: 60 } });
   assert.equal(r.alc, true); assert.equal(r.feel, 3); assert.equal(r.stress, true);
 });
+await t('Ohne Morgen-Check heute gelten Muskelkater und Schmerz von gestern (2.15)', () => {
+  const d = '2026-12-06', y = '2026-12-05';
+  const r = readinessFor({ days: {}, ckBy: { [y]: { date: y, v: 5, sore: { ruecken: 2 }, pain: { ruecken: 1 }, alc: true, feel: 1 } }, acts: {}, date: d, today: d, rec: { score: 70 } });
+  assert.equal(r.checkin, false); assert.equal(r.prev, true); assert.deepEqual(r.pain.map(p => p.k + ':' + p.lvl), ['ruecken:1']); assert.equal(r.alc, false); assert.equal(r.feel, null);
+});
 await t('Worker: /v1/readiness', async () => {
   const j = await (await call('/v1/readiness')).json(); assert.ok('recovery' in j && 'sore' in j && 'pain' in j && 'yesterdayBaseball' in j, JSON.stringify(j).slice(0, 200));
 });

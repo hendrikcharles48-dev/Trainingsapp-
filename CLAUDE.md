@@ -125,6 +125,11 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   (`#restRing`, letzte 10 s Eisweiß) mit „Als Nächstes“. Abschluss: 4 Kennzahlen, Rekordkarte, Muskel-Balken,
   Bewertung 1–5 (`workout.rating`). Plan: Zyklus-Balken (`.cycbar`), Wochenliste (`weekList`). Übungen: Liste (`.exrow`).
 
+## Feste Regel des Nutzers: Trainer-Nachrichten bei JEDEM Update lesen (3.37)
+Der Nutzer schreibt über das Personen-Symbol oben auf Heute Nachrichten an den Trainer (Worker 2.15, `GET /v1/inbox` → `{items:[{id,t,text,done,answer}]}`).
+Bei jedem Update (und im Wochenbericht) offene Nachrichten lesen, umsetzen bzw. als Vorschlag anbieten und beantworten:
+`POST /v1/inbox/done {id, answer}` (kurze deutsche Antwort, erscheint in der App). Nur das Training betreffend; Gesundheitsangaben nie ins Repo schreiben.
+
 ## Feste Regel des Nutzers: bei JEDEM Update eigene Übungen prüfen
 
 Bevor ein Update hochgeladen wird, nachsehen, ob der Nutzer neue eigene Übungen angelegt hat.
@@ -223,6 +228,9 @@ aus allen Plänen nehmen (anderer Ort springt ein, sonst Platz weg), aus Favorit
   Satzwerk `adjustDay`: fit → keine Gelb-Bremse, schlapp/Alkohol → keine Steigerung. Einstellung „Ich trainiere meist 1×/2×/3×+“ (`settings.freq`): 1× → `volTargets` je Muskel ≤ 6 (Schwerpunkt 8), Vorschläge ohne andere Plan-Tage,
   Startfenster-Vorschlag „Supersätze bilden“ (`ssPairs`: keine Mehrgelenksübung, keine überlappenden Muskelgruppen, höchstens 3 Paare, `ss = 'ssa<k>'`, erster Partner 15 s Pause).
 - Feste Einheit (3.36, Nutzerwunsch 06.12.): `plan.fixedDay` (Fenster „Andere Einheit“, Chips `fixDay`) ist immer die nächste Einheit auf Heute und wird täglich angepasst. Ohne Festlegung überspringt `nextDayIdx` Tage ohne Grund-/Ergänzungsübung; bei `freq` 1 der Tag mit den meisten Grund-/Ergänzungssätzen.
+- 3.37 / Worker 2.15 (Nutzerwunsch 06.12.): Trainer-Postfach (Knopf `trainer` mit `I.user` oben auf Heute, Fenster `trainer`, `FW.inbox/inboxSend`). Startfenster: Schmerz je Übung selbst wählen
+  (`painSlots` aus `adjustDay`, `opts.painMode[slotId]` normal/light/swap, Knöpfe `pmSet`, setzt im Bestätigen-Modus die passenden `acc`-IDs). Kein Morgen-Check heute → Worker nimmt Muskelkater/Schmerz von gestern (`prev: true`);
+  ist auch gestern nichts da, fragt das Startfenster „Wie geht's dir heute?“ (Fenster `qck`: Gefühl, Schmerz 5 Stellen Keiner/Leicht/Stark, Alkohol → `FW.quickCheck` → `/v1/checkin`).
 - Wochenbericht als Tabellen (3.30, Nutzerwunsch 29.11.): `coachTables(c)` in `SHEETS.coach` rechnet aus den Trainings der Berichtswoche (`coachWeek(id)`, id „JJJJ-Www“) vier Kennzahlen gegen die Vorwoche, Muskel-Tabelle (Sätze gegen `volTargets`, zu wenig zuerst), Übungs-Tabelle (beste Satzleistung gegen früher, `rtag` Rekord/neu/schwächer) und eine Erholungs-Zeile aus `FW.volSignals()`. Texte/Punkte bleiben vom Trainer (`coach.json` unverändert, Sonntagsaufgabe unberührt). CSS `.rkpis/.rtab/.rrow`.
 - Wochenbericht auffälliger (3.27 / Worker 2.11): ungelesen = Navy-Karte mit „Neu“ ganz oben auf Heute (`coachUnseen`, bis geöffnet; 3.27.1); im Training springt die Seite beim Antippen einer Übung nicht mehr nach oben; neuer Bericht per `PUT /v1/coach` → Mitteilung „Dein Wochenbericht ist da“
   (gleiches Abo wie die Training-Mitteilung, nicht während eines laufenden Trainings, nur einmal je Bericht).
