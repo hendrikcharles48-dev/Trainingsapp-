@@ -183,5 +183,12 @@ t('Trainingsfreie Woche = Erholung: Zyklus beginnt neu, keine zusätzliche leich
     E.setWorkouts(() => ws.slice(1).concat([{ date: iso(-6) }])); assert.equal(E.mesoWeek(plan), 5, '4 Wochen am Stück trainiert → leichtere Woche (5/5)');
 });
 
+t('Leistung fällt 3× → heute nicht steigern, Hinweis (3.40)', () => {
+  const ex = D.byId['bench']; const presc = { role: 'main', rr: [6, 10], rir: 2, sets: 3, rest: 210 }; const prof = { answers: { goal: 'muscle' }, settings: {} };
+  const mkH = (ws, d0) => ws.map((w, i) => ({ date: E.todayISO(new Date(Date.now() - (d0 - i * 3) * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w, reps: 8, rir: 2 })) } }));
+  const r = E.recommend(ex, presc, [], mkH([85, 80, 75], 12), { profile: prof, loc: 'gym' }); assert.equal(r.falling, true); assert.ok(r.w <= 75 + 1e-9, 'nicht schwerer als zuletzt: ' + r.w); assert.ok(r.notes.some(x => /fällt/.test(x)));
+  const ok = E.recommend(ex, presc, [], mkH([75, 80, 85], 12), { profile: prof, loc: 'gym' }); assert.ok(!ok.falling);
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

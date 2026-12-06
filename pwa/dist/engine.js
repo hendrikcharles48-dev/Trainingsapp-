@@ -985,8 +985,14 @@
     const r = h => { const s = (h.entry.sets || []).filter(x => x.done !== false && x.rir != null && x.rir !== ''); return s.length ? s.filter(x => (+x.rir || 0) === 0).length / s.length : null; }; // Anteil Sätze ohne Reserve
     const a = r(hist[hist.length - 1]), b = r(hist[hist.length - 2]); return a != null && b != null && a >= 0.5 && b >= 0.5;
   }
+  // 3.40: Leistung fällt seit 3 Einheiten (je ≥ 3 %) → heute nicht steigern, Hinweis (Schlaf, Essen, Pause)
+  function falling(ex, hist, bw) {
+    if (!ex || ex.kind === 'hold' || ex.kind === 'int' || !hist || hist.length < 3) return false;
+    const b = hist.slice(-3).map(h => sessionBest(ex, h.entry, h.bw || bw)); return b[0] > 0 && b[1] < b[0] * 0.97 && b[2] < b[1] * 0.97;
+  }
   function recommend(ex, presc, doneSets, hist, ctx) {
-    const out = recommendCore(ex, presc, doneSets, hist, ctx);
+    const fall = falling(ex, hist, bodyweight(ctx.profile)); if (fall && !presc.noUp) presc = Object.assign({}, presc, { noUp: 'fall' });
+    const out = recommendCore(ex, presc, doneSets, hist, ctx); if (fall) { out.falling = true; out.notes.push('Leistung fällt seit 3 Einheiten: heute nicht steigern, Pause 30 s länger lassen, auf Schlaf und Essen achten'); }
     if (!doneSets.some(s => s.done) && out.reps > presc.rr[0] && rirGuard(presc, hist)) { out.reps -= 1; out.rirGuard = true; out.notes.push('Zuletzt zweimal bis zum Versagen: heute 1 Wdh. weniger – 1–2 Wdh. Reserve lassen, das bringt mehr Kraft über die Wochen'); }
     if (doneSets.some(s => s.done) || !(out.w > 0) || ex.kind !== 'load') return out;
     const opts = loadOptions(ex, ctx.loc, ctx.profile);
@@ -994,7 +1000,7 @@
     if (presc.noUp) {
       const lastH = hist.length ? hist[hist.length - 1] : null;
       const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
-      if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.reps = presc.rr[1]; out.notes = out.notes.filter(n => !/Gewicht, Wdh\.|Progression/.test(n)); out.notes.push('Heute keine Gewichtssteigerung: Erholung ' + (presc.noUp === 'red' ? 'rot' : 'gelb')); }
+      if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.reps = presc.rr[1]; out.notes = out.notes.filter(n => !/Gewicht, Wdh\.|Progression/.test(n)); out.notes.push((presc.noUp === 'fall' ? 'Heute keine Gewichtssteigerung: Leistung fällt' : 'Heute keine Gewichtssteigerung: Erholung ' + (presc.noUp === 'red' ? 'rot' : 'gelb'))); }
     }
     if (presc.deload) { // 3.38.1 (gefunden von tools/sanity.js): leichtere Woche = Gewicht bleibt, nie höher als zuletzt
       const lastH = hist.length ? hist[hist.length - 1] : null; const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
@@ -1240,7 +1246,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, locEquip, available, skipMuscles, betterOptions, restedLately, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, locEquip, available, skipMuscles, betterOptions, restedLately, falling, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
