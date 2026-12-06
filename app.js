@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.35.1';
+  const APP_VERSION = '3.36.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -682,7 +682,17 @@
     return r;
   }
   function setHomeLoc(l) { st.homeLoc = l; const se = P().settings = P().settings || {}; if (se.homeLoc !== l) { se.homeLoc = l; Store.saveProfile(); } }
-  function nextDayIdx() { const p = plan(); return p ? (p.next || 0) % p.days.length : 0; }
+  // 3.36 (Nutzerwunsch 06.12.): feste Einheit (`plan.fixedDay`) ist immer die nächste; sonst Reihenfolge, aber Tage ohne Grund-/Ergänzungsübung
+  // kommen nicht von selbst dran; bei „1× pro Woche“ der Tag mit den meisten Grund-/Ergänzungssätzen
+  function nextDayIdx() {
+    const p = plan(); if (!p || !p.days.length) return 0;
+    if (p.fixedDay) { const f = p.days.findIndex(d => d.id === p.fixedDay); if (f >= 0) return f; }
+    const strong = d => d.slots.reduce((t, sl) => t + ((sl.r === 'main' || sl.r === 'sec') && Object.values(sl.ex || {}).some(Boolean) ? (sl.sets || 1) : 0), 0);
+    if (+settings().freq === 1) { let bi = 0; p.days.forEach((d, i) => { if (strong(d) > strong(p.days[bi])) bi = i; }); if (strong(p.days[bi]) > 0) return bi; }
+    const n0 = (p.next || 0) % p.days.length;
+    for (let k = 0; k < p.days.length; k++) { const i = (n0 + k) % p.days.length; if (strong(p.days[i]) > 0) return i; }
+    return n0;
+  }
   function homeView() {
     const p = plan(), a = P().answers || {};
     const wi = E.weekInfo(p, P());
@@ -2007,7 +2017,9 @@
     dayPick() {
       const p = plan(); const loc = st.homeLoc || defLoc(); const nd = nextDayIdx(); const cur = st.homeDay ?? nd;
       return `<div class="stack"><h2>Einheit wählen</h2><div class="list">${p.days.map((d, i) => `<button class="li" data-a="pickDay" data-i="${i}" ${i === cur ? 'style="background:var(--navy)"' : ''}>${thumb(heroEx(d, loc))}<div class="grow"><div class="ell" style="font-weight:700">${esc(d.name)}</div><div class="small muted ell">${d.slots.filter(s => s.ex[loc]).length} Übungen · ${estMinutes(d, loc)} min${i === nd ? ' · als Nächstes' : ''}</div>${(() => { const r = readyFor(i, loc); return r ? `<div class="tiny ell" style="color:var(--accent)">${r.kept} von ${r.total} Übungen bereit</div>` : ''; })()}</div>${i === cur ? `<span style="color:var(--accent)">${I.check.replace('<svg', '<svg width="20" height="20"')}</span>` : ''}</button>`).join('')}</div>
-        <div class="tiny muted">Die Reihenfolge im Plan bleibt; nach dem Training ist der Tag danach dran.</div></div>`;
+        <div class="card flat stack" style="gap:8px"><b>Feste Einheit</b><div class="small muted">Diese Einheit steht immer auf der Startseite und wird jeden Tag angepasst (Muskelkater, Schmerz, Vorschläge).</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="chip ${!p.fixedDay ? 'on' : ''}" data-a="fixDay" data-id="" aria-pressed="${!p.fixedDay}">Abwechselnd</button>${p.days.map(d => `<button class="chip ${p.fixedDay === d.id ? 'on' : ''}" data-a="fixDay" data-id="${d.id}" aria-pressed="${p.fixedDay === d.id}">${esc(d.name)}</button>`).join('')}</div></div>
+        <div class="tiny muted">${p.fixedDay ? 'Andere Einheiten kannst du hier trotzdem jederzeit für heute wählen.' : 'Abwechselnd: nach dem Training ist der Tag danach dran – Tage ohne Grundübung kommen nicht von selbst.'}</div></div>`;
     },
     better(s) {
       const p = plan(); const loc = p.place || st.planLoc || defLoc(); const L = betterList(p, loc); const fav = new Set(P().favs || []);
@@ -2349,6 +2361,7 @@
     },
     homeLoc(t) { switchLoc(t.dataset.l); render(); },
     homeDay(t) { st.homeDay = +t.dataset.i; render(); },
+    fixDay(t) { const p = plan(); if (t.dataset.id) p.fixedDay = t.dataset.id; else delete p.fixedDay; st.homeDay = null; Store.saveProfile(); renderSheet(); render(); toast(t.dataset.id ? 'Feste Einheit: ' + (p.days.find(d => d.id === t.dataset.id) || {}).name : 'Einheiten wieder abwechselnd'); },
     pickDay(t) { const i = +t.dataset.i; st.homeDay = i === nextDayIdx() ? null : i; closeSheet(); render(); window.scrollTo(0, 0); },
     dayPick() { openSheet({ type: 'dayPick' }); },
     planTools() { openSheet({ type: 'planTools' }); },
