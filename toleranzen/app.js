@@ -2991,9 +2991,15 @@
 
   applyTheme(store.get('theme', 'auto'));
   // Einfache Sperre: beim ersten Öffnen Passwort, danach merkt sich das Gerät die Freigabe
-  const APP_PW = '1234';
+  // Zugänge: Link-Kennung (…/toleranzen/?f=name) → Passwort. '' = Link ohne Kennung.
+  // Wird ein Eintrag gelöscht, ist die App auf diesen Geräten beim nächsten Start wieder gesperrt.
+  const ACCESS = {
+    '': '1234'
+  };
+  const linkId = (() => { try { return (new URLSearchParams(location.search).get('f') || '').trim().toLowerCase(); } catch (e) { return ''; } })();
+  const accessOk = u => { const f = u === true ? '' : u && typeof u === 'object' ? u.f : null; return f != null && ACCESS[f] != null && (u === true || ACCESS[f] === u.pw); };
   function start() { cutExpire(); render(); }
-  if (store.get('unlocked', false)) start();
+  if (accessOk(store.get('unlocked', false))) start();
   else {
     view.innerHTML = `<div class="page lock">
       <div class="lock-ico">${I.caliper}</div>
@@ -3008,7 +3014,9 @@
     $('#lock-form').addEventListener('submit', e => {
       e.preventDefault();
       const inp = $('#lock-pw');
-      if (inp.value.trim() === APP_PW) { store.set('unlocked', true); start(); }
+      // Das Passwort bestimmt den Zugang (die Kennung im Link fehlt z. B., wenn die App vom Home-Bildschirm startet)
+      const pw = inp.value.trim(), f = ACCESS[linkId] === pw ? linkId : Object.keys(ACCESS).find(k => ACCESS[k] === pw);
+      if (pw && f != null) { store.set('unlocked', { f, pw }); start(); }
       else { $('#lock-msg').innerHTML = msgHTML('Das Passwort stimmt nicht.', 'warn'); inp.value = ''; inp.focus(); }
     });
     setTimeout(() => { const i = $('#lock-pw'); if (i) i.focus(); }, 300);
