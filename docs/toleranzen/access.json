@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "salt": "8b5f811aab93c9af4e04f3da6207e35c",
+ "it": 100000,
+ "esalt": "a600c1c0b79238dc2eac6b1bea056652",
+ "eit": 200000,
+ "legacy": true,
+ "users": {},
+ "admin": "c0234fe983cd1ab7586e233fb0e7527703031767f4e15c00704c1cffeba60e4a",
+ "enc": "UIrhascUv/gK/r2dFmpGHIwJSAD75cdxU5DmlQt4"
+}

@@ -2714,12 +2714,14 @@
 
   // ---------- Info ----------
   function cardInfo() {
+    setTimeout(() => { admRender(); if (isAdmin() && ADM_PW && ghToken() && !ADM.list && !ADM.busy) admLoad(); }, 0);
     const theme = store.get('theme', 'auto');
     const standalone = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.top !== window;
     return `<section class="card">
       <span class="seg-label">Darstellung</span>
       ${segHTML('theme', theme, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']])}
     </section>
+    ${cardAccess()}
     <section class="card prose">
       <h3>Was die App kann</h3>
       <p>Toleranzen nach ISO 286 (alle Grundabmaße a bis zc), Passungen, Maßketten, Maße aus einem Zeichnungsfoto, Allgemeintoleranzen nach ISO 2768-1 und ISO 22081, Form und Lage nach ISO 2768-2 und ISO 1101, Gewinde, Schnittdaten, Schrauben und Schlüsselweiten, Anziehdrehmomente, Gewichte, Dreiecke, Rauheit und Gleitschleifen.</p>
@@ -2950,6 +2952,7 @@
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault();
     if (e.target.id === 'lock-pw') { $('#lock-form').dispatchEvent(new Event('submit', { cancelable: true })); return; }
+    if (e.target.closest('[data-admform]')) { e.target.closest('[data-admform]').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); return; }
     if (e.target.id === 'foto-add') { fotoAddFromInput(); return; }
     if (e.target.id === 'q') { const box = $('#q-res'); if (box && box._res && box._res.length) openHit(box._res[0]); return; }
     const scope = e.target.closest('.card') || document;
@@ -2990,37 +2993,220 @@
   }
 
   applyTheme(store.get('theme', 'auto'));
-  // Einfache Sperre: beim ersten Öffnen Passwort, danach merkt sich das Gerät die Freigabe
-  // Zugänge: Link-Kennung (…/toleranzen/?f=name) → Passwort. '' = Link ohne Kennung.
-  // Wird ein Eintrag gelöscht, ist die App auf diesen Geräten beim nächsten Start wieder gesperrt.
-  const ACCESS = {
-    '': '1234'
-  };
+  // ---------- Zugänge ----------
+  // Beim ersten Öffnen Passwort, danach merkt sich das Gerät die Freigabe ({f, h}).
+  // Liste in docs/toleranzen/access.json (öffentlich): je Kennung nur ein PBKDF2-Hash, Namen und Passwörter
+  // verschlüsselt (AES-GCM, Schlüssel aus dem Masterpasswort). Verwaltung im Info-Bereich, schreibt per GitHub-API.
+  const ACC_REPO = 'hendrikcharles48-dev/Trainingsapp-', ACC_PATH = 'docs/toleranzen/access.json';
+  const ACC_LINK = 'https://hendrikcharles48-dev.github.io/Trainingsapp-/toleranzen/';
+  const LOCK_ON = /github\.io$/.test(location.hostname) || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const linkId = (() => { try { return (new URLSearchParams(location.search).get('f') || '').trim().toLowerCase(); } catch (e) { return ''; } })();
-  const accessOk = u => { const f = u === true ? '' : u && typeof u === 'object' ? u.f : null; return f != null && ACCESS[f] != null && (u === true || ACCESS[f] === u.pw); };
+  const tEnc = new TextEncoder();
+  const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const unhex = h => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
+  const b64Of = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
+  async function pbkdf(pw, saltHex, iter) {
+    const k = await crypto.subtle.importKey('raw', tEnc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+    return hexOf(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(saltHex), iterations: iter }, k, 256));
+  }
+  const accHash = (pw, f) => pbkdf(pw, f.salt, f.it);
+  async function accKey(master, f) { return crypto.subtle.importKey('raw', unhex(await pbkdf(master, f.esalt, f.eit)), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  async function accDecrypt(master, f) {
+    const d = unb64(f.enc);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, await accKey(master, f), d.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  async function accEncrypt(master, f, obj) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await accKey(master, f), tEnc.encode(JSON.stringify(obj))));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    return b64Of(all);
+  }
+  async function accLoad() {
+    const r = await fetch('access.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  // Gilt die gespeicherte Freigabe noch? (true und {pw} = alte Freigabe mit 1234)
+  function accValid(u, f) {
+    if (u === true || (u && u.pw != null)) return f.legacy !== false;
+    if (!u || typeof u !== 'object') return false;
+    if (u.f === '#admin') return u.h === f.admin;
+    const x = f.users && f.users[u.f];
+    return !!(x && x.on !== false && x.h === u.h);
+  }
+  const isAdmin = () => { const u = store.get('unlocked', false); return LOCK_ON && !!u && u.f === '#admin'; };
+  let ADM_PW = '';   // Masterpasswort nur im Speicher dieser Sitzung
   function start() { cutExpire(); render(); }
-  if (accessOk(store.get('unlocked', false))) start();
-  else {
+  function showLock(why) {
     view.innerHTML = `<div class="page lock">
       <div class="lock-ico">${I.caliper}</div>
       <h1 class="large-title">Toleranzen</h1>
       <form class="card" id="lock-form" autocomplete="off">
+        ${why ? msgHTML(why, 'warn') : ''}
         <div class="field"><label for="lock-pw">Passwort</label><div class="inp big"><input id="lock-pw" type="password" inputmode="numeric" autocomplete="off" enterkeyhint="go" placeholder="Passwort eingeben"></div></div>
         <div id="lock-msg" aria-live="polite"></div>
         <button type="submit" class="btn primary">Öffnen</button>
         <p class="foot">Nur beim ersten Mal nötig.</p>
       </form>
     </div>`;
-    $('#lock-form').addEventListener('submit', e => {
+    $('#lock-form').addEventListener('submit', async e => {
       e.preventDefault();
-      const inp = $('#lock-pw');
+      const inp = $('#lock-pw'), msg = $('#lock-msg'), pw = inp.value.trim();
+      if (!pw) return;
+      msg.innerHTML = '<p class="foot">Prüfe …</p>';
+      let f;
+      try { f = await accLoad(); } catch (err) { msg.innerHTML = msgHTML('Keine Verbindung. Beim ersten Öffnen braucht die App Internet.', 'warn'); return; }
+      const h = await accHash(pw, f);
       // Das Passwort bestimmt den Zugang (die Kennung im Link fehlt z. B., wenn die App vom Home-Bildschirm startet)
-      const pw = inp.value.trim(), f = ACCESS[linkId] === pw ? linkId : Object.keys(ACCESS).find(k => ACCESS[k] === pw);
-      if (pw && f != null) { store.set('unlocked', { f, pw }); start(); }
-      else { $('#lock-msg').innerHTML = msgHTML('Das Passwort stimmt nicht.', 'warn'); inp.value = ''; inp.focus(); }
+      const ok = k => f.users[k] && f.users[k].on !== false && f.users[k].h === h;
+      const k = h === f.admin ? '#admin' : ok(linkId) ? linkId : Object.keys(f.users || {}).find(ok);
+      if (k) { if (k === '#admin') ADM_PW = pw; store.set('unlocked', { f: k, h }); start(); }
+      else { msg.innerHTML = msgHTML('Das Passwort stimmt nicht.', 'warn'); inp.value = ''; inp.focus(); }
     });
     setTimeout(() => { const i = $('#lock-pw'); if (i) i.focus(); }, 300);
   }
+  function accBoot() {
+    if (!LOCK_ON) { start(); return; }
+    const u = store.get('unlocked', false);
+    if (u) start();
+    // Im Hintergrund prüfen: gelöschte oder gesperrte Zugänge gehen zu (ohne Netz bleibt die Freigabe)
+    accLoad().then(f => {
+      if (u && !accValid(u, f)) { store.set('unlocked', false); if (!$('#sheet').hidden) closeSheet(); showLock('Dieser Zugang gilt nicht mehr.'); }
+      else if (!u) showLock();
+    }).catch(() => { if (!u) showLock(); });
+  }
+
+  // Verwaltung (nur mit Masterpasswort): Liste, anlegen, sperren, löschen, Link teilen
+  const ADM = { file: null, sha: null, list: null, msg: '', busy: false, edit: false };
+  const ghToken = () => store.get('ghToken', '');
+  const ghHead = () => ({ Authorization: 'Bearer ' + ghToken(), Accept: 'application/vnd.github+json' });
+  const ghErr = r => r.status === 401 ? 'Der GitHub-Schlüssel ist ungültig oder abgelaufen.' : r.status === 403 || r.status === 404 ? 'Der GitHub-Schlüssel hat kein Schreibrecht auf das Repository „Trainingsapp-“.' : r.status === 409 || r.status === 422 ? 'Die Liste wurde inzwischen geändert. Tippe auf „Neu laden“.' : 'GitHub antwortet nicht (' + r.status + ').';
+  async function ghGet() {
+    const r = await fetch(`https://api.github.com/repos/${ACC_REPO}/contents/${ACC_PATH}?ref=main&t=${Date.now()}`, { headers: ghHead(), cache: 'no-store' });
+    if (!r.ok) throw new Error(ghErr(r));
+    const j = await r.json();
+    return { sha: j.sha, file: JSON.parse(new TextDecoder().decode(unb64(j.content))) };
+  }
+  async function ghPut(file, sha, what) {
+    const r = await fetch(`https://api.github.com/repos/${ACC_REPO}/contents/${ACC_PATH}`, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, ghHead()), body: JSON.stringify({ message: 'Toleranzen-Zugänge: ' + what, content: b64Of(tEnc.encode(JSON.stringify(file, null, 1) + '\n')), sha, branch: 'main' }) });
+    if (!r.ok) throw new Error(ghErr(r));
+    return (await r.json()).content.sha;
+  }
+  const accSlug = n => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'person';
+  const accLinkOf = k => ACC_LINK + '?f=' + encodeURIComponent(k);
+  function accNewPw() {
+    const used = new Set(Object.values(ADM.list || {}).map(x => x.pw).concat([ADM_PW]));
+    for (;;) { const len = 4 + Math.floor(Math.random() * 3), p = String(Math.floor(Math.random() * Math.pow(10, len))).padStart(len, '0'); if (!used.has(p)) return p; }
+  }
+  async function admLoad() {
+    ADM.busy = true; ADM.msg = ''; admRender();
+    try {
+      const { sha, file } = await ghGet();
+      ADM.list = await accDecrypt(ADM_PW, file).catch(() => { throw new Error('Das Masterpasswort passt nicht zur Liste.'); });
+      ADM.file = file; ADM.sha = sha;
+    } catch (err) { ADM.msg = msgHTML(esc(err.message), 'warn'); }
+    ADM.busy = false; admRender();
+  }
+  async function admSave(what, change) {
+    ADM.busy = true; ADM.msg = ''; admRender();
+    try {
+      const { sha, file } = await ghGet();   // immer vom neuesten Stand aus ändern
+      const list = await accDecrypt(ADM_PW, file);
+      await change(file, list);
+      file.enc = await accEncrypt(ADM_PW, file, list);
+      ADM.sha = await ghPut(file, sha, what);
+      ADM.file = file; ADM.list = list;
+      ADM.msg = msgHTML(`Gespeichert: ${esc(what)}. Gilt auf allen Geräten in etwa einer Minute.`);
+    } catch (err) { ADM.msg = msgHTML(esc(err.message), 'warn'); }
+    ADM.busy = false; admRender();
+  }
+  function cardAccess() {
+    if (!LOCK_ON) return '';
+    if (!isAdmin()) return `<section class="card"><span class="seg-label">Zugänge</span><button type="button" class="btn plain" data-adm="master">Zugänge verwalten</button><div id="adm"></div></section>`;
+    return `<section class="card adm-card"><span class="seg-label">Zugänge verwalten</span><div id="adm"></div></section>`;
+  }
+  function admRender() {
+    const box = $('#adm');
+    if (!box) return;
+    const busy = ADM.busy ? '<p class="foot">Einen Moment …</p>' : '';
+    if (!isAdmin() || !ADM_PW) {
+      if (!isAdmin() && !ADM.edit) { box.innerHTML = ''; return; }
+      box.innerHTML = `<form class="adm-form" data-admform="master"><div class="field"><label for="adm-master">Masterpasswort</label><div class="inp"><input id="adm-master" type="password" inputmode="numeric" autocomplete="off"></div></div><button type="submit" class="btn primary">Öffnen</button></form>${ADM.msg}`;
+      return;
+    }
+    if (!ghToken()) {
+      box.innerHTML = `<p class="foot">Zum Speichern braucht die App einmal einen GitHub-Schlüssel. Er bleibt nur auf diesem Gerät.</p>
+        <ol class="adm-steps"><li>github.com → Profilbild → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li><li>Repository access: Only select repositories → <b>Trainingsapp-</b>.</li><li>Permissions → Contents: <b>Read and write</b>. Ablaufdatum lang wählen, dann Generate token.</li><li>Schlüssel kopieren und hier einfügen.</li></ol>
+        <form class="adm-form" data-admform="token"><div class="field"><label for="adm-token">GitHub-Schlüssel</label><div class="inp"><input id="adm-token" type="password" autocomplete="off" placeholder="github_pat_…"></div></div><button type="submit" class="btn primary">Speichern</button></form>${ADM.msg}`;
+      return;
+    }
+    if (!ADM.list) { box.innerHTML = busy + ADM.msg + (ADM.busy ? '' : `<div class="btn-row"><button type="button" class="btn primary" data-adm="reload">Liste laden</button><button type="button" class="btn plain" data-adm="token-del">Schlüssel ändern</button></div>`); return; }
+    const users = (ADM.file && ADM.file.users) || {};
+    const keys = Object.keys(ADM.list).sort((x, y) => (ADM.list[x].n || x).localeCompare(ADM.list[y].n || y));
+    box.innerHTML = `${busy}${ADM.msg}
+      <div class="adm-list">${keys.length ? keys.map(k => { const x = ADM.list[k], on = users[k] && users[k].on !== false; return `<div class="adm-row${on ? '' : ' off'}">
+        <div class="adm-n"><b>${esc(x.n || k)}</b><span>Passwort <b class="mono">${esc(x.pw)}</b>${on ? '' : ' · gesperrt'}</span><small>${esc(accLinkOf(k))}</small></div>
+        <div class="adm-b"><button type="button" class="btn soft" data-adm="share" data-k="${esc(k)}">Teilen</button><button type="button" class="btn plain" data-adm="toggle" data-k="${esc(k)}">${on ? 'Sperren' : 'Entsperren'}</button><button type="button" class="btn plain danger" data-adm="del" data-k="${esc(k)}">Löschen</button></div></div>`; }).join('') : '<p class="foot">Noch niemand. Leg unten die erste Person an.</p>'}</div>
+      <form class="adm-form" data-admform="add"><span class="sv-h">Neue Person</span>
+        <div class="fields"><div class="field"><label for="adm-name">Name</label><div class="inp"><input id="adm-name" type="text" autocomplete="off" placeholder="z. B. Max"></div></div>
+        <div class="field"><label for="adm-pw">Passwort (frei lassen = automatisch)</label><div class="inp"><input id="adm-pw" type="text" inputmode="numeric" autocomplete="off" placeholder="4–6 Ziffern"></div></div></div>
+        <button type="submit" class="btn primary"${ADM.busy ? ' disabled' : ''}>Anlegen</button></form>
+      <div class="adm-legacy"><span>Altes Passwort 1234: ${ADM.file.legacy !== false ? 'Geräte damit sind noch offen' : 'gesperrt'}</span><button type="button" class="btn plain" data-adm="legacy">${ADM.file.legacy !== false ? 'Sperren' : 'Wieder erlauben'}</button></div>
+      <div class="btn-row"><button type="button" class="btn plain" data-adm="reload">Neu laden</button><button type="button" class="btn plain" data-adm="token-del">Schlüssel ändern</button></div>`;
+  }
+  async function admShare(k) {
+    const x = ADM.list[k], link = accLinkOf(k), text = `Toleranzen-App\n${link}\nPasswort: ${x.pw}`;
+    try { if (navigator.share) { await navigator.share({ title: 'Toleranzen', text }); return; } } catch (err) { if (err && err.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); ADM.msg = msgHTML('Link und Passwort kopiert.'); } catch (err) { ADM.msg = msgHTML(esc(text).replace(/\n/g, '<br>')); }
+    admRender();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-adm]');
+    if (!b || ADM.busy) return;
+    const k = b.dataset.k, act = b.dataset.adm;
+    if (act === 'master') { ADM.edit = !ADM.edit; ADM.msg = ''; admRender(); const i = $('#adm-master'); if (i) i.focus(); return; }
+    if (act === 'reload') return admLoad();
+    if (act === 'token-del') { if (confirm('GitHub-Schlüssel auf diesem Gerät löschen?')) { store.set('ghToken', ''); ADM.list = null; ADM.msg = ''; admRender(); } return; }
+    if (act === 'share') return admShare(k);
+    if (act === 'toggle') return admSave(`${ADM.list[k].n} ${ADM.file.users[k] && ADM.file.users[k].on !== false ? 'gesperrt' : 'entsperrt'}`, file => { file.users[k].on = file.users[k].on === false; });
+    if (act === 'del') { if (confirm(`${ADM.list[k].n} löschen? Die App ist für diese Person dann gesperrt.`)) admSave(`${ADM.list[k].n} gelöscht`, (file, list) => { delete file.users[k]; delete list[k]; }); return; }
+    if (act === 'legacy') return admSave(ADM.file.legacy !== false ? 'altes Passwort 1234 gesperrt' : 'altes Passwort 1234 erlaubt', file => { file.legacy = file.legacy === false; });
+  });
+  document.addEventListener('submit', async e => {
+    const form = e.target.closest('[data-admform]');
+    if (!form) return;
+    e.preventDefault();
+    const kind = form.dataset.admform;
+    if (kind === 'master') {
+      const pw = $('#adm-master').value.trim();
+      try {
+        const f = await accLoad();
+        if (await accHash(pw, f) !== f.admin) { ADM.msg = msgHTML('Das Masterpasswort stimmt nicht.', 'warn'); admRender(); return; }
+        ADM_PW = pw; ADM.msg = ''; store.set('unlocked', { f: '#admin', h: f.admin });
+        $('#sec-body').innerHTML = sectionHTML(); computeCurrent(); admRender();
+        if (ghToken()) admLoad();
+      } catch (err) { ADM.msg = msgHTML('Keine Verbindung.', 'warn'); admRender(); }
+      return;
+    }
+    if (kind === 'token') { const t = $('#adm-token').value.trim(); if (!t) return; store.set('ghToken', t); return admLoad(); }
+    if (kind === 'add') {
+      const name = $('#adm-name').value.trim(), want = $('#adm-pw').value.trim();
+      if (!name) { ADM.msg = msgHTML('Gib einen Namen ein.', 'warn'); admRender(); return; }
+      if (want && !/^\d{4,6}$/.test(want)) { ADM.msg = msgHTML('Das Passwort braucht 4 bis 6 Ziffern.', 'warn'); admRender(); return; }
+      admSave(`${name} angelegt`, async (file, list) => {
+        if (want && (want === ADM_PW || Object.values(list).some(x => x.pw === want))) throw new Error('Dieses Passwort ist schon vergeben.');
+        ADM.list = list;
+        const pw = want || accNewPw();
+        let k = accSlug(name), i = 2;
+        while (list[k] || file.users[k]) k = accSlug(name) + i++;
+        list[k] = { n: name, pw };
+        file.users[k] = { h: await accHash(pw, file), on: true };
+      });
+    }
+  });
+  accBoot();
   // Zurück in die App: nach langer Pause sind die Schnittdaten leer
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { cutTouch(); return; }
