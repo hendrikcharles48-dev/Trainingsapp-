@@ -5,7 +5,12 @@
  "esalt": "a600c1c0b79238dc2eac6b1bea056652",
  "eit": 200000,
  "legacy": true,
- "users": {},
+ "users": {
+  "justin": {
+   "h": "777c6121ec9487991fdf8942ca81336073b004d9bc36c99c6b221d93460e7557",
+   "on": true
+  }
+ },
  "admin": "c0234fe983cd1ab7586e233fb0e7527703031767f4e15c00704c1cffeba60e4a",
- "enc": "UIrhascUv/gK/r2dFmpGHIwJSAD75cdxU5DmlQt4"
+ "enc": "cWpubfASz+GloN77VpAiZTDsviwepclAwaJaQVZ0EGwuhwKwMwmTofAkcDJHTHbsbuBufF8nsQgb+7r7aIeH0O8="
 }
