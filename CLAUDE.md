@@ -270,6 +270,7 @@ Ruhepuls/Schlaf – zu wenig Nutzen. Die Tagesform kommt aus der Satzleistung (`
 ## Weitere Apps im Repo (eigene CLAUDE.md in ihrem Ordner, lädt nur dort)
 - `kochwerk/` – Rezept-Bibliothek Kochwerk (früher Abnehm-App): Regeln in `kochwerk/CLAUDE.md`. Satzwerk dafür nie anfassen, Speicher nur mit Präfix `kochwerk_`.
 - `geldwerk/` – Steuer-Sammler, Verträge, Belege: Regeln in `geldwerk/CLAUDE.md`. Satzwerk dafür nie anfassen, Speicher nur `geldwerk_` / IndexedDB `geldwerk`.
+- `toleranzen/` – Werkstatt-App Toleranzen: Regeln und Zugänge (Passwörter pro Person) in `toleranzen/CLAUDE.md`.
 - `formwerk/` und `formwerk-worker/` – Whoop-Alternative Formwerk: Regeln in `formwerk/CLAUDE.md`, offene Schritte in `formwerk/OFFEN.md` (zuerst lesen, Nutzer erinnern).
 
 ## App-Prüfung (alle Apps, auch mit Haiku)
