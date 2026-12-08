@@ -3082,7 +3082,7 @@
   const ADM = { file: null, sha: null, list: null, msg: '', busy: false, edit: false };
   const ghToken = () => store.get('ghToken', '');
   const ghHead = () => ({ Authorization: 'Bearer ' + ghToken(), Accept: 'application/vnd.github+json' });
-  const ghErr = r => r.status === 401 ? 'Der GitHub-Schlüssel ist ungültig oder abgelaufen.' : r.status === 403 || r.status === 404 ? 'Der GitHub-Schlüssel hat kein Schreibrecht auf das Repository „Trainingsapp-“.' : r.status === 409 || r.status === 422 ? 'Die Liste wurde inzwischen geändert. Tippe auf „Neu laden“.' : 'GitHub antwortet nicht (' + r.status + ').';
+  const ghErr = r => r.status === 401 ? 'GitHub lehnt den Schlüssel ab (ungültig, gelöscht oder abgelaufen). Tippe auf „Schlüssel ändern“ und füge ihn neu ein. (Gespeichert: ' + ghToken().length + ' Zeichen, beginnt mit „' + esc(ghToken().slice(0, 11)) + '“)' : r.status === 403 || r.status === 404 ? 'Der GitHub-Schlüssel hat kein Schreibrecht auf das Repository „Trainingsapp-“.' : r.status === 409 || r.status === 422 ? 'Die Liste wurde inzwischen geändert. Tippe auf „Neu laden“.' : 'GitHub antwortet nicht (' + r.status + ').';
   async function ghGet() {
     const r = await fetch(`https://api.github.com/repos/${ACC_REPO}/contents/${ACC_PATH}?ref=main&t=${Date.now()}`, { headers: ghHead(), cache: 'no-store' });
     if (!r.ok) throw new Error(ghErr(r));
@@ -3139,7 +3139,7 @@
     if (!ghToken()) {
       box.innerHTML = `<p class="foot">Zum Speichern braucht die App einmal einen GitHub-Schlüssel. Er bleibt nur auf diesem Gerät.</p>
         <ol class="adm-steps"><li>github.com → Profilbild → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li><li>Repository access: Only select repositories → <b>Trainingsapp-</b>.</li><li>Permissions → Contents: <b>Read and write</b>. Ablaufdatum lang wählen, dann Generate token.</li><li>Schlüssel kopieren und hier einfügen.</li></ol>
-        <form class="adm-form" data-admform="token"><div class="field"><label for="adm-token">GitHub-Schlüssel</label><div class="inp"><input id="adm-token" type="password" autocomplete="off" placeholder="github_pat_…"></div></div><button type="submit" class="btn primary">Speichern</button></form>${ADM.msg}`;
+        <form class="adm-form" data-admform="token"><div class="field"><label for="adm-token">GitHub-Schlüssel</label><div class="inp"><input id="adm-token" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…"></div></div><button type="submit" class="btn primary">Speichern</button></form>${ADM.msg}`;
       return;
     }
     if (!ADM.list) { box.innerHTML = busy + ADM.msg + (ADM.busy ? '' : `<div class="btn-row"><button type="button" class="btn primary" data-adm="reload">Liste laden</button><button type="button" class="btn plain" data-adm="token-del">Schlüssel ändern</button></div>`); return; }
@@ -3190,7 +3190,12 @@
       } catch (err) { ADM.msg = msgHTML('Keine Verbindung.', 'warn'); admRender(); }
       return;
     }
-    if (kind === 'token') { const t = $('#adm-token').value.trim(); if (!t) return; store.set('ghToken', t); return admLoad(); }
+    if (kind === 'token') {
+      const t = $('#adm-token').value.replace(/[\s\u200B-\u200D\uFEFF]/g, '');   // Leerzeichen und unsichtbare Zeichen vom Einfügen weg
+      if (!t) return;
+      if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) { ADM.msg = msgHTML(`Das ist kein GitHub-Schlüssel (${t.length} Zeichen, beginnt mit „${esc(t.slice(0, 11))}“). Er beginnt mit github_pat_ und ist etwa 90 Zeichen lang. Kopiere ihn auf GitHub mit dem Kopieren-Symbol.`, 'warn'); admRender(); return; }
+      store.set('ghToken', t); return admLoad();
+    }
     if (kind === 'add') {
       const name = $('#adm-name').value.trim(), want = $('#adm-pw').value.trim();
       if (!name) { ADM.msg = msgHTML('Gib einen Namen ein.', 'warn'); admRender(); return; }
