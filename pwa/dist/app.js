@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.44.0';
+  const APP_VERSION = '3.45.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -625,9 +625,11 @@
     if (asked) { const sow = E.todayISO(E.startOfWeek()); const done = st.workouts.filter(w => w.date >= sow).length; const left = Math.max(0, n - done);
       const ni = nextDayIdx(); const seq = left ? [ni].concat(weekSeq(ni, left - 1)) : []; const T = E.volTargets(pr, p); const v = Object.values(T).filter(x => x > 0); const avg = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0;
       info = `<div class="tiny muted">${left ? 'Noch ' + left + (left === 1 ? ' Einheit: ' : ' Einheiten: ') + esc(seq.map(i => p.days[i].name).join(' · ')) + '. ' : 'Diese Woche ist geschafft – gut erholen. '}Je Muskel ≈ ${avg} Sätze pro Woche${E.effortOf(pr) === 'eff' ? ' (80/20)' : ''}, ≈ ${Math.max(1, Math.round(avg / n))} pro Einheit.</div>`; }
-    return `<div class="card flat stack" style="gap:8px;border:1px solid var(--accent)"><b>${asked ? 'Deine Woche' : 'Wie oft kannst du diese Woche trainieren?'}</b>${chips}${info}</div>`;
+    const lite = `<button class="chip ${weekLite() ? 'on' : ''}" data-a="weekLite" aria-pressed="${weekLite()}" style="align-self:flex-start">Wenig Zeit diese Woche</button>${weekLite() ? '<div class="tiny muted">Jede Einheit startet als „Minimum“ (≈ 30–40 min) – genug, um Muskeln und Kraft zu halten.</div>' : ''}`;
+    return `<div class="card flat stack" style="gap:8px;border:1px solid var(--accent)"><b>${asked ? 'Deine Woche' : 'Wie oft kannst du diese Woche trainieren?'}</b>${chips}${info}${lite}</div>`;
   }
-  const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek())); };
+  const weekLite = () => { const w = P() && P().weekN; return !!(w && w.lite && w.wk === E.todayISO(E.startOfWeek())); };
+  const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek()) && +w.n > 0); };
   function setSuggestions(day, di, loc, rd) {
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(st.workouts, sowIso);
@@ -647,14 +649,14 @@
       if (out.length >= 4) break; const g = M2G[m];
       const c = slots.filter(sl => getEx(sl.ex[loc]).prim.includes(m) && !usedSlot.has(sl.id));
       const proj = Math.round((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0));
-      if (gap >= 2 && !day._re && !(sore[g] >= 1)) { const sl = c.filter(x => x.sets < cap(x) && room(getEx(x.ex[loc]), 1)).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0]; if (sl) { usedSlot.add(sl.id); const dl = gap >= 4 && sl.sets + 2 <= cap(sl) && room(getEx(sl.ex[loc]), 2) ? 2 : 1; take(getEx(sl.ex[loc]), dl); out.push({ id: 'sg:' + sl.id + ':+' + dl, r: proj / T[m], slotId: sl.id, delta: dl, text: '+' + dl + (dl > 1 ? ' Sätze ' : ' Satz ') + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche erst ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
+      if (gap >= 2 && !day._re && !day._min && !(sore[g] >= 1)) { const sl = c.filter(x => x.sets < cap(x) && room(getEx(x.ex[loc]), 1)).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0]; if (sl) { usedSlot.add(sl.id); const dl = gap >= 4 && sl.sets + 2 <= cap(sl) && room(getEx(sl.ex[loc]), 2) ? 2 : 1; take(getEx(sl.ex[loc]), dl); out.push({ id: 'sg:' + sl.id + ':+' + dl, r: proj / T[m], slotId: sl.id, delta: dl, text: '+' + dl + (dl > 1 ? ' Sätze ' : ' Satz ') + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche erst ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
       else if (gap <= -3) { const sl = c.filter(x => x.sets > 2).sort((a, b) => b.sets - a.sets || (b.r === 'iso') - (a.r === 'iso'))[0]; if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':-1', slotId: sl.id, delta: -1, text: '−1 Satz ' + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche schon ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
     }
     // 3.28 (Nutzerwunsch 24.11.): Dropsatz / Myo-Reps nur bei Isolation/Rumpf, wenn ein Muskel klar unter Ziel ist (≥ 3 Sätze),
     // Erholung gut (nicht gelb/rot), kein Muskelkater/Schmerz dort, keine leichtere Woche – höchstens 2, zählt als 1,5 Sätze
     const wi = E.weekInfo(p, P()); const bad = rd && (rd.color === 'red' || rd.color === 'yellow' || rd.sick);
     const painInj = new Set(((rd && rd.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean)); let nt = 0;
-    if (!wi.deload && !bad && !day._re) for (const { m } of order) {
+    if (!wi.deload && !bad && !day._re && !day._min) for (const { m } of order) {
       if (nt >= 2) break; const g = M2G[m]; if (sore[g] >= 1) continue;
       const plus = out.filter(x => x.delta > 0 && getEx(slots.find(q => q.id === x.slotId).ex[loc]).prim.includes(m)).length;
       const gap = T[m] - ((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0)) - plus; if (gap < 3) continue;
@@ -664,7 +666,7 @@
     }
     // 3.40 (Nutzerwunsch 07.12.): Zug zu Druck ausgeglichen halten (Schultern, Baseball) – deutlich mehr Druck als Zug in dieser Woche → +1 Satz Zug heute
     { const sum = ms => ms.reduce((t, m) => t + (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0), 0); const push = sum(['chest', 'fdelt', 'triceps']), pull = sum(['lats', 'upperback', 'rdelt', 'biceps']);
-      if (push >= 6 && pull < push * 0.8 && !day._re && !(rd && (rd.color === 'red' || rd.sick))) {
+      if (push >= 6 && pull < push * 0.8 && !day._re && !day._min && !(rd && (rd.color === 'red' || rd.sick))) {
         const sl = slots.filter(x => !usedSlot.has(x.id) && x.sets < cap(x) && room(getEx(x.ex[loc]), 1) && getEx(x.ex[loc]).prim.some(m => ['lats', 'upperback', 'rdelt'].includes(m)) && !sore[M2G[getEx(x.ex[loc]).prim[0]]]).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0];
         if (sl) { usedSlot.add(sl.id); take(getEx(sl.ex[loc]), 1); out.push({ id: 'sg:' + sl.id + ':+1z', slotId: sl.id, delta: 1, text: '+1 Satz ' + getEx(sl.ex[loc]).name, why: 'Zug zu Druck nur ≈ ' + fmt(pull / Math.max(1, push), 1) + ' : 1 – Schultern ausgleichen' }); }
       } }
@@ -686,7 +688,7 @@
     const plusOf = m => out.filter(x => x.delta > 0 && exAt(x.slotId) && exAt(x.slotId).prim.includes(m)).reduce((t, x) => t + x.delta, 0);
     const projM = m => (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0) + plusOf(m); const direct = m => slots.some(sl => getEx(sl.ex[loc]).prim.includes(m));
     const miss = Object.keys(T).filter(m => T[m] > 0 && !(sore[M2G[m]] >= 1) && !direct(m) && (!(w21[m] > 0) && !(sess[m] > 0) || projM(m) < T[m] * 0.5)).sort((a, b) => (projM(a) / T[a] + (a === 'abs' ? 0.5 : 0)) - (projM(b) / T[b] + (b === 'abs' ? 0.5 : 0))); // Bauch bekommt von Grundübungen viel mit → große Muskeln zuerst
-    if (miss.length && !day._re && !(rd && (rd.color === 'red' || rd.sick))) {
+    if (miss.length && !day._re && !day._min && !(rd && (rd.color === 'red' || rd.sick))) {
       const eq = E.locEquip(P(), loc); const favs = new Set(P().favs || []); const known = new Set(st.workouts.flatMap(w => (w.exercises || []).map(e => e.exId)));
       const inDay = new Set(slots.map(sl => sl.ex[loc]));
       for (const m of miss) {
@@ -710,6 +712,17 @@
     const reentry = gapD >= 10 && !(P().settings || {}).noReentry ? gapD : 0;
     if (reentry) for (const sl of day.slots) if (sl.r !== 'skill' && sl.sets > 2) sl.sets = Math.max(2, Math.round(sl.sets * 0.67));
     day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
+    // 3.45 (Nutzerwunsch 10.12.: Tage/Wochen mit wenig Zeit): „Minimum“ = Mindestdosis – je Muskel eine Mehrgelenksübung (Skills bleiben) mit 2 Sätzen, höchstens 2 Isolationsübungen
+    // für Muskeln ohne Grundübung heute, mit 1 Satz Myo-Reps/Dropsatz; kein Rumpf/Ausdauer. Belege: ≈ 4 Sätze je Muskel/Woche lassen noch wachsen, Kraft schon ab ≈ 3 Sätzen (Pelland et al.).
+    if (tiOf(s) === 3) { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const pInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
+      const okTech = !reentry && !E.weekInfo(p, P()).deload && !(rdy && (rdy.color === 'red' || rdy.sick)); const covered = new Set(); const keep = new Set(); let nIso = 0; const rl = sl => E.slotRole(sl, getEx(sl.ex[loc])) || sl.r;
+      for (const sl of day.slots) { const ex = getEx(sl.ex[loc]); if (!ex || !['main', 'sec', 'skill'].includes(rl(sl)) || rl(sl) !== 'skill' && ex.prim.every(m => covered.has(m))) continue; sl.sets = Math.min(sl.sets, 2); sl._min = true; ex.prim.forEach(m => covered.add(m)); keep.add(sl); }
+      for (const sl of day.slots) { const ex = getEx(sl.ex[loc]); if (!ex || rl(sl) !== 'iso' || nIso >= 2 || ex.prim.every(m => covered.has(m))) continue; nIso++; ex.prim.forEach(m => covered.add(m)); sl._min = true; keep.add(sl);
+        const t = okTech && ex.role === 'i' && (ex.kind === 'load' || ex.kind === 'reps') && !(ex.inj || []).some(i => pInj.has(i)) && !ex.prim.some(m => sore[M2G[m]] >= 2) ? (ex.kind === 'load' ? 'drop' : 'myo') : null;
+        if (t) { sl.sets = 1; sl.tech = t; } else sl.sets = Math.min(sl.sets, 2); }
+      // kürzere Pausen nur im Minimum (Singer 2024: über 90 s kaum Unterschied fürs Wachstum; Grundübung trotzdem 3 min für die Kraft)
+      for (const sl of keep) { const ex = getEx(sl.ex[loc]); const pr = E.prescription(sl, ex, P(), p); const r = rl(sl); sl.rest = Math.min(pr.rest, r === 'main' ? 180 : r === 'sec' || r === 'skill' ? 150 : 90); }
+      day.slots = day.slots.filter(sl => keep.has(sl)); day._min = true; }
     const sug = setSuggestions(day, s.d, loc, A && A.rd);
     // 3.43: Vollautomatik wählt nur vor, was in deine übliche Trainingszeit passt (Mittelwert-Median der letzten 5 echten Trainings + 5 min, sonst 75 min);
     // Supersätze sparen Zeit und kommen zuerst, „1 Satz statt streichen“ bei knapper Zeit ist immer vorgewählt
@@ -725,10 +738,10 @@
     const clampS = n => Math.max(1, Math.min(8, n)); const find = id => day.slots.find(q => q.id === id);
     for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], rest: E.defaultRest(ex.role === 'k' ? 'core' : 'iso'), ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
     for (const [id, dl] of Object.entries(s.dm || {})) { const sl = find(id); if (sl) sl.sets = clampS(sl.sets + dl); }
-    const delta = tfDelta({ ti: s.ti ?? 1 });
+    const delta = tfDelta({ ti: tiOf(s) });
     // 3.42 (Nutzerwunsch 10.12.: Trainingsmethoden nutzen): Zeit knapp streicht sonst ganze Isolationsübungen → Vorschlag: bleibt mit 1 Satz als Dropsatz/Myo-Reps
     // (Studien: gleiches Muskelwachstum in deutlich weniger Zeit). Nie beim Wiedereinstieg, in der leichteren Woche, bei Rot/krank, Schmerz an der Stelle oder Muskelkater dort.
-    if (delta < 0 && !day._re && !E.weekInfo(p, P()).deload) { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const pInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
+    if (delta < 0 && !day._re && !day._min && !E.weekInfo(p, P()).deload) { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const pInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
       if (!(rdy && (rdy.color === 'red' || rdy.sick))) for (const it of E.timePlan(day, loc, delta, P(), p).removed.slice(0, 2)) { const sl = it.slot, ex = it.ex;
         if (!sl || sl.r !== 'iso' || ex.role !== 'i' || ex.kind === 'hold' || ex.kind === 'int' || (ex.inj || []).some(t => pInj.has(t)) || ex.prim.some(m => sore[M2G[m]] >= 2)) continue;
         const tech = ex.kind === 'load' ? 'drop' : 'myo'; const x = { id: 'tq:' + sl.id, slotId: sl.id, tech, text: ex.name + ': 1 Satz ' + (tech === 'drop' ? 'als Dropsatz' : 'mit Myo-Reps') + ' statt streichen', why: 'Zeit knapp – so trainierst du den Muskel trotzdem, in ≈ 2 min' }; sug.push(x);
@@ -742,7 +755,7 @@
       if (sInj.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && (items[i].ex.inj || []).some(t => sInj.has(t))) items.splice(i, 1); }
     { const ssOf = id => (day.slots.find(q => q.id === id) || {}).ss; const seen = new Set(); for (const it of items) { const g = it.slotId && ssOf(it.slotId); if (g && /^ssa/.test(g) && !seen.has(g) && items.filter(o => o.slotId && ssOf(o.slotId) === g).length > 1) { seen.add(g); it.rest = 15; } } } // Supersatz: nach dem ersten Partner nur 15 s
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
-    return { A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry };
+    return { A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, min: !!day._min };
   }
   function readyFor(di, loc) {
     const b = FW.readiness(); const p = plan(); if (!b || !p || !p.days[di]) return null;
@@ -1838,8 +1851,11 @@
 
   /* ================= Sheets ================= */
   // Tagesform-Check → eine der vorhandenen Längen (−2 … +2), keine neue Trainingslogik
+  // Zeit im Startfenster: 0 knapp · 1 normal · 2 viel · 3 Minimum (Woche „Wenig Zeit“ → Minimum vorgewählt)
+  function tiOf(s) { return s.ti ?? (weekLite() ? 3 : 1); }
   function tfDelta(s) {
-    const en = s.en ?? 1, sl = s.sl ?? 1, ti = s.ti ?? 1;
+    const en = s.en ?? 1, sl = s.sl ?? 1, ti = tiOf(s);
+    if (ti === 3) return 0; // Minimum regelt startCalc selbst
     let d = (ti === 0 ? -1 : ti === 2 ? 1 : 0) + (en === 0 ? -1 : 0) + (sl === 0 ? -1 : 0);
     if (ti === 2 && en === 2 && sl === 2) d = 2;
     return Math.max(-2, Math.min(2, d));
@@ -2180,7 +2196,7 @@
         ${s.preview && ch.length ? '<div class="small" style="font-weight:800">Das würde sich ändern. Übernehmen?</div><button class="btn primary" data-a="balanceApply">Übernehmen</button><button class="btn ghost" data-a="closeSheet">Abbrechen</button>' : '<button class="btn primary" data-a="closeSheet">Alles klar</button>'}</div>`;
     },
     time(s) {
-      const p = plan(); const base = p.days[s.d]; const X = startCalc(s); const A = X.A; const ti = s.ti ?? 1; const T = X.time;
+      const p = plan(); const base = p.days[s.d]; const X = startCalc(s); const A = X.A; const ti = tiOf(s); const T = X.time;
       const conf = s.acc && A && A.all.changes.length;
       const label = { '-1': 'etwas kürzer', '0': '', '1': 'etwas länger' }[X.delta] || '';
       const rrT = it => (it.rr[0] === it.rr[1] ? it.rr[0] : it.rr[0] + '–' + it.rr[1]) + (it.ex.kind === 'hold' || it.ex.kind === 'int' ? ' s' : '');
@@ -2196,7 +2212,7 @@
         ${A && A.all.painSlots.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Schmerz heute – du entscheidest je Übung</div>${A.all.painSlots.map(x => `<div class="card flat stack" style="gap:6px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.name)}</b><span class="tiny muted" style="flex:none">${esc(x.lbl)}</span></div><div class="seg">${[['normal', 'Normal'], ['light', 'Leichter'], ['swap', 'Tauschen']].map(([k, l]) => `<button data-a="pmSet" data-id="${esc(x.slotId)}" data-v="${k}" aria-pressed="${((s.pm || {})[x.slotId] || x.def) === k}">${l}</button>`).join('')}</div></div>`).join('')}<div class="tiny muted">Leichter = 1 Satz weniger, −10 % Gewicht · Tauschen = schonende Übung für denselben Muskel · nur für heute</div></div>` : ''}
         ${conf ? `<div class="stack" style="gap:6px"><div class="row between"><div class="eyebrow">Anpassungen – antippen zum Bestätigen</div><button class="btn ghost sm" data-a="accAll">Alle</button></div>${A.all.changes.map(c => `<button class="li accrow" data-a="accTog" data-id="${esc(c.id)}" aria-pressed="${s.acc.has(c.id)}"><span class="accbox">${s.acc.has(c.id) ? I.check : ''}</span><div class="grow small">${esc(c.text)}</div></button>`).join('')}</div>` : ''}
         ${X.sug.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Vorschläge für deine Muskeln – antippen zum Übernehmen</div>${X.sug.map(x => `<button class="li accrow" data-a="sgTog" data-id="${esc(x.id)}" aria-pressed="${X.sgOn(x.id)}"><span class="accbox">${X.sgOn(x.id) ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">${esc(x.text)}</div><div class="tiny muted">${esc(x.why)}</div></div></button>`).join('')}</div>` : ''}
-        <div><div class="eyebrow" style="margin-bottom:8px">Zeit</div><div class="tfrow">${['Knapp', 'Normal', 'Viel'].map((o, k) => `<button class="tf" data-a="tfPick" data-k="ti" data-v="${k}" aria-pressed="${ti === k}">${o}</button>`).join('')}</div></div>
+        <div><div class="eyebrow" style="margin-bottom:8px">Zeit</div><div class="tfrow">${[[3, 'Minimum'], [0, 'Knapp'], [1, 'Normal'], [2, 'Viel']].map(([k, o]) => `<button class="tf" data-a="tfPick" data-k="ti" data-v="${k}" aria-pressed="${ti === k}">${o}</button>`).join('')}</div>${X.min ? '<div class="tiny muted" style="margin-top:6px">Minimum: je Muskel eine Grundübung mit 2 Sätzen, dazu höchstens 2 Isolationsübungen mit 1 Satz Myo-Reps/Dropsatz. Reicht, um Kraft zu halten und weiter etwas aufzubauen.</div>' : ''}</div>
         <div class="card navy stack" style="gap:8px"><div class="eyebrow">Übungen und Sätze</div>
           <div class="planlist" style="gap:0">${X.items.map(row).join('')}</div>
           ${A && A.adj.removed.length ? `<div class="tiny ink2">Gestrichen: ${esc(A.adj.removed.map(r => r.ex.name + ' (' + r.why + ')').join(', '))}</div>` : ''}
@@ -2617,7 +2633,8 @@
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
     effortSet(t) { const se = P().settings = Object.assign(settings(), { effort: t.dataset.v }); if (se.effort === 'eff') delete se.effort; Store.saveProfile(); renderSheet(); render(); },
-    weekN(t) { const pr = P(); pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now() }; Store.saveProfile(); renderSheet(); render(); },
+    weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
+    weekN(t) { const pr = P(); const was = pr.weekN && pr.weekN.wk === E.todayISO(E.startOfWeek()) && pr.weekN.lite; pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now(), lite: was || undefined }; Store.saveProfile(); renderSheet(); render(); },
     freqSet(t) { P().settings = Object.assign(settings(), { freq: +t.dataset.v }); Store.saveProfile(); renderSheet(); render(); },
     skipM(t) { const s = [...E.skipMuscles(P())]; const k = t.dataset.k; const n = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); P().settings = Object.assign(settings(), { skipM: n }); Store.saveProfile(); renderSheet(); },
     adjModeSet(t) { P().settings = Object.assign(settings(), { adjMode: t.dataset.k }); Store.saveProfile(); renderSheet(); toast(t.dataset.k === 'auto' ? 'Vollautomatisch: Anpassungen ohne Nachfrage' : 'Jede Anpassung mit einem Tipp bestätigen'); },
