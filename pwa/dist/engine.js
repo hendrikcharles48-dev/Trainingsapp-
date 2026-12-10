@@ -615,6 +615,9 @@
         const role = ['hpull', 'hpush', 'lunge'].includes(pat) ? 'sec' : pat === 'core' ? 'core' : 'iso';
         const best = alternatives(S([pat], role), loc, profile, used)[0];
         if (!best || best.s <= -10) continue;
+        // 3.43 (Trainingslehre): Extra-Übung nur, wenn kein Muskel dadurch über ≈ 11 anteilige Sätze in dieser Einheit kommt
+        { const n = role === 'sec' ? 3 : isoSets; const v = {}; for (const x of items) { const k = x.sets + (x.boost || 0); for (const m of x.ex.prim) v[m] = (v[m] || 0) + k; for (const m of x.ex.sec || []) v[m] = (v[m] || 0) + k / 2; }
+          if (best.ex.prim.some(m => (v[m] || 0) + n > 11) || (best.ex.sec || []).some(m => (v[m] || 0) + n / 2 > 11)) continue; }
         have.add(pat); used.push(best.ex.id);
         const it = { slot: null, ex: best.ex, role, sets: role === 'sec' ? 3 : isoSets, rest: role === 'sec' ? 165 : role === 'core' ? 90 : 120, boost: 0, factor: 1, spec: S([pat], role) };
         items.push(it); out.added.push(it);
