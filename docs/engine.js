@@ -908,10 +908,10 @@
     let sets = slot ? slot.sets : (role === 'iso' ? 3 : 3);
     const exp = (profile.answers || {}).exp;
     // Zusatzsatz für Grundübungen in den harten Wochen – nicht im Defizit (Ziel „Fett weg & Muskeln“)
-    if (!wi.deload && (wi.phase ?? wi.w - 1) >= 2 && role === 'main' && exp !== 'new' && !isCut(profile, plan)) sets += 1;
+    if (!wi.deload && (wi.phase ?? wi.w - 1) >= 2 && role === 'main' && exp !== 'new' && !isCut(profile, plan) && !(slot && slot._min)) sets += 1; // 3.45: nicht in der Minimum-Einheit
     if (wi.deload) sets = Math.max(1, Math.round(sets * 0.6)); // 3.24: leichtere Woche = −40 % Volumen
     const ad = adaptNow(profile);
-    if (ad && !wi.deload) { if (ad.sets < 0 && (role === 'sec' || role === 'iso' || role === 'core')) sets = Math.max(2, sets + ad.sets); if (ad.sets > 0 && (role === 'main' || role === 'sec')) sets += ad.sets; }
+    if (ad && !wi.deload) { if (ad.sets < 0 && (role === 'sec' || role === 'iso' || role === 'core')) sets = Math.max(2, sets + ad.sets); if (ad.sets > 0 && (role === 'main' || role === 'sec') && !(slot && slot._min)) sets += ad.sets; }
     let rr = ex.rr || [8, 12];
     if (ex.kind === 'load' && ex.role === 'c' && slot && slot.rr && !mis && !(ex.rr && ex.rr[0] > slot.rr[1])) rr = slot.rr;
     if (ex.kind === 'load' && ex.role === 'i' && slot && slot.rr) rr = [Math.max(slot.rr[0], ex.rr ? ex.rr[0] : 0), Math.max(slot.rr[1], ex.rr ? ex.rr[1] : 0)];
