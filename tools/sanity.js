@@ -24,7 +24,7 @@ function runAll(max) {
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
   const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { vorn: 1, hinten: 2 }];
   const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
-  const freqs = [undefined, 1]; const tis = [0, 1, 2];
+  const freqs = [2, 1]; const tis = [0, 1, 2];
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {}));
   const plans = (pr.plans || []).filter(p => (p.days || []).length);
   // alle Kombinationen sammeln, dann gleichmäßig verteilt höchstens max prüfen (so kommt jeder Plan, Tag und Fall dran)
@@ -40,8 +40,10 @@ function runAll(max) {
       const ni = S.nextDayIdx(); if (pl.days.some(strong) && !strong(pl.days[ni])) bad('Nächste Einheit ohne Grundübung', pl.name + ' · ' + loc, pl.days[ni].name); }
       const rd = Object.assign({ date: today, recovery, color, checkin: true, sick: false, sore: Object.assign({}, sore, ex.sore || {}), pain: pain.map(([k, lvl]) => ({ k, label: LBL[k], inj: PAIN[k], lvl })), yesterdayBaseball: false }, ex, { sore: Object.assign({}, sore, ex.sore || {}) });
       localStorage.setItem('satzwerk.formwerkReady', JSON.stringify({ t: Date.now(), data: rd }));
-      const ctx = `${pl.name} · ${pl.days[di].name} · ${loc}${freq ? ' · 1×/Woche' : ''} · ${color}${pain.length ? ' · Schmerz ' + pain.map(p => p[0] + p[1]).join('+') : ''}${Object.keys(sore).length ? ' · Kater ' + Object.keys(sore).join('+') : ''}${Object.keys(ex).length ? ' · ' + Object.keys(ex).join('+') : ''} · Zeit ${['knapp', 'normal', 'viel'][ti]}`;
+      const ctx = `${pl.name} · ${pl.days[di].name} · ${loc}${freq === 1 ? ' · 1×/Woche' : ''} · ${color}${pain.length ? ' · Schmerz ' + pain.map(p => p[0] + p[1]).join('+') : ''}${Object.keys(sore).length ? ' · Kater ' + Object.keys(sore).join('+') : ''}${Object.keys(ex).length ? ' · ' + Object.keys(ex).join('+') : ''} · Zeit ${['knapp', 'normal', 'viel'][ti]}`;
       let X; try { X = S.startCalc({ d: di, l: loc, ti, acc: null, sg: null }); } catch (e) { bad('Programmfehler', ctx, e.message); continue; }
+      // 3.41 (Nutzerwunsch 10.12.): nach langer Pause ruhig starten – keine Zusatz-Sätze/-Übungen fürs Volumen (Schulterschutz bei Baseball darf bleiben)
+      if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
       let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
       if (X.sug.length) cov.sug++; if (X.sug.some(x => x.add)) cov.add++; if (X.sug.some(x => x.tech)) cov.drop++; if (X.sug.some(x => x.ssAuto)) cov.ss++; if (X.A && X.A.all.changes.some(c => c.kind === 'swap')) cov.swap++; if (X.A && X.A.all.painSlots.length) cov.pain++;

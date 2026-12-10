@@ -378,11 +378,13 @@
   const LOWER = ['quads', 'hams', 'glutes', 'calves'];
   // 3.31 (Nutzerwunsch 29.11.): Muskeln, die der Nutzer nicht trainieren will (Einstellung, Standard: Waden) → Ziel 0
   function skipMuscles(profile) { const s = ((profile && profile.settings) || {}).skipM; return new Set(Array.isArray(s) ? s : ['calves']); }
+  // 3.41: Trainingshäufigkeit – eigene Wahl, sonst aus den Trainings erkannt (settings.freqAuto, app.js autoFreq)
+  function freqOf(profile) { const se = (profile && profile.settings) || {}; return +se.freq || +se.freqAuto || 2; }
   function volTargets(profile, plan) {
     const pr = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) pr.add(m);
     const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
-    const f1 = +(((profile.settings || {}).freq)) === 1; // 3.35: nur 1× pro Woche → Deckel je Einheit
+    const f1 = freqOf(profile) === 1; // 3.35: nur 1× pro Woche → Deckel je Einheit
     const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10;
     if (f1) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 8 : 6);
     return t;
@@ -798,6 +800,9 @@
     if (rd.sick) out.banner.push('Krank eingetragen – heute lieber Pause.');
     if (painStrong.some(p => !p.inj)) out.banner.push('Schmerz „' + painStrong.filter(p => !p.inj).map(p => p.label).join(', ') + '“: nichts machen, was dort wehtut.');
     if (painMild.some(p => !p.inj)) out.banner.push('Schmerz leicht „' + painMild.filter(p => !p.inj).map(p => p.label).join(', ') + '“: vorsichtig, nichts Schmerzhaftes.');
+    // 3.41: Schmerz eingetragen, aber keine Übung des Tages belastet die Stelle → ausdrücklich sagen, dass Training normal geht (nicht aus Vorsicht ausfallen lassen)
+    { const hit = t => base.some(sl => (exOf(sl.ex[loc]).inj || []).includes(t)); const free = painStrong.concat(painMild).filter(p => p.inj && !hit(p.inj)).map(p => p.label).filter((l, i, a) => l && a.indexOf(l) === i);
+      if (free.length) out.banner.push(free.join(', ') + ': keine Übung heute belastet die Stelle – Training geht normal.'); }
     return out;
   }
 
@@ -1246,7 +1251,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, locEquip, available, skipMuscles, betterOptions, restedLately, falling, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
