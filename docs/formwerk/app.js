@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -300,7 +300,7 @@
     const w = d.weight || {}; const L = w.latest; const tr = w.trend;
     const when = L ? (L.date === todayIso() ? 'heute' : dShort(L.date)) + (L.src === 'garmin' ? ' · Garmin' : '') : '';
     const trTxt = tr ? `${tr.pct > 0 ? '+' : tr.pct < 0 ? '−' : '±'}${fmt(Math.abs(tr.pct), 2)} % pro Woche` : '';
-    const trHint = tr ? (tr.pct <= -0.25 && tr.pct >= -0.75 ? 'im Ziel (−0,25 bis −0,75 %)' : tr.pct < -0.75 ? 'schneller als Ziel – Muskeln schützen' : 'langsamer als Ziel (−0,25 bis −0,75 %)') : 'Trend nach zwei Wochen mit Werten';
+    const trHint = tr ? (tr.pct <= -0.25 && tr.pct >= -0.5 ? 'im Ziel (−0,25 bis −0,5 %)' : tr.pct < -0.5 ? 'schneller als Ziel – Muskeln schützen' : 'langsamer als Ziel (−0,25 bis −0,5 %)') : 'Trend nach zwei Wochen mit Werten';
     return `<div class="card"><div class="ctitle"><h3>Körpergewicht</h3><span class="aside">${when}</span></div>
       <div class="split"><div class="bigval num">${L ? fmt(L.kg, 1) : '–'}<small>kg</small></div>
         <button class="btn" data-a="weightSheet" style="min-height:44px">Eintragen</button></div>
@@ -456,7 +456,7 @@
       <p><b>Satzwerk.</b> Satzwerk füllt mit Formwerk vor dem Training Energie und Schlaf vor, beim Wochen-Check-in fast alle Fragen, und übernimmt Baseball-Zeiten und gute Kraft-Tage. Du bestätigst immer selbst.</p>
       <p><b>Besondere Fälle.</b> Nacht ohne Messung → Erholung geschätzt (Tages-Ruhepuls zählt nicht). Nacht nur teilweise gemessen → zu kurzer Garmin-Schlaf zählt nicht. Krank (Morgen-Check) → Pause, der Tag zählt nicht zur Basis; einzelne Ausreißer werden ohnehin gekappt. Nach 10 Tagen ohne Kraft → „Wiedereinstieg“. Krafttraining nur auf der Uhr → zählt grob für die Muskeln. Fester Baseball-Termin ohne Uhr → am Morgen danach kurze Rückfrage. Garmin-Schlüssel abgelaufen oder Uhr lange nicht synchronisiert → Hinweis oben.</p>
       <p><b>Baseball automatisch.</b> Bei festen Zeiten schaut Formwerk nach dem Termin auf deinen Tagespuls: deutlich erhöht im Zeitfenster → du warst da und es zählt, ruhig → zählt nicht. Uhr in der Zeit nicht getragen → es zählt der Termin und Formwerk fragt am Morgen nach. Antippen geht immer vor.</p>
-      <p><b>Empfehlung.</b> Rot → Pause. Grün → Kraft voll, gelb → Kraft leicht (⅔ der Sätze, 3 Wdh. Reserve). Eine Stufe leichter bei wenig Schlaf oder deutlich mehr Wochenbelastung als gewohnt. An Baseball-Tagen höchstens leicht, am Tag davor keine schweren Beine/Überkopf. Letzte Kraft-Einheit unter 48 h und Muskeln noch müde → Kraft-Pause. Ziel: ${(st.data && st.data.settings && st.data.settings.strengthPerWeek) || 2} Einheiten pro Woche.</p>
+      <p><b>Empfehlung.</b> Rot → Pause. Grün → Kraft voll, gelb → Kraft leicht (Sätze wie geplant, nicht steigern – so macht es auch Satzwerk). Eine Stufe leichter nach mehreren kurzen Nächten (oder einer sehr kurzen) oder deutlich mehr Wochenbelastung als gewohnt – eine einzelne kurze Nacht kostet kaum Kraft. An Baseball-Tagen höchstens leicht, am Tag davor keine schweren Beine/Überkopf. Letzte Kraft-Einheit unter 48 h und Muskeln noch müde → Kraft-Pause. Ziel: ${(st.data && st.data.settings && st.data.settings.strengthPerWeek) || 2} Einheiten pro Woche.</p>
       <p class="muted">Trainingshilfe, keine medizinische Aussage. Wenn du dich krank fühlst, zählt dein Gefühl.</p></div>
       <button class="btn block" data-a="closeSheet">Schließen</button></div>`);
   }

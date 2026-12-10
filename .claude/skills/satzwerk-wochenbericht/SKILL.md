@@ -51,7 +51,7 @@ Zuordnung abgelehnt (`rejected` in der Liste), war die Recherche falsch – neu 
 `node tools/coach.js facts $S/bk.json $S/summary.json $S/checkins.json > $S/facts.json` und lesen. Darin u. a.:
 Einheiten der Woche gegen Plan, harte Sätze je Muskel (`done7`) gegen Ziel/Plan, Übungen mit Verlauf und `stalled`
 (≥ 4 Einheiten, seit ≥ 18 Tagen kein neuer Bestwert), Alternativen je Platz, Reserve (`rir`), Gewichtstrend
-(`weight.trendPctPerWeek`, Ziel bei `recomp` −0,25 bis −0,75), Zyklus-Woche, Formwerk (Erholung, Schlaf, Signale,
+(`weight.trendPctPerWeek`, Ziel bei `recomp` −0,25 bis −0,5), Zyklus-Woche, Formwerk (Erholung, Schlaf, Signale,
 Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abgelehnt hat).
 
 ## 4. Bericht schreiben (`$S/bericht.json`)

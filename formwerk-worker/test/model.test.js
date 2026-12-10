@@ -59,7 +59,7 @@ await t('Muskeln: Baseball belastet Schultern/Rumpf', () => {
   const m = muscleFatigue([], [{ type: 'baseball', dur: 7200, trimp: 250, ts: now - 12 * 3600e3 }], now);
   assert.ok(m.find(x => x.k === 'rumpf').pct > 0 && m.find(x => x.k === 'schultern').pct > 0);
 });
-await t('Reserve → Anstrengung', () => { assert.equal(effort(0), 1); assert.equal(effort(2), 0.85); assert.equal(effort(null), 0.8); });
+await t('Reserve → Anstrengung', () => { assert.equal(effort(0), 1.15); assert.equal(effort(2), 0.85); assert.equal(effort(null), 0.8); });
 const fresh = ['brust', 'ruecken', 'schultern', 'bizeps', 'trizeps', 'griff', 'rumpf', 'vorn', 'hinten', 'waden'].map(k => ({ k, label: k, status: 'fresh' }));
 await t('Empfehlung: grün an Samstag → Kraft voll', () => {
   const r = recommend({ date: '2026-11-14', rec: { color: 'green', hasData: true }, muscles: fresh, sessions: [], ratio: null, sleepPart: { ofNeed: 100 }, now: Date.now() });
@@ -431,6 +431,12 @@ await t('Geldwerk-Erinnerungen: Abo, nur Datum + Titel, Push um 8 Uhr, Text nur 
     await call('/v1/gw/off', { method: 'POST', body: '{}' }); assert.equal(await storage.get('gw:sub'), undefined);
     assert.equal((await worker.fetch(new Request('https://w.example/v1/gw/reminders'), env)).status, 401, 'ohne Passwort kein Zugriff');
   } finally { globalThis.fetch = realFetch; }
+});
+
+await t('Schlaf (2.16): eine kurze Nacht → voll mit Hinweis, mehrere oder sehr kurze → leichter', () => {
+  const R = (ofNeed, sleepRun) => recommend({ date: '2026-11-14', rec: { color: 'green', hasData: true }, muscles: fresh, sessions: [], ratio: null, sleepPart: { ofNeed }, sleepRun, now: Date.now() });
+  assert.equal(R(70, 0).level, 'full'); assert.ok(R(70, 0).notes.some(x => /kurze Nacht/.test(x)));
+  assert.equal(R(70, 1).level, 'light'); assert.equal(R(55, 0).level, 'light'); assert.equal(R(90, 2).level, 'full');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
