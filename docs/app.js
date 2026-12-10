@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.40.0';
+  const APP_VERSION = '3.41.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -596,7 +596,8 @@
     const d = FW.today(); if (!d || !d.recovery) return '';
     const r = d.recovery, c = d.recommendation || {}; const A = dayAdjust(di, loc, null); const n = A && A.adj.any ? A.adj.changes.length : 0;
     const val = r.building ? 'Basis im Aufbau' : r.score == null ? 'noch keine Werte' : (r.estimated ? '~' : '') + r.score + ' %';
-    const sub = n ? n + (n === 1 ? ' Änderung' : ' Änderungen') + ' beim Start' : (c.good || []).length && c.level !== 'rest' && c.level !== 'done' ? 'Gut heute: ' + c.good.slice(0, 3).join(', ') : (c.text || '');
+    const free = A && (A.adj.banner || []).find(b => /geht normal/.test(b));
+    const sub = n ? n + (n === 1 ? ' Änderung' : ' Änderungen') + ' beim Start' : free ? free : (c.good || []).length && c.level !== 'rest' && c.level !== 'done' ? 'Gut heute: ' + c.good.slice(0, 3).join(', ') : (c.text || '');
     return `<button class="fwbox" data-a="formwerkSheet"><i class="fwdot ${esc(r.color || 'none')}"></i><span class="grow"><b class="ell">Erholung ${esc(val)} · ${esc(c.title || '')}</b><span class="ell">${esc(sub)}</span></span><span class="chev">${I.chev}</span></button>`;
   }
   const M2G = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', fdelt: 'schultern', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', forearms: 'griff', abs: 'rumpf', obliques: 'rumpf', lowback: 'rumpf', quads: 'vorn', hams: 'hinten', glutes: 'hinten', calves: 'waden' };
@@ -614,7 +615,7 @@
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(st.workouts, sowIso);
     const doneIds = new Set(st.workouts.filter(w => w.date >= sowIso && (!w.planId || w.planId === p.id)).map(w => w.dayId).filter(Boolean));
-    const vol = E.planVolume(p, P(), loc); const rest = {}; const f1 = +settings().freq === 1;
+    const vol = E.planVolume(p, P(), loc); const rest = {}; const f1 = E.freqOf(P()) === 1;
     if (!f1) p.days.forEach((d, j) => { if (j === di || doneIds.has(d.id)) return; for (const m in vol.perDay[j]) rest[m] = (rest[m] || 0) + vol.perDay[j][m]; });
     const slots = day.slots.filter(sl => sl.ex[loc] && getEx(sl.ex[loc])); const sess = {};
     for (const sl of slots) { const ex = getEx(sl.ex[loc]); if (ex.role === 's' || ex.role === 'x') continue; for (const m of ex.prim) sess[m] = (sess[m] || 0) + sl.sets; for (const m of ex.sec || []) sess[m] = (sess[m] || 0) + sl.sets * 0.5; }
@@ -625,7 +626,7 @@
       if (out.length >= 4) break; const g = M2G[m];
       const c = slots.filter(sl => getEx(sl.ex[loc]).prim.includes(m) && !usedSlot.has(sl.id));
       const proj = Math.round((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0));
-      if (gap >= 2 && !(sore[g] >= 1)) { const sl = c.filter(x => x.sets < cap(x)).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0]; if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':+1', slotId: sl.id, delta: 1, text: '+1 Satz ' + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche erst ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
+      if (gap >= 2 && !day._re && !(sore[g] >= 1)) { const sl = c.filter(x => x.sets < cap(x)).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0]; if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':+1', slotId: sl.id, delta: 1, text: '+1 Satz ' + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche erst ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
       else if (gap <= -3) { const sl = c.filter(x => x.sets > 2).sort((a, b) => b.sets - a.sets || (b.r === 'iso') - (a.r === 'iso'))[0]; if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':-1', slotId: sl.id, delta: -1, text: '−1 Satz ' + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche schon ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
     }
     // 3.28 (Nutzerwunsch 24.11.): Dropsatz / Myo-Reps nur bei Isolation/Rumpf, wenn ein Muskel klar unter Ziel ist (≥ 3 Sätze),
@@ -642,7 +643,7 @@
     }
     // 3.40 (Nutzerwunsch 07.12.): Zug zu Druck ausgeglichen halten (Schultern, Baseball) – deutlich mehr Druck als Zug in dieser Woche → +1 Satz Zug heute
     { const sum = ms => ms.reduce((t, m) => t + (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0), 0); const push = sum(['chest', 'fdelt', 'triceps']), pull = sum(['lats', 'upperback', 'rdelt', 'biceps']);
-      if (push >= 6 && pull < push * 0.8 && !(rd && (rd.color === 'red' || rd.sick))) {
+      if (push >= 6 && pull < push * 0.8 && !day._re && !(rd && (rd.color === 'red' || rd.sick))) {
         const sl = slots.filter(x => !usedSlot.has(x.id) && x.sets < cap(x) && getEx(x.ex[loc]).prim.some(m => ['lats', 'upperback', 'rdelt'].includes(m)) && !sore[M2G[getEx(x.ex[loc]).prim[0]]]).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0];
         if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':+1z', slotId: sl.id, delta: 1, text: '+1 Satz ' + getEx(sl.ex[loc]).name, why: 'Zug zu Druck nur ≈ ' + fmt(pull / Math.max(1, push), 1) + ' : 1 – Schultern ausgleichen' }); }
       } }
@@ -659,7 +660,7 @@
     // im Plan landet sie nur über „Speichern & Plan übernehmen“). Muskeln mit Ziel 0 (z. B. Waden) nie.
     const d21 = E.todayISO(new Date(Date.now() - 21 * 864e5)); const w21 = E.weeklyMuscleSets(st.workouts, d21);
     const miss = Object.keys(T).filter(m => T[m] > 0 && !(w21[m] > 0) && !(sess[m] > 0) && !(sore[M2G[m]] >= 1));
-    if (miss.length && !(rd && (rd.color === 'red' || rd.sick))) {
+    if (miss.length && !day._re && !(rd && (rd.color === 'red' || rd.sick))) {
       const eq = E.locEquip(P(), loc); const favs = new Set(P().favs || []); const known = new Set(st.workouts.flatMap(w => (w.exercises || []).map(e => e.exId)));
       const inDay = new Set(slots.map(sl => sl.ex[loc]));
       for (const m of miss) {
@@ -711,7 +712,7 @@
     const p = plan(); if (!p || !p.days.length) return 0;
     if (p.fixedDay) { const f = p.days.findIndex(d => d.id === p.fixedDay); if (f >= 0) return f; }
     const strong = d => d.slots.reduce((t, sl) => t + ((sl.r === 'main' || sl.r === 'sec') && Object.values(sl.ex || {}).some(Boolean) ? (sl.sets || 1) : 0), 0);
-    if (+settings().freq === 1) { let bi = 0; p.days.forEach((d, i) => { if (strong(d) > strong(p.days[bi])) bi = i; }); if (strong(p.days[bi]) > 0) return bi; }
+    if (E.freqOf(P()) === 1) { let bi = 0; p.days.forEach((d, i) => { if (strong(d) > strong(p.days[bi])) bi = i; }); if (strong(p.days[bi]) > 0) return bi; }
     const n0 = (p.next || 0) % p.days.length;
     for (let k = 0; k < p.days.length; k++) { const i = (n0 + k) % p.days.length; if (strong(p.days[i]) > 0) return i; }
     return n0;
@@ -1721,7 +1722,7 @@
       const vol = exs.reduce((t, e) => { const ex = getEx(e.exId); return t + e.sets.reduce((u, s) => u + (ex && ex.kind === 'load' ? (s.w || 0) * (s.reps || 0) : ex && ex.kind === 'bw' ? (bw * (ex.bwf || 0) + (s.w || 0)) * (s.reps || 0) : 0), 0); }, 0);
       const w = { id: a.id, planId: a.planId || undefined, ts: Date.now(), date: E.todayISO(new Date(a.start)), name: a.name, dayId: a.dayId || null, loc: a.loc, dur: Math.round(((endTs || Date.now()) - a.start) / 1000), bw, exercises: exs, prs, vol: Math.round(vol) };
       if (exs.length) {
-        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training');
+        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training'); autoFreq();
         try { const pr = P(); pr.prog = pr.prog || {}; const bw0 = E.bodyweight(pr); for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; const pg = E.progProfile(ex, E.historyFor(e.exId, st.workouts), e.rr || ex.rr, bw0); pr.prog[e.exId] = { speed: pg.speed, rate: pg.rate, ok: pg.ok, fail: pg.fail, n: pg.n, d: w.date }; } Store.saveProfile(); } catch (err) { }
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
         if (a.dayIdx != null && plan() && (!a.planId || a.planId === plan().id)) { const di = a.dayId ? plan().days.findIndex(d => d.id === a.dayId) : a.dayIdx; plan().next = ((di >= 0 ? di : a.dayIdx) + 1) % plan().days.length; Store.saveProfile(); }
@@ -2228,7 +2229,7 @@
         ${head('Anpassungen')}<div class="seg">${[['confirm', 'Bestätigen'], ['auto', 'Vollautomatisch']].map(([k, n]) => `<button data-a="adjModeSet" data-k="${k}" aria-pressed="${adjMode() === k}">${n}</button>`).join('')}</div>
         ${head('Muskeln nicht trainieren')}<div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(E.volTargets(P(), null)).concat([...E.skipMuscles(P())]).filter((m, i, a) => a.indexOf(m) === i && D.MUSCLES[m]).map(m => `<button class="chip ${E.skipMuscles(P()).has(m) ? 'on' : ''}" data-a="skipM" data-k="${m}" aria-pressed="${E.skipMuscles(P()).has(m)}">${esc(D.MUSCLES[m])}</button>`).join('')}</div><div class="tiny muted">Markierte Muskeln bekommen kein Ziel, keine Vorschläge und zählen im Wochenbericht nicht.</div>
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
-        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${+settings().freq === 1 ? 'Eine Einheit pro Woche: je Muskel 6 Sätze (Schwerpunkte 8), mehr bringt in einer Einheit kaum etwas. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
+        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${E.freqOf(P()) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${!settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 6 Sätze (Schwerpunkte 8), mehr bringt in einer Einheit kaum etwas. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
         ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>
         ${head('Baseball-Tage')}${FW.plan() ? `<div class="card flat small">Kommen aus Formwerk (Mehr → Feste Baseball-Zeiten): <b>${sportDaysEff().length ? sportDaysEff().map(k => DAYS[k]).join(', ') : 'keine festen Tage'}</b>. Einmal-Termine und Absagen trägst du in Formwerk auf „Heute“ ein.</div>` : `<div class="seg">${DAYS.map((d, k) => `<button data-a="sportDay" data-k="${k}" aria-pressed="${(P().sportDays || []).includes(k)}">${d}</button>`).join('')}</div>`}
@@ -2795,6 +2796,14 @@
   function afterDataLoad() {
     registerCustom(); exCache.clear(); st.workouts.sort((x, y) => (x.ts || 0) - (y.ts || 0));
     if (typeof normalizePlans === 'function') normalizePlans();
+    autoFreq();
+  }
+  // 3.41: Wie oft trainiert er wirklich? Ohne eigene Wahl aus den letzten 8 Wochen erkennen (Trainings je trainierte Woche, mind. 2 Wochen) → settings.freqAuto
+  function autoFreq() {
+    const pr = P(); if (!pr) return; const se = pr.settings = pr.settings || {}; const from = E.todayISO(new Date(Date.now() - 56 * 864e5));
+    const ws = st.workouts.filter(w => w.date >= from && (w.exercises || []).some(e => (e.sets || []).length)); const weeks = new Set(ws.map(w => E.todayISO(E.startOfWeek(new Date(w.date + 'T12:00:00')))));
+    const v = weeks.size < 2 ? undefined : ws.length / weeks.size < 1.5 ? 1 : ws.length / weeks.size < 2.5 ? 2 : 3;
+    if (se.freqAuto !== v) { if (v) se.freqAuto = v; else delete se.freqAuto; Store.saveProfile(); }
   }
   // Ersetzt alle Daten (vorher immer Backup.snapshot aufrufen)
   function replaceAll(d) {
@@ -3042,7 +3051,7 @@
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
-    normalizePlans();
+    normalizePlans(); try { autoFreq(); } catch (e) { }
     { const hl = ((st.profile || {}).settings || {}).homeLoc; if (hl && locs().includes(hl)) st.homeLoc = hl; if (locs().length > 1 && !st.active) switchLoc(curLoc()); st.planLoc = curLoc(); } // zuletzt gewählter Ort bleibt, mit seinem Plan
     // Pausen bei Isolationsübungen 75 → 90 s (nur unveränderte empfohlene Pläne)
     // 3.15: Pausen, die noch auf altem Standard stehen, anheben (eigene Werte bleiben), vorher Sicherung
