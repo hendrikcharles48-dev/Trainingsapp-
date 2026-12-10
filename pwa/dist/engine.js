@@ -389,7 +389,8 @@
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
     const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
     const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10;
-    if (fq === 1 && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 8 : 6);
+    // 3.43 (Remmert/Pelland 2025: je Einheit bis ≈ 11 anteilige Sätze je Muskel wirksam) → bei 1×/Woche 8, Schwerpunkt 10 (vorher 6/8)
+    if (fq === 1 && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 10 : 8);
     return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
@@ -582,7 +583,7 @@
   function timePlan(day, loc, delta, profile, plan) {
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
     const groupsOf = ex => Object.keys(DB.GROUPS).filter(g => ex.prim.some(m => DB.GROUPS[g].includes(m)));
-    let items = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc])).map(sl => ({ slot: sl, ex: exOf(sl.ex[loc]), role: sl.r, sets: sl.sets, rest: sl.rest, boost: 0, factor: 1 }));
+    let items = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc])).map(sl => ({ slot: sl, ex: exOf(sl.ex[loc]), role: slotRole(sl, exOf(sl.ex[loc])), sets: sl.sets, rest: sl.rest, boost: 0, factor: 1 }));
     const out = { delta, removed: [], boosted: [], added: [], notes: [] };
     const favs = (profile && profile.favs) || [];
     if (delta < 0) {
@@ -889,9 +890,12 @@
     if (kind === 'hold' || role === 'skill') r = Math.max(1, r);
     return Math.max(min, Math.min(3, r));
   }
+  // 3.43 (Trainingslehre): Mehrgelenksübung auf einem Isolations-/Rumpf-Platz (z. B. getauscht: Hohes Rudern, Klimmzüge) wird wie eine Ergänzungsübung
+  // behandelt – längere Pause (Leistung im nächsten Satz), passender Wdh.-Bereich der Übung, Reserve wie Ergänzung, Reihenfolge vor den Isolationsübungen
+  function slotRole(slot, ex) { return slot && ex && ex.role === 'c' && (slot.r === 'iso' || slot.r === 'core') ? 'sec' : slot ? slot.r : null; }
   function prescription(slot, ex, profile, plan) {
-    const wi = weekInfo(plan, profile);
-    const role = slot ? slot.r : (ex.role === 'c' ? 'sec' : ex.role === 'i' ? 'iso' : ex.role === 's' ? 'skill' : ex.role === 'x' ? 'cond' : 'core');
+    const wi = weekInfo(plan, profile); const mis = !!(slot && slotRole(slot, ex) !== slot.r);
+    const role = slot ? slotRole(slot, ex) : (ex.role === 'c' ? 'sec' : ex.role === 'i' ? 'iso' : ex.role === 's' ? 'skill' : ex.role === 'x' ? 'cond' : 'core');
     let sets = slot ? slot.sets : (role === 'iso' ? 3 : 3);
     const exp = (profile.answers || {}).exp;
     // Zusatzsatz für Grundübungen in den harten Wochen – nicht im Defizit (Ziel „Fett weg & Muskeln“)
@@ -900,10 +904,12 @@
     const ad = adaptNow(profile);
     if (ad && !wi.deload) { if (ad.sets < 0 && (role === 'sec' || role === 'iso' || role === 'core')) sets = Math.max(2, sets + ad.sets); if (ad.sets > 0 && (role === 'main' || role === 'sec')) sets += ad.sets; }
     let rr = ex.rr || [8, 12];
-    if (ex.kind === 'load' && ex.role === 'c' && slot && slot.rr && !(ex.rr && ex.rr[0] > slot.rr[1])) rr = slot.rr;
+    if (ex.kind === 'load' && ex.role === 'c' && slot && slot.rr && !mis && !(ex.rr && ex.rr[0] > slot.rr[1])) rr = slot.rr;
     if (ex.kind === 'load' && ex.role === 'i' && slot && slot.rr) rr = [Math.max(slot.rr[0], ex.rr ? ex.rr[0] : 0), Math.max(slot.rr[1], ex.rr ? ex.rr[1] : 0)];
     if (slot && slot.custRR) rr = slot.custRR;
-    const rest = slot && slot.rest != null ? slot.rest : defaultRest(role, baseGoal((profile && profile.answers || {}).goal));
+    const g0 = baseGoal((profile && profile.answers || {}).goal);
+    let rest = slot && slot.rest != null ? slot.rest : defaultRest(role, g0);
+    if (mis && rest < defaultRest('sec', g0)) rest = defaultRest('sec', g0);
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.min(3, rir + lr); // gelernt: mehr Reserve, wenn die Erholung nicht reicht
     return { sets, rr, rir, rest, role, deload: wi.deload };
@@ -1265,7 +1271,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, slotRole, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
