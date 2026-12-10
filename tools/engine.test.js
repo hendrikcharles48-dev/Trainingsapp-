@@ -165,8 +165,8 @@ t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => 
   assert.ok(a.rirGuard, 'Schutz greift'); assert.ok(!b.rirGuard, 'mit Reserve kein Schutz');
 });
 
-t('1× pro Woche: je Muskel höchstens 6 Sätze (3.35)', () => {
-  const T = E.volTargets({ answers: {}, settings: { freq: 1 } }, { learn: { T: { chest: 14 } } }); assert.equal(T.chest, 6); assert.equal(T.calves, 0);
+t('1× pro Woche: je Muskel höchstens 8 Sätze (3.43, vorher 6)', () => {
+  const T = E.volTargets({ answers: {}, settings: { freq: 1 } }, { learn: { T: { chest: 14 } } }); assert.equal(T.chest, 8); assert.equal(T.calves, 0);
   assert.equal(E.volTargets({ answers: {}, settings: { freq: 2 } }, { learn: { T: { chest: 14 } } }).chest, 14);
 });
 t('Gefühl und Alkohol in der Tagesanpassung (3.35)', () => {

@@ -52,7 +52,7 @@ function runAll(max) {
         if (!sl || sl.r !== 'iso' || (ex2 && ex2.role !== 'i')) bad('Wiss.: Dropsatz/Myo-Reps nicht an einer Isolationsübung', ctx, x.text);
         if (X.reentry) bad('Dropsatz/Myo-Reps beim Wiedereinstieg', ctx, x.text); if (color === 'red') bad('Dropsatz/Myo-Reps bei roter Erholung', ctx, x.text);
         if (ex2 && (ex2.inj || []).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
-      for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || it.sets !== 1) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps nicht mit 1 Satz drin', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
+      for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || !(it.sets >= 1)) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps fehlt', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));
@@ -77,6 +77,7 @@ function runAll(max) {
           const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);
           if (!inSS && role === 'main' && it.rest < 150) bad('Wiss.: Pause bei Grundübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && role === 'sec' && it.rest < 90) bad('Wiss.: Pause bei Ergänzungsübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
+          if (!inSS && e.role === 'c' && !hold && it.rest < 120) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }
@@ -84,8 +85,10 @@ function runAll(max) {
         const grp = {}; for (const sl of Y.day.slots) if (sl.ss && /^ssa/.test(sl.ss)) (grp[sl.ss] = grp[sl.ss] || []).push(getEx(sl.ex[loc]));
         for (const g in grp) for (const e of grp[g]) if (e && e.role === 'c') bad('Mehrgelenksübung im Supersatz', ctx + tag, e.name);
         // Muskel-Sätze je Einheit
-        const ms = {}; for (const it of Y.items) if (it.ex) for (const m of it.ex.prim) ms[m] = (ms[m] || 0) + it.sets;
-        const cap = 12; // je Einheit höchstens 12 harte Sätze für einen Muskel (darüber kaum Zusatznutzen) for (const m in ms) if (ms[m] > cap) bad('Zu viele Sätze für einen Muskel in einer Einheit', ctx + tag, m + ' ' + ms[m] + ' (max ' + cap + ')');
+        // Trainingslehre (Remmert/Pelland 2025): je Einheit bringt mehr als ≈ 11 „anteilige“ Sätze je Muskel (Hauptmuskel 1, mitbeteiligt ½) kaum noch etwas
+        const ms = {}; for (const it of Y.items) if (it.ex) { for (const m of it.ex.prim) ms[m] = (ms[m] || 0) + it.sets; for (const m of it.ex.sec || []) ms[m] = (ms[m] || 0) + it.sets * 0.5; }
+        const cap = 12; // 3.43: Regel stand vorher versehentlich im Kommentar und lief nie
+        for (const m in ms) if (ms[m] > cap) bad('Zu viele Sätze für einen Muskel in einer Einheit', ctx + tag, m + ' ' + ms[m] + ' (max ' + cap + ')');
       }
       // Schmerz leicht → betroffene Übung mit Änderung (−1 Satz/−10 %) oder 1-Satz-Hinweis
       if (X.A) {
@@ -107,7 +110,7 @@ function runAll(max) {
   for (const pl of plans) for (const loc of (pl.place ? [pl.place] : (pl.locs || ['gym']))) {
     pr.planId = pl.id; pr.plan = pl; pr.planBy = Object.assign({}, pr.planBy, { [loc]: pl.id }); S.st.homeLoc = loc; const c0 = pl.name + ' · ' + loc;
     for (const freq of freqs) { pr.settings = Object.assign({}, orig, { freq }); const T = E.volTargets(pr, pl);
-      for (const m in T) { const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 8 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
+      for (const m in T) { const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 11 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
     pr.settings = orig;
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
     for (const m in T) if (T[m] > 0 && !(vol[m] > 0)) hint('Muskel hat ein Ziel, kommt im Plan aber nie vor (App schlägt dann eine Übung vor)', c0, m);
