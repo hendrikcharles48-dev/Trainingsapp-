@@ -110,6 +110,7 @@ function runAll(max) {
   for (const pl of plans) for (const loc of (pl.place ? [pl.place] : (pl.locs || ['gym']))) {
     pr.planId = pl.id; pr.plan = pl; pr.planBy = Object.assign({}, pr.planBy, { [loc]: pl.id }); S.st.homeLoc = loc; const c0 = pl.name + ' · ' + loc;
     for (const freq of freqs) { pr.settings = Object.assign({}, orig, { freq }); const T = E.volTargets(pr, pl);
+      if (E.effortOf(pr) === 'eff') for (const m in T) if (T[m] > 12) bad('80/20: Wochenziel über 12 Sätze', c0, m + ' ' + T[m]); // 3.44: effizienter Aufwand
       for (const m in T) { const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 11 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
     pr.settings = orig;
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;

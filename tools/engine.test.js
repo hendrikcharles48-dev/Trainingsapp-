@@ -12,7 +12,7 @@ let n = 0, fails = 0;
 function t(name, fn) { n++; try { fn(); console.log('ok   ' + name); } catch (e) { fails++; console.log('FAIL ' + name + '\n     ' + (e && e.stack || e).split('\n').slice(0, 3).join('\n     ')); } }
 
 const iso = d => d.toISOString().slice(0, 10);
-const profile = () => ({ answers: { location: 'gym', goal: 'muscle', exp: 'some', intensity: 'hard' }, favs: [], custom: [], settings: {} });
+const profile = () => ({ answers: { location: 'gym', goal: 'muscle', exp: 'some', intensity: 'hard' }, favs: [], custom: [], settings: { effort: 'max' } }); // Aufwand „Maximal“ = alte Grenzen 10–20; 80/20 eigener Test
 const slot = (id, exId, r, sets) => ({ id, p: [D.byId[exId].pat], r, sets, rest: 120, rr: [8, 12], ex: { gym: exId }, why: {}, locked: { gym: true } });
 const mkPlan = () => ({ id: 'p1', name: 'Test', place: 'gym', locs: ['gym'], goal: 'muscle', meso: { start: iso(new Date()), len: 6 },
   days: [{ id: 'd1', name: 'Tag A', focus: 'full', slots: [slot('s1', 'bench', 'main', 4), slot('s2', 'lat-pulldown', 'sec', 3), slot('s3', 'ohp', 'sec', 3), slot('s4', 'db-lateral', 'iso', 3), slot('s5', 'leg-press', 'main', 4)] }] });
@@ -150,9 +150,9 @@ t('Dropsatz/Myo-Reps zählt im Wochenvolumen 1,5 Sätze (3.28)', () => {
 
 t('Ziele je Muskel 10–20, abgerutschte Werte erholen sich, Waden weglassbar (3.31)', () => {
   const plan = { learn: { T: { chest: 4, biceps: 2, triceps: 25, calves: 10 } } };
-  const T = E.volTargets({ answers: {}, settings: {} }, plan);
+  const T = E.volTargets({ answers: {}, settings: { effort: 'max' } }, plan);
   assert.equal(T.chest, 10); assert.equal(T.biceps, 10); assert.equal(T.triceps, 20); assert.equal(T.calves, 0, 'Waden Standard aus');
-  const T2 = E.volTargets({ answers: {}, settings: { skipM: [] } }, plan); assert.equal(T2.calves, 10, 'Waden wieder an');
+  const T2 = E.volTargets({ answers: {}, settings: { skipM: [], effort: 'max' } }, plan); assert.equal(T2.calves, 10, 'Waden wieder an');
   const T3 = E.volTargets({ answers: {}, settings: { skipM: ['abs'] } }, plan); assert.equal(T3.abs, 0);
 });
 t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => {
@@ -167,7 +167,7 @@ t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => 
 
 t('1× pro Woche: je Muskel höchstens 8 Sätze (3.43, vorher 6)', () => {
   const T = E.volTargets({ answers: {}, settings: { freq: 1 } }, { learn: { T: { chest: 14 } } }); assert.equal(T.chest, 8); assert.equal(T.calves, 0);
-  assert.equal(E.volTargets({ answers: {}, settings: { freq: 2 } }, { learn: { T: { chest: 14 } } }).chest, 14);
+  assert.equal(E.volTargets({ answers: {}, settings: { freq: 2, effort: 'max' } }, { learn: { T: { chest: 14 } } }).chest, 14);
 });
 t('Gefühl und Alkohol in der Tagesanpassung (3.35)', () => {
   assert.equal(adj({ checkin: true, color: 'yellow', recovery: 50, sore: {}, pain: [], feel: 3 }).noUp, false, 'fit hebt gelb auf');
@@ -201,6 +201,13 @@ t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Musk
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw }).T.chest, 11, 'nur die Hälfte → −1');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 3.2 } }) }).T.chest, 11, 'starker Muskelkater → −1');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 12, 'spürbarer Muskelkater → bleibt');
+});
+
+t('80/20 (Standard): je Muskel ≈ 10 Sätze, Schwerpunkt 12; Lernen steigert nicht darüber (3.44)', () => {
+  const pr = { answers: { priority: ['Brust'] }, settings: {} }; const plan = { learn: { T: { chest: 18, lats: 16, quads: 10 } } };
+  const T = E.volTargets(pr, plan); assert.equal(T.chest, 12, 'Schwerpunkt 12'); assert.equal(T.lats, 10); assert.equal(T.quads, 10);
+  assert.equal(E.volTargets(Object.assign({}, pr, { settings: { effort: 'max' } }), plan).lats, 16, 'Maximal wie bisher');
+  assert.equal(E.effortOf({}), 'eff');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
