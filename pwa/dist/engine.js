@@ -379,14 +379,17 @@
   // 3.31 (Nutzerwunsch 29.11.): Muskeln, die der Nutzer nicht trainieren will (Einstellung, Standard: Waden) → Ziel 0
   function skipMuscles(profile) { const s = ((profile && profile.settings) || {}).skipM; return new Set(Array.isArray(s) ? s : ['calves']); }
   // 3.41: Trainingshäufigkeit – eigene Wahl, sonst aus den Trainings erkannt (settings.freqAuto, app.js autoFreq)
-  function freqOf(profile) { const se = (profile && profile.settings) || {}; return +se.freq || +se.freqAuto || 2; }
-  function volTargets(profile, plan) {
+  // 3.42 (Nutzerwunsch 10.12.): Antwort auf die Wochenfrage des Trainers („Wie oft kannst du diese Woche?“, profile.weekN) gilt für diese Woche zuerst
+  function freqOf(profile) { const se = (profile && profile.settings) || {}; const wn = profile && profile.weekN;
+    if (wn && wn.wk === todayISO(startOfWeek()) && +wn.n > 0) return Math.min(4, +wn.n);
+    return +se.freq || +se.freqAuto || 2; }
+  function volTargets(profile, plan, raw) { // raw: ohne Deckel je Einheit (fürs Lernen, damit gelernte Werte bei mehr Einheiten erhalten bleiben)
     const pr = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) pr.add(m);
     const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
-    const f1 = freqOf(profile) === 1; // 3.35: nur 1× pro Woche → Deckel je Einheit
+    const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
     const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10;
-    if (f1) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 8 : 6);
+    if (fq === 1 && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 8 : 6);
     return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
@@ -490,7 +493,7 @@
   const FW_G = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'], rumpf: ['abs'] };
   function learnVolume(plan, profile, ctx) {
     ctx = ctx || {}; const fw = ctx.fw || null; const ws = ctx.workouts || (WK && WK()) || [];
-    const L = plan.learn || {}; const T0 = volTargets(profile, plan); const def = volTargets(profile);
+    const L = plan.learn || {}; const T0 = volTargets(profile, plan, true); const def = volTargets(profile);
     const since = todayISO(new Date(Date.now() - 42 * 864e5));
     const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id));
     const recent = ws.filter(w => w.date >= since && (!plan.place || !w.loc || w.loc === plan.place)).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -519,6 +522,9 @@
     // 3.24 (Auftrag 19.11.): +1, wenn 2 Wochen in Folge gute Erholung UND Leistung steigt · −1, wenn Erholung oft gelb/rot · Grenzen 10–20
     const wk = (fw && fw.weeks) || null; const goodBoth = !!(wk && wk.length >= 2 && wk[0].good && wk[1].good); const oftenBad = !!(wk && wk[0] && wk[0].bad >= 4);
     const T = {}, why = {}; let downs = 0; const lo10 = 10, hi20 = 20;
+    // 3.42 (Nutzerwunsch 10.12.: „schaffe ich alles → mehr, schaffe ich nicht alles oder Muskelkater → weniger“): geplante gegen gemachte Sätze der letzten 3 Einheiten (workout.pl)
+    const cP = {}, cD = {}; for (const w of recent.filter(w => Array.isArray(w.pl)).slice(-3)) for (const [id, ps, ds] of w.pl) { const ex = exOf(id); if (!ex || !(ps > 0)) continue; for (const m of ex.prim) { cP[m] = (cP[m] || 0) + ps; cD[m] = (cD[m] || 0) + Math.min(ps, ds || 0); } }
+    const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
     const skipM = skipMuscles(profile);
     for (const m in VOL_T) {
       if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
@@ -526,8 +532,14 @@
       if (t != null && t <= -1) downs++;
       const tt = t == null ? '' : (t >= 0 ? 'Kraft +' : 'Kraft −') + Math.abs(Math.round(t * 10) / 10).toString().replace('.', ',') + ' %/Woche';
       let d = 0, txt;
+      const c = comp(m), so = soreOf(m);
       if (oftenBad) { d = -1; txt = 'Erholung oft gelb/rot → 1 Satz weniger'; }
+      else if (c != null && c < 0.75) { d = -1; txt = 'Geplante Sätze oft nicht geschafft (' + Math.round(c * 100) + ' %) → 1 Satz weniger'; }
+      else if (so != null && so >= 3) { d = -1; txt = 'Nach dem Training meist starker Muskelkater → 1 Satz weniger'; }
+      else if (so != null && so >= 2) txt = 'Noch spürbarer Muskelkater – Ziel bleibt';
+      else if (c != null && c < 0.9) txt = 'Noch nicht alle Sätze geschafft – Ziel bleibt';
       else if (goodBoth && t != null && t >= 1) { d = 1; txt = '2 Wochen gut erholt und stärker → 1 Satz mehr'; }
+      else if (c != null && c >= 1 && t != null && t >= 0 && (rec7 == null || rec7 >= 55)) { d = 1; txt = 'Alle Sätze geschafft, wenig Muskelkater, Leistung hält → 1 Satz mehr'; }
       else if (t == null) txt = 'Noch zu wenig Daten – Ziel bleibt';
       else if (!goodBoth) txt = 'Erholung noch nicht 2 Wochen gut – Ziel bleibt';
       else txt = 'Leistung steigt noch nicht – Ziel bleibt';
@@ -580,6 +592,8 @@
         if (!cand) break;
         items = items.filter(x => x !== cand.it); out.removed.push(cand.it);
       }
+      // 3.42: Übung mit „1 Satz Dropsatz/Myo-Reps statt streichen“ (slot.keep1, Startfenster) bleibt mit 1 Satz an ihrer Stelle
+      const back = out.removed.filter(r => r.slot && r.slot.keep1); if (back.length) { const pos = it => day.slots.indexOf(it.slot); for (const r of back) { r.one = true; items.push(r); } items.sort((a, b) => pos(a) - pos(b)); out.removed = out.removed.filter(r => !back.includes(r)); }
       for (const rm of out.removed) {
         const gs = groupsOf(rm.ex);
         const pick = items.filter(it => it.boost === 0 && (it.role === 'main' || it.role === 'sec' || it.role === 'iso') && groupsOf(it.ex).some(g => gs.includes(g)) && it.sets + 1 <= (it.role === 'iso' ? 4 : 5))

@@ -24,8 +24,8 @@ function runAll(max) {
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
   const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { vorn: 1, hinten: 2 }];
   const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
-  const freqs = [2, 1]; const tis = [0, 1, 2];
-  const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {}));
+  const freqs = [2, 1, 3]; const tis = [0, 1, 2];
+  const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
   const plans = (pr.plans || []).filter(p => (p.days || []).length);
   // alle Kombinationen sammeln, dann gleichmäßig verteilt höchstens max prüfen (so kommt jeder Plan, Tag und Fall dran)
   const combos = [];
@@ -46,7 +46,13 @@ function runAll(max) {
       if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
       let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
-      if (X.sug.length) cov.sug++; if (X.sug.some(x => x.add)) cov.add++; if (X.sug.some(x => x.tech)) cov.drop++; if (X.sug.some(x => x.ssAuto)) cov.ss++; if (X.A && X.A.all.changes.some(c => c.kind === 'swap')) cov.swap++; if (X.A && X.A.all.painSlots.length) cov.pain++;
+      if (X.sug.length) cov.sug++; if (X.sug.some(x => x.add)) cov.add++; if (X.sug.some(x => x.tech)) cov.drop++; if (X.sug.some(x => /^tq:/.test(x.id))) cov.tq = (cov.tq || 0) + 1; if (X.sug.some(x => x.ssAuto)) cov.ss++; if (X.A && X.A.all.changes.some(c => c.kind === 'swap')) cov.swap++; if (X.A && X.A.all.painSlots.length) cov.pain++;
+      // 3.42: Dropsatz/Myo-Reps nur an Isolation/Rumpf, nie beim Wiedereinstieg, nie bei roter Erholung, nie an einer Übung mit Schmerz an der Stelle
+      for (const x of X.sug.filter(x => x.tech)) { const sl = X.day.slots.find(q => q.id === x.slotId); const ex2 = sl && getEx(sl.ex[loc]);
+        if (!sl || sl.r !== 'iso' || (ex2 && ex2.role !== 'i')) bad('Wiss.: Dropsatz/Myo-Reps nicht an einer Isolationsübung', ctx, x.text);
+        if (X.reentry) bad('Dropsatz/Myo-Reps beim Wiedereinstieg', ctx, x.text); if (color === 'red') bad('Dropsatz/Myo-Reps bei roter Erholung', ctx, x.text);
+        if (ex2 && (ex2.inj || []).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
+      for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || it.sets !== 1) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps nicht mit 1 Satz drin', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));
@@ -124,7 +130,7 @@ function runAll(max) {
       if (top && top.warmup) { let prev = 0; for (const wu of top.warmup) { if (!(wu.w > prev) || wu.w >= top.w) bad('Wiss.: Aufwärmsätze nicht aufsteigend unter dem Arbeitsgewicht', c0, e.name + ' ' + top.warmup.map(x => x.w).join('/') + ' → ' + top.w); prev = wu.w; } }
     }
   }
-  pr.settings = orig;
+  pr.settings = orig; if (origWN) pr.weekN = origWN;
   return { n, out, cov, total: combos.length, warn };
 }
 
@@ -140,7 +146,7 @@ function runAll(max) {
   const by = {}; for (const v of R.out) (by[v.rule] = by[v.rule] || []).push(v);
   for (const e of errs) (by['Programmfehler (Seite)'] = by['Programmfehler (Seite)'] || []).push({ ctx: '', msg: e });
   const rules = Object.keys(by);
-  console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain}`);
+  console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} (Zeit knapp ${R.cov.tq || 0}) · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain}`);
   for (const r of rules) { console.log(`\n✗ ${r}: ${by[r].length}×`); for (const v of by[r].slice(0, 4)) console.log(`   ${v.ctx}${v.msg ? ' → ' + v.msg : ''}`); if (by[r].length > 4) console.log(`   … und ${by[r].length - 4} weitere`); }
   const wb = {}; for (const v of R.warn) (wb[v.rule] = wb[v.rule] || new Set()).add(v.ctx + (v.msg ? ' → ' + v.msg : ''));
   for (const r in wb) { const L = [...wb[r]]; console.log(`\nHinweis – ${r}: ${L.length}×`); for (const v of L.slice(0, 3)) console.log('   ' + v); }

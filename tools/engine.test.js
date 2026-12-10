@@ -190,5 +190,18 @@ t('Leistung fällt 3× → heute nicht steigern, Hinweis (3.40)', () => {
   const ok = E.recommend(ex, presc, [], mkH([75, 80, 85], 12), { profile: prof, loc: 'gym' }); assert.ok(!ok.falling);
 });
 
+t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Muskelkater → weniger (3.42)', () => {
+  const wk = E.todayISO(E.startOfWeek());
+  assert.equal(E.freqOf({ settings: { freq: 2 }, weekN: { wk, n: 1 } }), 1, 'Antwort dieser Woche zuerst');
+  assert.equal(E.freqOf({ settings: { freq: 2 }, weekN: { wk: '2000-01-03', n: 1 } }), 2, 'alte Antwort zählt nicht');
+  const p = mkPlan(); p.learn = { T: { chest: 12 } };
+  const mk = (ds) => [0, 7, 14].map((k, i) => ({ date: daysAgo(k + 1), loc: 'gym', bw: 80, pl: [['bench', 4, ds]], exercises: [{ exId: 'bench', sets: Array.from({ length: ds }, () => ({ w: 60 + (2 - i) * 2.5, reps: 8, rir: 1 })) }] })).reverse();
+  const fw = { rec7: 70, weeks: [{ good: false, bad: 1 }, { good: true, bad: 0 }], sore: { brust: 1 }, soreN: { brust: 3 } };
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw }).T.chest, 13, 'alles geschafft → +1');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw }).T.chest, 11, 'nur die Hälfte → −1');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 3.2 } }) }).T.chest, 11, 'starker Muskelkater → −1');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 12, 'spürbarer Muskelkater → bleibt');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
