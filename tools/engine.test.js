@@ -165,8 +165,9 @@ t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => 
   assert.ok(a.rirGuard, 'Schutz greift'); assert.ok(!b.rirGuard, 'mit Reserve kein Schutz');
 });
 
-t('1× pro Woche: je Muskel höchstens 8 Sätze (3.43, vorher 6)', () => {
-  const T = E.volTargets({ answers: {}, settings: { freq: 1 } }, { learn: { T: { chest: 14 } } }); assert.equal(T.chest, 8); assert.equal(T.calves, 0);
+t('1× pro Woche: je Muskel höchstens 10 (Maximal) bzw. 8 Sätze (80/20) (3.43/3.46)', () => {
+  const T = E.volTargets({ answers: {}, settings: { freq: 1 } }, { learn: { T: { chest: 14 } } }); assert.equal(T.chest, 10);
+  assert.equal(E.volTargets({ answers: {}, settings: { freq: 1, effort: 'eff' } }, { learn: { T: { chest: 14 } } }).chest, 8); assert.equal(T.calves, 0);
   assert.equal(E.volTargets({ answers: {}, settings: { freq: 2, effort: 'max' } }, { learn: { T: { chest: 14 } } }).chest, 14);
 });
 t('Gefühl und Alkohol in der Tagesanpassung (3.35)', () => {
@@ -203,11 +204,17 @@ t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Musk
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 12, 'spürbarer Muskelkater → bleibt');
 });
 
-t('80/20 (Standard): je Muskel ≈ 10 Sätze, Schwerpunkt 12; Lernen steigert nicht darüber (3.44)', () => {
+t('Standard Maximal (12–20, Schwerpunkt 16); 80/20 nur bei wenig Zeit oder eingestellt (3.46)', () => {
   const pr = { answers: { priority: ['Brust'] }, settings: {} }; const plan = { learn: { T: { chest: 18, lats: 16, quads: 10 } } };
-  const T = E.volTargets(pr, plan); assert.equal(T.chest, 12, 'Schwerpunkt 12'); assert.equal(T.lats, 10); assert.equal(T.quads, 10);
-  assert.equal(E.volTargets(Object.assign({}, pr, { settings: { effort: 'max' } }), plan).lats, 16, 'Maximal wie bisher');
-  assert.equal(E.effortOf({}), 'eff');
+  assert.equal(E.effortOf({}), 'max', 'Standard Maximal');
+  const T0 = E.volTargets(pr, null); assert.equal(T0.chest, 16, 'Schwerpunkt 16'); assert.equal(T0.lats, 12, 'sonst 12');
+  const T = E.volTargets(pr, plan); assert.equal(T.chest, 18, 'Gelerntes bleibt'); assert.equal(T.lats, 16);
+  const Te = E.volTargets(Object.assign({}, pr, { settings: { effort: 'eff' } }), plan); assert.equal(Te.chest, 12, '80/20 Schwerpunkt 12'); assert.equal(Te.lats, 10); assert.equal(Te.quads, 10);
+  const wk = E.todayISO(E.startOfWeek()); assert.equal(E.effortOf({ weekN: { wk, n: 2, lite: true } }), 'eff', 'Woche wenig Zeit');
+  assert.equal(E.effortOf({ weekN: { wk: '2000-01-03', n: 2, lite: true } }), 'max', 'alte Woche zählt nicht');
+  assert.equal(E.volTargets(pr, plan, false, { _eff: true }).lats, 10, 'Tag Knapp → 80/20');
+  assert.equal(E.volTargets(Object.assign({}, pr, { settings: { freq: 1 } }), plan).lats, 10, '1×/Woche Maximal 10');
+  assert.equal(E.volTargets(Object.assign({}, pr, { settings: { freq: 1 } }), plan).chest, 11, '1×/Woche Schwerpunkt 11');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);

@@ -217,6 +217,7 @@
     const goal = baseGoal(a.goal);
     if (ex.kind === 'load' && (goal === 'muscle' || goal === 'strength')) s += 1;
     if (ex.kind !== 'load' && goal === 'skills') s += 3;
+    if (STRETCH.has(ex.id) && goal !== 'skills' && ((profile.settings || {}).effort !== 'eff')) { s += 1; reasons.push('Viel Dehnung unter Last – gut fürs Wachstum'); }
     if (loc === 'gym' && (goal === 'muscle' || goal === 'strength') && ex.eq.some(e => ['bb', 'mach', 'gcable'].includes(e))) s += 2;
     if (goal === 'strength' && r === 'main' && ex.eq.includes('bb')) s += 3;
     if (loc === 'home' && ex.eq.includes('cable')) { s += 0.8; reasons.push('Nutzt deinen Seilzug'); }
@@ -383,19 +384,33 @@
   function freqOf(profile) { const se = (profile && profile.settings) || {}; const wn = profile && profile.weekN;
     if (wn && wn.wk === todayISO(startOfWeek()) && +wn.n > 0) return Math.min(4, +wn.n);
     return +se.freq || +se.freqAuto || 2; }
-  /* 3.44 (Nutzerwunsch 10.12.: „mittlerer Aufwand, bester Effekt – 80/20“): Aufwand „effizient“ (Standard) hält je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12).
+  /* 3.44 (Nutzerwunsch 10.12.: „mittlerer Aufwand, bester Effekt – 80/20“): Aufwand „effizient“ hält je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12).
      Belege: Schoenfeld/Ogborn/Krieger 2017 (Metaanalyse: < 5 Sätze +5,4 %, 5–9 +6,6 %, ≥ 10 +9,8 % Muskelzuwachs), Pelland/Remmert/Robinson/Hinson/Zourdos (Meta-Regression,
-     anteilige Sätze: Zuwachs flacht ab, Kraft schon ab ≈ 3 Sätzen/Woche kaum mehr), Schoenfeld: Mindestdosis ≈ 4 Sätze/Woche. „Maximal“ = bisher (gelernt bis 20). */
-  function effortOf(profile) { return ((profile && profile.settings) || {}).effort === 'max' ? 'max' : 'eff'; }
-  function volTargets(profile, plan, raw) { // raw: ohne Deckel je Einheit (fürs Lernen, damit gelernte Werte bei mehr Einheiten erhalten bleiben)
+     anteilige Sätze: Zuwachs flacht ab, Kraft schon ab ≈ 3 Sätzen/Woche kaum mehr), Schoenfeld: Mindestdosis ≈ 4 Sätze/Woche.
+     3.46 (Nutzerwunsch 10.12.: „80/20 für kurze Tage und co., sonst maximaler Aufbau“): Standard ist jetzt „Maximal“ (je Muskel 12, Schwerpunkt 16, gelernt bis 20 –
+     Baz-Valle 2022: 12–20 Sätze/Woche für Trainierte am besten, > 20 nur vereinzelt besser; Pelland: Wachstum steigt bis weit über 10 weiter, nur flacher).
+     80/20 gilt automatisch in Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ (day._eff/_min) oder immer, wenn so eingestellt (settings.effort 'eff'). */
+  function effortOf(profile, day) {
+    const se = (profile && profile.settings) || {}; if (se.effort === 'eff') return 'eff';
+    const w = profile && profile.weekN; if (w && w.lite && w.wk === todayISO(startOfWeek())) return 'eff';
+    if (day && (day._eff || day._min)) return 'eff';
+    return 'max';
+  }
+  // 3.46: Übungen mit viel Dehnung unter Last (Maeo 2021 Beinbeuger sitzend > liegend, Maeo 2023 Trizeps über Kopf > Pushdown, Pedrosa 2022/Kassiano 2023,
+  // Wolf 2023 Metaanalyse: Hinweis zugunsten langer Muskellänge, unsicher) → kleiner Pluspunkt im Modus „Maximal“
+  const STRETCH = new Set(['incline-curl', 'bayesian-curl', 'cable-oh-ext', 'db-oh-ext', 'seated-leg-curl', 'db-rdl', 'bb-rdl', 'db-fly', 'incline-db-fly', 'cable-fly', 'cable-fly-low',
+    'db-pullover', 'bss-bw', 'db-bss', 'deficit-pushup', 'sissy-squat', 'lean-lateral', 'cable-lateral', 'ring-fly']);
+  function volTargets(profile, plan, raw, day) { // day: heutiger Tag (Knapp/Minimum → 80/20) // raw: ohne Deckel je Einheit (fürs Lernen, damit gelernte Werte bei mehr Einheiten erhalten bleiben)
     const pr = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) pr.add(m);
     const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
     const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
-    const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 12 : 14) : 10;
+    const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 14 : 16) : 12;
     // 3.43 (Remmert/Pelland 2025: je Einheit bis ≈ 11 anteilige Sätze je Muskel wirksam) → bei 1×/Woche 8, Schwerpunkt 10 (vorher 6/8)
-    if (effortOf(profile) === 'eff' && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 12 : 10);
-    if (fq === 1 && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 10 : 8);
+    const eff = effortOf(profile, day) === 'eff';
+    if (eff && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 12 : 10);
+    // 1×/Woche: je Einheit ≈ 11 anteilige Sätze wirksam (Remmert/Pelland 2025) → Maximal 10, Schwerpunkt 11; 80/20 8/10
+    if (fq === 1 && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], eff ? (pr.has(m) ? 10 : 8) : (pr.has(m) ? 11 : 10));
     return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
@@ -592,6 +607,8 @@
     let items = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc])).map(sl => ({ slot: sl, ex: exOf(sl.ex[loc]), role: slotRole(sl, exOf(sl.ex[loc])), sets: sl.sets, rest: sl.rest, boost: 0, factor: 1 }));
     const out = { delta, removed: [], boosted: [], added: [], notes: [] };
     const favs = (profile && profile.favs) || [];
+    // echte Satzzahl wie im Training (prescription: harte Woche +1, Anpassungen) – sonst rechnen die Deckel je Muskel zu niedrig (3.46, gefunden von tools/sanity.js)
+    const setsOf = x => { if (x.one) return 1; if (!x.slot) return x.sets; try { return prescription(x.slot, x.ex, profile, plan).sets; } catch (e) { return x.sets; } };
     if (delta < 0) {
       for (let n = 0; n < -delta && items.length > 3; n++) {
         const cover = {}; for (const it of items) for (const g of groupsOf(it.ex)) cover[g] = (cover[g] || 0) + 1;
@@ -601,9 +618,11 @@
       }
       // 3.42: Übung mit „1 Satz Dropsatz/Myo-Reps statt streichen“ (slot.keep1, Startfenster) bleibt mit 1 Satz an ihrer Stelle
       const back = out.removed.filter(r => r.slot && r.slot.keep1); if (back.length) { const pos = it => day.slots.indexOf(it.slot); for (const r of back) { r.one = true; items.push(r); } items.sort((a, b) => pos(a) - pos(b)); out.removed = out.removed.filter(r => !back.includes(r)); }
+      // 3.46: Ersatz-Satz nur, wenn kein Muskel dadurch über ≈ 11 anteilige Sätze in dieser Einheit kommt (Remmert/Pelland 2025; gefunden von tools/sanity.js)
+      const fits = c => { const v = {}; for (const x of items) { const k = setsOf(x) + (x.one ? 0 : (x.boost || 0)) + (x === c ? 1 : 0); for (const m of x.ex.prim) v[m] = (v[m] || 0) + k; for (const m of x.ex.sec || []) v[m] = (v[m] || 0) + k / 2; } return c.ex.prim.concat(c.ex.sec || []).every(m => v[m] <= 11); };
       for (const rm of out.removed) {
         const gs = groupsOf(rm.ex);
-        const pick = items.filter(it => it.boost === 0 && (it.role === 'main' || it.role === 'sec' || it.role === 'iso') && groupsOf(it.ex).some(g => gs.includes(g)) && it.sets + 1 <= (it.role === 'iso' ? 4 : 5))
+        const pick = items.filter(it => it.boost === 0 && (it.role === 'main' || it.role === 'sec' || it.role === 'iso') && groupsOf(it.ex).some(g => gs.includes(g)) && it.sets + 1 <= (it.role === 'iso' ? 4 : 5) && fits(it))
           .sort((a, b) => (KEEP[b.role] - KEEP[a.role]) || (a.sets - b.sets))[0];
         if (pick) { pick.boost = 1; out.boosted.push(pick); }
       }
@@ -622,7 +641,7 @@
         const best = alternatives(S([pat], role), loc, profile, used)[0];
         if (!best || best.s <= -10) continue;
         // 3.43 (Trainingslehre): Extra-Übung nur, wenn kein Muskel dadurch über ≈ 11 anteilige Sätze in dieser Einheit kommt
-        { const n = role === 'sec' ? 3 : isoSets; const v = {}; for (const x of items) { const k = x.sets + (x.boost || 0); for (const m of x.ex.prim) v[m] = (v[m] || 0) + k; for (const m of x.ex.sec || []) v[m] = (v[m] || 0) + k / 2; }
+        { const n = role === 'sec' ? 3 : isoSets; const v = {}; for (const x of items) { const k = setsOf(x) + (x.boost || 0); for (const m of x.ex.prim) v[m] = (v[m] || 0) + k; for (const m of x.ex.sec || []) v[m] = (v[m] || 0) + k / 2; }
           if (best.ex.prim.some(m => (v[m] || 0) + n > 11) || (best.ex.sec || []).some(m => (v[m] || 0) + n / 2 > 11)) continue; }
         have.add(pat); used.push(best.ex.id);
         const it = { slot: null, ex: best.ex, role, sets: role === 'sec' ? 3 : isoSets, rest: role === 'sec' ? 165 : role === 'core' ? 90 : 120, boost: 0, factor: 1, spec: S([pat], role) };

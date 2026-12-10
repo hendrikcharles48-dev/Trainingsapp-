@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.45.0';
+  const APP_VERSION = '3.46.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -625,13 +625,13 @@
     if (asked) { const sow = E.todayISO(E.startOfWeek()); const done = st.workouts.filter(w => w.date >= sow).length; const left = Math.max(0, n - done);
       const ni = nextDayIdx(); const seq = left ? [ni].concat(weekSeq(ni, left - 1)) : []; const T = E.volTargets(pr, p); const v = Object.values(T).filter(x => x > 0); const avg = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0;
       info = `<div class="tiny muted">${left ? 'Noch ' + left + (left === 1 ? ' Einheit: ' : ' Einheiten: ') + esc(seq.map(i => p.days[i].name).join(' · ')) + '. ' : 'Diese Woche ist geschafft – gut erholen. '}Je Muskel ≈ ${avg} Sätze pro Woche${E.effortOf(pr) === 'eff' ? ' (80/20)' : ''}, ≈ ${Math.max(1, Math.round(avg / n))} pro Einheit.</div>`; }
-    const lite = `<button class="chip ${weekLite() ? 'on' : ''}" data-a="weekLite" aria-pressed="${weekLite()}" style="align-self:flex-start">Wenig Zeit diese Woche</button>${weekLite() ? '<div class="tiny muted">Jede Einheit startet als „Minimum“ (≈ 30–40 min) – genug, um Muskeln und Kraft zu halten.</div>' : ''}`;
+    const lite = `<button class="chip ${weekLite() ? 'on' : ''}" data-a="weekLite" aria-pressed="${weekLite()}" style="align-self:flex-start">Wenig Zeit diese Woche</button>${weekLite() ? '<div class="tiny muted">Diese Woche gilt 80/20: je Muskel ≈ 10 Sätze, jede Einheit startet als „Knapp“. Für ganz kurze Tage „Minimum“ wählen (≈ 30–40 min, hält Muskeln und Kraft).</div>' : ''}`;
     return `<div class="card flat stack" style="gap:8px;border:1px solid var(--accent)"><b>${asked ? 'Deine Woche' : 'Wie oft kannst du diese Woche trainieren?'}</b>${chips}${info}${lite}</div>`;
   }
   const weekLite = () => { const w = P() && P().weekN; return !!(w && w.lite && w.wk === E.todayISO(E.startOfWeek())); };
   const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek()) && +w.n > 0); };
   function setSuggestions(day, di, loc, rd) {
-    const p = plan(); if (!p) return []; const T = E.volTargets(P(), p); const sowIso = E.todayISO(E.startOfWeek());
+    const p = plan(); if (!p) return []; const T = E.volTargets(P(), p, false, day); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(st.workouts, sowIso);
     const doneIds = new Set(st.workouts.filter(w => w.date >= sowIso && (!w.planId || w.planId === p.id)).map(w => w.dayId).filter(Boolean));
     const vol = E.planVolume(p, P(), loc); const rest = {}; const f1 = E.freqOf(P()) === 1;
@@ -711,6 +711,7 @@
     const lastDate = st.workouts.reduce((m, w) => w.date > m ? w.date : m, ''); const gapD = lastDate ? Math.round((Date.now() - new Date(lastDate + 'T12:00:00').getTime()) / 864e5) : 0;
     const reentry = gapD >= 10 && !(P().settings || {}).noReentry ? gapD : 0;
     if (reentry) for (const sl of day.slots) if (sl.r !== 'skill' && sl.sets > 2) sl.sets = Math.max(2, Math.round(sl.sets * 0.67));
+    day._eff = tiOf(s) === 0; // 3.46: Tag „Knapp“ → 80/20-Ziele für Vorschläge
     day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
     // 3.45 (Nutzerwunsch 10.12.: Tage/Wochen mit wenig Zeit): „Minimum“ = Mindestdosis – je Muskel eine Mehrgelenksübung (Skills bleiben) mit 2 Sätzen, höchstens 2 Isolationsübungen
     // für Muskeln ohne Grundübung heute, mit 1 Satz Myo-Reps/Dropsatz; kein Rumpf/Ausdauer. Belege: ≈ 4 Sätze je Muskel/Woche lassen noch wachsen, Kraft schon ab ≈ 3 Sätzen (Pelland et al.).
@@ -754,6 +755,15 @@
     { const rdy = A && A.rd; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
       if (sInj.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && (items[i].ex.inj || []).some(t => sInj.has(t))) items.splice(i, 1); }
     { const ssOf = id => (day.slots.find(q => q.id === id) || {}).ss; const seen = new Set(); for (const it of items) { const g = it.slotId && ssOf(it.slotId); if (g && /^ssa/.test(g) && !seen.has(g) && items.filter(o => o.slotId && ssOf(o.slotId) === g).length > 1) { seen.add(g); it.rest = 15; } } } // Supersatz: nach dem ersten Partner nur 15 s
+    // 3.46: mit den höheren Zielen (Maximal) bleibt eine Einheit trotzdem ≤ 140 min – zuerst fallen Extra-Übungen aus „Zeit: Viel“ weg
+    { const ti0 = tiOf(s), capT = ti0 === 2 ? 145 : 128; const extra = it => !it.slotId || /^add-/.test(it.slotId);
+      for (let i = items.length - 1; i >= 0 && trainTime(items).total > capT; i--) if (extra(items[i])) items.splice(i, 1);
+      const KR = { iso: 0, core: 0, sec: 1, skill: 2, main: 3 };
+      for (let g = 0; g < 40 && trainTime(items).total > capT; g++) { const c = items.filter(it => it.sets > 2 && !(day._min)).sort((a, b) => (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (!c) break; c.sets--; }
+      // höchstens 12 anteilige Sätze je Muskel und Einheit (Remmert/Pelland 2025: mehr bringt in einer Einheit kaum etwas) – zuerst Isolation/Ergänzung kürzen, nie unter 2 Sätze
+      const msOf = () => { const v = {}; for (const it of items) { for (const m of it.ex.prim) v[m] = (v[m] || 0) + it.sets; for (const m of it.ex.sec || []) v[m] = (v[m] || 0) + it.sets / 2; } return v; };
+      for (let g = 0; g < 40; g++) { const v = msOf(); const m = Object.keys(v).find(k => v[k] > 12); if (!m) break;
+        const c = items.filter(it => it.sets > 2 && it.ex.prim.includes(m)).sort((a, b) => (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (!c) break; c.sets--; } }
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
     return { A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, min: !!day._min };
   }
@@ -1309,6 +1319,8 @@
       });
       timeNote = { delta, minutes: tp.minutes, notes: tp.notes };
     } else exercises = day.slots.filter(s => s.ex[loc]).map(s => newEntry(s.ex[loc], s));
+    // 3.46: Startfenster hat Sätze wegen Zeit-/Muskel-Deckel gekürzt oder Extra-Übungen gestrichen → genauso starten (nur kürzen, nie mehr)
+    if (rd && rd.items) { const by = {}; for (const it of rd.items) by[it.ex.id] = it; exercises = exercises.filter(e => by[e.exId]); for (const e of exercises) { const n = by[e.exId].sets; if (n >= 1 && n < e.presc.sets) e.presc.sets = n; } }
     if (rd && rd.adj) { // Tagesanpassung (3.23): Zeile über der Übung, Gewicht −10 %, keine Steigerung
       const by = {}; for (const sl of day.slots) by[sl.id] = sl;
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl) continue; if ((sl._adj || []).length) e.adj = sl._adj.slice(); if (sl._loadF) e.presc.loadF = sl._loadF; if (sl._noUp) e.presc.noUp = 'yellow'; if (rd.adj.noUp) e.presc.noUp = rd.rd.color === 'red' ? 'red' : 'yellow'; if (sl._from) { e.adjFrom = sl._from; e.adjEx = e.exId; } }
@@ -1851,8 +1863,8 @@
 
   /* ================= Sheets ================= */
   // Tagesform-Check → eine der vorhandenen Längen (−2 … +2), keine neue Trainingslogik
-  // Zeit im Startfenster: 0 knapp · 1 normal · 2 viel · 3 Minimum (Woche „Wenig Zeit“ → Minimum vorgewählt)
-  function tiOf(s) { return s.ti ?? (weekLite() ? 3 : 1); }
+  // Zeit im Startfenster: 0 knapp · 1 normal · 2 viel · 3 Minimum (Woche „Wenig Zeit“ → Knapp vorgewählt, 3.46)
+  function tiOf(s) { return s.ti ?? (weekLite() ? 0 : 1); } // 3.46: Woche „Wenig Zeit“ → Knapp (80/20), Minimum bleibt wählbar
   function tfDelta(s) {
     const en = s.en ?? 1, sl = s.sl ?? 1, ti = tiOf(s);
     if (ti === 3) return 0; // Minimum regelt startCalc selbst
@@ -2212,7 +2224,7 @@
         ${A && A.all.painSlots.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Schmerz heute – du entscheidest je Übung</div>${A.all.painSlots.map(x => `<div class="card flat stack" style="gap:6px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.name)}</b><span class="tiny muted" style="flex:none">${esc(x.lbl)}</span></div><div class="seg">${[['normal', 'Normal'], ['light', 'Leichter'], ['swap', 'Tauschen']].map(([k, l]) => `<button data-a="pmSet" data-id="${esc(x.slotId)}" data-v="${k}" aria-pressed="${((s.pm || {})[x.slotId] || x.def) === k}">${l}</button>`).join('')}</div></div>`).join('')}<div class="tiny muted">Leichter = 1 Satz weniger, −10 % Gewicht · Tauschen = schonende Übung für denselben Muskel · nur für heute</div></div>` : ''}
         ${conf ? `<div class="stack" style="gap:6px"><div class="row between"><div class="eyebrow">Anpassungen – antippen zum Bestätigen</div><button class="btn ghost sm" data-a="accAll">Alle</button></div>${A.all.changes.map(c => `<button class="li accrow" data-a="accTog" data-id="${esc(c.id)}" aria-pressed="${s.acc.has(c.id)}"><span class="accbox">${s.acc.has(c.id) ? I.check : ''}</span><div class="grow small">${esc(c.text)}</div></button>`).join('')}</div>` : ''}
         ${X.sug.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Vorschläge für deine Muskeln – antippen zum Übernehmen</div>${X.sug.map(x => `<button class="li accrow" data-a="sgTog" data-id="${esc(x.id)}" aria-pressed="${X.sgOn(x.id)}"><span class="accbox">${X.sgOn(x.id) ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">${esc(x.text)}</div><div class="tiny muted">${esc(x.why)}</div></div></button>`).join('')}</div>` : ''}
-        <div><div class="eyebrow" style="margin-bottom:8px">Zeit</div><div class="tfrow">${[[3, 'Minimum'], [0, 'Knapp'], [1, 'Normal'], [2, 'Viel']].map(([k, o]) => `<button class="tf" data-a="tfPick" data-k="ti" data-v="${k}" aria-pressed="${ti === k}">${o}</button>`).join('')}</div>${X.min ? '<div class="tiny muted" style="margin-top:6px">Minimum: je Muskel eine Grundübung mit 2 Sätzen, dazu höchstens 2 Isolationsübungen mit 1 Satz Myo-Reps/Dropsatz. Reicht, um Kraft zu halten und weiter etwas aufzubauen.</div>' : ''}</div>
+        <div><div class="eyebrow" style="margin-bottom:8px">Zeit</div><div class="tfrow">${[[3, 'Minimum'], [0, 'Knapp'], [1, 'Normal'], [2, 'Viel']].map(([k, o]) => `<button class="tf" data-a="tfPick" data-k="ti" data-v="${k}" aria-pressed="${ti === k}">${o}</button>`).join('')}</div>${X.min ? '<div class="tiny muted" style="margin-top:6px">Minimum: je Muskel eine Grundübung mit 2 Sätzen, dazu höchstens 2 Isolationsübungen mit 1 Satz Myo-Reps/Dropsatz. Reicht, um Kraft zu halten und weiter etwas aufzubauen.</div>' : ti === 0 ? '<div class="tiny muted" style="margin-top:6px">Knapp: 80/20 – Vorschläge nur bis ≈ 10 Sätze je Muskel pro Woche, das bringt den Großteil des Zuwachses.</div>' : ''}</div>
         <div class="card navy stack" style="gap:8px"><div class="eyebrow">Übungen und Sätze</div>
           <div class="planlist" style="gap:0">${X.items.map(row).join('')}</div>
           ${A && A.adj.removed.length ? `<div class="tiny ink2">Gestrichen: ${esc(A.adj.removed.map(r => r.ex.name + ' (' + r.why + ')').join(', '))}</div>` : ''}
@@ -2293,7 +2305,7 @@
         ${head('Anpassungen')}<div class="seg">${[['confirm', 'Bestätigen'], ['auto', 'Vollautomatisch']].map(([k, n]) => `<button data-a="adjModeSet" data-k="${k}" aria-pressed="${adjMode() === k}">${n}</button>`).join('')}</div>
         ${head('Muskeln nicht trainieren')}<div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(E.volTargets(P(), null)).concat([...E.skipMuscles(P())]).filter((m, i, a) => a.indexOf(m) === i && D.MUSCLES[m]).map(m => `<button class="chip ${E.skipMuscles(P()).has(m) ? 'on' : ''}" data-a="skipM" data-k="${m}" aria-pressed="${E.skipMuscles(P()).has(m)}">${esc(D.MUSCLES[m])}</button>`).join('')}</div><div class="tiny muted">Markierte Muskeln bekommen kein Ziel, keine Vorschläge und zählen im Wochenbericht nicht.</div>
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
-        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['eff', '80/20 – effizient'], ['max', 'Maximal']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${E.effortOf(P()) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${E.effortOf(P()) === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz viel weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Bis 20 Sätze je Muskel, wenn Erholung und Leistung mitspielen – viel mehr Zeit für den letzten Rest Zuwachs.'}</div></div>
+        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort beim Trainer (' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 8 Sätze (Schwerpunkte 10) – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
         ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>
@@ -2499,7 +2511,7 @@
     chartPick(t) { st.chartEx = t.dataset.id; render(); },
     tfPick(t) { st.sheet[t.dataset.k] = +t.dataset.v; renderSheet(); },
     tfGo() { const s = st.sheet; const X = startCalc(s); closeSheet();
-      startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true }); },
+      startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items }); },
     setDelta(t) { const s = st.sheet; s.dm = Object.assign({}, s.dm); s.dm[t.dataset.id] = (s.dm[t.dataset.id] || 0) + +t.dataset.d; renderSheet(); },
     sgTog(t) { const s = st.sheet; const id = t.dataset.id; const cur = startCalc(s).sgOn(id); s.sg = Object.assign({}, s.sg, { [id]: !cur }); renderSheet(); },
     accTog(t) { const a = st.sheet.acc; if (!a) return; const id = t.dataset.id; if (a.has(id)) a.delete(id); else a.add(id); renderSheet(); },
@@ -2632,7 +2644,7 @@
       pl.days = pd.days; Object.assign(L, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now() }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
-    effortSet(t) { const se = P().settings = Object.assign(settings(), { effort: t.dataset.v }); if (se.effort === 'eff') delete se.effort; Store.saveProfile(); renderSheet(); render(); },
+    effortSet(t) { const se = P().settings = settings(); if (t.dataset.v === 'eff') se.effort = 'eff'; else delete se.effort; Store.saveProfile(); renderSheet(); render(); },
     weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
     weekN(t) { const pr = P(); const was = pr.weekN && pr.weekN.wk === E.todayISO(E.startOfWeek()) && pr.weekN.lite; pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now(), lite: was || undefined }; Store.saveProfile(); renderSheet(); render(); },
     freqSet(t) { P().settings = Object.assign(settings(), { freq: +t.dataset.v }); Store.saveProfile(); renderSheet(); render(); },
