@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.46.0';
+  const APP_VERSION = '3.47.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -1145,7 +1145,8 @@
     let hint = '', col = 'var(--ink)';
     if (E.isCut(P(), plan()) && weeks >= 3) {
       if (pct < -1) { hint = 'Zu schnell – da gehen leicht Muskeln mit. Etwas mehr essen.'; col = 'var(--highlight)'; }
-      else if (pct <= -0.25 && pct >= -0.75) { hint = 'Genau im Zielkorridor (−0,25 bis −0,75 % pro Woche).'; col = 'var(--lime)'; }
+      else if (pct < -0.5) { hint = 'Etwas zu schnell – über ≈ 500 kcal Defizit am Tag wächst kaum noch Muskel. Ein wenig mehr essen.'; col = 'var(--highlight)'; }
+      else if (pct <= -0.25) { hint = 'Genau im Zielkorridor (−0,25 bis −0,5 % pro Woche).'; col = 'var(--lime)'; }
       else if (pct > -0.1) { hint = 'Kaum Bewegung – ein kleines Defizit mehr hilft.'; col = 'var(--highlight)'; }
     }
     return `<div class="card stack" style="gap:4px"><div class="eyebrow">Trend (7-Tage-Schnitt)</div><div class="num" style="font-size:28px;font-weight:700;color:${col}">${pct > 0 ? '+' : '−'}${fmt(Math.abs(pct), 2)} % pro Woche</div><div class="small muted">${fmt(a, 1)} kg gegenüber ${fmt(b, 1)} kg in der Woche davor.${hint ? ' ' + hint : ''}</div></div>`;

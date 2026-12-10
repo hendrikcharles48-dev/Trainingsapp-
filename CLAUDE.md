@@ -89,7 +89,7 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   nach ≥ 14 Tagen Pause Neustart (`mesoBreak`); zusätzlich nach Bedarf (Check-in, `deloadNeeded` bei fallender Leistung):
   halbe Sätze, Reserve 3, Gewicht bleibt.
 - Ziel `recomp` („Fett weg & Muskeln aufbauen“, `E.isCut`): wie Muskelaufbau, Schwerpunkte 12 statt 14 Sätze, kein
-  Zusatzsatz in den harten Wochen, Check-in gibt erst später mehr Volumen; Gewichtstrend im Fortschritt (Ziel −0,25 bis −0,75 %/Woche).
+  Zusatzsatz in den harten Wochen, Check-in gibt erst später mehr Volumen; Gewichtstrend im Fortschritt (Ziel −0,25 bis −0,5 %/Woche seit 3.47: Murphy & Koehler 2022 – ab ≈ 500 kcal Defizit/Tag kein Muskelzuwachs; schneller → Hinweis „etwas mehr essen“).
 - Reihenfolge: Skill → Grundübung → Ergänzung → Isolation → Rumpf; Schwerpunkt-Muskel früh in der Einheit.
 
 ## Designregeln (modernes iOS, Bedienung mit einer Hand)

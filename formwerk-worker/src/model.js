@@ -210,7 +210,8 @@ export function loadRatio(loadByDate, date) {
    ===================================================================== */
 export const TAU = { quads: 40, hams: 40, glutes: 36, lowback: 40, chest: 32, lats: 30, upperback: 30, fdelt: 26, sdelt: 24, rdelt: 24, biceps: 24, triceps: 24, forearms: 20, calves: 22, abs: 20, obliques: 20 };
 export const FULL_SETS = 5;
-export const effort = rir => (rir == null || rir === '' || isNaN(rir) ? 0.8 : rir <= 0 ? 1 : rir <= 1 ? 0.95 : rir <= 2 ? 0.85 : rir <= 3 ? 0.7 : rir <= 4 ? 0.55 : 0.4);
+// Worker 2.16: Satz bis zum Versagen (Reserve 0) zählt 1,15 – Versagen verlängert die Erholung um 24–48 h (Morán-Navarro 2017, trainierte Männer)
+export const effort = rir => (rir == null || rir === '' || isNaN(rir) ? 0.8 : rir <= 0 ? 1.15 : rir <= 1 ? 0.95 : rir <= 2 ? 0.85 : rir <= 3 ? 0.7 : rir <= 4 ? 0.55 : 0.4);
 // Anzeige-Gruppen (Satzwerk-Muskelnamen siehe formwerk/SCHNITTSTELLE.md)
 export const GROUPS = [
   { k: 'brust', label: 'Brust', m: ['chest'] },
@@ -289,13 +290,13 @@ export function muscleFatigue(sessions, acts, now, calib) {
    3. Baseball heute → Kraft höchstens leicht (frisch bleiben für abends), Beine/Schultern schonen.
    4. Letzte Kraft-Einheit < 48 h und Hauptmuskeln noch müde → „Kraft-Pause“ (aktive Erholung).
    5. Grün → „Kraft voll“, gelb → „Kraft leicht / Technik“, Basis im Aufbau → nach Schlaf/Gefühl.
-   Abzüge um eine Stufe: Schlaf < 75 % des Bedarfs, Belastungsquote > 1,5.
+   Abzüge um eine Stufe: Schlaf < 75 % des Bedarfs in 2 Nächten oder < 60 % in einer (2.16), Belastungsquote > 1,5.
    Wochenziel erreicht → Kraft wird „optional“. Tag vor Baseball → keine schweren Beine/Überkopf.
    ===================================================================== */
 // Baseball-Tage: Standard keine (unregelmäßig) – gespielt wird per Schalter „Heute/Gestern Baseball“ oder Uhr-Aktivität
 export const DEFAULT_SETTINGS = { sportDays: [], sportTimes: {}, strengthPerWeek: 2 };
 
-export function recommend({ date, rec, muscles, sessions, ratio, sleepPart, settings, now }) {
+export function recommend({ date, rec, muscles, sessions, ratio, sleepPart, sleepRun = 0, settings, now }) {
   const S = Object.assign({}, DEFAULT_SETTINGS, settings || {});
   const wd = weekday(date);
   // Worker 2.9 (Nutzerwunsch 19.11.): Baseball wirkt auf die Empfehlung nur, wenn Schmerz/Muskelkater dazu eingetragen ist (bbRelevant; ohne Angabe gilt wie früher)
@@ -320,7 +321,13 @@ export function recommend({ date, rec, muscles, sessions, ratio, sleepPart, sett
     let lv = rec.color === 'green' ? 2 : rec.color === 'yellow' ? 1 : (sleepPart ? (sleepPart.ofNeed < 80 ? 1 : 2) : 1);
     if (!rec.hasData) notes.push('Noch keine Werte von heute Nacht – Uhr in Garmin Connect synchronisieren und neu laden.');
     else if (rec.estimated) notes.push('Erholung geschätzt (Nacht ohne Messung) – hör zusätzlich auf dein Gefühl.');
-    if (sleepPart && sleepPart.ofNeed < 75 && lv > 1) { lv--; notes.push('Wenig Schlaf – lieber eine Stufe leichter.'); }
+    // Worker 2.16 (Nutzerwunsch 10.12.: maximaler Aufbau, nach Studien): EINE kurze Nacht kostet an Kraft kaum etwas (Knowles 2018: einzelne Nacht wenig Effekt,
+    // mehrere kurze Nächte senken v. a. Mehrgelenksübungen; Craven 2022: ≈ −0,4 % je Stunde wach, morgens kaum Effekt) → nur Hinweis. Mehrere kurze Nächte
+    // oder eine sehr kurze (< 60 %) → eine Stufe leichter.
+    if (sleepPart && sleepPart.ofNeed < 75 && lv > 1) {
+      if (sleepRun >= 1 || sleepPart.ofNeed < 60) { lv--; notes.push(sleepRun >= 1 ? 'Mehrere kurze Nächte – lieber eine Stufe leichter.' : 'Sehr wenig Schlaf – lieber eine Stufe leichter.'); }
+      else notes.push('Eine kurze Nacht kostet kaum Kraft – normal trainieren, Grundübungen nicht ans Limit, lieber früher am Tag.');
+    }
     if (ratio && ratio.ratio > 1.5 && lv > 1) { lv--; notes.push('Deutlich mehr Belastung als sonst diese Woche.'); }
     const recentHeavy = hoursSince != null && hoursSince < 48 && tired.length >= 2;
     if (recentHeavy) { lv = Math.min(lv, 0); notes.push(`Letzte Kraft-Einheit vor ${Math.round(hoursSince)} h – ${tired.join(', ')} noch müde.`); }
@@ -329,7 +336,8 @@ export function recommend({ date, rec, muscles, sessions, ratio, sleepPart, sett
     if (!sportToday && sportTomorrow && lv >= 1) notes.push('Morgen Baseball: Beine und Schultern heute nicht bis ans Limit.');
     level = levels[lv];
     if (level === 'full') { title = 'Kraft voll'; text = 'Gute Voraussetzungen – harte Sätze, 1–2 Wdh. Reserve.'; }
-    else if (level === 'light') { title = 'Kraft leicht / Technik'; text = 'Weniger Sätze (etwa ⅔), 3 Wdh. Reserve, saubere Technik.'; }
+    // 2.16: wie Satzwerk (gelb = Sätze bleiben, keine Steigerung) – Autoregulation: gleiche Kraftzuwächse (Zhang 2022, Metaanalyse), Volumen fürs Wachstum nicht verschenken
+    else if (level === 'light') { title = 'Kraft leicht / Technik'; text = 'Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.'; }
     else { title = recentHeavy ? 'Kraft-Pause' : 'Pause'; text = 'Heute aktive Erholung: Spaziergang, lockeres Rad, Mobilität.'; }
     if (rec.building) notes.unshift('Basis wird noch aufgebaut – Empfehlung vorläufig, hör auf dein Gefühl.');
   }
@@ -409,6 +417,8 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   const sleep = sleepView(days, today);
   const ratio = loadRatio(loadBy, today);
   const sleepPart = rec.parts.find(p => p.k === 'sleep');
+  // kurze Nächte davor (vorletzte und vorvorletzte Nacht < 75 % des Bedarfs)
+  let sleepRun = 0; for (const k of [1, 2]) { const dd = addDays(today, -k); const x = days[dd]; if (x && x.sleep && x.sleep.total) { const nd = baselines(days, dd).need; if (nd && x.sleep.total < 0.75 * nd) sleepRun++; } }
   const ckT = ckBy[today] || {};
   const bbT = baseballDay(ckBy, S, today, actsByDate), bbY = baseballDay(ckBy, S, addDays(today, -1), actsByDate);
   // Baseball (gestern/heute/morgen) zählt nur mit eingetragenem Schmerz oder Muskelkater an Schulter, Armen oder Beinen
@@ -417,7 +427,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   const bbHurt = !!ckFull && (Object.keys(ckFull.pain || {}).length > 0 || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => (ckFull.sore || {})[g] > 0));
   const bbRelevant = (bbT.on || bbY.on || bbTomorrow) && bbHurt;
   const S2 = Object.assign({}, S, { bbRelevant, sportDays: bbT.on ? [...new Set(S.sportDays.concat(weekday(today)))] : S.sportDays.filter(x => x !== weekday(today)) });
-  let recommendation = applyPain(recommend({ date: today, rec, muscles, sessions: allStrength, ratio, sleepPart, settings: S2, now }), pain, muscles);
+  let recommendation = applyPain(recommend({ date: today, rec, muscles, sessions: allStrength, ratio, sleepPart, sleepRun, settings: S2, now }), pain, muscles);
   recommendation = applyLife(recommendation, { today, ck: ckBy[today], allStrength, watchStrength, rec });
   recommendation = applyFeel(recommendation, ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, rec);
   const body = { flags: { bb: ckT.bb ?? null, bbToday: ckT.bbToday ?? null, sleepEst: ckT.sleepEst || null }, baseball: { today: bbT, yesterday: bbY }, checkin: ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, askBaseball: bbY.planned && !bbY.recorded && bbY.auto == null && ckT.bb == null && !(ckBy[addDays(today, -1)] && ckBy[addDays(today, -1)].bbToday != null) ? { date: addDays(today, -1), from: bbY.from } : false, sick: !!ckT.sick, watchStrength: watchStrength.filter(w => w.date >= addDays(today, -3)), pain, calib, insights: insights({ ckBy, allActs, today, calib, settings: S }) };
@@ -469,7 +479,7 @@ export function estimateHr(days, actsByDate) {
    ---------------------------------------------------------------------
    Quellen: von Hand (Formwerk, übernommene Satzwerk-Werte) und Garmin (falls in Garmin Connect gewogen).
    Von Hand gewinnt am selben Tag. Trend: Schnitt der letzten 7 Tage gegen die 7 Tage davor, in % pro Woche
-   (Ziel beim Abnehmen mit Muskelerhalt: −0,25 bis −0,75 %/Woche).
+   (Ziel beim Abnehmen mit Muskelerhalt: −0,25 bis −0,5 %/Woche; Murphy & Koehler 2022: ab ≈ 500 kcal Defizit/Tag kein Muskelzuwachs mehr).
    ===================================================================== */
 export function weightView(days, manual, today) {
   const by = {};
@@ -772,7 +782,7 @@ export function applyFeel(r, ck, rec) {
   if (!ck || r.level === 'done' || r.level === 'rest' && (ck.sick || r.title !== 'Pause')) return r;
   const x = Object.assign({}, r, { notes: r.notes.slice() });
   if (ck.feel === 3 && x.level === 'light' && x.title === 'Kraft leicht / Technik' && !(rec && rec.color === 'red')) { x.level = 'full'; x.title = 'Kraft voll'; x.text = 'Du fühlst dich fit – normale Einheit, 1–2 Wdh. Reserve. Werte sind etwas schwächer: sauber bleiben.'; x.notes.unshift('Dein Gefühl (fit) zählt heute mehr als die Nachtwerte.'); }
-  else if (ck.feel === 1 && x.level === 'full') { x.level = 'light'; x.title = 'Kraft leicht / Technik'; x.text = 'Du fühlst dich schlapp – etwa ⅔ der Sätze, 3 Wdh. Reserve.'; x.notes.unshift('Dein Gefühl (schlapp) zählt heute mehr als die guten Werte.'); }
+  else if (ck.feel === 1 && x.level === 'full') { x.level = 'light'; x.title = 'Kraft leicht / Technik'; x.text = 'Du fühlst dich schlapp – Sätze wie geplant, heute nicht steigern, 2 Wdh. Reserve.'; x.notes.unshift('Dein Gefühl (schlapp) zählt heute mehr als die guten Werte.'); }
   if (ck.alc) { x.noUp = true; x.notes.unshift('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.'); }
   if (ck.stress) x.notes.push('Viel Stress: Schlaf und Pausen sind heute besonders wichtig – lieber eine Übung weniger als ein schlechter Satz.');
   return x;

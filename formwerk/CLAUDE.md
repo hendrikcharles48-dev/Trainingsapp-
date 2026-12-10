@@ -98,3 +98,7 @@ Empfehlung (Baseball-Zeiten einstellbar, 2× Kraft/Woche). Keine medizinischen A
   `GET /v1/readiness?date=` (`readinessFor` in model.js) = einzige Quelle für Satzwerks Tagesanpassung. Teamsport zählt wie Baseball.
 - Kompakte Empfehlung (Formwerk 1.10 / Worker 2.9, Nutzerwunsch 19.11.): `recCard` = eine kleine Zusammenfassung (Titel, Satz, „Gut“/„Schonen“-Pillen, höchstens 2 Hinweise, Wochenpunkte + gute Tage). Baseball (gestern/heute/morgen) wirkt auf Empfehlung, „Schonen“ und Hinweise nur, wenn Schmerz oder Muskelkater (Schulter, Arme, Beine) eingetragen ist (`bbRelevant` in `buildSummary`/`recommend`). Satzwerk Plan-Reiter zeigt keinen Fitness-Kasten; nur kleine Zeilen je Übung.
 - Morgen-Check (Formwerk 1.10.1, Nutzerwunsch 20.11.): Muskelkater wieder mit Auswahlleiste 0–5 (gespeichert 1–5; `/v1/readiness` fasst 1–2 leicht, 3 mittel, 4–5 stark zusammen), Schmerz ein Tipp = ja/nein.
+- Worker 2.16 / Formwerk 1.14 (Nutzerwunsch 10.12.: maximaler Aufbau, nach Studien): eine kurze Nacht (< 75 % Bedarf) senkt die Empfehlung nicht mehr, nur Hinweis
+  (Knowles 2018, Craven 2022); erst 2 kurze Nächte (`sleepRun` in `buildSummary`) oder eine sehr kurze (< 60 %) → eine Stufe leichter. Gelb/schlapp = Sätze wie geplant,
+  nicht steigern (gleich wie Satzwerk; Zhang 2022 Autoregulation). Versagenssatz (Reserve 0) zählt in der Muskel-Ermüdung 1,15 (Morán-Navarro 2017).
+  Gewichtsziel −0,25 bis −0,5 %/Woche (Murphy & Koehler 2022), gleich in Satzwerk 3.47.
