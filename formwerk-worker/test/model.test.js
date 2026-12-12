@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -479,10 +479,61 @@ await t('Mini-Einheit (2.17): /v1/mini, Mitteilung um 8 Uhr nur wenn fällig, h�
     const live = await doObj.st.get('live'); assert.equal(live.title, 'Mini-Einheit heute');
     assert.equal((await daily()).sent, 0, 'nicht doppelt am selben Tag');
     await doObj.st.put('mini:sent', addDays(td, -1)); assert.equal((await daily()).sent, 0, 'höchstens jeden zweiten Tag');
-    await doObj.st.put('mini:sent', addDays(td, -2)); assert.equal((await daily()).sent, 1);
+    await doObj.st.put('mini:sent', addDays(td, -2)); assert.equal((await daily()).sent, 0, 'höchstens eine Mitteilung pro Tag'); await doObj.st.delete('day:sent'); assert.equal((await daily()).sent, 1);
     // Mini-Sitzung bleibt als mini markiert
     await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [{ id: 'm9', date: addDays(td, -1), end: Date.now(), name: 'Mini', mini: 1, exercises: [{ id: 'p', name: 'Liegestütz', muscles: { primary: ['chest'], secondary: [] }, sets: [{ reps: 12, rir: 2 }] }] }] }) });
     const ss = (await (await call('/v1/sessions?days=5')).json()).sessions; assert.equal(ss.find(x => x.id === 'm9').mini, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+await t('Woche (2.19): Rolle zählt Garmin-Rad + von Hand, fällig jeden 2. Tag, Schritte-Schnitt, Studio ohne Mini', () => {
+  const td = '2026-12-10'; // Donnerstag
+  const acts = { '2026-12-07': [{ type: 'indoor_cycling', dur: 2400 }], '2026-12-08': [{ type: 'virtual_ride', dur: 300 }] };
+  const days = {}; for (let k = 1; k <= 7; k++) days[addDays(td, -k)] = { steps: 6000 + k * 100 }; days[td] = { steps: 1200 };
+  const ses = [{ date: '2026-12-08', id: 'g' }, { date: '2026-12-09', id: 'm', mini: 1 }, { date: '2026-12-01', id: 'alt' }];
+  let w = weekView({ days, actsByDate: acts, rides: {}, sessions: ses, settings: { strengthPerWeek: 2 }, today: td, color: 'green' });
+  assert.equal(w.ride.done, 1, 'nur Fahrt ≥ 10 min'); assert.equal(w.ride.days[0].src, 'garmin'); assert.equal(w.ride.goal, 3);
+  assert.equal(w.ride.due, true, 'gestern keine Fahrt → heute fällig');
+  assert.equal(w.steps.avg, 6400); assert.equal(w.steps.today, 1200); assert.equal(w.steps.goal, 7500);
+  assert.equal(w.strength.done, 1); assert.equal(w.mini.done, 1);
+  w = weekView({ days, actsByDate: acts, rides: { '2026-12-09': { on: true } }, sessions: ses, settings: {}, today: td, color: 'green' });
+  assert.equal(w.ride.done, 2); assert.equal(w.ride.due, false, 'gestern gefahren, noch genug Tage');
+  w = weekView({ days, actsByDate: acts, rides: { [td]: { on: true, min: 35 } }, sessions: ses, settings: {}, today: td });
+  assert.ok(w.ride.today && w.ride.today.src === 'hand' && !w.ride.due, 'heute schon');
+  assert.equal(weekView({ days, actsByDate: acts, rides: {}, sessions: ses, settings: {}, today: td, color: 'red' }).ride.due, false, 'rot → nicht fällig');
+  // Sonntag mit 2 offenen Fahrten: auch nach gestriger Fahrt fällig
+  w = weekView({ days, actsByDate: {}, rides: { '2026-12-12': { on: true } }, sessions: [], settings: {}, today: '2026-12-13', color: 'green' });
+  assert.equal(w.ride.left, 2); assert.equal(w.ride.due, true);
+  assert.equal(weekView({ days, actsByDate: {}, rides: {}, sessions: [], settings: { rideGoal: 4, stepGoal: 9000 }, today: td }).ride.goal, 4);
+});
+await t('Tages-Erinnerung (2.19): Rolle per /v1/ride, eine Mitteilung für Mini + Rolle, Ziele in den Einstellungen', async () => {
+  const sent = []; const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith('https://push.example/ride')) { sent.push(String(u)); return new Response(null, { status: 201 }); } return realFetch(u, o); };
+  try {
+    const td = doObj.today();
+    await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/ride' } }) });
+    for (const k of ['day:sent', 'mini:sent', 'r:' + td, 'r:' + addDays(td, -1)]) await doObj.st.delete(k);
+    await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [], deleted: ['g1', 'm9'] }) });
+    const ss = await (await call('/v1/settings', { method: 'PUT', body: JSON.stringify({ rideGoal: 9, stepGoal: 8234 }) })).json();
+    assert.equal(ss.rideGoal, 7); assert.equal(ss.stepGoal, 8000);
+    await call('/v1/settings', { method: 'PUT', body: JSON.stringify({ rideGoal: 3 }) });
+    const put = b => call('/v1/mini', { method: 'PUT', body: JSON.stringify(Object.assign({ time: '07:00' }, b)) }).then(r => r.json());
+    const daily = () => doObj.miniDaily(7 * 60 + 10);
+    await put({ on: false, ride: false }); assert.equal((await daily()).why, 'aus');
+    await put({ on: true, remind: true, ride: true, due: td, title: 'Mini-Einheit heute', body: 'Brust + Bizeps · ca. 5 Min' });
+    const wk = await doObj.weekNow(td);
+    const r1 = await daily();
+    if (wk.ride.due) { assert.equal(r1.mini && r1.ride, true); assert.equal((await doObj.st.get('live')).title, 'Heute: Mini + Rolle'); }
+    else assert.equal(r1.mini, true);
+    assert.equal(sent.length, 1); assert.equal((await daily()).sent, 0, 'eine Mitteilung pro Tag');
+    // nur Rolle (Mini gestern gemacht), von Hand abgehakt → nicht mehr fällig
+    await doObj.st.delete('day:sent');
+    const rr = await (await call('/v1/ride', { method: 'POST', body: JSON.stringify({ on: true, min: 40 }) })).json();
+    assert.ok(rr.ok && rr.week.ride.today && rr.week.ride.today.src === 'hand');
+    const r2 = await daily(); assert.equal(r2.sent, 0); assert.ok(/Rolle nicht fällig|Mini gestern/.test(r2.why), r2.why);
+    const rz = await (await call('/v1/ride', { method: 'POST', body: JSON.stringify({ on: false }) })).json(); assert.equal(rz.week.ride.today, null);
+    assert.equal((await (await call('/v1/ride', { method: 'POST', body: JSON.stringify({ on: true, date: addDays(td, 2) }) })).json()).ok, false, 'Zukunft nicht');
+    const today = await (await call('/v1/today')).json(); assert.ok(today.week && today.week.ride && today.week.steps, 'Woche in /v1/today');
   } finally { globalThis.fetch = realFetch; }
 });
 

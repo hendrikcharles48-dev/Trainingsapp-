@@ -201,6 +201,10 @@
     weekPrefill() { const d = this.today(); return (d && d.prefill && d.prefill.week) || null; },
     signals() { const d = this.today(); return (d && d.signals) || null; },
     fetchReadiness, liveEnable, liveDisable, live,
+    // 3.49 / Worker 2.19: Woche (Studio, Rolle, Schritte) und Rolle von Hand abhaken
+    week() { const d = this.today(); return (d && d.week) || null; },
+    async ride(on) { const r = await api('/v1/ride', { method: 'POST', body: { on } }); const T = get(K.today, null); if (T && T.data && r && r.week) { T.data.week = r.week; set(K.today, T); } return r; },
+    async goals(patch) { await api('/v1/settings', { method: 'PUT', body: patch }); const T = get(K.today, null); const w = T && T.data && T.data.week; if (w) { if (patch.rideGoal) w.ride.goal = patch.rideGoal; if (patch.stepGoal) w.steps.goal = patch.stepGoal; set(K.today, T); } refreshToday(true); },
     // 3.48 / Worker 2.17: Mini-Einheit – Stand für die Morgen-Mitteilung
     miniSync(body) { if (!cfg()) return; api('/v1/mini', { method: 'PUT', body, timeout: 8000 }).catch(() => { }); },
     // 3.37: Nachrichten an den Trainer (Worker 2.15) und kurzer Morgen-Check direkt aus Satzwerk

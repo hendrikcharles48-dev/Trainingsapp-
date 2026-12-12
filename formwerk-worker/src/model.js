@@ -239,7 +239,7 @@ export function sportKind(type, name) {
   const t = (type || '') + ' ' + (name || '').toLowerCase();
   if (/baseball|softball|team_?sport|teamsport/.test(t)) return 'baseball';
   if (/strength|kraft|weight|gym|hiit|functional/.test(t)) return 'strength';
-  if (/cycl|bike|biking|rad|gravel|mountain/.test(t)) return 'cycling';
+  if (/cycl|bike|biking|rad|gravel|mountain|virtual_ride|indoor_ride/.test(t)) return 'cycling';
   if (/run|lauf|trail/.test(t)) return 'running';
   if (/hik|walk|wander/.test(t)) return 'hiking';
   return null;
@@ -385,7 +385,7 @@ export function sleepView(days, date) {
    GESAMT: alles für die App in einem Rutsch
    ===================================================================== */
 // days: {iso: Tageswerte}, actsByDate: {iso: [Aktivität]}, sessions: [Satzwerk-Einheit], hr: {rest, max}
-export function buildSummary({ days, actsByDate, sessions, settings, today, now, hr, tzOff = 0, histDays = 90, manualWeights = [], checkins = [] }) {
+export function buildSummary({ days, actsByDate, sessions, settings, today, now, hr, tzOff = 0, histDays = 90, manualWeights = [], checkins = [], rides = {} }) {
   const weight = weightView(days, manualWeights, today);
   const kgBy = Object.fromEntries(weight.series.map(x => [x.date, x.kg]));
   const hrv = hr || estimateHr(days, actsByDate);
@@ -463,6 +463,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
       watchLast: Object.values(days).map(x => x.syncedUntil).filter(Boolean).map(v => String(v).slice(0, 16)).sort().pop() || null },
     weight,
     body,
+    week: weekView({ days, actsByDate, rides, sessions, settings, today, color: rec.color }),
     strength: { last: (sessions || []).filter(s => !s.mini && s.date <= today).sort((a, c) => (c.end || 0) - (a.end || 0))[0] || null },
     history
   };
@@ -885,4 +886,42 @@ export function readinessFor({ days, ckBy, S = DEFAULT_SETTINGS, acts = {}, date
   return { date, recovery: score, color: color(score), building: !!(rec && rec.building), estimated: !!(rec && rec.estimated),
     checkin: !!ck && !prev, prev, sick: !!(ck && ck.sick), sore, pain, alc: !!(ck && ck.alc), feel: (ck && ck.feel) || null, stress: !!(ck && ck.stress), yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
     synced: (days[date] && days[date].syncedUntil) || null };
+}
+
+/* =====================================================================
+   WOCHE (Worker 2.19, Nutzerwunsch 12.12.: Rolle + Schritte + Studio auf einen Blick, wenig Aufwand)
+   ---------------------------------------------------------------------
+   Rolle: Garmin-Radaktivität (auch Indoor/virtuell) ≥ 10 min zählt automatisch, sonst von Hand abgehakt (r:<Datum>).
+   Je Tag zählt höchstens eine Fahrt. Fällig („due“) = heute noch nicht gefahren, Wochenziel offen, Erholung nicht rot und
+   gestern keine Fahrt – außer die restlichen Tage reichen sonst nicht mehr (dann auch am Folgetag).
+   Empfehlung 30–45 min locker (Zone 2, man kann sich noch unterhalten): viel Energieverbrauch, wenig Ermüdung fürs Krafttraining.
+   Schritte: Schnitt der letzten 7 vollen Tage (heute zählt noch nicht), Ziel Standard 7 500.
+   Studio: Satzwerk-Einheiten ohne Mini (Tage), Ziel = Kraft-Einheiten pro Woche; Mini wird nur gezählt.
+   ===================================================================== */
+export const WEEK_DEFAULTS = { rideGoal: 3, stepGoal: 7500 };
+export function rideOf(d, actsByDate = {}, rides = {}) {
+  const g = (actsByDate[d] || []).filter(a => sportKind(a.type, a.name) === 'cycling' && (a.dur || 0) >= 600);
+  if (g.length) return { date: d, min: Math.round(g.reduce((t, a) => t + (a.dur || 0), 0) / 60), src: 'garmin' };
+  const r = rides[d]; if (r && r.on) return { date: d, min: r.min || null, src: 'hand' };
+  return null;
+}
+export function weekView({ days = {}, actsByDate = {}, rides = {}, sessions = [], settings, today, color }) {
+  const S = Object.assign({}, DEFAULT_SETTINGS, WEEK_DEFAULTS, settings || {});
+  const wd = weekday(today); const mon = addDays(today, -wd);
+  const list = []; for (let d = mon; d <= today; d = addDays(d, 1)) { const r = rideOf(d, actsByDate, rides); if (r) list.push(r); }
+  const todayRide = rideOf(today, actsByDate, rides), yRide = rideOf(addDays(today, -1), actsByDate, rides);
+  const goal = Math.min(7, Math.max(1, Math.round(+S.rideGoal) || 3));
+  const left = Math.max(0, goal - list.length), daysLeft = 7 - wd;
+  const due = !todayRide && left > 0 && color !== 'red' && (!yRide || left >= daysLeft);
+  const st = []; for (let k = 1; k <= 7; k++) { const v = (days[addDays(today, -k)] || {}).steps; if (v > 0) st.push(v); }
+  const avg = st.length ? Math.round(st.reduce((t, x) => t + x, 0) / st.length) : null;
+  const ses = (sessions || []).filter(s => s.date >= mon && s.date <= today);
+  const gymDays = new Set(ses.filter(s => !s.mini).map(s => s.date));
+  return {
+    from: mon,
+    strength: { done: gymDays.size, goal: S.strengthPerWeek, today: gymDays.has(today) },
+    mini: { done: ses.filter(s => s.mini).length },
+    ride: { done: list.length, goal, today: todayRide, due, left, days: list },
+    steps: { avg, n: st.length, goal: Math.min(20000, Math.max(3000, Math.round(+S.stepGoal) || 7500)), today: (days[today] || {}).steps ?? null }
+  };
 }
