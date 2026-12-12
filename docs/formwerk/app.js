@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.16.0';
+  const VERSION = '1.17.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -143,26 +143,28 @@
     const r = d.recovery, v = d.vitals;
     const score = r.score, col = r.color || 'none';
     const C = 2 * Math.PI * 100;
-    const center = r.building
-      ? `<div class="pending">Basis wird aufgebaut</div><div class="lbl">${r.baseNights || 0} von 5 Nächten</div>`
-      : score == null ? `<div class="pending">${d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Noch keine Werte von heute Nacht'}</div>`
-      : `<div class="big num">${r.estimated ? '<small style="margin:0 2px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'Erholung geschätzt' : 'Erholung'}</div>`;
+    // 1.17: kompakte Kopfkarte – Ring links, Status + Werte rechts; ohne Wert ein ruhiger Strich statt leerem Riesenring
+    const center = score == null ? `<div class="big num dim">–</div><div class="lbl">Erholung</div>`
+      : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Erholung'}</div>`;
+    const status = r.building ? `<div class="rstat"><b>Basis wird aufgebaut</b><span>${r.baseNights || 0} von 5 Nächten</span></div>`
+      : score == null ? `<div class="rstat"><b>${d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Warte auf die Nacht'}</b><span>${d.sleep && d.sleep.reason === 'notWorn' ? 'Erholung wird geschätzt' : 'Nach dem Aufwachen synchronisieren'}</span></div>`
+      : `<div class="rstat c-${col}"><b><i class="bg-${col}"></i>${COLTXT[col]}</b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></div>`;
     const hp = (r.parts || []).find(p => p.k === 'hrv');
     const hrvDelta = hp ? hp.deltaPct : null;
     const rp = (r.parts || []).find(p => p.k === 'rhr');
     const rhrDelta = rp ? rp.delta : null;
     const sl = d.sleep;
-    return `<div class="card ringcard">
-      <div class="ring"><svg viewBox="0 0 232 232"><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
-        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="${COL[col]}" stroke-width="16" stroke-linecap="round" ${r.estimated ? 'opacity=".5"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
+    return `<div class="card ringcard"><div class="rtop">
+      <div class="ring"><svg viewBox="0 0 232 232"><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="18"/>
+        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="${COL[col]}" stroke-width="18" stroke-linecap="round" ${r.estimated ? 'opacity=".5"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
         <div class="center">${center}</div></div>
-      ${score != null ? `<div class="chip ${'c-' + col}"><i class="${'bg-' + col}"></i>${COLTXT[col]}${r.estimated ? ' · geschätzt' : r.provisional ? ' · vorläufig' : ''}</div>` : ''}
+      <div class="rside">${status}
       <div class="vitals">
-        <div><span>HRV</span><b class="num">${fmt(v.hrv)}<small>ms</small></b><em>${hrvDelta == null ? (v.hrvBase ? 'Ø ' + fmt(v.hrvBase) : '&nbsp;') : hrvDelta === 0 ? 'wie dein Ø' : (hrvDelta > 0 ? '+' : '−') + Math.abs(hrvDelta) + ' % zum Ø'}</em></div>
-        <div><span>Ruhepuls</span><b class="num">${fmt(v.rhr)}<small>bpm</small></b><em>${v.rhrDay ? 'Tageswert' : rhrDelta == null ? (v.rhrBase ? 'Ø ' + fmt(v.rhrBase, 0) : '&nbsp;') : Math.abs(rhrDelta) < 0.5 ? 'wie dein Ø' : (rhrDelta > 0 ? '+' : '−') + fmt(Math.abs(rhrDelta), 1) + ' zum Ø'}</em></div>
-        <div><span>Schlaf</span><b class="num">${sl.has ? hm(sl.total) : '–'}<small>h</small></b><em>${sl.has && sl.reason === 'partial' ? 'nur teilweise' : sl.has && sl.ofAvg ? sl.ofAvg + ' % vom Ø' : sl.reason === 'notWorn' ? 'fehlt' : sl.avg ? 'Ø ' + hm(sl.avg) : '&nbsp;'}</em></div>
-      </div>
-      <button class="why" data-a="why">${I.info} ${score == null ? 'So entsteht der Wert' : 'Warum heute ' + ({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '') + '?'}</button>
+        <div><span>HRV</span><b class="num">${fmt(v.hrv)}${v.hrv != null ? '<small>ms</small>' : ''}</b><em>${hrvDelta == null ? (v.hrvBase ? 'Ø ' + fmt(v.hrvBase) : '&nbsp;') : hrvDelta === 0 ? 'wie dein Ø' : (hrvDelta > 0 ? '+' : '−') + Math.abs(hrvDelta) + ' % zum Ø'}</em></div>
+        <div><span>Ruhepuls</span><b class="num">${fmt(v.rhr)}${v.rhr != null ? '<small>bpm</small>' : ''}</b><em>${v.rhrDay ? 'Tageswert' : rhrDelta == null ? (v.rhrBase ? 'Ø ' + fmt(v.rhrBase, 0) : '&nbsp;') : Math.abs(rhrDelta) < 0.5 ? 'wie dein Ø' : (rhrDelta > 0 ? '+' : '−') + fmt(Math.abs(rhrDelta), 1) + ' zum Ø'}</em></div>
+        <div><span>Schlaf</span><b class="num">${sl.has ? hm(sl.total) + '<small>h</small>' : '–'}</b><em>${sl.has && sl.reason === 'partial' ? 'nur teilweise' : sl.has && sl.ofAvg ? sl.ofAvg + ' % vom Ø' : sl.reason === 'notWorn' ? 'fehlt' : sl.avg ? 'Ø ' + hm(sl.avg) : '&nbsp;'}</em></div>
+      </div></div></div>
+      <button class="why" data-a="why"><span>${score == null ? 'So entsteht der Wert' : 'Warum heute ' + ({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '') + '?'}</span>${I.chev || '›'}</button>
     </div>`;
   }
   // Nacht ohne Messung: klar sagen und die eigene Schlafangabe abfragen (fließt in die geschätzte Erholung ein)
@@ -265,11 +267,11 @@
     const bb = b.baseball || { today: {}, yesterday: {} };
     // Schalter zeigen den wirksamen Stand: feste Zeit = automatisch an (abwählbar), Uhr-Aktivität = fest
     const bbLabel = (x, l) => l + (x.recorded ? ' (Uhr)' : x.auto === true ? ' · am Puls erkannt' : x.auto === false ? ' · nicht erkannt' : x.planned ? ' ' + x.from : '');
-    const tog = (k, x, l) => `<button class="ckchip ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`} style="flex:1;min-height:44px"><b class="ell">${bbLabel(x, l)}</b><span>${x.on ? 'ja' : '–'}</span></button>`;
+    const tog = (k, x, l) => `<button class="ckchip ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`} style="flex:1;min-height:44px"><b class="ell">${bbLabel(x, l)}</b>${x.on ? '<span>ja</span>' : ''}</button>`;
     const bbRow = `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
     const bbQ = b.askBaseball ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
     if (!c) return `<div class="card"><div class="ctitle"><h3>Morgen-Check</h3><span class="aside">10 Sekunden</span></div>
-      <div style="display:flex;gap:8px"><button class="btn" data-a="ckOk" style="flex:1">Alles gut</button><button class="btn primary" data-a="ckOpen" style="flex:1;min-height:52px;font-size:16px">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
+      <div class="ckq"><button class="btn primary" data-a="ckOk">${I.check} Alles gut</button><button class="btn" data-a="ckOpen">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
     const sore = Object.entries(c.sore || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
     const pain = Object.entries(c.pain || {}).map(([k, v]) => painLabel(k) + (v >= 2 ? ' (stark)' : ' (leicht)'));
     const txt = c.sick ? 'Krank' + (sore.length || pain.length ? ' · ' : '.') + [sore.join(', '), pain.join(', ')].filter(Boolean).join(' · ') : !sore.length && !pain.length ? 'Alles gut.' : [sore.length ? 'Muskelkater: ' + sore.join(', ') : '', pain.length ? 'Schmerz: ' + pain.join(', ') : ''].filter(Boolean).join(' · ');

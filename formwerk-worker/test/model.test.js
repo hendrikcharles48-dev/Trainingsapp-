@@ -486,6 +486,12 @@ await t('Mini-Einheit (2.17): /v1/mini, Mitteilung um 8 Uhr nur wenn fällig, h�
   } finally { globalThis.fetch = realFetch; }
 });
 
+await t('Nach Mitternacht (2.20): genug Basis, aber heute noch keine Nacht → nicht „Basis wird aufgebaut“', () => {
+  const days = {}; for (let k = 1; k <= 20; k++) { const dt = addDays('2026-12-13', -k); days[dt] = { date: dt, hrv: 60 + (k % 5), rhr: 52 + (k % 3), sleep: { total: 7 * 3600 } }; }
+  const r = recoveryCore(days, '2026-12-13');
+  assert.equal(r.building, false); assert.equal(r.score, null); assert.ok(r.baseNights >= 5);
+  const fresh = recoveryCore({ '2026-12-13': { date: '2026-12-13', hrv: 60 } }, '2026-12-13'); assert.equal(fresh.building, true);
+});
 await t('Woche (2.19): Rolle zählt Garmin-Rad + von Hand, fällig jeden 2. Tag, Schritte-Schnitt, Studio ohne Mini', () => {
   const td = '2026-12-10'; // Donnerstag
   const acts = { '2026-12-07': [{ type: 'indoor_cycling', dur: 2400 }], '2026-12-08': [{ type: 'virtual_ride', dur: 300 }] };
