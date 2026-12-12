@@ -119,8 +119,11 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   (`details.fold`). Einstellungen in Abschnitten (Training, Signale, Baseball-Tage, Studio-Gewichte, Profil, Daten).
   Training: Werkzeugleiste `.toolbar` (Satz, Tauschen, Später, Notiz, Mehr).
 - Ansichten: Tab-Leiste Heute/Plan/Fortschritt/Übungen (Timer über Symbol oben auf „Heute“). Heute: Datum, „Moin, Name“
-  (Name aus dem Fragebogen, nie fest im Code), Wochenleiste (erledigt = Haken, Baseball = Eisweiß-Rand, heute = weiße Kachel),
-  Navy-Karte „Nächste Einheit“ mit Figur, 3 Mini-Kacheln, Kacheln Serie/Sätze/Rekorde, „Zuletzt“.
+  (Name aus dem Fragebogen, nie fest im Code). Reihenfolge (3.50, Nutzerwunsch 12.12.): Mini (oben, an Studio-Tagen unter der Einheit) → kompakte Navy-Karte
+  „Nächste Einheit“ (`.nextcard.cmp`: Titel 26 px, kleine Figur, eine Zeile Übungen · Sätze · min, Ort, `fwBox`, Start, darunter „Andere Einheit“/„Frei trainieren“)
+  → Karte „Diese Woche“ (`weekCard3`: mit Formwerk Kacheln Studio/Rolle/Schritte + Rolle-Zeile; immer 7 Tage `.kd` mit Zeichen Studio = Haken, Rolle = `I.bike`,
+  Mini = Punkt, Baseball = Eisweiß-Rand, Kraft-Tag = Strich, heute = weiße Kachel; eigene Wochenleiste gibt es nicht mehr) → Hinweise → Zuletzt → Kacheln Serie/Sätze/Rekorde ganz unten.
+  Mini-Karte kompakt (`.minicard`, Zeilen Name links, Sätze × Wdh. rechts, Chip „Morgen Studio“).
   Vor dem Training: Tagesform-Check (`SHEETS.time`, `tfDelta`) – Energie/Schlaf/Zeit wählen NUR unter den vorhandenen
   Längen −2…+2 von `timePlan`, keine eigene Trainingslogik. Training: Segment-Fortschritt (`.segbar`), Pause als Ring
   (`#restRing`, letzte 10 s Eisweiß) mit „Als Nächstes“. Abschluss: 4 Kennzahlen, Rekordkarte, Muskel-Balken,
@@ -269,7 +272,7 @@ aus allen Plänen nehmen (anderer Ort springt ein, sonst Platz weg), aus Favorit
   3.48.2: Mini-Karte ganz oben auf Heute (`miniTop`), nur an Studio-Tagen (heute trainiert/läuft) unter der Einheit. „Morgen Studio“ wird erkannt (`gymTomorrowAuto`: der morgige Wochentag war in den letzten 8 Wochen ≥ 3× Studio), von Hand umschaltbar (`mini.gym` = Datum oder `off:Datum`). Formwerk bekommt die Mini als `mini: 1` (Ermüdung) und liefert Erholung/Muskelkater/Schmerz zurück.
   3.48.3 / Worker 2.18 (Nutzerwunsch 12.12.): Satzzahl entscheidet nur Satzwerk (Auswahl 2/3/4 aus den Einstellungen entfernt, `settings.mini.sets` bleibt lesbar). Erinnerungszeit frei wählbar (`settings.miniTime`, Standard 07:00, Schritte 30 min, 05–12 Uhr; `miniSync` sendet `time`); Worker-Cron `0,30 * * * *` → `/internal/mini` → `miniDaily` sendet ab der Zeit bis +4 h, einmal je 2 Tage.
 - Woche Studio · Rolle · Schritte (3.49 / Formwerk 1.15 / Worker 2.19, Nutzerwunsch 12.12.: wieder in Form ohne großen Aufwand; Rolle = Indoor-Rad jeden 2. Tag 30–45 min locker, Ziel 3×/Woche, Schritte 7.500/Tag):
-  Formwerk ist die Hauptquelle (Garmin), `/v1/today.week` (`weekView` in model.js), `FW.week()/ride(on)/goals(patch)`. Heute: Karte `weekFit` unter der Wochenleiste (3 Kacheln Studio/Rolle/Schritte Ø, Rand Eisweiß bei Ziel erreicht, Zeile „Rolle heute dran“ + „Gefahren“),
+  Formwerk ist die Hauptquelle (Garmin), `/v1/today.week` (`weekView` in model.js), `FW.week()/ride(on)/goals(patch)`. Heute: Karte „Diese Woche“ (seit 3.50 `weekCard3`) (3 Kacheln Studio/Rolle/Schritte Ø, Rand Eisweiß bei Ziel erreicht, Zeile „Rolle heute dran“ + „Gefahren“),
   nur mit Formwerk und ohne laufendes Training; Tipp → `SHEETS.wk` (Fahrten, Schritte, Ziele `wkRide`/`wkStep`). Studio-Ziel = Wochenfrage `weekN.n`, sonst Formwerk. Rolle zählt automatisch aus Garmin-Radfahrten ≥ 10 min, sonst von Hand (`rideOn/rideOff`).
   Erinnerung: Einstellungen → Signale → Karte „Tages-Erinnerung“ (`remindSet`, Schalter `miniRemind`/`rideRemind`, Uhrzeit `miniTime`) = EINE Mitteilung am Tag für Mini + Rolle (`miniSync` sendet `ride`). Rolle nie an Studio-Tagen und nicht bei rot.
 - Wochenbericht als Tabellen (3.30, Nutzerwunsch 29.11.): `coachTables(c)` in `SHEETS.coach` rechnet aus den Trainings der Berichtswoche (`coachWeek(id)`, id „JJJJ-Www“) vier Kennzahlen gegen die Vorwoche, Muskel-Tabelle (Sätze gegen `volTargets`, zu wenig zuerst), Übungs-Tabelle (beste Satzleistung gegen früher, `rtag` Rekord/neu/schwächer) und eine Erholungs-Zeile aus `FW.volSignals()`. Texte/Punkte bleiben vom Trainer (`coach.json` unverändert, Sonntagsaufgabe unberührt). CSS `.rkpis/.rtab/.rrow`.

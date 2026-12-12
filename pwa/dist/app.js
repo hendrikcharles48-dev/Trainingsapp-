@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.49.0';
+  const APP_VERSION = '3.50.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -22,6 +22,7 @@
     chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 16l4.5-5 3.5 3 6-7"/></svg>',
     timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/></svg>',
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    bike: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9.5 8h6l3 8.5M9.5 8l3.5 8.5M14 5h2.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
     x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -491,12 +492,31 @@
     if (R.due) return `<div class="row" style="align-items:center;gap:10px"><div class="grow" style="min-width:0"><b>Rolle heute dran</b><div class="tiny muted">30–45 min locker – du kannst dich noch unterhalten</div></div><button class="btn sm" data-a="rideOn">Gefahren</button></div>`;
     return '';
   }
-  function weekFit(weekW) {
-    if (st.active || !FW.configured() || !FW.week) return '';
-    const w = FW.week(); if (!w) return '';
-    const R = w.ride, S = w.steps; const gym = new Set(weekW.map(x => x.date)).size, gg = studioGoal(w);
-    const tile = (ok, v, l) => `<div class="${ok ? 'ok' : ''}"><b class="num">${v}</b><span>${l}</span></div>`;
-    return `<div class="card stack" style="gap:10px"><button class="wkfit" data-a="wkSheet" aria-label="Diese Woche: Details und Ziele">${tile(gym >= gg, gym + '/' + gg, 'Studio')}${tile(R.done >= R.goal, R.done + '/' + R.goal, 'Rolle')}${tile((S.avg || 0) >= S.goal, kSteps(S.avg), 'Schritte Ø')}</button>${rideRow(R)}</div>`;
+  /* 3.50 (Nutzerwunsch 12.12.): Wochenleiste steckt jetzt in dieser Karte – 7 Tage mit Zeichen für Studio (Haken), Rolle (Rad), Mini (Punkt),
+     Baseball (Rand), Kraft-Tag laut Formwerk (Strich). Kacheln/Rolle-Zeile nur mit Formwerk. */
+  function weekCard3(weekW, doneDays, todayIdx, sow, sport) {
+    const a = P().answers || {}, p = plan();
+    const w = FW.configured() && FW.week ? FW.week() : null;
+    const rides = new Set(((w && w.ride && w.ride.days) || []).map(x => x.date || x));
+    if (w && w.ride && w.ride.today) rides.add(E.todayISO());
+    const minis = new Set(miniLog().map(x => x.date));
+    const good = (FW.plan() || {}).strengthDays || [];
+    const days = DAYS.map((d, i) => { const dt = new Date(sow.getTime() + i * 864e5), iso = E.todayISO(dt);
+      const g = good.includes(i) && i >= todayIdx && !doneDays.has(i);
+      const cls = ['kd', i === todayIdx ? 'today' : '', i > todayIdx ? 'fut' : '', sport.has(i) ? 'sport' : '', g ? 'good' : ''].join(' ');
+      const mk = (doneDays.has(i) ? `<i class="m-gym">${I.check}</i>` : '') + (rides.has(iso) ? `<i class="m-ride">${I.bike}</i>` : '') + (minis.has(iso) ? '<i class="m-mini"><em></em></i>' : '');
+      return `<div class="${cls}"><span>${d}</span><b class="num">${dt.getDate()}</b><div class="mk">${mk}</div></div>`; }).join('');
+    const gym = new Set(weekW.map(x => x.date)).size, gg = w ? studioGoal(w) : (+a.days || (p ? p.days.length : 2));
+    const legend = `<div class="kleg"><span><i class="m-gym">${I.check}</i>Studio</span>${w ? `<span><i class="m-ride">${I.bike}</i>Rolle</span>` : ''}${minis.size || (P().settings || {}).mini ? '<span><i class="m-mini"><em></em></i>Mini</span>' : ''}${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}${good.length ? '<span><i class="lg-good"></i>Kraft-Tag</span>' : ''}</div>`;
+    let top = '', ride = '';
+    if (w && !st.active) {
+      const R = w.ride, S = w.steps;
+      const tile = (ok, v, l) => `<div class="${ok ? 'ok' : ''}"><b class="num">${v}</b><span>${l}</span></div>`;
+      top = `<button class="wkfit" data-a="wkSheet" aria-label="Diese Woche: Details und Ziele">${tile(gym >= gg, gym + '/' + gg, 'Studio')}${tile(R.done >= R.goal, R.done + '/' + R.goal, 'Rolle')}${tile((S.avg || 0) >= S.goal, kSteps(S.avg), 'Schritte Ø')}</button>`;
+      ride = rideRow(R);
+    }
+    return `<div class="card wkcard stack"><div class="row between" style="align-items:center"><div class="eyebrow">Diese Woche</div>${w ? `<button class="btn ghost sm" data-a="wkSheet">Ziele</button>` : `<span class="tiny muted num">${gym} von ${gg} Trainings</span>`}</div>
+      ${top}<div class="kdays" aria-label="Diese Woche">${days}</div>${legend}${ride ? `<div class="wkride">${ride}</div>` : ''}</div>`;
   }
   function miniCard() {
     if (st.active || !P() || !plan()) return '';
@@ -504,10 +524,10 @@
     if (m.done) return `<div class="card flat row" style="align-items:center"><div class="grow"><b>Mini heute geschafft</b><div class="small muted">Nächste: ${esc(dayName(m.next))}</div></div><button class="btn ghost sm" data-a="miniUndo">Rückgängig</button></div>`;
     if (!m.due) return `<div class="card flat row" style="align-items:center"><div class="grow"><b>Mini-Einheit</b><div class="small muted">${esc(m.why)}${m.next > E.todayISO() ? ' · nächste: ' + esc(dayName(m.next)) : ''}</div></div><button class="btn sm" data-a="miniForce">Trotzdem jetzt</button></div>`;
     const wk = Object.keys(m.wk).filter(k => m.wk[k][1] > 0).map(k => (k === 'chest' ? 'Brust ' : 'Bizeps ') + Math.round(m.wk[k][0]) + '/' + m.wk[k][1]).join(' · ');
-    return `<div class="card stack" style="gap:10px"><div class="row" style="align-items:center"><div class="grow"><div class="eyebrow">Mini heute · ca. ${m.minutes} Min</div></div><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
-      ${m.items.map(i => `<div style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="small muted">${esc(miniLine(i))}</div><div class="tiny muted">${esc(i.why)}</div></div>`).join('')}
-      <div class="tiny muted">Abwechselnd, ${miniGym() ? '3' : '2'} Wdh. Reserve, zusätzlich zum Studio. Diese Woche: ${esc(wk)} Sätze</div>
-      <button class="btn ${miniGym() ? 'primary' : 'ghost'} sm" data-a="miniGym" aria-pressed="${miniGym()}">${miniGym() ? '✓ Morgen Studio – Brust geschont' + (gymTomorrowAuto() && !(P().mini || {}).gym ? ' (erkannt)' : '') : 'Morgen Studio'}</button>
+    const mg = miniGym(), auto = mg && gymTomorrowAuto() && !(P().mini || {}).gym;
+    return `<div class="card stack minicard"><div class="row" style="align-items:center"><div class="grow"><div class="eyebrow">Mini heute · ca. ${m.minutes} Min</div></div><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
+      <div class="mlist">${m.items.map(i => `<div class="mrow"><div class="grow" style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="tiny muted clamp2">${esc(i.why)}</div></div><div class="mval num"><b>${i.sets} × ${i.reps}</b>${i.kind === 'load' && i.w > 0 ? `<span>${fmt(i.w, 1)} kg</span>` : '<span>Wdh.</span>'}</div></div>`).join('')}</div>
+      <div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Reserve 2 · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>
       <button class="btn primary big" data-a="miniDone">Alles geschafft</button></div>`;
   }
   function miniSave(items) {
@@ -877,30 +897,25 @@
     const name = (a.name || '').trim();
     const dateTxt = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
     const rec = recovery();
-    const week = DAYS.map((d, i) => { const dt = new Date(sow.getTime() + i * 864e5); const good = ((FW.plan() || {}).strengthDays || []).includes(i) && i >= todayIdx && !doneDays.has(i); const cls = [i === todayIdx ? 'today' : '', doneDays.has(i) ? 'done' : '', sport.has(i) ? 'sport' : '', good ? 'good' : ''].join(' ');
-      return `<div class="wd ${cls}"><span>${d}</span><b>${dt.getDate()}</b><i>${doneDays.has(i) ? I.check : sport.has(i) ? '<em></em>' : ''}</i></div>`; }).join('');
     const hero = !st.active && placeMismatch() ? noPlanCard() : st.active ? `<div class="card navy nextcard"><div class="nexttop"><div class="grow stack" style="gap:6px;min-width:0"><div class="eyebrow">Training läuft · ${durTxt((Date.now() - st.active.start) / 1000)}</div><h2 class="xl clamp2">${esc(st.active.name)}</h2><div class="small ink2">${st.active.exercises.reduce((t, e) => t + e.sets.filter(s => s.done).length, 0)} Sätze erledigt</div></div><div class="figtile hero">${figSVG(getEx((st.active.exercises[st.active.cur || 0] || {}).exId), { anim: 2.8 })}</div></div>
         <button class="btn primary big" data-a="resume">${I.play} Weiter trainieren</button></div>`
-      : `<div class="card navy nextcard"><div class="nexttop"><div class="grow stack" style="gap:6px;min-width:0"><div class="eyebrow">${st.homeDay != null ? 'Ausgewählt' : 'Nächste Einheit'} · Woche ${wi.w}/${wi.len}${wi.deload ? ' · Deload' : ''}</div><h2 class="xl clamp2">${esc(day.name)}</h2><div class="small ink2 ell">${esc(dayFocus(day, loc))}</div></div><div class="figtile hero">${figSVG(hx, { anim: 2.8 })}</div></div>
-        ${locs().length > 1 ? `<div class="seg onlight">${['home', 'gym'].map(l => `<button data-a="homeLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}
+      : `<div class="card navy nextcard cmp"><div class="nexttop"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow ell">${st.homeDay != null ? 'Ausgewählt' : 'Nächste Einheit'} · Woche ${wi.w}/${wi.len}${wi.deload ? ' · Deload' : ''}</div><h2 class="lg clamp2">${esc(day.name)}</h2><div class="small ink2 ell">${esc(dayFocus(day, loc))}</div><div class="nmeta num ell">${slots.length} Übungen · ${setsPlan} Sätze · ${estMinutes(day, loc)} min</div></div><div class="figtile hero sm">${figSVG(hx, { anim: 2.8 })}</div></div>
+        ${locs().length > 1 ? `<div class="seg onlight sm">${['home', 'gym'].map(l => `<button data-a="homeLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}
         ${fwBox(di, loc)}
-        <div class="minis"><div><b>${slots.length}</b><span>Übungen</span></div><div><b>${setsPlan}</b><span>Sätze</span></div><div><b>${estMinutes(day, loc)}</b><span>Minuten</span></div></div>
-        <button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button></div>`;
+        <button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button>
+        <div class="nextalt"><button class="btn ghost sm" data-a="dayPick">Andere Einheit</button><button class="btn ghost sm" data-a="freeWorkout">Frei trainieren</button></div></div>`;
     return `<div class="homebar compact"><div class="row" style="align-items:center;gap:8px"><div class="grow" style="min-width:0"><div class="eyebrow ell">${dateTxt}</div><h1 class="ell">Moin${name ? ', ' + esc(name) : ''}</h1></div><button class="iconbtn${weekAsked() ? '' : ' ping'}" data-a="trainer" aria-label="Nachricht an deinen Trainer">${I.user}</button><button class="iconbtn" data-a="tab" data-k="timer" aria-label="Timer">${I.timer}</button><button class="iconbtn" data-a="settings" aria-label="Einstellungen">${I.gear}</button></div></div>
     <div class="stack">
       ${miniTop() ? miniCard() : ''}
       ${!st.active && coachUnseen() ? coachCard() : ''}
-      <div class="weekstrip" aria-label="Diese Woche">${week}</div>
-      ${weekFit(weekW)}
-      ${st.active ? '' : cxReadyCard()}
-      ${st.active || coachUnseen() ? '' : coachCard()}
-      ${sport.size || ((FW.plan() || {}).strengthDays || []).length ? `<div class="legend"><span><i class="lg-done">${I.check}</i>erledigt</span>${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}${((FW.plan() || {}).strengthDays || []).length ? '<span><i class="lg-good"></i>Kraft-Tag</span>' : ''}<span class="grow"></span><span>${weekW.length} von ${+a.days || p.days.length} Trainings</span></div>` : ''}
       ${hero}
       ${miniTop() ? '' : miniCard()}
-      ${st.active ? '' : `<div class="row"><button class="btn grow" data-a="dayPick">Andere Einheit</button><button class="btn grow" data-a="freeWorkout">${I.plus} Freies Training</button></div>`}
+      ${weekCard3(weekW, doneDays, todayIdx, sow, sport)}
+      ${st.active ? '' : cxReadyCard()}
+      ${st.active || coachUnseen() ? '' : coachCard()}
       ${(() => { const h = (checkinDue() ? checkinCard() : '') + homeCards() + bwNudge(); return h ? `<div class="section"><div class="head"><h3>Hinweise</h3></div>${h}</div>` : ''; })()}
-      <div class="tiles3"><div><b>${weeksStreak()}</b><span>Wochen Serie</span></div><div><b>${setsWeek}</b><span>Sätze diese Woche</span></div><div><b>${prsTotal}</b><span>Rekorde</span></div></div>
       ${last ? `<div class="section"><div class="head"><h3>Zuletzt</h3><button class="btn ghost sm" data-a="progGo" data-k="history">Alle</button></div>${workoutRow(last)}</div>` : ''}
+      <div class="tiles3"><div><b>${weeksStreak()}</b><span>Wochen Serie</span></div><div><b>${setsWeek}</b><span>Sätze diese Woche</span></div><div><b>${prsTotal}</b><span>Rekorde</span></div></div>
     </div>`;
   }
   // Körpergewicht kommt aus Formwerk (3.11): neue/geänderte Tageswerte nur ergänzen, nie löschen

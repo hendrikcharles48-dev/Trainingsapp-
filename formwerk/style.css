@@ -282,3 +282,4 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .wkrow { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .wkrow .grow { flex: 1; min-width: 0; }
 .btn.sm { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.wkfoot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
