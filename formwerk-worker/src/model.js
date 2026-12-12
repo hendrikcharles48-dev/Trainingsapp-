@@ -128,12 +128,13 @@ export function recoveryCore(days, date, o = {}) {
     parts.push({ k: 'sleep', label: 'Schlaf', unit: 'h', value: round(d.sleep.total / 3600, 3), base: round(b.need / 3600, 3), score, quality: q == null ? null : round(q), ofNeed: round(durPart * 100) });
   }
   const has = k => parts.some(p => p.k === k);
-  const building = !has('hrv') && !has('rhr');
+  // „Basis wird aufgebaut“ nur, solange wirklich zu wenige Nächte da sind (2.20: kurz nach Mitternacht fehlte nur die heutige Nacht → „28 von 5 Nächten“)
+  const building = !has('hrv') && !has('rhr') && Math.max(b.nHrv, b.nRhr) < REC.minBase;
   let w = Object.assign({}, REC.w);
   if (!has('hrv')) { w = { hrv: 0, rhr: has('rhr') ? 0.5 : 0, sleep: has('rhr') ? 0.5 : 1 }; }
   if (!has('sleep')) { const t = w.hrv + w.rhr; if (t) { w.hrv /= t; w.rhr /= t; } w.sleep = 0; }
   const wsum = parts.reduce((s, p) => s + w[p.k], 0);
-  const score = building || !wsum ? null : Math.round(parts.reduce((s, p) => s + w[p.k] * p.score, 0) / wsum);
+  const score = building || (!has('hrv') && !has('rhr')) || !wsum ? null : Math.round(parts.reduce((s, p) => s + w[p.k] * p.score, 0) / wsum);
   for (const p of parts) { p.weight = Math.round(w[p.k] / (wsum || 1) * 100); p.score = Math.round(p.score); }
   const nBase = Math.max(b.nHrv, b.nRhr);
   return {
