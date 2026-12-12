@@ -1270,7 +1270,8 @@
       if (got[m] >= T[m]) { skipped.push(m + ': Wochenziel erreicht'); continue; }
       if (ySets[m] >= 6) { skipped.push(m + ': gestern viel Studio'); continue; }
       if (g && (sore[g] || 0) >= 2) { skipped.push(m + ': Muskelkater'); continue; }
-      const room = Math.max(1, Math.min(base, Math.round(T[m] - got[m])));
+      let room = Math.max(1, Math.min(base, Math.round(T[m] - got[m])));
+      if (ctx.light && m === 'chest') room = Math.min(room, 2); // Studio morgen: Brust schonen (2 Sätze, Reserve 3)
       let ex = null, reps = null, w = 0, why = '';
       if (m === 'chest') {
         const chain = allExercises(profile).filter(e => e.grp === 'push' && e.pat === 'hpush' && available(e, eq)).sort((a, b) => a.rank - b.rank);
@@ -1301,7 +1302,8 @@
       }
       if (!ex) continue;
       if ((ex.inj || []).some(t => pain.has(t))) { skipped.push(m + ': Schmerz'); continue; }
-      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w, kind: ex.kind, why });
+      const lt = !!ctx.light && m === 'chest'; if (lt) { reps = Math.max(1, reps - 1); why = 'Schonend vor dem Studio: Reserve 3'; }
+      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w, kind: ex.kind, why, rir: lt ? 3 : 2 });
     }
     out.wk = {}; for (const m of cfg.muscles) out.wk[m] = [Math.round(got[m] * 10) / 10, T[m]];
     if (!items.length) { out.why = skipped.length ? 'Heute nichts zu tun (' + skipped.join(' · ') + ')' : 'Heute nichts zu tun'; return out; }

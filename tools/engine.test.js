@@ -227,6 +227,8 @@ t('Mini-Einheit: Brust + Bizeps, Rhythmus, Erholung, Wochenziel, Steigerung (3.4
   assert.ok(a.due, 'fällig'); assert.deepEqual(a.muscles, ['chest', 'biceps']); assert.equal(a.items[0].sets, 2, 'erste Einheiten 2 Sätze'); assert.ok(a.items[1].reps > 0 && a.items[1].w >= 0);
   assert.ok(['pushup', 'decline-pushup'].includes(a.items[0].exId), 'Start-Variante'); assert.ok(a.minutes <= 10);
   assert.ok(a.items[1].exId === 'db-curl' || a.items[1].exId === 'incline-curl', 'erst klassischer Curl');
+  const lg = E.miniPlan(pr(), { today, light: true }); const ch = lg.items.find(i => i.m === 'chest'), bl = lg.items.find(i => i.m === 'biceps');
+  assert.ok(ch && ch.rir === 3 && ch.sets <= 2 && ch.reps <= a.items.find(i => i.m === 'chest').reps, 'Morgen Studio: Brust Reserve 3, höchstens 2 Sätze'); assert.ok(!bl || bl.rir === 2, 'Bizeps unverändert');
   const b = E.miniPlan(pr(), { today, minis: [mini(today, 'pushup', 15, 2)] }); assert.ok(b.done && !b.due, 'heute schon gemacht');
   const c = E.miniPlan(pr(), { today, minis: [mini(add(-1), 'pushup', 15, 2)] }); assert.ok(!c.due && c.next === add(1), 'jeden zweiten Tag');
   assert.ok(E.miniPlan(pr(), { today, minis: [mini(add(-1), 'pushup', 15, 2)], force: true }).due, 'trotzdem jetzt');
