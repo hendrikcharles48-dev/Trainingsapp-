@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.17.0';
+export const WORKER_VERSION = '2.18.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -85,8 +85,8 @@ export default {
     }
     // Geldwerk-Erinnerungen (2.12): einmal am Tag um 8 Uhr, unabhängig vom Garmin-Abruf
     if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/gw', { method: 'POST' }).catch(() => {}));
-    // Mini-Einheit (2.17): kurze Morgen-Mitteilung, wenn Satzwerk sie als fällig gemeldet hat
-    if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
+    // Mini-Einheit (2.17/2.18): alle 30 min prüfen, ob die vom Nutzer gewählte Erinnerungszeit erreicht ist
+    if (event.cron === '0,30 * * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
     ctx.waitUntil(store(env).fetch('https://store/internal/refresh', { method: 'POST' }).catch(() => {}));
   }
 };
@@ -304,13 +304,19 @@ export class FormwerkStore {
   async putMini(b) {
     const cut = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
     const due = /^\d{4}-\d{2}-\d{2}$/.test(b && b.due || '') ? b.due : '';
-    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), due, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(b && b.time || '') ? b.time : '07:00';
+    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), due, time, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
     await this.st.put('mini', m);
     return { ok: true, mini: m };
   }
-  async miniDaily() {
+  async miniDaily(at) {
     const today = this.today(); const m = await this.st.get('mini');
     if (!m || !m.on || !m.remind || !m.due || m.due > today) return { ok: true, sent: 0, why: 'nicht fällig' };
+    // Erinnerungszeit (lokal, Standard 7 Uhr): ab dieser Zeit, aber höchstens 4 Stunden danach
+    const nowMin = at != null ? at : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: this.tz(), hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value])); return +p.hour * 60 + +p.minute; })();
+    const want = String(m.time || '07:00').split(':').reduce((h, x) => h * 60 + +x);
+    if (nowMin < want) return { ok: true, sent: 0, why: 'noch zu früh' };
+    if (nowMin >= want + 240) return { ok: true, sent: 0, why: 'zu spät' };
     const last = await this.st.get('mini:sent');
     if (last && last >= addDays(today, -1)) return { ok: true, sent: 0, why: 'gestern/heute schon' };
     if (!(await this.st.get('push:sub'))) return { ok: true, sent: 0, why: 'kein Abo' };
