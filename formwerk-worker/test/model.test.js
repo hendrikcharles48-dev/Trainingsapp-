@@ -459,7 +459,7 @@ await t('Mini-Einheit (2.17): /v1/mini, Mitteilung um 8 Uhr nur wenn fällig, h�
   try {
     const td = doObj.today();
     const put = b => call('/v1/mini', { method: 'PUT', body: JSON.stringify(b) }).then(r => r.json());
-    const daily = () => doObj.miniDaily();
+    const daily = () => doObj.miniDaily(7 * 60 + 15);
     assert.equal((await daily()).sent, 0, 'nichts gemeldet');
     const r = await put({ on: true, remind: true, due: td, title: 'Mini-Einheit heute', body: 'Brust + Bizeps · ca. 6 Min' + '\u0007x'.repeat(200) });
     assert.ok(r.ok && r.mini.due === td && r.mini.body.length <= 120 && !/\u0007/.test(r.mini.title + r.mini.body));
@@ -467,6 +467,9 @@ await t('Mini-Einheit (2.17): /v1/mini, Mitteilung um 8 Uhr nur wenn fällig, h�
     await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/mini' } }) });
     assert.equal((await put({ on: true, remind: false, due: td})).mini.remind, false); assert.equal((await daily()).sent, 0, 'Erinnerung aus');
     assert.equal((await put({ on: false, remind: true, due: td })).mini.remind, false, 'aus = keine Erinnerung');
+    assert.equal((await put({ on: true, remind: true, due: td, time: '09:30' })).mini.time, '09:30'); assert.equal((await daily()).why, 'noch zu früh', 'vor der gewählten Zeit');
+    assert.equal((await put({ on: true, remind: true, due: td, time: 'xx' })).mini.time, '07:00');
+    assert.equal((await put({ on: true, remind: true, due: td, time: '02:00' })).mini.time, '02:00'); assert.equal((await daily()).why, 'zu spät');
     await put({ on: true, remind: true, due: addDays(td, 1) }); assert.equal((await daily()).sent, 0, 'erst morgen fällig');
     // heute schon eine Einheit → keine Erinnerung
     await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [{ id: 'g1', date: td, end: Date.now(), name: 'Studio', exercises: [{ id: 'x', name: 'x', muscles: { primary: ['chest'], secondary: [] }, sets: [{ reps: 8, kg: 50 }] }] }] }) });
