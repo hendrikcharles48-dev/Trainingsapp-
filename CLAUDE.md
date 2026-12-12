@@ -110,6 +110,10 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   Keine Schriftwahl mehr (`settings.font` wird ignoriert).
 - Formen: Karten 22–30 px Rundung, Knöpfe 20 px, Hauptknopf 58 px Eisblau mit dunkler Schrift.
 - Figuren nur per CSS gefärbt (`figures.js` unverändert) und immer in eigener Kachel (`.figtile`, `.thumb`, `.tile`, Navy).
+  3.52 (Nutzerwunsch 13.12.: Figuren professioneller): Körper aus verjüngten Gliedern (Oberschenkel > Unterschenkel, Oberarm > Unterarm, Brustkorb, Becken, Hals),
+  trainierte Hauptmuskeln (`ex.prim`) eisblau (`.fmus/.fmusf/.fmusb`), Geräte stahlgrau (`.fp/.fp2`); Bildausschnitt je Übung (`fitBox`: alle Bilder + Geräte, quadratisch,
+  Boden unten, flache Haltungen etwas mittiger); kurzer Halt an jedem Umkehrpunkt der Animation; Boden-Grenze in `joints()` (nichts sinkt in den Boden).
+  `tools/figcheck.js` prüft auch den Boden und zeigt im `--sheet` mindestens 3 Bilder je Übung (Start, Mitte, Ende) – bei Figur-Änderungen alle 250 ansehen.
 - Stepper (`.mini`): eine Pille, −/+ fest 30 px (`flex:0 0 30px`), Zahl `flex:1; min-width:0` – nie überlappend (102,5 geprüft).
   Lange Namen mit „…“ kürzen (`.ell`, `.clamp2`). Jede Ansicht bei 390 und 375 px prüfen.
 - Aufgeräumt (3.8): Zusammengehöriges an einem Ort. Heute: Hinweise gebündelt (Check-in, Backup, Ziel, Deload, Baseball,
