@@ -31,6 +31,7 @@
     }).filter(e => e.sets.length);
     const end = w.ts || Date.parse(w.date + 'T18:00:00');
     const p = { id: String(w.id), date: w.date, start: w.dur > 0 && w.dur <= 5 * 3600 ? end - w.dur * 1000 : null, end, name: w.name || '', source: 'satzwerk', exercises };
+    if (w.mini) p.mini = 1; // 3.48: Mini-Einheit – zählt für die Ermüdung, nicht als Trainingstag
     p.sig = hash(JSON.stringify(p));
     return p;
   }
@@ -200,6 +201,8 @@
     weekPrefill() { const d = this.today(); return (d && d.prefill && d.prefill.week) || null; },
     signals() { const d = this.today(); return (d && d.signals) || null; },
     fetchReadiness, liveEnable, liveDisable, live,
+    // 3.48 / Worker 2.17: Mini-Einheit – Stand für die Morgen-Mitteilung
+    miniSync(body) { if (!cfg()) return; api('/v1/mini', { method: 'PUT', body, timeout: 8000 }).catch(() => { }); },
     // 3.37: Nachrichten an den Trainer (Worker 2.15) und kurzer Morgen-Check direkt aus Satzwerk
     async inbox() { try { const j = await api('/v1/inbox'); return (j && j.items) || []; } catch (e) { return null; } },
     async inboxSend(text) { return api('/v1/inbox', { method: 'POST', body: { text } }); },

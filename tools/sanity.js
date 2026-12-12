@@ -42,6 +42,31 @@ function runAll(max) {
       localStorage.setItem('satzwerk.formwerkReady', JSON.stringify({ t: Date.now(), data: rd }));
       const ctx = `${pl.name} · ${pl.days[di].name} · ${loc}${freq === 1 ? ' · 1×/Woche' : ''} · ${color}${pain.length ? ' · Schmerz ' + pain.map(p => p[0] + p[1]).join('+') : ''}${Object.keys(sore).length ? ' · Kater ' + Object.keys(sore).join('+') : ''}${Object.keys(ex).length ? ' · ' + Object.keys(ex).join('+') : ''} · Zeit ${['knapp', 'normal', 'viel', 'Minimum'][ti]}`;
       let X; try { X = S.startCalc({ d: di, l: loc, ti, acc: null, sg: null }); } catch (e) { bad('Programmfehler', ctx, e.message); continue; }
+      // 3.48 (Nutzerwunsch 12.12.): Mini-Einheit (Brust + Bizeps, jeden 2. Tag, zusätzlich zum Studio) – feste Regeln
+      { const prM = Object.assign({}, pr, { settings: Object.assign({}, pr.settings, { mini: { on: true } }) }); const yd = E.todayISO(new Date(Date.now() - 864e5));
+        const press = E.allExercises(prM).find(e => e.pat === 'hpush' && e.kind === 'load' && e.prim.includes('chest'));
+        const mp = (extra) => E.miniPlan(prM, Object.assign({ today, workouts: [], minis: [], plan: pl, ready: rd, hist: () => [], force: false, eff: false }, extra)); let M; try { M = mp({}); } catch (e) { bad('Programmfehler (Mini)', ctx, e.message); M = null; }
+        if (M) { cov.mini = (cov.mini || 0) + (M.items.length ? 1 : 0); cov.mini0 = (cov.mini0 || 0) + (M.items.length ? 0 : 1);
+          if ((color === 'red') && (M.due || M.items.length)) bad('Mini trotz roter Erholung', ctx, M.items.map(i => i.name).join('+'));
+          if (rd.sick && (M.due || M.items.length)) bad('Mini trotz Krankheit', ctx, '');
+          for (const it of M.items) {
+            const e2 = getEx(it.exId); const gg = it.m === 'chest' ? 'brust' : 'bizeps';
+            if (!['chest', 'biceps'].includes(it.m)) bad('Mini: Muskel nicht Brust/Bizeps', ctx, it.m);
+            if (!e2) { bad('Mini: Übung fehlt', ctx, it.exId); continue; }
+            if (!(it.sets >= 1 && it.sets <= 4) || !(it.reps >= 1 && it.reps <= 60)) bad('Mini: Sätze/Wdh. unplausibel', ctx, it.name + ' ' + it.sets + '×' + it.reps);
+            if ((rd.sore[gg] || 0) >= 2) bad('Mini trotz Muskelkater am Muskel', ctx, it.name);
+            if (pain.some(([k]) => (e2.inj || []).includes(PAIN[k]))) bad('Mini: Übung belastet die schmerzende Stelle', ctx, it.name + ' · ' + pain.map(p => p[0]).join('+'));
+            if (it.m === 'chest' && e2.pat !== 'hpush') bad('Mini: Brust-Übung ohne Druck-Bewegung', ctx, it.name);
+            if (it.m === 'biceps' && !e2.prim.includes('biceps')) bad('Mini: Bizeps-Übung ohne Bizeps', ctx, it.name);
+            const [got, tgt] = M.wk[it.m] || [0, 0]; if (got + it.sets > tgt + 1.01) bad('Mini überschreitet das Wochenziel', ctx, it.m + ' ' + got + '+' + it.sets + ' > ' + tgt);
+          }
+          if (mp({ minis: [{ date: today, exercises: [] }] }).due) bad('Mini am selben Tag doppelt', ctx, '');
+          if (mp({ minis: [{ date: yd, exercises: [] }] }).due) bad('Mini an zwei Tagen hintereinander', ctx, '');
+          if (press) { const heavy = [{ date: yd, exercises: [{ exId: press.id, sets: Array.from({ length: 8 }, () => ({ w: 60, reps: 8, done: true })) }] }];
+            const MY = mp({ workouts: heavy }); if (MY.items.some(i => i.m === 'chest')) bad('Mini: Brust trotz viel Studio-Brust gestern', ctx, press.name);
+            const MT = mp({ workouts: [{ date: today, exercises: [] }] }); if (MT.due) bad('Mini am Studio-Tag', ctx, ''); }
+        }
+      }
       // 3.41 (Nutzerwunsch 10.12.): nach langer Pause ruhig starten – keine Zusatz-Sätze/-Übungen fürs Volumen (Schulterschutz bei Baseball darf bleiben)
       if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
@@ -156,7 +181,7 @@ function runAll(max) {
   const by = {}; for (const v of R.out) (by[v.rule] = by[v.rule] || []).push(v);
   for (const e of errs) (by['Programmfehler (Seite)'] = by['Programmfehler (Seite)'] || []).push({ ctx: '', msg: e });
   const rules = Object.keys(by);
-  console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} (Zeit knapp ${R.cov.tq || 0}) · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain}`);
+  console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} (Zeit knapp ${R.cov.tq || 0}) · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain} · Mini ${R.cov.mini || 0} (ausgelassen ${R.cov.mini0 || 0})`);
   for (const r of rules) { console.log(`\n✗ ${r}: ${by[r].length}×`); for (const v of by[r].slice(0, 4)) console.log(`   ${v.ctx}${v.msg ? ' → ' + v.msg : ''}`); if (by[r].length > 4) console.log(`   … und ${by[r].length - 4} weitere`); }
   const wb = {}; for (const v of R.warn) (wb[v.rule] = wb[v.rule] || new Set()).add(v.ctx + (v.msg ? ' → ' + v.msg : ''));
   for (const r in wb) { const L = [...wb[r]]; console.log(`\nHinweis – ${r}: ${L.length}×`); for (const v of L.slice(0, 3)) console.log('   ' + v); }

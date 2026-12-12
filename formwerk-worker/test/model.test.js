@@ -439,5 +439,49 @@ await t('Schlaf (2.16): eine kurze Nacht → voll mit Hinweis, mehrere oder sehr
   assert.equal(R(70, 1).level, 'light'); assert.equal(R(55, 0).level, 'light'); assert.equal(R(90, 2).level, 'full');
 });
 
+await t('Mini-Einheit (2.17): zählt nicht als Krafttag/Wochenziel/Wiedereinstieg, bleibt in der Muskel-Ermüdung', () => {
+  const mini = { id: 'mini-1', date: today, end: Date.now(), mini: 1, exercises: [{ id: 'pushup', name: 'Liegestütz', muscles: { primary: ['chest'], secondary: [] }, sets: [{ reps: 15, rir: 2 }, { reps: 15, rir: 2 }] }] };
+  const r = recommend({ date: today, rec: { color: 'green', hasData: true }, muscles: fresh, sessions: [mini], now: Date.now() });
+  assert.notEqual(r.level, 'done', 'Mini beendet den Tag nicht'); assert.equal(r.week.done, 0, 'Mini zählt nicht zum Wochenziel');
+  const gym = recommend({ date: today, rec: { color: 'green', hasData: true }, muscles: fresh, sessions: [Object.assign({}, mini, { mini: undefined })], now: Date.now() });
+  assert.equal(gym.level, 'done'); assert.equal(gym.week.done, 1);
+  // Wiedereinstieg: 12 Tage kein Studio, aber gestern eine Mini → trotzdem Wiedereinstieg
+  const old = [{ date: addDays(today, -12), end: 1 }, Object.assign({}, mini, { date: addDays(today, -1) })];
+  const L = applyLife({ level: 'full', title: 'Kraft voll', text: '', notes: [], good: [] }, { today, ck: null, allStrength: old, watchStrength: [], rec: {} });
+  assert.equal(L.title, 'Wiedereinstieg');
+  // Ermüdung: die Mini-Sätze belasten die Brust
+  const m0 = muscleFatigue([], [], Date.now(), null), m1 = muscleFatigue([Object.assign({}, mini, { end: Date.now() - 3600e3 })], [], Date.now(), null);
+  assert.ok(m1.find(m => m.k === 'vorn').pct !== m0.find(m => m.k === 'vorn').pct || m1.some((m, i) => m.pct !== m0[i].pct), 'Ermüdung berücksichtigt Mini');
+});
+await t('Mini-Einheit (2.17): /v1/mini, Mitteilung um 8 Uhr nur wenn fällig, höchstens jeden 2. Tag, nie nach heutiger Einheit', async () => {
+  const sent = []; const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith('https://push.example/mini')) { sent.push(String(u)); return new Response(null, { status: 201 }); } return realFetch(u, o); };
+  try {
+    const td = doObj.today();
+    const put = b => call('/v1/mini', { method: 'PUT', body: JSON.stringify(b) }).then(r => r.json());
+    const daily = () => doObj.miniDaily();
+    assert.equal((await daily()).sent, 0, 'nichts gemeldet');
+    const r = await put({ on: true, remind: true, due: td, title: 'Mini-Einheit heute', body: 'Brust + Bizeps · ca. 6 Min' + '\u0007x'.repeat(200) });
+    assert.ok(r.ok && r.mini.due === td && r.mini.body.length <= 120 && !/\u0007/.test(r.mini.title + r.mini.body));
+    assert.equal((await daily()).why, 'kein Abo');
+    await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/mini' } }) });
+    assert.equal((await put({ on: true, remind: false, due: td})).mini.remind, false); assert.equal((await daily()).sent, 0, 'Erinnerung aus');
+    assert.equal((await put({ on: false, remind: true, due: td })).mini.remind, false, 'aus = keine Erinnerung');
+    await put({ on: true, remind: true, due: addDays(td, 1) }); assert.equal((await daily()).sent, 0, 'erst morgen fällig');
+    // heute schon eine Einheit → keine Erinnerung
+    await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [{ id: 'g1', date: td, end: Date.now(), name: 'Studio', exercises: [{ id: 'x', name: 'x', muscles: { primary: ['chest'], secondary: [] }, sets: [{ reps: 8, kg: 50 }] }] }] }) });
+    await put({ on: true, remind: true, due: td, title: 'Mini-Einheit heute', body: 'Brust + Bizeps' }); assert.equal((await daily()).why, 'heute schon Einheit');
+    await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [], deleted: ['g1'] }) });
+    const ok = await daily(); assert.equal(ok.sent, 1); assert.equal(sent.length, 1);
+    const live = await doObj.st.get('live'); assert.equal(live.title, 'Mini-Einheit heute');
+    assert.equal((await daily()).sent, 0, 'nicht doppelt am selben Tag');
+    await doObj.st.put('mini:sent', addDays(td, -1)); assert.equal((await daily()).sent, 0, 'höchstens jeden zweiten Tag');
+    await doObj.st.put('mini:sent', addDays(td, -2)); assert.equal((await daily()).sent, 1);
+    // Mini-Sitzung bleibt als mini markiert
+    await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [{ id: 'm9', date: addDays(td, -1), end: Date.now(), name: 'Mini', mini: 1, exercises: [{ id: 'p', name: 'Liegestütz', muscles: { primary: ['chest'], secondary: [] }, sets: [{ reps: 12, rir: 2 }] }] }] }) });
+    const ss = (await (await call('/v1/sessions?days=5')).json()).sessions; assert.equal(ss.find(x => x.id === 'm9').mini, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
