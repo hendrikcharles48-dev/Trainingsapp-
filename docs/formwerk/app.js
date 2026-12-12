@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.15.0';
+  const VERSION = '1.16.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -122,12 +122,13 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${weekCard(d)}${weightNudge(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${weightNudge(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
     const w = d.week; if (!w) return '';
     const R = w.ride, S = w.steps, K = w.strength;
+    const ins = d.body && d.body.insights && d.body.insights.strengthDays; const days = ins && ins.days && ins.days.length ? ins.days.join(' · ') : '';
     const ok = (a, b) => a >= b ? ' done' : '';
     const k = v => v == null ? '–' : v >= 10000 ? (v / 1000).toFixed(0) + 'k' : (v / 1000).toFixed(1).replace('.', ',') + 'k';
     let row = '';
@@ -136,7 +137,7 @@
     else if (R.done < R.goal) row = `<div class="wkrow"><div class="grow"><b>Rolle: heute Pause</b><div class="tiny muted">Jeden zweiten Tag reicht – noch ${R.goal - R.done} diese Woche</div></div><button class="btn ghost sm" data-a="rideOn">Doch gefahren</button></div>`;
     return `<div class="card"><div class="ctitle"><h3>Diese Woche</h3><span class="aside">${w.mini && w.mini.done ? '+ ' + w.mini.done + ' Mini' : ''}</span></div>
       <div class="wk3"><div class="${ok(K.done, K.goal)}"><b class="num">${K.done}/${K.goal}</b><span>Studio</span></div><div class="${ok(R.done, R.goal)}"><b class="num">${R.done}/${R.goal}</b><span>Rolle</span></div><div class="${ok(S.avg || 0, S.goal)}"><b class="num">${k(S.avg)}</b><span>Schritte Ø</span></div></div>
-      ${row}<div class="tiny muted" style="margin-top:8px">Schritte: Schnitt der letzten 7 Tage, Ziel ${fmt(S.goal)}${S.today != null ? ' · heute bisher ' + fmt(S.today) : ''}. Rolle zählt automatisch, wenn die Uhr eine Radfahrt aufzeichnet.</div></div>`;
+      ${row}<div class="wkfoot tiny muted">${S.today != null ? 'Heute ' + fmt(S.today) + ' Schritte · ' : ''}Ziel Ø ${fmt(S.goal)}${days ? ' · gute Kraft-Tage ' + esc(days) : ''}</div></div>`;
   }
   function ringCard(d) {
     const r = d.recovery, v = d.vitals;
@@ -192,7 +193,7 @@
       ${good.length ? `<div class="pills"><span class="pl">Gut</span>${good.map(g => `<span class="pill">${esc(g)}</span>`).join('')}</div>` : ''}
       ${avoid.length ? `<div class="pills"><span class="pl">Schonen</span>${avoid.map(g => `<span class="pill dim">${esc(g)}</span>`).join('')}</div>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-      <div class="weekdots"><div class="dots">${dots}</div><span>${w.done} von ${w.goal} diese Woche${days ? ' · gute Tage ' + esc(days) : ''}</span></div></div>`;
+      ${d.week ? '' : `<div class="weekdots"><div class="dots">${dots}</div><span>${w.done} von ${w.goal} diese Woche${days ? ' · gute Tage ' + esc(days) : ''}</span></div>`}</div>`;
   }
 
   function muscleCard(d) {
@@ -242,7 +243,8 @@
   function signalCard(d) {
     const g = d.signals; if (!g) return '';
     let h = '';
-    if (g.stress && g.stress.flag) h += `<div class="banner bad"><div><b>Stresszeichen heute.</b> ${esc(g.stress.reasons.join(' · '))}. Locker bleiben, viel trinken, früh schlafen – fühlst du dich krank, ganz Pause. Keine Diagnose.</div></div>`;
+    const inRec = ((d.recommendation || {}).notes || []).slice(0, 2).some(n => /Stress/i.test(n));
+    if (g.stress && g.stress.flag && !inRec) h += `<div class="banner bad"><div><b>Stresszeichen heute.</b> ${esc(g.stress.reasons.join(' · '))}. Locker bleiben, viel trinken, früh schlafen – fühlst du dich krank, ganz Pause. Keine Diagnose.</div></div>`;
     if (g.deload && g.deload.suggest) h += `<div class="banner warn"><div><b>Leichtere Woche empfohlen.</b> ${esc(g.deload.reasons.join(' · '))}. In Satzwerk erscheint der Vorschlag für eine Deload-Woche.</div></div>`;
     return h;
   }
@@ -266,7 +268,7 @@
     const tog = (k, x, l) => `<button class="ckchip ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`} style="flex:1;min-height:44px"><b class="ell">${bbLabel(x, l)}</b><span>${x.on ? 'ja' : '–'}</span></button>`;
     const bbRow = `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
     const bbQ = b.askBaseball ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
-    if (!c) return `<div class="card"><div class="ctitle"><h3>Wie fühlt sich dein Körper an?</h3><span class="aside">10 Sekunden</span></div>
+    if (!c) return `<div class="card"><div class="ctitle"><h3>Morgen-Check</h3><span class="aside">10 Sekunden</span></div>
       <div style="display:flex;gap:8px"><button class="btn" data-a="ckOk" style="flex:1">Alles gut</button><button class="btn primary" data-a="ckOpen" style="flex:1;min-height:52px;font-size:16px">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
     const sore = Object.entries(c.sore || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
     const pain = Object.entries(c.pain || {}).map(([k, v]) => painLabel(k) + (v >= 2 ? ' (stark)' : ' (leicht)'));
