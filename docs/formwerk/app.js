@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.14.0';
+  const VERSION = '1.15.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -122,7 +122,21 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${weightNudge(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${weekCard(d)}${weightNudge(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+  }
+  // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
+  function weekCard(d) {
+    const w = d.week; if (!w) return '';
+    const R = w.ride, S = w.steps, K = w.strength;
+    const ok = (a, b) => a >= b ? ' done' : '';
+    const k = v => v == null ? '–' : v >= 10000 ? (v / 1000).toFixed(0) + 'k' : (v / 1000).toFixed(1).replace('.', ',') + 'k';
+    let row = '';
+    if (R.today) row = `<div class="wkrow"><div class="grow"><b>Rolle heute erledigt</b><div class="tiny muted">${R.today.min ? R.today.min + ' min · ' : ''}${R.today.src === 'garmin' ? 'von der Uhr' : 'von Hand abgehakt'}</div></div>${R.today.src === 'hand' ? '<button class="btn ghost sm" data-a="rideOff">Rückgängig</button>' : ''}</div>`;
+    else if (R.due) row = `<div class="wkrow"><div class="grow"><b>Rolle heute dran</b><div class="tiny muted">30–45 min locker – du kannst dich noch unterhalten</div></div><button class="btn sm" data-a="rideOn">Gefahren</button></div>`;
+    else if (R.done < R.goal) row = `<div class="wkrow"><div class="grow"><b>Rolle: heute Pause</b><div class="tiny muted">Jeden zweiten Tag reicht – noch ${R.goal - R.done} diese Woche</div></div><button class="btn ghost sm" data-a="rideOn">Doch gefahren</button></div>`;
+    return `<div class="card"><div class="ctitle"><h3>Diese Woche</h3><span class="aside">${w.mini && w.mini.done ? '+ ' + w.mini.done + ' Mini' : ''}</span></div>
+      <div class="wk3"><div class="${ok(K.done, K.goal)}"><b class="num">${K.done}/${K.goal}</b><span>Studio</span></div><div class="${ok(R.done, R.goal)}"><b class="num">${R.done}/${R.goal}</b><span>Rolle</span></div><div class="${ok(S.avg || 0, S.goal)}"><b class="num">${k(S.avg)}</b><span>Schritte Ø</span></div></div>
+      ${row}<div class="tiny muted" style="margin-top:8px">Schritte: Schnitt der letzten 7 Tage, Ziel ${fmt(S.goal)}${S.today != null ? ' · heute bisher ' + fmt(S.today) : ''}. Rolle zählt automatisch, wenn die Uhr eine Radfahrt aufzeichnet.</div></div>`;
   }
   function ringCard(d) {
     const r = d.recovery, v = d.vitals;
@@ -393,7 +407,11 @@
             <select class="field" data-ch="sportTime" data-d="${d}" data-f="dur" aria-label="Dauer ${DAYS[d]}">${[60, 90, 120, 150, 180, 240].map(m => `<option value="${m}" ${m === t.dur ? 'selected' : ''}>${m % 60 ? Math.floor(m / 60) + ',5' : m / 60} h</option>`).join('')}</select></div>`; }).join('')}
         <div class="tiny muted" style="margin-top:6px">${s.sportDays.length ? 'Diese Zeiten zählen automatisch. Gehst du nicht hin: auf „Heute“ den Schalter „Heute Baseball“ abwählen (oder am Morgen danach „Gestern Baseball“).' : 'Keine festen Zeiten: Wenn du spielst, auf „Heute“ einfach „Heute Baseball“ oder „Gestern Baseball“ antippen.'}</div></div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
-        <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div></div>
+        <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><div><div style="font-weight:600">Rolle pro Woche</div><div class="tiny muted">30–45 min locker, jeden zweiten Tag</div></div>
+        <div class="stepper"><button data-a="rgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.rideGoal || 3}</b><button data-a="rgw" data-d="1" aria-label="Mehr">+</button></div></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><div><div style="font-weight:600">Schritte pro Tag</div><div class="tiny muted">Ziel für den Wochenschnitt</div></div>
+        <div class="stepper"><button data-a="sgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${fmt(s.stepGoal || 7500)}</b><button data-a="sgw" data-d="1" aria-label="Mehr">+</button></div></div></div>
       <div class="eyebrow sethead">Verstehen</div>
       <div class="list"><button class="li" data-a="explain"><div class="grow"><b>So rechnet Formwerk</b><div class="small muted">Erholung, Belastung, Muskeln, Empfehlung</div></div><span class="chev">${I.chev}</span></button></div>
       <div class="eyebrow sethead">Verbindung</div>
@@ -502,6 +520,10 @@
       st.sel[id] = st.sel[id] === i ? null : i; const top = window.scrollY; render(); window.scrollTo(0, top);
     },
     async sport(t) { const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, st.data && st.data.settings); const k = +t.dataset.k; const sd = s.sportDays.includes(k) ? s.sportDays.filter(x => x !== k) : s.sportDays.concat(k).sort(); await saveSettings({ sportDays: sd }); },
+    async rideOn() { await rideSet(true); },
+    async rideOff() { await rideSet(false); },
+    async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
+    async sgw(t) { const s = Object.assign({ stepGoal: 7500 }, st.data && st.data.settings); await saveSettings({ stepGoal: Math.min(20000, Math.max(3000, (s.stepGoal || 7500) + 500 * t.dataset.d)) }); },
     async spw(t) { const s = Object.assign({ strengthPerWeek: 2 }, st.data && st.data.settings); const v = Math.min(6, Math.max(1, s.strengthPerWeek + +t.dataset.d)); await saveSettings({ strengthPerWeek: v }); },
     async refetch() { if (!confirm('Garmin-Daten der letzten 120 Tage neu laden? Das dauert etwa 20 Sekunden.')) return; toast('Lade Garmin-Daten neu …', 4000); try { await api('/v1/refetch', { method: 'POST', timeout: 60000 }); await load(false); toast('Neu geladen'); } catch (e) { toast(e.message, 4000); } },
     openTest() { window.open(base() + '/', '_blank'); },
@@ -518,6 +540,10 @@
       catch (e) { st.cfg = prev; err.textContent = e.status === 401 ? 'Passwort falsch.' : e.message; }
     }
   };
+  async function rideSet(on) {
+    try { const r = await api('/v1/ride', { method: 'POST', body: { on } }); if (st.data && r.week) { st.data.week = r.week; LS.set('summary', st.data); } render(); toast(on ? 'Rolle abgehakt' : 'Zurückgenommen', 2500); }
+    catch (e) { toast(e.message, 3500); }
+  }
   async function saveSettings(patch) {
     try { const s = await api('/v1/settings', { method: 'PUT', body: patch }); if (st.data) { st.data.settings = s; LS.set('summary', st.data); } render(); load(true); }
     catch (e) { toast(e.message, 3500); }

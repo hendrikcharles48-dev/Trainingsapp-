@@ -272,3 +272,13 @@ html.sheet-open, html.sheet-open body { overflow: hidden; }
 .ckfeel button { min-height: 44px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); font: inherit; font-weight: 700; }
 .ckfeel button[aria-pressed="true"] { background: var(--navy); border-color: var(--accent); }
 .ckchip.ckflag[aria-pressed="true"] { border-color: var(--accent); background: var(--navy); }
+
+/* Diese Woche (1.15) */
+.wk3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.wk3 div { background: var(--navy); border-radius: 18px; padding: 10px 10px; min-width: 0; border: 1px solid transparent; }
+.wk3 div.done { border-color: var(--highlight); }
+.wk3 b { display: block; font-size: 22px; font-weight: 900; letter-spacing: -.03em; }
+.wk3 span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wkrow { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.wkrow .grow { flex: 1; min-width: 0; }
+.btn.sm { min-height: 44px; padding: 0 16px; font-size: 15px; }

@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.48.4';
+  const APP_VERSION = '3.49.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -481,6 +481,23 @@
   const miniGym = () => { const p = P(); if (!p) return false; const g = p.mini && p.mini.gym, t = E.todayISO(); if (g === t) return true; if (g === 'off:' + t) return false; return gymTomorrowAuto(); };
   const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long' });
   const miniLine = i => i.sets + ' × ' + i.reps + ' Wdh.' + (i.kind === 'load' && i.w > 0 ? ' · ' + fmt(i.w, 1) + ' kg' : '');
+  /* Diese Woche (3.49 / Worker 2.19, Nutzerwunsch 12.12.): Studio · Rolle · Schritte auf einen Blick, direkt unter der Wochenleiste.
+     Studio zählt Satzwerk selbst (Tage), Rolle und Schritte kommen aus Formwerk (Garmin; Rolle notfalls von Hand). */
+  const kSteps = v => v == null ? '–' : v >= 10000 ? Math.round(v / 1000) + 'k' : (v / 1000).toFixed(1).replace('.', ',') + 'k';
+  function studioGoal(w) { const wn = P().weekN; return wn && wn.wk === E.todayISO(E.startOfWeek()) && wn.n > 0 ? wn.n : (w && w.strength && w.strength.goal) || 2; }
+  function rideRow(R) {
+    if (!R) return '';
+    if (R.today) return `<div class="row" style="align-items:center;gap:10px"><div class="grow" style="min-width:0"><b>Rolle heute erledigt</b><div class="tiny muted">${R.today.min ? R.today.min + ' min · ' : ''}${R.today.src === 'garmin' ? 'von der Uhr' : 'von Hand abgehakt'}</div></div>${R.today.src === 'hand' ? '<button class="btn ghost sm" data-a="rideOff">Rückgängig</button>' : ''}</div>`;
+    if (R.due) return `<div class="row" style="align-items:center;gap:10px"><div class="grow" style="min-width:0"><b>Rolle heute dran</b><div class="tiny muted">30–45 min locker – du kannst dich noch unterhalten</div></div><button class="btn sm" data-a="rideOn">Gefahren</button></div>`;
+    return '';
+  }
+  function weekFit(weekW) {
+    if (st.active || !FW.configured() || !FW.week) return '';
+    const w = FW.week(); if (!w) return '';
+    const R = w.ride, S = w.steps; const gym = new Set(weekW.map(x => x.date)).size, gg = studioGoal(w);
+    const tile = (ok, v, l) => `<div class="${ok ? 'ok' : ''}"><b class="num">${v}</b><span>${l}</span></div>`;
+    return `<div class="card stack" style="gap:10px"><button class="wkfit" data-a="wkSheet" aria-label="Diese Woche: Details und Ziele">${tile(gym >= gg, gym + '/' + gg, 'Studio')}${tile(R.done >= R.goal, R.done + '/' + R.goal, 'Rolle')}${tile((S.avg || 0) >= S.goal, kSteps(S.avg), 'Schritte Ø')}</button>${rideRow(R)}</div>`;
+  }
   function miniCard() {
     if (st.active || !P() || !plan()) return '';
     const m = miniCalc(); if (!m.on) return '';
@@ -512,7 +529,7 @@
       const m = on ? E.miniPlan(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), plan: plan(), ready: FW.readyData ? FW.readyData() : null, hist: histOf }) : null;
       const due = !m ? '' : m.due ? E.todayISO() : m.done ? m.next : (m.next > E.todayISO() ? m.next : E.todayISO(new Date(Date.now() + 864e5)));
       const names = m && m.items.length ? m.items.map(i => i.m === 'chest' ? 'Brust' : 'Bizeps').join(' + ') : 'Brust + Bizeps';
-      const body = { on, remind, due, time: settings().miniTime || '07:00', title: 'Mini-Einheit heute', body: names + ' · ' + (m && m.minutes ? 'ca. ' + m.minutes : '5–7') + ' Min, zusätzlich zum Studio' };
+      const body = { on, remind, ride: !!settings().rideRemind, due, time: settings().miniTime || '07:00', title: 'Mini-Einheit heute', body: names + ' · ' + (m && m.minutes ? 'ca. ' + m.minutes : '5–7') + ' Min, zusätzlich zum Studio' };
       const sig = JSON.stringify(body); if (!force && sig === miniSig) return; miniSig = sig; FW.miniSync(body);
     } catch (e) { }
   }
@@ -874,6 +891,7 @@
       ${miniTop() ? miniCard() : ''}
       ${!st.active && coachUnseen() ? coachCard() : ''}
       <div class="weekstrip" aria-label="Diese Woche">${week}</div>
+      ${weekFit(weekW)}
       ${st.active ? '' : cxReadyCard()}
       ${st.active || coachUnseen() ? '' : coachCard()}
       ${sport.size || ((FW.plan() || {}).strengthDays || []).length ? `<div class="legend"><span><i class="lg-done">${I.check}</i>erledigt</span>${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}${((FW.plan() || {}).strengthDays || []).length ? '<span><i class="lg-good"></i>Kraft-Tag</span>' : ''}<span class="grow"></span><span>${weekW.length} von ${+a.days || p.days.length} Trainings</span></div>` : ''}
@@ -1941,6 +1959,18 @@
     return list.slice(0, 80).map(ex => `<button class="li" data-a="pickDo" data-id="${ex.id}"><div class="grow"><div style="font-weight:600">${esc(ex.name)}</div><div class="small muted">${esc(D.PATTERNS[ex.pat] || '')} · ${ex.eq.map(e => D.EQUIP[e]).join(' + ')}</div></div></button>`).join('');
   }
   const SHEETS = {
+    wk() {
+      const w = FW.week && FW.week(); if (!w) return '<div class="stack"><h2>Diese Woche</h2><div class="muted">Noch keine Daten aus Formwerk.</div></div>';
+      const R = w.ride, S = w.steps; const dn = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+      const rides = R.days.length ? R.days.map(r => `${dn(r.date)}${r.min ? ' ' + r.min + ' min' : ''}${r.src === 'hand' ? ' (von Hand)' : ''}`).join(' · ') : 'noch keine';
+      const step = (a, v, l, sub) => `<div class="row" style="align-items:center;gap:12px"><div class="grow" style="min-width:0"><b>${l}</b><div class="tiny muted">${sub}</div></div><div class="mini" style="max-width:170px;flex:0 0 150px"><button data-a="${a}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${v}</b><button data-a="${a}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
+      return `<div class="stack"><div><div class="eyebrow">Diese Woche</div><h2>Studio · Rolle · Schritte</h2></div>
+        <div class="card flat stack" style="gap:6px"><b>Rolle: ${R.done} von ${R.goal}</b><div class="small muted">${esc(rides)}</div>${rideRow(R) ? '<div style="margin-top:6px">' + rideRow(R) + '</div>' : ''}</div>
+        <div class="card flat stack" style="gap:6px"><b>Schritte: Ø ${S.avg == null ? '–' : fmt(S.avg, 0)} am Tag</b><div class="small muted">Letzte 7 Tage${S.today != null ? ' · heute bisher ' + fmt(S.today, 0) : ''}</div></div>
+        <div class="card flat stack" style="gap:12px"><b>Ziele</b>${step('wkRide', R.goal, 'Rolle pro Woche', 'je 30–45 min locker')}${step('wkStep', fmt(S.goal, 0), 'Schritte pro Tag', 'Schnitt der Woche')}</div>
+        <div class="tiny muted">Rolle zählt automatisch, wenn die Uhr eine Radfahrt aufzeichnet (≥ 10 min). Jeden zweiten Tag reicht; an Studio-Tagen bleibt sie frei. Die Erinnerung stellst du unter Einstellungen → Signale → Tages-Erinnerung ein.</div>
+        <button class="btn" data-a="settings">Erinnerung einstellen</button></div>`;
+    },
     mini(s) {
       const step = (i, f, l, v) => `<div><small>${l}</small><div class="mini"><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${fmt(v, f === 'w' ? 1 : 0)}</b><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
       const row = (it, i) => `<div class="card flat stack" style="gap:8px"><b>${esc(it.name)}</b><div class="minigrid" style="grid-template-columns:repeat(${it.kind === 'load' ? 3 : 2},1fr)">${step(i, 'sets', 'Sätze', it.sets)}${step(i, 'reps', 'Wdh.', it.reps)}${it.kind === 'load' ? step(i, 'w', 'kg', it.w) : ''}</div></div>`;
@@ -2371,8 +2401,9 @@
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
         ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort beim Trainer (' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 8 Sätze (Schwerpunkte 10) – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
-        <div class="card flat stack" style="gap:8px"><b>Mini-Einheit</b><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Zusätzlich jeden 2. Tag</div><div class="small muted">Liegestütze + Curls zu Hause, ca. 5–7 Min, 2 Wdh. Reserve. Zählt zum Wochenvolumen, der Plan bleibt.</div></div><input type="checkbox" data-a="miniToggle" ${(se.mini || {}).on ? 'checked' : ''} style="width:22px;height:22px"></label></div>${(se.mini || {}).on ? `<div class="tiny muted">Die Sätze legt Satzwerk fest (2–3 je Muskel, nach Wochenziel und Erholung).</div>${FW.configured() ? `<div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Morgens erinnern</div><div class="small muted">Kurze Mitteilung, wenn Mini dran ist</div></div><input type="checkbox" data-a="miniRemind" ${se.miniRemind ? 'checked' : ''} style="width:22px;height:22px"></label></div>${true ? `<div class="row" style="align-items:center;gap:10px"><div class="grow small">Erinnerung um</div><div class="mini" style="max-width:170px"><button data-a="miniTime" data-d="-1" aria-label="Früher">−</button><b class="num">${esc(se.miniTime || '07:00')}</b><button data-a="miniTime" data-d="1" aria-label="Später">+</button></div></div>` : ''}` : '<div class="tiny muted">Die Morgen-Erinnerung gibt es mit Formwerk.</div>'}` : ''}</div>
+        <div class="card flat stack" style="gap:8px"><b>Mini-Einheit</b><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Zusätzlich jeden 2. Tag</div><div class="small muted">Liegestütze + Curls zu Hause, ca. 5–7 Min, 2 Wdh. Reserve. Zählt zum Wochenvolumen, der Plan bleibt.</div></div><input type="checkbox" data-a="miniToggle" ${(se.mini || {}).on ? 'checked' : ''} style="width:22px;height:22px"></label></div>${(se.mini || {}).on ? `<div class="tiny muted">Die Sätze legt Satzwerk fest (2–3 je Muskel, nach Wochenziel und Erholung).</div>${FW.configured() ? '<div class="tiny muted">Erinnerung: Einstellungen → Signale → Tages-Erinnerung.</div>' : ''}` : ''}</div>
         ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
+        ${FW.configured() ? `<div class="card flat stack" style="gap:8px"><b>Tages-Erinnerung</b><div class="tiny muted">Höchstens eine kurze Mitteilung am Tag – nur wenn etwas dran ist.</div><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mini-Einheit</div><div class="small muted">${(se.mini || {}).on ? 'Wenn Mini fällig ist' : 'Mini ist aus (Einstellungen → Training)'}</div></div><input type="checkbox" data-a="remindSet" data-k="miniRemind" ${se.miniRemind ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Rolle</div><div class="small muted">Wenn sie dran ist – nicht an Studio-Tagen</div></div><input type="checkbox" data-a="remindSet" data-k="rideRemind" ${se.rideRemind ? 'checked' : ''} style="width:22px;height:22px"></label></div><div class="row" style="align-items:center;gap:10px"><div class="grow small">Uhrzeit</div><div class="mini" style="max-width:170px;flex:0 0 150px"><button data-a="miniTime" data-d="-1" aria-label="Früher">−</button><b class="num">${esc(se.miniTime || '07:00')}</b><button data-a="miniTime" data-d="1" aria-label="Später">+</button></div></div></div>` : ''}
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>
         ${head('Baseball-Tage')}${FW.plan() ? `<div class="card flat small">Kommen aus Formwerk (Mehr → Feste Baseball-Zeiten): <b>${sportDaysEff().length ? sportDaysEff().map(k => DAYS[k]).join(', ') : 'keine festen Tage'}</b>. Einmal-Termine und Absagen trägst du in Formwerk auf „Heute“ ein.</div>` : `<div class="seg">${DAYS.map((d, k) => `<button data-a="sportDay" data-k="${k}" aria-pressed="${(P().sportDays || []).includes(k)}">${d}</button>`).join('')}</div>`}
         <div class="tiny muted" style="margin-top:-6px">An diesen Tagen und am Tag davor warnt die App vor schweren Bein- und Überkopfübungen.</div>
@@ -2797,12 +2828,17 @@
     delCustom(t) { P().custom = (P().custom || []).filter(x => x.id !== t.dataset.id); Store.saveProfile(); closeSheet(); render(); },
     setFont(t) { P().settings = Object.assign(settings(), { font: t.dataset.k }); Store.saveProfile(); render(); },
     async liveToggle(t) {
-      if (!t.checked) { P().settings = Object.assign(settings(), { live: false }); Store.saveProfile(); if (!settings().miniRemind) FW.liveDisable(); toast('Mitteilung aus'); return; }
+      if (!t.checked) { P().settings = Object.assign(settings(), { live: false }); Store.saveProfile(); if (!settings().miniRemind && !settings().rideRemind) FW.liveDisable(); toast('Mitteilung aus'); return; }
       toast('Erlaubnis wird angefragt …', 4000);
       const r = await FW.liveEnable();
       if (r.ok) { P().settings = Object.assign(settings(), { live: true }); Store.saveProfile(); toast('Mitteilung im Training ist an', 4000); }
       else { t.checked = false; toast(r.error || 'Hat nicht geklappt', 6000); }
     },
+    wkSheet() { openSheet({ type: 'wk' }); },
+    async rideOn() { try { await FW.ride(true); toast('Rolle abgehakt', 2500); } catch (e) { toast(e.message || 'Hat nicht geklappt', 4000); } render(); if (st.sheet && st.sheet.type === 'wk') renderSheet(); },
+    async rideOff() { try { await FW.ride(false); toast('Zurückgenommen', 2500); } catch (e) { toast(e.message || 'Hat nicht geklappt', 4000); } render(); if (st.sheet && st.sheet.type === 'wk') renderSheet(); },
+    async wkRide(t) { const w = FW.week(); if (!w) return; const v = Math.min(7, Math.max(1, w.ride.goal + +t.dataset.d)); await FW.goals({ rideGoal: v }).catch(() => { }); renderSheet(); render(); },
+    async wkStep(t) { const w = FW.week(); if (!w) return; const v = Math.min(20000, Math.max(3000, w.steps.goal + 500 * t.dataset.d)); await FW.goals({ stepGoal: v }).catch(() => { }); renderSheet(); render(); },
     miniDone() { const m = miniCalc(); if (m.due) miniSave(m.items); },
     miniEdit() { const m = miniCalc(); if (m.due) openSheet({ type: 'mini', items: m.items.map(i => Object.assign({}, i)) }); },
     miniAdj(t) {
@@ -2818,11 +2854,12 @@
     miniToggle(t) { P().settings = Object.assign(settings(), { mini: Object.assign({ muscles: ['chest', 'biceps'] }, settings().mini, { on: t.checked }) }); Store.saveProfile(); miniSync(true); renderSheet(); render(); },
     miniTime(t) { const [h, m] = (settings().miniTime || '07:00').split(':').map(Number); let x = h * 60 + m + (+t.dataset.d) * 30; x = Math.max(5 * 60, Math.min(12 * 60, x)); P().settings = Object.assign(settings(), { miniTime: String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0') }); Store.saveProfile(); miniSync(true); renderSheet(); },
     miniSets(t) { const v = +t.dataset.v; P().settings = Object.assign(settings(), { mini: Object.assign({}, settings().mini, { sets: v }) }); Store.saveProfile(); renderSheet(); render(); },
-    async miniRemind(t) {
-      if (!t.checked) { P().settings = Object.assign(settings(), { miniRemind: false }); Store.saveProfile(); miniSync(true); if (!settings().live) FW.liveDisable(); toast('Erinnerung aus'); renderSheet(); return; }
+    async remindSet(t) {
+      const k = t.dataset.k === 'rideRemind' ? 'rideRemind' : 'miniRemind';
+      if (!t.checked) { P().settings = Object.assign(settings(), { [k]: false }); Store.saveProfile(); miniSync(true); if (!settings().live && !settings().miniRemind && !settings().rideRemind) FW.liveDisable(); toast('Erinnerung aus'); renderSheet(); return; }
       toast('Erlaubnis wird angefragt …', 4000);
       const r = await FW.liveEnable();
-      if (r.ok) { P().settings = Object.assign(settings(), { miniRemind: true }); Store.saveProfile(); miniSync(true); toast('Die Erinnerung kommt zur gewählten Uhrzeit, wenn Mini dran ist', 5000); renderSheet(); }
+      if (r.ok) { P().settings = Object.assign(settings(), { [k]: true }); Store.saveProfile(); miniSync(true); toast('Die Erinnerung kommt zur gewählten Uhrzeit, wenn etwas dran ist', 5000); renderSheet(); }
       else { t.checked = false; toast(r.error || 'Hat nicht geklappt', 6000); }
     },
     setToggle(t) { P().settings = Object.assign(settings(), { [t.dataset.k]: t.checked }); Store.saveProfile(); render(); },

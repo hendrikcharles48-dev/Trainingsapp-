@@ -3,12 +3,12 @@
 // - Speicher: Durable Object „FormwerkStore“ (SQLite, Free-Plan). Schnittstelle: formwerk/SCHNITTSTELLE.md
 import { Garmin, PATHS, chunks, addDays } from './garmin.js';
 import { mergeDays, list, activityFrom, hrFrom } from './normalize.js';
-import { buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
+import { weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
 const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS.map(a => a.k));
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.18.0';
+export const WORKER_VERSION = '2.19.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -101,6 +101,7 @@ export class FormwerkStore {
       if (p === '/internal/refresh') { await this.refresh('cron'); return json({ ok: true }); }
       if (p === '/internal/gw') return json(await this.gwDaily());
       if (p === '/internal/mini') return json(await this.miniDaily());
+      if (p === '/v1/ride' && req.method === 'POST') return json(await this.putRide(await req.json()));
       if (p === '/v1/mini' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putMini(await req.json()));
       if (p === '/v1/mini') return json({ mini: (await this.st.get('mini')) || null });
       if (p.startsWith('/v1/gw/')) return await this.gw(p, req, url);
@@ -154,6 +155,9 @@ export class FormwerkStore {
     for (const k of Object.keys(T)) if (!cur.sportDays.includes(+k)) delete T[k];
     cur.sportTimes = T;
     if (b.strengthPerWeek != null) cur.strengthPerWeek = Math.min(6, Math.max(1, Math.round(+b.strengthPerWeek) || 2));
+    // 2.19: Wochenziele Rolle (Fahrten/Woche) und Schritte (pro Tag)
+    if (b.rideGoal != null) cur.rideGoal = Math.min(7, Math.max(1, Math.round(+b.rideGoal) || 3));
+    if (b.stepGoal != null) cur.stepGoal = Math.min(20000, Math.max(3000, Math.round((+b.stepGoal || 7500) / 500) * 500));
     await this.st.put('settings', cur);
     return cur;
   }
@@ -263,14 +267,15 @@ export class FormwerkStore {
     const [days, acts, sessions, settings, hrz, checkins] = await Promise.all([this.range('d:', from, today), this.range('a:', from, today), this.sessions(120), this.settings(), this.st.get('hr'), this.checkins(100)]);
     const now = Date.now();
     settings.autoBB = await this.autoBaseball(today, settings, acts, checkins, now, hrz);
-    const sum = buildSummary({ days, actsByDate: acts, sessions, settings, today, now, manualWeights: await this.weights(), checkins, hr: hrz ? { max: hrz.max, rest: hrz.rest || estimateHr(days, acts).rest } : null, tzOff: tzOffset(this.tz(), now), histDays: 90 });
+    const rides = await this.range('r:', addDays(today, -14), today);
+    const sum = buildSummary({ rides, days, actsByDate: acts, sessions, settings, today, now, manualWeights: await this.weights(), checkins, hr: hrz ? { max: hrz.max, rest: hrz.rest || estimateHr(days, acts).rest } : null, tzOff: tzOffset(this.tz(), now), histDays: 90 });
     const status = { generated: now, lastFetch: meta.lastFetch || null, lastOk: meta.lastOk || null, errorKind: meta.error ? meta.errorKind || 'other' : null, error: meta.error || null, backfilled: !!meta.backfilled, firstDate: meta.firstDate || null, garminKey: !!this.env.GARMIN_API_KEY, worker: WORKER_VERSION };
     if (kind === 'today') {
       const r = sum.recovery, c = sum.recommendation;
       return { date: today, status, recovery: { score: r.score, color: r.color, building: r.building, provisional: r.provisional, estimated: !!r.estimated }, recommendation: { level: c.level, title: c.title, text: c.text, good: c.good, notes: c.notes.slice(0, 2), week: c.week }, sleep: { total: sum.sleep.total ?? null, short: !!sum.sleep.short }, weight: sum.weight.latest, weights: sum.weight.series.slice(-60), pain: sum.body.pain.map(p => ({ k: p.k, label: p.label, lvl: p.lvl, inj: p.inj, days: p.days })), checkin: !!sum.body.checkin, bbToday: !!(sum.body.flags && sum.body.flags.bbToday),
         muscles: sum.muscles.map(m => ({ k: m.k, label: m.label, status: m.status, pct: m.pct, sore: m.sore || 0, m: (GROUPS.find(g => g.k === m.k) || {}).m || [] })),
         vol: volumeSignals({ checkins, sessions, history: sum.history, today }),
-        signals: sum.signals, prefill: sum.prefill, plan: { sportDays: settings.sportDays || [], baseballToday: !!sum.body.baseball.today.on, strengthDays: sum.body.insights.strengthDays.idx || [] } };
+        week: sum.week, signals: sum.signals, prefill: sum.prefill, plan: { sportDays: settings.sportDays || [], baseballToday: !!sum.body.baseball.today.on, strengthDays: sum.body.insights.strengthDays.idx || [] } };
     }
     return Object.assign(sum, { status, settings, vol: volumeSignals({ checkins, sessions, history: sum.history, today }) });
   }
@@ -305,28 +310,57 @@ export class FormwerkStore {
     const cut = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
     const due = /^\d{4}-\d{2}-\d{2}$/.test(b && b.due || '') ? b.due : '';
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(b && b.time || '') ? b.time : '07:00';
-    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), due, time, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
+    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), ride: !!(b && b.ride), due, time, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
     await this.st.put('mini', m);
     return { ok: true, mini: m };
   }
+  /* Tages-Erinnerung (2.19): EINE Mitteilung zur gewählten Zeit (Satzwerk, `mini.time`), Inhalt Mini und/oder Rolle.
+     Mini: fällig (due ≤ heute), höchstens jeden zweiten Tag, heute noch keine Einheit. Rolle (`mini.ride`): `weekView` sagt fällig,
+     heute kein Studio. Nie während eines Trainings, höchstens eine Mitteilung pro Tag (`day:sent`). */
   async miniDaily(at) {
     const today = this.today(); const m = await this.st.get('mini');
-    if (!m || !m.on || !m.remind || !m.due || m.due > today) return { ok: true, sent: 0, why: 'nicht fällig' };
-    // Erinnerungszeit (lokal, Standard 7 Uhr): ab dieser Zeit, aber höchstens 4 Stunden danach
+    const wantMini = !!(m && m.on && m.remind), wantRide = !!(m && m.ride);
+    if (!m || (!wantMini && !wantRide)) return { ok: true, sent: 0, why: 'aus' };
     const nowMin = at != null ? at : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: this.tz(), hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value])); return +p.hour * 60 + +p.minute; })();
     const want = String(m.time || '07:00').split(':').reduce((h, x) => h * 60 + +x);
     if (nowMin < want) return { ok: true, sent: 0, why: 'noch zu früh' };
     if (nowMin >= want + 240) return { ok: true, sent: 0, why: 'zu spät' };
-    const last = await this.st.get('mini:sent');
-    if (last && last >= addDays(today, -1)) return { ok: true, sent: 0, why: 'gestern/heute schon' };
+    if ((await this.st.get('day:sent')) === today) return { ok: true, sent: 0, why: 'heute schon' };
     if (!(await this.st.get('push:sub'))) return { ok: true, sent: 0, why: 'kein Abo' };
-    // heute schon trainiert (Studio oder Mini)? Dann keine Erinnerung
-    const ses = await this.sessions(2); if (ses.some(s => s.date === today)) return { ok: true, sent: 0, why: 'heute schon Einheit' };
     const live = await this.st.get('live'); if (live && live.restEnd && live.restEnd > Date.now()) return { ok: true, sent: 0, why: 'Training läuft' };
-    await this.st.put('live', { title: m.title, body: m.body, t: Date.now() }); await this.st.deleteAlarm();
-    await this.st.put('mini:sent', today);
+    const ses = await this.sessions(2); const anyToday = ses.some(s => s.date === today), gymToday = ses.some(s => s.date === today && !s.mini);
+    let why = [];
+    let mini = false;
+    if (wantMini) {
+      const last = await this.st.get('mini:sent');
+      if (!m.due || m.due > today) why.push('Mini nicht fällig'); else if (last && last >= addDays(today, -1)) why.push('Mini gestern/heute schon'); else if (anyToday) why.push('heute schon Einheit'); else mini = true;
+    }
+    let ride = null;
+    if (wantRide) {
+      if (gymToday) why.push('heute Studio');
+      else { const w = await this.weekNow(today, true); if (w.ride.due) ride = w.ride; else why.push('Rolle nicht fällig'); }
+    }
+    if (!mini && !ride) return { ok: true, sent: 0, why: why.join(' · ') || 'nichts fällig' };
+    const rideTxt = ride ? 'Rolle 30–45 min locker (' + ride.done + '/' + ride.goal + ' diese Woche)' : '';
+    const msg = mini && ride ? { title: 'Heute: Mini + Rolle', body: (m.body || 'Mini-Einheit').split(' · ')[0] + ' · ' + rideTxt }
+      : mini ? { title: m.title || 'Mini-Einheit heute', body: m.body || '' } : { title: 'Rolle heute', body: rideTxt };
+    await this.st.put('live', Object.assign(msg, { t: Date.now() })); await this.st.deleteAlarm();
+    await this.st.put('day:sent', today); if (mini) await this.st.put('mini:sent', today);
     const r = await this.pushNow();
-    return { ok: !!r.ok, sent: r.ok ? 1 : 0 };
+    return { ok: !!r.ok, sent: r.ok ? 1 : 0, mini, ride: !!ride };
+  }
+  // Wochenstand ohne vollen Garmin-Abruf (für Erinnerung und /v1/ride)
+  async weekNow(today, withColor) {
+    const from = addDays(today, -8);
+    const [days, acts, rides, sessions, settings, rd] = await Promise.all([this.range('d:', from, today), this.range('a:', from, today), this.range('r:', from, today), this.sessions(10), this.settings(), withColor ? this.readiness(today).catch(() => null) : null]);
+    return weekView({ days, actsByDate: acts, rides, sessions, settings, today, color: rd && rd.color });
+  }
+  async putRide(b) {
+    const today = this.today(); const date = /^\d{4}-\d{2}-\d{2}$/.test(b && b.date || '') ? b.date : today;
+    if (date > today || date < addDays(today, -14)) return { ok: false, error: 'Datum ungültig' };
+    if (b && b.on) await this.st.put('r:' + date, { on: true, min: Math.min(300, Math.max(0, Math.round(+b.min || 0))) || null, t: Date.now() });
+    else await this.st.delete('r:' + date);
+    return { ok: true, week: await this.weekNow(today) };
   }
   async liveState(t) {
     const token = await this.st.get('push:token');

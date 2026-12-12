@@ -773,6 +773,13 @@ button.card{border:1px solid var(--line);color:inherit;font:inherit;cursor:point
 .wup span{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-right:2px}
 .wup b{font:700 13px var(--display);font-variant-numeric:tabular-nums;background:var(--navy2);border-radius:999px;padding:5px 10px;white-space:nowrap}
 .wup i{flex-basis:100%;font-style:normal;font-size:11px;color:var(--muted)}
+
+/* Diese Woche (3.49) */
+.wkfit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;padding:0;background:none;border:0;color:inherit;text-align:left}
+.wkfit div{background:var(--navy);border-radius:18px;padding:10px 10px;min-width:0;border:1px solid transparent}
+.wkfit div.ok{border-color:var(--highlight)}
+.wkfit b{display:block;font-size:22px;font-weight:900;letter-spacing:-.03em}
+.wkfit span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
