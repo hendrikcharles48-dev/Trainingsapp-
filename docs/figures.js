@@ -57,7 +57,17 @@
     });
     const nose = add(add(head, fd, 9), dir(P.t), -2);
     const cA = add(add(hip, dir(P.t), L.T * (P.tl || 1) * 0.42), fd, 3), cB = add(add(sh, dir(P.t), -5), fd, 3);
-    return { hip, sh, head, shs, hips, nose, fd, cA, cB, el: [A[0][0], A[1][0]], ha: [A[0][1], A[1][1]], kn: [G[0][0], G[1][0]], an: [G[0][1], G[1][1]], to: toes };
+    // 3.52: nichts sinkt in den Boden (mit dickeren Gliedern sichtbar geworden): Punkte auf Bodenhöhe begrenzen, Fuß flach drehen
+    const cy = (q, lim) => q[1] > lim ? [q[0], lim] : q;
+    const kn = G.map(g => cy(g[0], FLOOR - 4)), an = G.map(g => cy(g[1], FLOOR - 3));
+    const to = toes.map((t, i) => {
+      if (t[1] <= FLOOR + 1 && an[i] === G[i][1]) return t;
+      const dx0 = t[0] - G[i][1][0] || (fd[0] >= 0 ? 1 : -1), dy = Math.min(FLOOR + 1 - an[i][1], L.FT * 0.9);
+      const dx = Math.sign(dx0) * Math.sqrt(Math.max(0, L.FT * L.FT - Math.max(0, dy) ** 2));
+      return [an[i][0] + dx, Math.min(an[i][1] + Math.max(0, dy), FLOOR + 1)];
+    });
+    const head2 = cy(head, FLOOR - 9), nose2 = head2 === head ? nose : [nose[0], nose[1] - (head[1] - head2[1])];
+    return { hip, sh, head: head2, shs, hips, nose: nose2, fd, cA, cB, el: [cy(A[0][0], FLOOR - 3), cy(A[1][0], FLOOR - 3)], ha: [cy(A[0][1], FLOOR - 2), cy(A[1][1], FLOOR - 2)], kn, an, to };
   }
   function lerp(a, b, t) {
     if (Array.isArray(a)) return a.map((x, i) => lerp(x, b ? b[i] : x, t));
@@ -402,13 +412,37 @@
 
   /* Erzeugt das SVG. opts: {anim: Sekunden oder 0, cls} */
   const cache = {};
+  // 3.52: Ausschnitt aus allen Bildern der Bewegung + Gerätepunkten, quadratisch, mit Rand; nie größer als der alte Rahmen
+  function fitBox(SF, props, sc) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const P = (x, y, r) => { if (!isFinite(x) || !isFinite(y)) return; x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
+    for (const j of SF) { P(j.head[0], j.head[1], L.HR + 2); for (const k of ['hips', 'kn', 'an', 'to', 'shs', 'el', 'ha']) for (const q of j[k]) P(q[0], q[1], 9); }
+    for (const pr of props) {
+      if (pr.k === 'bb' || pr.k === 'bbsh') for (const j of SF) P(j.ha[0][0], j.ha[0][1], 19);
+      for (const [a, b] of [['x', 'y'], ['x1', 'y1'], ['x2', 'y2']]) if (typeof pr[a] === 'number' && typeof pr[b] === 'number') P(pr[a], Math.max(-26, pr[b]), 8);
+      if (Array.isArray(pr.from)) P(pr.from[0], pr.from[1], 8);
+    }
+    y1 = Math.max(y1, FLOOR + 4);
+    if (sc && sc !== 1) { const c = [100, 186]; x0 = c[0] + (x0 - c[0]) * sc; x1 = c[0] + (x1 - c[0]) * sc; y0 = c[1] + (y0 - c[1]) * sc; y1 = c[1] + (y1 - c[1]) * sc; }
+    let w = x1 - x0, h = y1 - y0; const side = Math.max(130, Math.min(224, Math.max(w, h) + 22));
+    let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let vx = cx - side / 2, vy = cy - side / 2;
+    // Boden bleibt unten im Bild (kleiner Rand), nie außerhalb des alten Rahmens
+    if (vy + side < FLOOR + 10) vy = FLOOR + 10 - side; if (vy + side > 198) vy = 198 - side;
+    // flache Haltungen (Liegen, Stütz) nicht ganz am unteren Rand kleben lassen
+    if (side - h > 40) vy += (side - h - 22) * 0.3;
+    vx = Math.max(-12, Math.min(212 - side, vx)); vy = Math.max(-26, vy);
+    return [vx, vy, side, side].map(f1).join(' ');
+  }
   function svg(ex, opts) {
     opts = opts || {};
     const key = ex.id + '|' + (opts.anim || 0) + '|' + (opts.frame ?? '');
     if (cache[key]) return cache[key];
     const tpl = resolve(ex);
-    const anim = opts.anim && tpl.k.length > 1 ? opts.anim * (tpl.k.length > 2 ? tpl.k.length / 2 : 1) : 0;
-    const F = frames(tpl.k, anim ? 7 : 1);
+    const anim = opts.anim && tpl.k.length > 1 ? opts.anim * 1.3 * (tpl.k.length > 2 ? tpl.k.length / 2 : 1) : 0;
+    const F0 = frames(tpl.k, anim ? 7 : 1);
+    // 3.52: kurzer Halt an jedem Umkehrpunkt (wie eine saubere Wiederholung), Bewegung selbst bleibt weich (ease)
+    const F = anim ? F0.flatMap((f, i) => (i % 7 === 0 && i < F0.length - 1) ? [f, f, f] : [f]) : F0;
     const still = anim ? 0 : opts.frame === 'm' ? 0 : opts.frame != null ? Math.min(opts.frame, tpl.k.length - 1) : Math.min(tpl.still ?? 1, tpl.k.length - 1);
     const SF = anim ? F : opts.frame === 'm' ? [joints(lerp(harmonize(tpl.k)[0], harmonize(tpl.k)[1] || harmonize(tpl.k)[0], 0.5))] : harmonize(tpl.k).map(joints);
     const J = SF[still];
@@ -419,21 +453,44 @@
     const back = props.filter(p => p.behind || ['bar', 'bench', 'box', 'post', 'wall', 'door', 'table', 'seat'].includes(p.k));
     const front = props.filter(p => !back.includes(p));
     const fr = tpl.k[0].fr, farC = fr ? 'fnear' : 'ffar';
+    // 3.52 (Nutzerwunsch 13.12.: professioneller, realitätsnäher): Glieder verjüngt (Oberschenkel > Unterschenkel, Oberarm > Unterarm),
+    // Brustkorb breiter als Becken, Hals, Füße; trainierte Hauptmuskeln eisblau (ex.prim). Gelenke/Posen unverändert (figcheck gilt weiter).
+    const pm = new Set(ex.prim || []);
+    const hit = (...m) => m.some(x => pm.has(x));
+    const mc = (base, m) => hit(...m) ? (base === 'fnear' ? 'fmus' : 'fmusf') : base;
+    const TH = ['quads', 'hams'], SHN = ['calves'], UA = ['biceps', 'triceps'], FA = ['forearms'];
+    const seg = (i, c) => {
+      const cl = i ? c : 'fnear';
+      return path(j => [j.hips[i], j.kn[i]], mc(cl, TH), i ? 14 : 15.5) +
+        path(j => [j.kn[i], j.an[i]], mc(cl, SHN), i ? 10.5 : 11.5) +
+        path(j => [j.an[i], j.to[i]], cl, i ? 6.5 : 7.5);
+    };
+    const arm = (i, c) => {
+      const cl = i ? c : 'fnear';
+      return path(j => [j.shs[i], j.el[i]], mc(cl, UA), i ? 10 : 11) +
+        path(j => [j.el[i], j.ha[i]], mc(cl, FA), i ? 8 : 9);
+    };
+    const shoulderM = hit('fdelt', 'sdelt', 'rdelt'), gl = hit('glutes'), core = hit('abs', 'obliques', 'lowback'), chestM = hit('chest', 'upperback', 'lats');
+    const torso = fr
+      ? path(j => [j.shs[1], j.shs[0]], 'fnear', 13) + path(j => [j.hips[1], j.hips[0]], gl ? 'fmus' : 'fnear', 16) +
+        path(j => [j.hip, j.sh], core ? 'fmus' : 'fnear', 28) + (chestM ? path(j => [j.cA, j.cB], 'fmus', 24) : '')
+      : path(j => [j.hip, j.sh], core ? 'fmus' : 'fnear', 19) +
+        path(j => [j.cA, j.cB], chestM ? 'fmus' : 'fnear', 25) +
+        (gl ? circ(j => j.hip, 10.5, 'fmusb') : circ(j => j.hip, 10, 'fneb'));
+    const neck = path(j => [j.sh, [j.sh[0] + (j.head[0] - j.sh[0]) * 0.55, j.sh[1] + (j.head[1] - j.sh[1]) * 0.55]], 'fnear', 8);
     const body =
-      path(j => [j.hips[1], j.kn[1], j.an[1], j.to[1]], farC, 11) +
-      path(j => [j.shs[1], j.el[1], j.ha[1]], farC, 9) +
-      (fr ? path(j => [j.shs[1], j.shs[0]], 'fnear', 13) + path(j => [j.hips[1], j.hips[0]], 'fnear', 16) : '') +
-      circ(j => j.ha[1], 4.6, fr ? 'fhead' : 'ffarf') +
-      path(j => [j.hip, j.sh], 'fnear', fr ? 26 : 18) +
-      (fr ? '' : path(j => [j.cA, j.cB], 'fnear', 21)) +
+      seg(1, farC) + arm(1, farC) +
+      circ(j => j.ha[1], 4.8, fr ? 'fhead' : 'ffarf') +
+      neck + torso +
+      (shoulderM ? circ(j => j.shs[0], 7.5, 'fmusb') : '') +
       circ(j => j.head, L.HR, 'fhead') +
       (fr ? '' : circ(j => j.nose, 3.4, 'fhead')) +
-      path(j => [j.hips[0], j.kn[0], j.an[0], j.to[0]], 'fnear', 12) +
-      path(j => [j.shs[0], j.el[0], j.ha[0]], 'fnear', 9.5) +
-      circ(j => j.ha[0], 4.8, 'fhead');
+      seg(0) + arm(0) +
+      circ(j => j.ha[0], 5, 'fhead');
     const sc = tpl.sc || 1;
     const inner = `${props.length ? propEls({ k: 'none' }, SF, still, anim) : ''}${back.map(p => propEls(p, SF, still, anim)).join('')}${body}${front.map(p => propEls(p, SF, still, anim)).join('')}`;
-    const out = `<svg class="fig ${opts.cls || ''}" viewBox="-12 -26 224 224" role="img" aria-label="${ex.name.replace(/"/g, '')}"><ellipse cx="100" cy="190" rx="74" ry="9" class="ffloor"/><g ${sc !== 1 ? `transform="translate(100 186) scale(${sc}) translate(-100 -186)"` : ''} stroke-linecap="round" stroke-linejoin="round" fill="none">${inner}</g></svg>`;
+    const vb = fitBox(SF, props, sc);
+    const out = `<svg class="fig ${opts.cls || ''}" viewBox="${vb}" role="img" aria-label="${ex.name.replace(/"/g, '')}"><ellipse cx="100" cy="190" rx="74" ry="9" class="ffloor"/><g ${sc !== 1 ? `transform="translate(100 186) scale(${sc}) translate(-100 -186)"` : ''} stroke-linecap="round" stroke-linejoin="round" fill="none">${inner}</g></svg>`;
     cache[key] = out; return out;
   }
   window.FIG = { svg, templates: T, map: M, _joints: joints, _resolve: resolve, _frames: frames };

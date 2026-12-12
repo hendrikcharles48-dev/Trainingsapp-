@@ -2,7 +2,7 @@
 /* Figuren-Prüfung (Nutzerwunsch 15.11.: Ausrichtung von Brustkorb, Ellbogen, Knien und Füßen).
    node tools/figcheck.js                 → prüft alle Übungen (alle Bilder der Bewegung), listet Auffälligkeiten
    node tools/figcheck.js <id> [<id> …]   → nur diese Übungen, mit Gelenkwerten
-   node tools/figcheck.js --sheet <datei.html> [<id> …] → Übersichtsseite (groß, Start- und Endbild) zum Ansehen
+   node tools/figcheck.js --sheet <datei.html> [<id> …] → Übersichtsseite (groß, mind. 3 Bilder: Start, Mitte, Ende bzw. jedes Schlüsselbild) zum Ansehen
      (mit Playwright fotografieren: Figuren brauchen die CSS-Farben aus index.html – sind in der Seite eingebettet)
 
    Regeln (Seitenansicht; Vorderseite = Blickrichtung fd, auf jedes Glied gedreht):
@@ -51,6 +51,9 @@ function check(ex) {
       const tp = K.some(k => k.tp && k.tp[i] > 0.5);
       if (!tp && dot(nrm(sub(J.to[i], J.an[i])), ant(sk)) < -0.3) out.push(`${tag}: ${side}er Fuß zeigt nach hinten`);
     }
+    // 3.52: nichts unter dem Boden (Boden y = 186; Glieder sind jetzt dicker gezeichnet)
+    for (const [k, r] of [['to', 3], ['an', 5], ['kn', 7], ['ha', 4], ['el', 5]]) for (const q of J[k]) if (q[1] + r > 192) out.push(`${tag}: ${k === 'to' ? 'Fuß' : k === 'an' ? 'Knöchel' : k === 'kn' ? 'Knie' : k === 'ha' ? 'Hand' : 'Ellbogen'} unter dem Boden`);
+    if (J.head[1] + 11 > 192) out.push(`${tag}: Kopf unter dem Boden`);
     const tr = nrm(sub(J.sh, J.hip)); const flat = Math.abs(tr[1]) < 0.6;
     const nm = ex.name + ' ' + (ex.alias || []).join(' ') + ' ' + (ex.d || '');
     if (OK_CHEST.has(ex.id)) return;
@@ -66,7 +69,7 @@ const args = process.argv.slice(2);
 if (args[0] === '--sheet') {
   const file = args[1]; const ids = args.slice(2); const list = ids.length ? ids.map(id => D.byId[id]).filter(Boolean) : D.list;
   const css = (fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').match(/<style>([\s\S]*?)<\/style>/) || [, ''])[1];
-  const cells = list.map(ex => { const n = F._resolve(ex).k.length; return `<div class="c"><b>${ex.id}</b><span>${ex.name}</span><div class="r">${[0, n - 1].map(f => `<div class="figtile">${F.svg(ex, { frame: f })}</div>`).join('')}</div><i>${check(ex).join('<br>')}</i></div>`; }).join('');
+  const cells = list.map(ex => { const n = F._resolve(ex).k.length; return `<div class="c"><b>${ex.id}</b><span>${ex.name}</span><div class="r">${(n > 2 ? [...Array(n).keys()].map(f => ({ frame: f })) : [{ frame: 0 }, { frame: 'm' }, { frame: n - 1 }]).map(o => `<div class="figtile">${F.svg(ex, o)}</div>`).join('')}</div><i>${check(ex).join('<br>')}</i></div>`; }).join('');
   fs.writeFileSync(file, `<!doctype html><meta charset="utf-8"><style>${css}body{background:#090B0F;color:#EEF2F7;font:13px Inter,system-ui;padding:12px}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.c{background:#12161D;border-radius:14px;padding:10px}.c b{display:block}.c span{color:#8D97A8}.r{display:flex;gap:6px;margin-top:6px}.r .figtile{flex:1;aspect-ratio:1;border-radius:10px}.r svg{width:100%;height:100%}i{color:#D98F8F;font-style:normal;font-size:12px}</style><div class="g">${cells}</div>`);
   console.log('Übersicht: ' + file + ' (' + list.length + ' Übungen)');
 } else {
