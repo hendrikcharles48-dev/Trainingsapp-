@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.48.1';
+  const APP_VERSION = '3.48.2';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -470,7 +470,15 @@
     const p = plan(); if (!p || !P()) return { on: false };
     return E.miniPlan(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), plan: p, ready: FW.readyData ? FW.readyData() : null, hist: histOf, force: !!st.miniForce, eff: false, light: miniGym() });
   }
-  const miniGym = () => { const p = P(); return !!(p && p.mini && p.mini.gym === E.todayISO()); };
+  // Studio-Tag heute (schon trainiert oder läuft) → Mini rutscht unter die Einheit; sonst ganz nach oben
+  const miniTop = () => { const t = E.todayISO(); return !(st.active || st.workouts.some(w => w.date === t)); };
+  // „Morgen Studio“: von Hand (gym = heute / 'off:heute') oder erkannt – an dem Wochentag von morgen war er in den letzten 8 Wochen mindestens 3× im Studio
+  function gymTomorrowAuto() {
+    const t = new Date(); const wd = (t.getDay() + 1) % 7, since = E.todayISO(new Date(Date.now() - 56 * 864e5)); const days = new Set();
+    for (const w of st.workouts) if (w.date >= since && w.date < E.todayISO() && new Date(w.date + 'T12:00:00').getDay() === wd && w.loc !== 'home') days.add(w.date);
+    return days.size >= 3;
+  }
+  const miniGym = () => { const p = P(); if (!p) return false; const g = p.mini && p.mini.gym, t = E.todayISO(); if (g === t) return true; if (g === 'off:' + t) return false; return gymTomorrowAuto(); };
   const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long' });
   const miniLine = i => i.sets + ' × ' + i.reps + ' Wdh.' + (i.kind === 'load' && i.w > 0 ? ' · ' + fmt(i.w, 1) + ' kg' : '');
   function miniCard() {
@@ -482,7 +490,7 @@
     return `<div class="card stack" style="gap:10px"><div class="row" style="align-items:center"><div class="grow"><div class="eyebrow">Mini heute · ca. ${m.minutes} Min</div></div><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
       ${m.items.map(i => `<div style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="small muted">${esc(miniLine(i))}</div><div class="tiny muted">${esc(i.why)}</div></div>`).join('')}
       <div class="tiny muted">Abwechselnd, ${miniGym() ? '3' : '2'} Wdh. Reserve, zusätzlich zum Studio. Diese Woche: ${esc(wk)} Sätze</div>
-      <button class="btn ${miniGym() ? 'primary' : 'ghost'} sm" data-a="miniGym" aria-pressed="${miniGym()}">${miniGym() ? '✓ Morgen Studio – Brust geschont' : 'Morgen Studio'}</button>
+      <button class="btn ${miniGym() ? 'primary' : 'ghost'} sm" data-a="miniGym" aria-pressed="${miniGym()}">${miniGym() ? '✓ Morgen Studio – Brust geschont' + (gymTomorrowAuto() && !(P().mini || {}).gym ? ' (erkannt)' : '') : 'Morgen Studio'}</button>
       <button class="btn primary big" data-a="miniDone">Alles geschafft</button></div>`;
   }
   function miniSave(items) {
@@ -863,13 +871,14 @@
         <button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button></div>`;
     return `<div class="homebar compact"><div class="row" style="align-items:center;gap:8px"><div class="grow" style="min-width:0"><div class="eyebrow ell">${dateTxt}</div><h1 class="ell">Moin${name ? ', ' + esc(name) : ''}</h1></div><button class="iconbtn${weekAsked() ? '' : ' ping'}" data-a="trainer" aria-label="Nachricht an deinen Trainer">${I.user}</button><button class="iconbtn" data-a="tab" data-k="timer" aria-label="Timer">${I.timer}</button><button class="iconbtn" data-a="settings" aria-label="Einstellungen">${I.gear}</button></div></div>
     <div class="stack">
+      ${miniTop() ? miniCard() : ''}
       ${!st.active && coachUnseen() ? coachCard() : ''}
       <div class="weekstrip" aria-label="Diese Woche">${week}</div>
       ${st.active ? '' : cxReadyCard()}
       ${st.active || coachUnseen() ? '' : coachCard()}
       ${sport.size || ((FW.plan() || {}).strengthDays || []).length ? `<div class="legend"><span><i class="lg-done">${I.check}</i>erledigt</span>${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}${((FW.plan() || {}).strengthDays || []).length ? '<span><i class="lg-good"></i>Kraft-Tag</span>' : ''}<span class="grow"></span><span>${weekW.length} von ${+a.days || p.days.length} Trainings</span></div>` : ''}
       ${hero}
-      ${miniCard()}
+      ${miniTop() ? '' : miniCard()}
       ${st.active ? '' : `<div class="row"><button class="btn grow" data-a="dayPick">Andere Einheit</button><button class="btn grow" data-a="freeWorkout">${I.plus} Freies Training</button></div>`}
       ${(() => { const h = (checkinDue() ? checkinCard() : '') + homeCards() + bwNudge(); return h ? `<div class="section"><div class="head"><h3>Hinweise</h3></div>${h}</div>` : ''; })()}
       <div class="tiles3"><div><b>${weeksStreak()}</b><span>Wochen Serie</span></div><div><b>${setsWeek}</b><span>Sätze diese Woche</span></div><div><b>${prsTotal}</b><span>Rekorde</span></div></div>
@@ -2804,7 +2813,7 @@
     },
     miniSave() { const s = st.sheet; if (!s || s.type !== 'mini') return; closeSheet(); miniSave(s.items); },
     miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.changed(); st.miniForce = false; miniSync(true); render(); toast('Mini zurückgenommen'); },
-    miniGym() { const p = P(); p.mini = Object.assign({}, p.mini, { gym: miniGym() ? '' : E.todayISO() }); Store.saveProfile(); render(); },
+    miniGym() { const p = P(); p.mini = Object.assign({}, p.mini, { gym: miniGym() ? 'off:' + E.todayISO() : E.todayISO() }); Store.saveProfile(); render(); },
     miniForce() { st.miniForce = true; render(); },
     miniToggle(t) { P().settings = Object.assign(settings(), { mini: Object.assign({ muscles: ['chest', 'biceps'] }, settings().mini, { on: t.checked }) }); Store.saveProfile(); miniSync(true); renderSheet(); render(); },
     miniSets(t) { const v = +t.dataset.v; P().settings = Object.assign(settings(), { mini: Object.assign({}, settings().mini, { sets: v }) }); Store.saveProfile(); renderSheet(); render(); },
