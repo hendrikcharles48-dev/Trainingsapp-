@@ -124,6 +124,8 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   → Karte „Diese Woche“ (`weekCard3`: mit Formwerk Kacheln Studio/Rolle/Schritte + Rolle-Zeile; immer 7 Tage `.kd` mit Zeichen Studio = Haken, Rolle = `I.bike`,
   Mini = Punkt, Baseball = Eisweiß-Rand, Kraft-Tag = Strich, heute = weiße Kachel; eigene Wochenleiste gibt es nicht mehr) → Hinweise → Zuletzt → Kacheln Serie/Sätze/Rekorde ganz unten.
   Mini-Karte kompakt (`.minicard`, Zeilen Name links, Sätze × Wdh. rechts, Chip „Morgen Studio“).
+  3.51 (Nutzerwunsch 13.12.: beide Apps übersichtlicher): Plan „Diese Woche“ = Tagesleiste `.kd` + eine Zeile „Als Nächstes“ (`weekList`); Fortschritt-Übersicht Kennzahlen → Kraftentwicklung → Sätze pro Muskelgruppe →
+  Rekorde → Trainingstage (flache Felder `.heat.flat`) → Erholung (alle ≥ 95 % = eine Zeile „Alle Muskelgruppen erholt“, sonst nur die nicht erholten).
   Vor dem Training: Tagesform-Check (`SHEETS.time`, `tfDelta`) – Energie/Schlaf/Zeit wählen NUR unter den vorhandenen
   Längen −2…+2 von `timePlan`, keine eigene Trainingslogik. Training: Segment-Fortschritt (`.segbar`), Pause als Ring
   (`#restRing`, letzte 10 s Eisweiß) mit „Als Nächstes“. Abschluss: 4 Kennzahlen, Rekordkarte, Muskel-Balken,

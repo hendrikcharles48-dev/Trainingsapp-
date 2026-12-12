@@ -319,4 +319,9 @@ h1 { font-size: 32px; letter-spacing: -.03em; }
 .ckq { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ckq .btn { min-height: 52px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-align: center; line-height: 1.2; padding: 0 10px; }
 .ckq .btn svg { width: 17px; height: 17px; }
-
+/* 1.18: Verlauf – Muster kompakt */
+.insrow { padding: 10px 0; border-top: 1px solid var(--line); }
+.insmore { width: 100%; min-height: 44px; margin-top: 4px; border-top: 1px solid var(--line); color: var(--accent); font-weight: 700; font-size: 14px; }
+.goals { padding: 4px 16px; }
+.goalrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.goalrow:first-child { border-top: 0; }

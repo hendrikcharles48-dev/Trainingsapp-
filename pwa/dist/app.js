@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.50.0';
+  const APP_VERSION = '3.51.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -420,16 +420,16 @@
   function weekList(p) {
     const sow = E.startOfWeek(); const todayIdx = (new Date().getDay() + 6) % 7; const sport = new Set(sportDaysEff());
     const LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
-    const rows = LONG.map((dn, i) => {
+    // 3.51: kompakte Tagesleiste wie auf Heute statt 7 Zeilen „frei“
+    const cells = LONG.map((dn, i) => {
       const iso = E.todayISO(new Date(sow.getTime() + i * 864e5)); const ws = st.workouts.filter(w => w.date === iso);
-      let what = ws.length ? `<span class="ell">${esc(ws.map(w => w.name).join(', '))}</span><i class="ok">${I.check}</i>` : '';
-      if (!ws.length && i === todayIdx) what = `<span class="ell">${esc((p.days[nextDayIdx()] || {}).name || '')}</span><span class="tagx">heute</span>`;
-      if (!ws.length && i !== todayIdx && i > todayIdx) what = '<span class="muted">–</span>';
-      if (!ws.length && i < todayIdx) what = '<span class="muted">frei</span>';
-      if (sport.has(i)) what = `<span class="ell">Baseball${ws.length ? ' + ' + esc(ws.map(w => w.name).join(', ')) : ''}</span><span class="tagx fix">fix</span>`;
-      return `<div class="wkrow ${i === todayIdx ? 'today' : ''}"><b>${dn.slice(0, 2)}</b><div class="grow row" style="gap:8px;min-width:0">${what}</div></div>`;
+      const cls = ['kd', i === todayIdx ? 'today' : '', i > todayIdx ? 'fut' : '', sport.has(i) ? 'sport' : ''].join(' ');
+      return `<div class="${cls}" title="${esc(dn + (ws.length ? ': ' + ws.map(w => w.name).join(', ') : sport.has(i) ? ': Baseball' : ''))}"><span>${dn.slice(0, 2)}</span><b class="num">${new Date(sow.getTime() + i * 864e5).getDate()}</b><div class="mk">${ws.length ? `<i class="m-gym">${I.check}</i>` : ''}</div></div>`;
     }).join('');
-    return `<div class="card stack" style="gap:6px"><div class="row between"><div class="eyebrow">Diese Woche</div>${sport.size ? '' : '<button class="btn ghost sm" data-a="settings">Baseball-Tage</button>'}</div>${rows}</div>`;
+    const doneW = st.workouts.filter(w => w.date >= E.todayISO(sow));
+    const todayW = doneW.filter(w => w.date === E.todayISO());
+    const line = (todayW.length ? `Heute erledigt: ${esc(todayW.map(w => w.name).join(', '))}` : `Als Nächstes: ${esc((p.days[nextDayIdx()] || {}).name || '–')}`) + (doneW.length && !todayW.length ? ` · ${doneW.length} erledigt` : '');
+    return `<div class="card wkcard stack"><div class="row between" style="align-items:center"><div class="eyebrow">Diese Woche</div>${sport.size ? '' : '<button class="btn ghost sm nowrap" data-a="settings">Baseball-Tage</button>'}</div><div class="kdays">${cells}</div><div class="small ink2 ell">${line}${sport.has(todayIdx) ? ' · heute Baseball' : ''}</div></div>`;
   }
   function orderHint(day, loc) {
     const exs = day.slots.map(sl => ({ sl, ex: getEx(sl.ex[loc]) })).filter(x => x.ex);
@@ -1153,15 +1153,15 @@
     if (!total) return `<div class="empty">Noch keine Trainings gespeichert. Nach deinem ersten Training siehst du hier Kraftkurven, Rekorde und Sätze pro Muskelgruppe.</div>`;
     const cw = FW.coach();
     return `${cw ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="coachOpen"><div class="grow" style="min-width:0"><div class="eyebrow">Wochenbericht · ${esc(cw.id)}</div><b class="ell" style="display:block">${esc(cw.title)}</b></div><span class="chev">${I.chev}</span></button>` : ''}<div class="kpis"><div class="kpi"><b>${total}</b><span>Trainings gesamt</span></div><div class="kpi"><b>${w7.length}</b><span>Letzte 7 Tage</span></div><div class="kpi"><b>${weeksStreak()}</b><span>Wochen am Stück</span></div></div>
-      ${(() => { const rec = recovery(); return `<div class="card stack"><div class="row between"><h3>Erholung</h3><span class="small muted">Muskelgruppen</span></div><div class="bars">${rec.map(r => `<div class="bar"><span class="ell">${r.g}</span><div class="track"><i class="${r.pct < 50 ? 'warn' : ''}" style="width:${r.pct}%"></i></div><span class="num small" style="text-align:right">${r.pct}%</span></div>`).join('')}</div><div class="tiny muted">Geschätzt aus Sätzen und Zeit seit dem letzten Training. Voller Balken = bereit.</div></div>`; })()}
       <div class="section"><div class="head"><h3>Kraftentwicklung</h3></div>
         <div class="chips">${exWithHist.slice().sort((x, y) => (x === st.chartEx ? -1 : y === st.chartEx ? 1 : 0)).slice(0, 14).map(id => `<button class="chip ${id === st.chartEx ? 'on' : ''}" data-a="chartPick" data-id="${id}">${esc(getEx(id).name)}</button>`).join('')}</div>
-        <div class="card stack" style="gap:6px"><div class="eyebrow">Geschätztes Maximum (1 Wdh.)</div>${exChart(st.chartEx)}</div></div>
-      ${(() => { const r = records().sort((x, y) => (y.date || '').localeCompare(x.date || '')).slice(0, 5); return r.length ? `<div class="section"><div class="head"><h3>Rekorde</h3><button class="btn ghost sm" data-a="progSeg" data-k="records">Alle</button></div><div class="list">${r.map(x => `<div class="li">${thumb(x.ex)}<div class="grow"><div class="ell" style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted ell">${setTxt(x.ex, x.set)} · ${dateDE(x.date)}</div></div></div>`).join('')}</div></div>` : ''; })()}
+        <div class="card stack" style="gap:6px">${exChart(st.chartEx)}</div></div>
       <div class="section"><div class="head"><h3>Sätze pro Muskelgruppe</h3><span class="small muted">letzte 7 Tage</span></div>
         <div class="card"><div class="bars">${Object.keys(gs).map(g => { const v = gs[g]; const lo = pri.includes(g) ? 14 : 10, hi = pri.includes(g) ? 22 : 20; return `<div class="bar"><span>${g}${pri.includes(g) ? ' ★' : ''}</span><div class="track"><span class="band" style="left:${lo / maxV * 100}%;width:${(hi - lo) / maxV * 100}%"></span><i style="width:${Math.min(100, v / maxV * 100)}%"></i></div><span class="num" style="text-align:right;font-size:17px">${fmt(v, 1)}</span></div>`; }).join('')}</div>
         <p class="tiny muted" style="margin:12px 0 0">Markierter Bereich = sinnvolle Wochensätze für Muskelaufbau (10–20, bei Priorität 14–22). Nebenmuskeln zählen halb. ${vol ? 'Bewegte Last: ' + fmt(Math.round(vol)) + ' kg.' : ''}</p></div></div>
-      <div class="section"><div class="head"><h3>Trainingstage</h3><span class="small muted">12 Wochen</span></div><div class="card"><div class="heat" style="margin-bottom:6px">${DAYS.map(d => `<div class="tiny muted" style="text-align:center">${d}</div>`).join('')}</div><div class="heat">${heat}</div><div class="legend" style="margin-top:10px"><span><i class="lg-kraft"></i>Kraft</span>${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}</div></div></div>`;
+      ${(() => { const r = records().sort((x, y) => (y.date || '').localeCompare(x.date || '')).slice(0, 5); return r.length ? `<div class="section"><div class="head"><h3>Rekorde</h3><button class="btn ghost sm" data-a="progSeg" data-k="records">Alle</button></div><div class="list">${r.map(x => `<div class="li">${thumb(x.ex)}<div class="grow"><div class="ell" style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted ell">${setTxt(x.ex, x.set)} · ${dateDE(x.date)}</div></div></div>`).join('')}</div></div>` : ''; })()}
+      <div class="section"><div class="head"><h3>Trainingstage</h3><span class="small muted">12 Wochen</span></div><div class="card"><div class="heat flat" style="margin-bottom:6px">${DAYS.map(d => `<div class="tiny muted" style="text-align:center">${d}</div>`).join('')}</div><div class="heat flat cells">${heat}</div><div class="legend" style="margin-top:10px"><span><i class="lg-kraft"></i>Kraft</span>${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}</div></div></div>
+      ${(() => { const rec = recovery(); const low = rec.filter(r => r.pct < 95); return `<div class="section"><div class="head"><h3>Erholung</h3><span class="small muted">Muskelgruppen</span></div>${low.length ? `<div class="card stack"><div class="bars">${low.map(r => `<div class="bar"><span class="ell">${r.g}</span><div class="track"><i class="${r.pct < 50 ? 'warn' : ''}" style="width:${r.pct}%"></i></div><span class="num small" style="text-align:right">${r.pct}%</span></div>`).join('')}</div><div class="tiny muted">${rec.length - low.length ? 'Alle anderen Muskelgruppen sind erholt. ' : ''}Geschätzt aus Sätzen und Zeit seit dem letzten Training.</div></div>` : `<div class="card row" style="align-items:center;gap:12px"><span class="okdot">${I.check}</span><div class="grow"><b>Alle Muskelgruppen erholt</b><div class="tiny muted">Geschätzt aus Sätzen und Zeit seit dem letzten Training</div></div></div>`}</div>`; })()}`;
   }
   function mostFrequent(ids) { const c = {}; for (const w of st.workouts) for (const e of w.exercises) c[e.exId] = (c[e.exId] || 0) + 1; return ids.sort((a, b) => (c[b] || 0) - (c[a] || 0))[0]; }
   function exSeries(exId) {
@@ -1173,7 +1173,7 @@
     const ex = getEx(exId); if (!ex) return '<div class="muted small">Keine Daten.</div>';
     const pts = exSeries(exId);
     if (pts.length < 2) return `<div class="small muted">${pts.length ? 'Ein Training erfasst (' + fmt(pts[0].y, 1) + ' ' + exUnit(ex) + '). Ab zwei Trainings erscheint hier die Kurve.' : 'Noch keine Daten.'}</div>`;
-    const label = ex.kind === 'hold' ? 'Beste Haltezeit inkl. Reserve (s)' : ex.kind === 'bw' && !(ex.bwf > 0) ? 'Wdh. inkl. Reserve' : 'Geschätztes 1RM (kg)' + (ex.kind === 'bw' ? ', inkl. Körpergewichtsanteil' : '');
+    const label = ex.kind === 'hold' ? 'Beste Haltezeit inkl. Reserve (s)' : ex.kind === 'bw' && !(ex.bwf > 0) ? 'Wdh. inkl. Reserve' : 'Geschätztes Maximum für 1 Wdh. (kg)' + (ex.kind === 'bw' ? ', inkl. Körpergewichtsanteil' : '');
     return `<div class="small muted" style="margin-bottom:6px">${label}</div>` + lineChart(pts, exUnit(ex));
   }
   function lineChart(pts, unit) {
