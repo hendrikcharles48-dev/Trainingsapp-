@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.17.0';
+  const VERSION = '1.18.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -302,7 +302,8 @@
   function bodyCard(d) {
     const b = d.body; if (!b || !b.insights) return '';
     const I2 = b.insights; const items = I2.items || [];
-    const list = items.map(x => `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="small">${esc(x.text)}</div>${x.tip ? `<div class="tiny muted" style="margin-top:3px">${esc(x.tip)}</div>` : ''}</div>`).join('');
+    const row = x => `<div class="insrow"><div class="small">${esc(x.text)}</div>${x.tip ? `<div class="tiny muted" style="margin-top:3px">${esc(x.tip)}</div>` : ''}</div>`;
+    const list = items.slice(0, st.insAll ? 99 : 3).map(row).join('') + (items.length > 3 ? `<button class="insmore" data-a="insAll">${st.insAll ? 'Weniger anzeigen' : 'Alle ' + items.length + ' Muster anzeigen'}</button>` : '');
     return `<div class="card"><div class="ctitle"><h3>Körpergefühl · 6 Wochen</h3><span class="aside">${I2.checkins} Check-ins</span></div>
       ${I2.strengthDays.days.length ? `<div class="small ink2">Gute Kraft-Tage für dich: <b>${I2.strengthDays.days.join(' · ')}</b></div><div class="tiny muted" style="margin:3px 0 6px">${esc(I2.strengthDays.why)}</div>` : ''}
       ${list || `<div class="small muted" style="padding-top:8px;border-top:1px solid var(--line)">${I2.enough ? 'Keine wiederkehrenden Beschwerden – gut so.' : `Noch ${Math.max(0, 14 - I2.checkins)} Morgen-Checks, dann erkennt Formwerk deine Muster und lernt, wie lange du nach Kraft und Baseball brauchst.`}</div>`}</div>`;
@@ -357,13 +358,13 @@
     const avg = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const recCol = x => COL[x.color] || COL.none;
     return header('Verlauf') + `<div class="stack">${banners()}${seg}
-      ${bodyCard(d)}
       ${chartCard('rec', 'Erholung', h, { key: 'rec', type: 'bar', max: 100, color: recCol, unit: '%', aside: avg('rec') != null ? 'Ø ' + fmt(avg('rec')) + ' %' : '' })}
       ${chartCard('hrv', 'HRV', h, { key: 'hrv', type: 'line', unit: 'ms', avg: avg('hrv'), aside: avg('hrv') != null ? 'Ø ' + fmt(avg('hrv')) + ' ms' : '' })}
       ${chartCard('rhr', 'Ruhepuls', h, { key: 'rhr', type: 'line', unit: 'bpm', avg: avg('rhr'), aside: avg('rhr') != null ? 'Ø ' + fmt(avg('rhr'), 1) + ' bpm' : '' })}
       ${chartCard('sleep', 'Schlaf', h, { key: 'sleep', type: 'bar', unit: 'h', fmtv: v => hm(v * 3600) + ' h', avg: avg('sleep'), aside: avg('sleep') != null ? 'Ø ' + hm(avg('sleep') * 3600) + ' h' : '' })}
       ${chartCard('kg', 'Körpergewicht', h, { key: 'kg', type: 'line', unit: 'kg', fmtv: v => fmt(v, 1) + ' kg', avg: avg('kg'), aside: avg('kg') != null ? 'Ø ' + fmt(avg('kg'), 1) + ' kg' : '' })}
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
+      ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
   }
   function chartCard(id, title, h, o) {
@@ -404,18 +405,20 @@
     const d = st.data; const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, d && d.settings);
     const status = d && d.status;
     return header('Mehr') + `<div class="stack">
-      <div class="eyebrow sethead">Mein Wochenrhythmus</div>
+      <div class="eyebrow sethead">Meine Ziele</div>
+      <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
+        <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
+        <div class="goalrow"><div><div style="font-weight:600">Rolle pro Woche</div><div class="tiny muted">30–45 min locker, jeden zweiten Tag</div></div>
+        <div class="stepper"><button data-a="rgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.rideGoal || 3}</b><button data-a="rgw" data-d="1" aria-label="Mehr">+</button></div></div>
+        <div class="goalrow"><div><div style="font-weight:600">Schritte pro Tag</div><div class="tiny muted">Ziel für den Wochenschnitt</div></div>
+        <div class="stepper"><button data-a="sgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${fmt(s.stepGoal || 7500)}</b><button data-a="sgw" data-d="1" aria-label="Mehr">+</button></div></div></div>
+      <div class="eyebrow sethead">Baseball</div>
       <div class="card stack"><div><div class="lblf">Feste Baseball-Zeiten</div><div class="days7">${DAYS.map((l, i) => `<button data-a="sport" data-k="${i}" aria-pressed="${s.sportDays.includes(i)}">${l}</button>`).join('')}</div>
         ${s.sportDays.map(d => { const t = (s.sportTimes || {})[d] || { from: '18:00', dur: 120 }; const hrs = []; for (let h = 9; h <= 21; h++) for (const m of ['00', '30']) hrs.push(String(h).padStart(2, '0') + ':' + m);
           return `<div class="sporttime"><b>${DAYS[d]}</b><select class="field" data-ch="sportTime" data-d="${d}" data-f="from" aria-label="Beginn ${DAYS[d]}">${hrs.map(h => `<option ${h === t.from ? 'selected' : ''}>${h}</option>`).join('')}</select>
             <select class="field" data-ch="sportTime" data-d="${d}" data-f="dur" aria-label="Dauer ${DAYS[d]}">${[60, 90, 120, 150, 180, 240].map(m => `<option value="${m}" ${m === t.dur ? 'selected' : ''}>${m % 60 ? Math.floor(m / 60) + ',5' : m / 60} h</option>`).join('')}</select></div>`; }).join('')}
         <div class="tiny muted" style="margin-top:6px">${s.sportDays.length ? 'Diese Zeiten zählen automatisch. Gehst du nicht hin: auf „Heute“ den Schalter „Heute Baseball“ abwählen (oder am Morgen danach „Gestern Baseball“).' : 'Keine festen Zeiten: Wenn du spielst, auf „Heute“ einfach „Heute Baseball“ oder „Gestern Baseball“ antippen.'}</div></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
-        <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><div><div style="font-weight:600">Rolle pro Woche</div><div class="tiny muted">30–45 min locker, jeden zweiten Tag</div></div>
-        <div class="stepper"><button data-a="rgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.rideGoal || 3}</b><button data-a="rgw" data-d="1" aria-label="Mehr">+</button></div></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px"><div><div style="font-weight:600">Schritte pro Tag</div><div class="tiny muted">Ziel für den Wochenschnitt</div></div>
-        <div class="stepper"><button data-a="sgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${fmt(s.stepGoal || 7500)}</b><button data-a="sgw" data-d="1" aria-label="Mehr">+</button></div></div></div>
+</div>
       <div class="eyebrow sethead">Verstehen</div>
       <div class="list"><button class="li" data-a="explain"><div class="grow"><b>So rechnet Formwerk</b><div class="small muted">Erholung, Belastung, Muskeln, Empfehlung</div></div><span class="chev">${I.chev}</span></button></div>
       <div class="eyebrow sethead">Verbindung</div>
@@ -517,6 +520,7 @@
     async wDel() { try { await api('/v1/weight', { method: 'POST', body: { date: todayIso(), kg: null } }); closeSheet(); toast('Gelöscht'); load(true); } catch (e) { toast(e.message, 3500); } },
     explain: explainSheet,
     closeSheet,
+    insAll() { st.insAll = !st.insAll; render(); },
     range(t) { st.range = +t.dataset.n; st.sel = {}; LS.set('range', st.range); render(); },
     chartSel(t, e) {
       const r = t.getBoundingClientRect(); const n = +t.dataset.n; const id = t.dataset.id;
