@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.16.0';
+export const WORKER_VERSION = '2.17.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -85,6 +85,8 @@ export default {
     }
     // Geldwerk-Erinnerungen (2.12): einmal am Tag um 8 Uhr, unabhängig vom Garmin-Abruf
     if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/gw', { method: 'POST' }).catch(() => {}));
+    // Mini-Einheit (2.17): kurze Morgen-Mitteilung, wenn Satzwerk sie als fällig gemeldet hat
+    if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
     ctx.waitUntil(store(env).fetch('https://store/internal/refresh', { method: 'POST' }).catch(() => {}));
   }
 };
@@ -98,6 +100,9 @@ export class FormwerkStore {
     try {
       if (p === '/internal/refresh') { await this.refresh('cron'); return json({ ok: true }); }
       if (p === '/internal/gw') return json(await this.gwDaily());
+      if (p === '/internal/mini') return json(await this.miniDaily());
+      if (p === '/v1/mini' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putMini(await req.json()));
+      if (p === '/v1/mini') return json({ mini: (await this.st.get('mini')) || null });
       if (p.startsWith('/v1/gw/')) return await this.gw(p, req, url);
       if (p === '/v1/ping') return json({ ok: true, worker: WORKER_VERSION, model: MODEL_VERSION, garminKey: !!this.env.GARMIN_API_KEY, meta: await this.meta() });
       if (p === '/v1/devices-probe') return json(await this.devicesProbe(url.searchParams.get('path')));
@@ -293,6 +298,29 @@ export class FormwerkStore {
     if (restEnd) await this.st.setAlarm(restEnd); else await this.st.deleteAlarm();
     const r = await this.pushNow();
     return { ok: !!r.ok, status: r.status || null, error: r.error || null };
+  }
+  /* ----- Mini-Einheit (2.17, Satzwerk 3.48): Satzwerk meldet {on, remind, due, title, body}. Um 8 Uhr kommt EINE kurze Mitteilung, wenn Mini fällig ist (due ≤ heute),
+     heute noch keine Einheit läuft/gemacht wurde, höchstens jeden zweiten Tag und nur mit Mitteilungs-Abo. Kein Text von außen außer Titel/Text, gekürzt. ----- */
+  async putMini(b) {
+    const cut = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
+    const due = /^\d{4}-\d{2}-\d{2}$/.test(b && b.due || '') ? b.due : '';
+    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), due, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
+    await this.st.put('mini', m);
+    return { ok: true, mini: m };
+  }
+  async miniDaily() {
+    const today = this.today(); const m = await this.st.get('mini');
+    if (!m || !m.on || !m.remind || !m.due || m.due > today) return { ok: true, sent: 0, why: 'nicht fällig' };
+    const last = await this.st.get('mini:sent');
+    if (last && last >= addDays(today, -1)) return { ok: true, sent: 0, why: 'gestern/heute schon' };
+    if (!(await this.st.get('push:sub'))) return { ok: true, sent: 0, why: 'kein Abo' };
+    // heute schon trainiert (Studio oder Mini)? Dann keine Erinnerung
+    const ses = await this.sessions(2); if (ses.some(s => s.date === today)) return { ok: true, sent: 0, why: 'heute schon Einheit' };
+    const live = await this.st.get('live'); if (live && live.restEnd && live.restEnd > Date.now()) return { ok: true, sent: 0, why: 'Training läuft' };
+    await this.st.put('live', { title: m.title, body: m.body, t: Date.now() }); await this.st.deleteAlarm();
+    await this.st.put('mini:sent', today);
+    const r = await this.pushNow();
+    return { ok: !!r.ok, sent: r.ok ? 1 : 0 };
   }
   async liveState(t) {
     const token = await this.st.get('push:token');
@@ -560,5 +588,7 @@ function cleanSession(s) {
     },
     sets: (Array.isArray(e.sets) ? e.sets : []).slice(0, 30).map(x => ({ reps: num(x.reps, 0, 500), kg: num(x.kg, -200, 1000), sec: num(x.sec, 0, 36000), rir: num(x.rir, 0, 10), band: str(x.band, 20) || undefined }))
   })).filter(e => e.sets.length);
-  return { id, date, start: num(s.start, 0, 9e15), end: num(s.end, 0, 9e15), name: str(s.name, 80), source: str(s.source, 20) || 'satzwerk', sig: str(s.sig, 40), exercises };
+  const out = { id, date, start: num(s.start, 0, 9e15), end: num(s.end, 0, 9e15), name: str(s.name, 80), source: str(s.source, 20) || 'satzwerk', sig: str(s.sig, 40), exercises };
+  if (s.mini) out.mini = 1;
+  return out;
 }

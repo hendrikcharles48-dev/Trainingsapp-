@@ -303,9 +303,11 @@ export function recommend({ date, rec, muscles, sessions, ratio, sleepPart, slee
   const bbOn = S.bbRelevant !== false;
   const sportToday = bbOn && S.sportDays.includes(wd), sportTomorrow = bbOn && S.sportDays.includes((wd + 1) % 7);
   const mondayIso = addDays(date, -wd);
-  const weekS = (sessions || []).filter(s => s.date >= mondayIso && s.date <= date);
+  // 2.17: Mini-Einheiten (s.mini, Satzwerk 3.48) zählen für die Muskel-Ermüdung, aber nicht als Krafttag, letzte Einheit oder Wochenziel
+  const gymS = (sessions || []).filter(s => !s.mini);
+  const weekS = gymS.filter(s => s.date >= mondayIso && s.date <= date);
   const todayS = weekS.filter(s => s.date === date);
-  const lastS = (sessions || []).filter(s => s.date <= date).sort((a, b) => (b.end || 0) - (a.end || 0))[0];
+  const lastS = gymS.filter(s => s.date <= date).sort((a, b) => (b.end || 0) - (a.end || 0))[0];
   const hoursSince = lastS ? (now - (lastS.end || Date.parse(lastS.date + 'T18:00:00'))) / 3600e3 : null;
   const freshM = muscles.filter(m => m.status === 'fresh');
   const tired = muscles.filter(m => m.status === 'tired').map(m => m.label);
@@ -399,7 +401,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   // kranke Tage markieren (zählen nicht zur Basis)
   if (checkins.some(c => c.sick)) { days = Object.assign({}, days); for (const c of checkins) if (c.sick) days[c.date] = Object.assign({ date: c.date }, days[c.date], { sick: true }); }
   // Krafttraining auf der Uhr ohne passende Satzwerk-Einheit (± 3 h) → zählt grob für Muskeln, Woche und Wiedereinstieg
-  const covered = (a, d) => (sessions || []).some(s => s.date === d && (!s.end || !a.ts || Math.abs(s.end - (a.ts + (a.dur || 0) * 1000)) < 3 * 3600e3));
+  const covered = (a, d) => (sessions || []).some(s => !s.mini && s.date === d && (!s.end || !a.ts || Math.abs(s.end - (a.ts + (a.dur || 0) * 1000)) < 3 * 3600e3));
   const watchStrength = [];
   for (let k = 0; k < 30; k++) { const d = addDays(today, -k); for (const a of actsByDate[d] || []) if (sportKind(a.type, a.name) === 'strength') { const ts = Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - tzOff; if (!covered(Object.assign({ ts }, a), d)) watchStrength.push({ id: 'uhr-' + (a.id || d), date: d, time: a.time, dur: a.dur, end: ts + (a.dur || 0) * 1000, exercises: [], watch: true }); } }
   // Muskeln: Satzwerk + Sport-Aktivitäten der letzten 7 Tage
@@ -436,7 +438,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   for (let k = histDays - 1; k >= 0; k--) {
     const d = addDays(today, -k); const x = days[d] || {};
     const r = recovery(days, d, { ck: ckBy[d], settled: d < today });
-    const strength = (sessions || []).filter(s => s.date === d);
+    const strength = (sessions || []).filter(s => s.date === d && !s.mini);
     history.push({
       date: d, rec: r.score, color: r.color, hrv: x.hrv ?? null, rhr: x.rhr ?? null,
       sleep: x.sleep ? round(x.sleep.total / 3600, 2) : null, sleepScore: x.sleep ? x.sleep.score ?? null : null,
@@ -461,7 +463,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
       watchLast: Object.values(days).map(x => x.syncedUntil).filter(Boolean).map(v => String(v).slice(0, 16)).sort().pop() || null },
     weight,
     body,
-    strength: { last: (sessions || []).filter(s => s.date <= today).sort((a, c) => (c.end || 0) - (a.end || 0))[0] || null },
+    strength: { last: (sessions || []).filter(s => !s.mini && s.date <= today).sort((a, c) => (c.end || 0) - (a.end || 0))[0] || null },
     history
   };
 }
@@ -792,10 +794,11 @@ export function applyLife(r, { today, ck, allStrength, watchStrength, rec }) {
   if (ck && ck.sick) {
     return Object.assign(x, { level: 'rest', title: 'Krank – Pause', text: 'Erst gesund werden: kein Training, viel schlafen und trinken. Kranke Tage zählen nicht zu deiner Basis.', good: [], notes: x.notes.filter(n => !/Baseball/.test(n)) });
   }
-  const before = allStrength.filter(s => s.date < today).map(s => s.date).sort();
+  const gymAll = allStrength.filter(s => !s.mini);
+  const before = gymAll.filter(s => s.date < today).map(s => s.date).sort();
   const last = before[before.length - 1];
   const gap = last ? Math.round((Date.parse(today) - Date.parse(last)) / 864e5) : null;
-  const doneToday = allStrength.some(s => s.date === today);
+  const doneToday = gymAll.some(s => s.date === today);
   if (gap != null && gap >= 10 && !doneToday && x.level !== 'rest') {
     x.level = 'light'; x.title = 'Wiedereinstieg';
     x.text = `Nach ${gap} Tagen ohne Kraft: leichter einsteigen – etwa ⅔ der Sätze, 3 Wdh. Reserve. Ab der zweiten Einheit wieder normal.`;
@@ -849,10 +852,10 @@ export function volumeSignals({ checkins = [], sessions = [], history = [], toda
   const ck = {}; for (const c of checkins) if (c && c.date && c.sore && !c.partial) ck[c.date] = c;
   const nextDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const sum = {}, cnt = {};
-  const dates = [...new Set(sessions.filter(s => s.date > back(28) && s.date < today).map(s => s.date))];
+  const dates = [...new Set(sessions.filter(s => !s.mini && s.date > back(28) && s.date < today).map(s => s.date))];
   for (const d of dates) {
     const after = [ck[nextDays(d, 1)], ck[nextDays(d, 2)]].filter(Boolean); if (!after.length) continue;
-    const ses = sessions.filter(s => s.date === d);
+    const ses = sessions.filter(s => s.date === d && !s.mini);
     const hitG = new Set(); for (const s of ses) for (const ex of s.exercises || []) for (const m of (ex.muscles && ex.muscles.primary) || []) { const g = GROUPS.find(G => G.m.includes(m)); if (g) hitG.add(g.k); }
     for (const g of hitG) { const v = Math.max(...after.map(c => +(c.sore[g] || 0))); sum[g] = (sum[g] || 0) + v; cnt[g] = (cnt[g] || 0) + 1; }
   }

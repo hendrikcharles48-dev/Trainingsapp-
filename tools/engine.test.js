@@ -217,5 +217,33 @@ t('Standard Maximal (12–20, Schwerpunkt 16); 80/20 nur bei wenig Zeit oder ein
   assert.equal(E.volTargets(Object.assign({}, pr, { settings: { freq: 1 } }), plan).chest, 11, '1×/Woche Schwerpunkt 11');
 });
 
+
+t('Mini-Einheit: Brust + Bizeps, Rhythmus, Erholung, Wochenziel, Steigerung (3.48)', () => {
+  const pr = () => ({ answers: { location: 'gym', goal: 'muscle', exp: 'some', intensity: 'hard', homeEq: ['db'], dbSetup: { count: 2 } }, favs: [], custom: [], settings: { effort: 'max', mini: { on: true } } });
+  const today = E.todayISO(); const add = (n) => E.todayISO(new Date(Date.now() + n * 864e5));
+  const mini = (date, exId, reps, n, w) => ({ id: 'mini-' + date + exId, date, ts: 1, mini: true, exercises: [{ exId, sets: Array.from({ length: n }, () => Object.assign({ rir: 2, reps }, w ? { w } : {})) }] });
+  assert.equal(E.miniPlan({ answers: {}, settings: {} }, {}).on, false, 'aus');
+  const a = E.miniPlan(pr(), { today });
+  assert.ok(a.due, 'fällig'); assert.deepEqual(a.muscles, ['chest', 'biceps']); assert.equal(a.items[0].sets, 2, 'erste Einheiten 2 Sätze'); assert.ok(a.items[1].reps > 0 && a.items[1].w >= 0);
+  assert.ok(['pushup', 'decline-pushup'].includes(a.items[0].exId), 'Start-Variante'); assert.ok(a.minutes <= 10);
+  assert.ok(a.items[1].exId === 'db-curl' || a.items[1].exId === 'incline-curl', 'erst klassischer Curl');
+  const b = E.miniPlan(pr(), { today, minis: [mini(today, 'pushup', 15, 2)] }); assert.ok(b.done && !b.due, 'heute schon gemacht');
+  const c = E.miniPlan(pr(), { today, minis: [mini(add(-1), 'pushup', 15, 2)] }); assert.ok(!c.due && c.next === add(1), 'jeden zweiten Tag');
+  assert.ok(E.miniPlan(pr(), { today, minis: [mini(add(-1), 'pushup', 15, 2)], force: true }).due, 'trotzdem jetzt');
+  assert.ok(!E.miniPlan(pr(), { today, workouts: [{ date: today, exercises: [] }] }).due, 'Studio heute');
+  assert.ok(!E.miniPlan(pr(), { today, ready: { color: 'red' } }).due, 'rot'); assert.ok(!E.miniPlan(pr(), { today, ready: { sick: true } }).due, 'krank');
+  const d = E.miniPlan(pr(), { today, ready: { sore: { brust: 3 } } }); assert.deepEqual(d.muscles, ['biceps'], 'Muskelkater Brust → nur Bizeps');
+  const e = E.miniPlan(pr(), { today, ready: { pain: [{ inj: 'elbow', lvl: 1 }] } }); assert.ok(!e.items.some(i => i.exId === 'hammer-curl' && D.byId[i.exId].inj && D.byId[i.exId].inj.includes('elbow')));
+  const yd = { date: add(-1), exercises: [{ exId: 'bench', sets: Array.from({ length: 8 }, () => ({ reps: 8, w: 60, rir: 2 })) }] };
+  assert.deepEqual(E.miniPlan(pr(), { today, workouts: [yd] }).muscles, ['biceps'], 'gestern 8 Brustsätze → Brust heute nicht');
+  const full = { date: today, exercises: [{ exId: 'bench', sets: Array.from({ length: 20 }, () => ({ reps: 8, w: 60, rir: 2 })) }] };
+  const f = E.miniPlan(pr(), { today, workouts: [full], force: true }); assert.ok(!f.muscles.includes('chest'), 'Wochenziel Brust erreicht (Studio zählt mit)');
+  const g = E.miniPlan(pr(), { today, minis: [mini(add(-2), 'pushup', 20, 3), mini(add(-4), 'db-curl', 12, 3, 10), mini(add(-6), 'pushup', 20, 3)] });
+  assert.ok(g.items[0].exId !== 'pushup' && D.byId[g.items[0].exId].rank > 2, 'alle Sätze oben → schwerere Variante'); assert.equal(g.items[0].sets, 3, 'ab der 4. Einheit 3 Sätze');
+  const h = E.miniPlan(pr(), { today, minis: [mini(add(-2), 'hammer-curl', 12, 3, 10), mini(add(-4), 'db-curl', 12, 3, 10)] }); const bi = h.items.find(i => i.m === 'biceps');
+  assert.equal(bi.exId, 'db-curl', 'Curls wechseln ab: Hammer → klassisch'); 
+  const i = E.miniPlan(Object.assign(pr(), { settings: { effort: 'max', mini: { on: true, sets: 4 } } }), { today }); assert.ok(i.items.every(x => x.sets <= 4) && i.items[0].sets === 4, 'eigene Satzzahl');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
