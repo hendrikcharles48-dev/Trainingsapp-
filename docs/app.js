@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.60.0';
+  const APP_VERSION = '3.61.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -1599,6 +1599,25 @@
       <div class="toolbar"><button data-a="setPlus" data-i="${idx}">${I.plus}<span>Satz</span></button><button data-a="swapWorkout" data-i="${idx}">${I.swap}<span>Tauschen</span></button><button data-a="exLater" data-i="${idx}" ${!finished && st.active.exercises.some((x, k) => k !== idx && !(entry.ss && x.ss === entry.ss) && !exState(x).finished) ? '' : 'disabled'}>${I.later}<span>Später</span></button><button data-a="noteOpen" data-i="${idx}">${I.note}<span>Notiz</span></button><button data-a="exMenu" data-i="${idx}">${I.more}<span>Mehr</span></button></div>`;
   }
 
+  // 3.61 (Nutzerwunsch 13.12.): Tausch-Vorschläge bleiben in der Muskelgruppe der Übung. Rückenübung (auch Kreuzheben, Face Pull) → nur Rückenübungen, auch andere Zug-Bewegungen; Rest nur als Auffüllung
+  function swapAlts(ex, slot, loc, used) {
+    const norm = list => list.filter(x => !ex || x.ex.id !== ex.id);
+    const base = norm(E.alternatives(slot, loc, P(), used));
+    if (!ex || !ex.prim || !ex.prim.length) return base;
+    const back = D.GROUPS['Rücken'];
+    if (ex.prim.some(m => back.includes(m)) || (ex.sec || []).includes('upperback') && ex.pat === 'rear') {
+      const more = norm(E.alternatives(Object.assign({}, slot, { p: [...new Set([...(slot.p || []), 'hpull', 'vpull'])] }), loc, P(), used));
+      const seen = new Set(); const all = [];
+      for (const x of base.concat(more)) if (!seen.has(x.ex.id)) { seen.add(x.ex.id); all.push(x); }
+      const isB = x => (x.ex.prim || []).some(m => back.includes(m));
+      const same = all.filter(isB); if (same.length >= 3) return same.concat(all.filter(x => !isB(x)));
+      return base;
+    }
+    const gm = Object.values(D.GROUPS).find(g => g.includes(ex.prim[0])); if (!gm) return base;
+    const inG = x => (x.ex.prim || []).some(m => gm.includes(m));
+    const same = base.filter(inG); if (same.length < 3) return base;
+    return same.concat(base.filter(x => !inG(x)));
+  }
   function themeOf() { const t = ((st.profile || {}).settings || {}).theme; return t === 'light' || t === 'auto' ? t : 'dark'; }
   function applyTheme() {
     const t = themeOf(); const light = t === 'light' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
@@ -2113,7 +2132,7 @@
     slot(s) {
       const p = plan(); const day = p.days[s.d]; const sl = day.slots[s.s]; const loc = st.planLoc || defLoc();
       const ex = getEx(sl.ex[loc]);
-      const alts = E.alternatives(sl, loc, P(), day.slots.filter(x => x !== sl).map(x => x.ex[loc])).filter(x => x.ex.id !== (ex && ex.id)).slice(0, 12);
+      const alts = swapAlts(ex, sl, loc, day.slots.filter(x => x !== sl).map(x => x.ex[loc])).slice(0, 12);
       const pr = ex ? E.prescription(sl, ex, P(), p) : null; const rr = sl.custRR || (pr && pr.rr) || [8, 12];
       return `<div class="stack"><div><div class="eyebrow">${esc(day.name)} · ${ROLE[sl.r][1]}</div><h2>${ex ? esc(ex.name) : 'Keine Übung'}</h2></div>
         <div class="minigrid">${[['sets', 'Sätze', sl.sets, 1], ['rest', 'Pause (Sek.)', sl.rest, 15], ['lo', (ex && (ex.kind === 'hold' || ex.kind === 'int') ? 'Sek.' : 'Wdh.') + ' von', rr[0], ex && ex.kind === 'hold' ? 5 : 1], ['hi', (ex && (ex.kind === 'hold' || ex.kind === 'int') ? 'Sek.' : 'Wdh.') + ' bis', rr[1], ex && ex.kind === 'hold' ? 5 : 1]].map(([k, l, v, st1]) => `<div><label class="lbl" for="sl-${k}">${l}</label><div class="mini"><button data-a="slotStep" data-k="${k}" data-d="${-st1}" aria-label="weniger">−</button><input class="num" id="sl-${k}" inputmode="numeric" data-in="slot" data-k="${k}" value="${v}"><button data-a="slotStep" data-k="${k}" data-d="${st1}" aria-label="mehr">+</button></div></div>`).join('')}</div>
@@ -2362,7 +2381,7 @@
     swapWorkout(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId);
       const slot = findSlot(entry) || { p: [ex.pat], r: entry.presc.role };
-      const alts = E.alternatives(slot, st.active.loc, P(), st.active.exercises.map(e => e.exId)).filter(x => x.ex.id !== ex.id).slice(0, 12);
+      const alts = swapAlts(ex, slot, st.active.loc, st.active.exercises.map(e => e.exId)).slice(0, 12);
       return `<div class="stack"><div><div class="eyebrow">Tauschen</div><h2>${esc(ex.name)}</h2></div>
         ${entry.slotId ? `<label class="row small"><input type="checkbox" id="swapPlan" data-a="swapPlanToggle" ${s.plan ? 'checked' : ''}> Auch dauerhaft im Plan tauschen</label>` : ''}
         <div class="list">${alts.map(x => `<button class="li" data-a="swapDo" data-id="${x.ex.id}"><div class="grow"><div style="font-weight:600">${esc(x.ex.name)}</div><div class="small muted">${x.ex.eq.map(e => D.EQUIP[e]).join(' + ')}</div>${x.reasons.length ? `<div class="why" style="margin-top:3px">${x.reasons.map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}</div></button>`).join('')}</div>
