@@ -101,7 +101,7 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
 - Im Training: Plus/Minus für Gewicht/Wdh. (`qAdj`), Reserve-Fenster oder „Schnell abhaken“, „Rückgängig“ im Hinweis
   (`toast(msg, ms, {a, l})`, `undoSet`), „Später“ (`exLater`), seltene Knöpfe im „⋯ Mehr“-Fenster (`exMenu`).
 - Texte kurz, deutsch, ohne Fachwörter.
-- Design „Graphit / Tiefblau / Eisblau“ (ab 3.7, Nutzervorgabe): nur dunkel. Variablen in `index.html`:
+- Design „Graphit / Tiefblau / Eisblau“ (ab 3.7, Nutzervorgabe): Standard dunkel; seit 3.59 (Nutzerwunsch 13.12.) wählbar Hell/Automatisch (Einstellungen → Anzeige, `settings.theme` dark/light/auto, `themeOf`/`applyTheme`, `html[data-theme="light"]` am Ende des CSS in `index.html`: Variablen überschrieben, Overlays als `--ov/--ov2/--ovl/--ov3`, Figuren-Kacheln bleiben Navy; neue Farben immer über Variablen, nie fest). Variablen in `index.html`:
   `--bg #090B0F`, `--surface #12161D`, `--surface2 #1A202A`, `--line #232A35`, `--ink #EEF2F7`, `--muted #8D97A8`,
   `--accent #8FB3D9` (Eisblau, EINZIGE Akzentfarbe), `--navy #14203A`/`--navy2 #1C2B4A` (aktiv/heute, Kacheln),
   `--highlight #C9D8EA` (Rekorde, Baseball). Alte Namen (`--lime`, `--lav`, `--rose`, `--r-*` …) sind darauf abgebildet –
@@ -238,7 +238,7 @@ aus allen Plänen nehmen (anderer Ort springt ein, sonst Platz weg), aus Favorit
 - Pläne bleiben wie sie sind (3.32, Nutzerwunsch 29.11.: Studio-Plan = Favoriten, macht Spaß): Wochen-Lernen (`learnPlan`) behält nach `balancePlan` nur Zuwächse (`growOnly`: mehr Sätze oder neue Übung; gestrichene/getauschte/gekürzte Übungen kommen zurück)
   und wird immer als Frage vorgemerkt (`stagePlan`, auch im Modus „Vollautomatisch“). Trainings über 5 h = nicht beendet → Dauer zählt nirgends (`durOk`, Bericht, Formwerk-Sitzung ohne Start, `tools/coach.js`).
 - 3.33 (Nutzerwunsch 30.11.): Training vergessen zu beenden → mind. 1 Satz und 45 min nichts (`idleActive`, `lastSetTs`) → beim Start/Zurückkommen Fenster `stale` „Training vergessen zu beenden?“, Speichern endet mit dem letzten Satz (+1 min).
-  Aufwärmsätze (`warmups`): Grundübung ≥ 20 kg 3 Sätze, Ergänzung ≥ 40 kg 2 Sätze, sichtbar als Pillen `.wup` vor dem ersten Satz, zählen nicht. Wochen-Lernen darf eine Übung tauschen, aber nur von Nicht-Favorit zu Favorit
+  Aufwärmsätze (`warmups`): Grundübung ≥ 20 kg 3 Sätze, Ergänzung ≥ 40 kg 2 Sätze, sichtbar als Pillen `.wup` (seit 3.59 unter „So geht's“ und direkt über der Satztabelle, `wupHtml`), zählen nicht. Wochen-Lernen darf eine Übung tauschen, aber nur von Nicht-Favorit zu Favorit
   („Tausch: A → B“ in der Frage, `growOnly`). Formwerk 1.12: Gewicht > 3 Tage alt → schmale Zeile `.wnudge` unter der Erholungskarte.
 - Bessere Übungen (3.34, Nutzerwunsch 30.11.): `E.betterOptions(day, si, loc, profile)` = bis zu 3 Übungen mit gleicher Bewegung (`pat`), gleichem Hauptmuskel, Grundübung bleibt Grundübung, Punktzahl ≥ +2 über der jetzigen (`scoreExercise`/`rankFor`), Favoriten zuerst. Plan-Reiter: Karte „Bessere Übungen gefunden“ → Fenster `better`, Tipp tauscht im Plan (Sicherung `vor-tausch`, `locked`), „Behalten“ → `profile.betterNo[slotId@loc] = exId`.
 - 3.35 / Formwerk 1.13 / Worker 2.14 (Nutzerwunsch 30.11.): Morgen-Check zusätzlich Gefühl (`feel` 1 schlapp/2 normal/3 fit), `alc` (gestern Alkohol), `stress`; Worker `applyFeel` (fit hebt „leicht“ wegen gelb auf „voll“, schlapp senkt, Alkohol → `noUp` + Hinweis, Stress nur Hinweis), `/v1/readiness` liefert `alc/feel/stress`.
