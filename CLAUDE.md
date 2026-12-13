@@ -113,6 +113,7 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   3.52 (Nutzerwunsch 13.12.: Figuren professioneller): Körper aus verjüngten Gliedern (Oberschenkel > Unterschenkel, Oberarm > Unterarm, Brustkorb, Becken, Hals),
   trainierte Hauptmuskeln (`ex.prim`) eisblau (`.fmus/.fmusf/.fmusb`), Geräte stahlgrau (`.fp/.fp2`); Bildausschnitt je Übung (`fitBox`: alle Bilder + Geräte, quadratisch,
   Boden unten, flache Haltungen etwas mittiger); kurzer Halt an jedem Umkehrpunkt der Animation; Boden-Grenze in `joints()` (nichts sinkt in den Boden).
+  3.53 (Nutzerwunsch 13.12.: „ordentlich, realistisch“): Körper als gefüllte, verjüngte Formen (`tap` = Hülle zwischen zwei Kreisen; Klassen `.tk` Haut, `.ts` Shirt, `.to` kurze Hose, `.tg` Schuhe, `.thair`, `.tm` Muskel eisblau, `…f` = hintere Seite); Wade mit Wölbung, Hals, Haar; Vorderansicht: Beine über dem Rumpf.
   `tools/figcheck.js` prüft auch den Boden und zeigt im `--sheet` mindestens 3 Bilder je Übung (Start, Mitte, Ende) – bei Figur-Änderungen alle 250 ansehen.
 - Stepper (`.mini`): eine Pille, −/+ fest 30 px (`flex:0 0 30px`), Zahl `flex:1; min-width:0` – nie überlappend (102,5 geprüft).
   Lange Namen mit „…“ kürzen (`.ell`, `.clamp2`). Jede Ansicht bei 390 und 375 px prüfen.
