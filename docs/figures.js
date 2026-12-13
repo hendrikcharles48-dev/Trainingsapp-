@@ -304,6 +304,10 @@
   T.cfly1F = { k: [FR({ h: [[165, 12], FAR] }), FR({ h: [[92, 108], FAR], es: [1, 1] })], p: [{ k: 'cable', from: [205, -16], h: 0 }] };
   T.archerF = { k: [FR({ hip: [100, 89], h: [[144, -10], [56, -10]], es: [-1, 1] }), FR({ hip: [126, 62], h: [[144, -10], [56, -10]], es: [-1, 1] })], p: [{ k: 'bar', x: 100, y: -10, w: 60 }] };
   T.cossackF = { k: [FR({ f: [[150, 182], [50, 182]], ks: [-1, 1], a: [[12, 6], [-12, -6]] }), FR({ hip: [134, 146], f: [[150, 182], [50, 182]], ks: [-1, 1], a: [[40, -40], [-40, 40]] })], p: [] };
+  // 3.55: sitzendes Seitheben (von vorn), Y-Heben bäuchlings (seitlich), vorgebeugtes Fliegen (von vorn)
+  T.latSeatF = (eq) => ({ k: [FR({ hip: [100, 140], f: [[92, 182], [108, 182]], ks: [1, 1], a: [[12, 6], [-12, -6]] }), FR({ hip: [100, 140], f: [[92, 182], [108, 182]], ks: [1, 1], a: [[86, 80], [-86, -80]] })], p: [{ k: 'bench', x1: 70, y1: 150, x2: 130, y2: 150 }, eqProp(eq)] });
+  T.ytwSide = { k: [{ hip: [72, 146], t: 90, f: [[24, 150], [30, 152]], ks: [-1, -1], h: [[118, 184], [114, 184]], es: [1, 1] }, { hip: [72, 146], t: 90, f: [[24, 150], [30, 152]], ks: [-1, -1], h: [[158, 94], [154, 94]], es: [1, 1] }], p: [{ k: 'bench', x1: 60, y1: 152, x2: 150, y2: 152 }] };
+  T.revflyBent = (eq) => ({ k: [FR({ hip: [100, 118], tl: 0.55, hd: 180, h: [[76, 124], [124, 124]], es: [-1, 1], l: [[6, 4], [-6, -4]] }), FR({ hip: [100, 118], tl: 0.55, hd: 180, h: [[30, 92], [170, 92]], es: [-1, 1], l: [[6, 4], [-6, -4]] })], p: eq === 'mach' ? [] : [{ k: 'db', h: [0, 1] }] });
   T.revflyFB = (eq) => ({ k: [FR({ hip: [100, 110], tl: 0.5, hd: 0, h: [[114, 132], [86, 132]], es: [-1, 1], l: [[6, 4], [-6, -4]] }), FR({ hip: [100, 110], tl: 0.5, h: [[176, 94], [24, 94]], es: [-1, 1], l: [[6, 4], [-6, -4]] })], p: eq === 'mach' ? [] : [{ k: 'db', h: [0, 1] }] });
   T.pullapartF = { k: [FR({ h: [[108, 64], [92, 64]], es: [1, -1] }), FR({ h: [[178, 60], [22, 60]], es: [1, -1] })], p: [{ k: 'bandline' }] };
   T.preacher = { k: [seat({ t: 184, a: [[50, 40], [50, 40]] }), seat({ t: 184, a: [[50, 168], [50, 168]] })], p: [{ k: 'seat', x: 92, y: 146 }, { k: 'bench', x1: 96, y1: 110, x2: 122, y2: 130, pad: true }] };
@@ -332,7 +336,7 @@
     'dip-support': ['support', 'post'], 'neg-dip': ['dip', 'post'], 'dip': ['dip', 'post'], 'ring-support': ['support', 'rings'], 'ring-dip': ['dip', 'rings'], 'rto-ring-dip': ['dip', 'rings'], 'bench-dip': 'benchdip',
     'ring-fly': 'ringfly', 'cable-fly-high': 'cfly1F', 'db-fly': ['fly', 'db'], 'cable-fly': 'cflyF', 'pec-deck': 'chestpress',
     'db-lateral': ['latF', 'db'], 'lean-lateral': ['latF', 'db1'], 'cable-lateral': 'latF1', 'machine-lateral': ['latF', null], 'cable-y-raise': 'yraiseF',
-    'face-pull': 'facepull', 'cable-reverse-fly': 'revflyF', 'ring-face-pull': 'ringface', 'db-reverse-fly': ['revflyFB', 'db'], 'band-pull-apart': 'pullapartF', 'reverse-pec': ['revflyFB', 'mach'],
+    'face-pull': 'facepull', 'cable-reverse-fly': 'revflyF', 'ring-face-pull': 'ringface', 'db-reverse-fly': 'revflyBent', 'band-pull-apart': 'pullapartF', 'reverse-pec': ['revflyFB', 'mach'],
     'db-curl': ['curl', 'db'], 'hammer-curl': ['curl', 'db'], 'conc-curl': 'conccurl', 'incline-curl': 'inclinecurl', 'cable-curl-high': 'cablecurl', 'cable-curl-rope': 'bayesH', 'ring-curl': 'ringcurl', 'ez-curl': ['curl', 'bb'], 'preacher-machine': 'preacher', 'bayesian-curl': 'bayes',
     'rope-pushdown': 'pushdown', 'cable-oh-ext': 'ohext', 'db-oh-ext': 'dbohext', 'db-kickback': 'kickback', 'db-skull': 'skull', 'ring-tri-ext': 'ringtri', 'close-bench': ['bench', 'bb'], 'gym-pushdown': 'pushdown',
     'straight-arm-pd': 'straightpd', 'db-pullover': 'pullover',
@@ -353,7 +357,7 @@
     'seated-db-press': ['press', 'db', true], 'landmine-press': ['press', 'db1'], 'push-press': ['press', 'bb'],
     'wall-pushup': 'inclinepu', 'knee-pushup': 'kneepush', 'deficit-pushup': 'pushup', 'cable-press': 'cflyF', 'incline-machine': 'chestpress', 'db-squeeze-press': ['bench', 'db'],
     'machine-dip': ['dip', 'post'], 'straight-bar-dip': ['dip', 'post'], 'incline-db-fly': ['fly', 'db'], 'cable-fly-low': 'cflyF',
-    'db-lateral-seated': ['latF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'ytw-raise': ['revflyFB', 'db'],
+    'db-lateral-seated': ['latSeatF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'ytw-raise': 'ytwSide',
     'cable-curl': 'cablecurl', 'bb-curl': ['curl', 'bb'], 'spider-curl': 'preacher', 'db-preacher': 'preacher', 'cross-hammer': ['curl', 'db'],
     'cable-pushdown-1arm': 'pushdown', 'bb-skull': 'skull', 'cable-kickback': 'kickback', 'machine-triceps': 'pushdown',
     'heel-goblet': 'goblet', 'box-squat': 'backsq', 'wall-sit': 'squat', 'reverse-nordic': 'sissy', 'sl-leg-ext': 'legext',
@@ -514,10 +518,19 @@
     const near = i => !i || fr;
     const BC = i => near(i) ? 'bn' : 'bf', MC = i => near(i) ? 'bm' : 'bmf', SC = i => near(i) ? 'bs' : 'bsf';
     const shape = (cls, fn) => { const ds = SF.map(fn); return `<path d="${ds[still]}" class="${cls}">${A('d', ds)}</path>`; };
-    const seg = (i, a, b, pr, mus) => {
+    // 3.55: Muskel-Trennlinien (wie im Anatomie-Modell) und helle Sehnen
+    const mlin = (j, A, B, off, t0, t1, w) => {
+      const u = U(V(A, B)), L0 = Math.hypot(...V(A, B)), n = fr ? rot(u, 90) : ant(j, V(A, B));
+      const p0 = P2(A, u, t0 * L0, n, off * w), p1 = P2(A, u, t1 * L0, n, off * w * 0.9), m = P2(A, u, (t0 + t1) / 2 * L0, n, off * w * 1.12);
+      return `M${f1(p0[0])} ${f1(p0[1])}Q${f1(m[0])} ${f1(m[1])} ${f1(p1[0])} ${f1(p1[1])}`;
+    };
+    const lines = (i, a, b, w, list) => list.map(l => { const ds = SF.map(j => mlin(j, j[a][i], j[b][i], l[0], l[1], l[2], w)); return `<path d="${ds[still]}" class="bl">${A('d', ds)}</path>`; }).join('');
+    const tendon = (i, pt, r) => shape('tend', j => smooth(Array.from({ length: 8 }, (_, k) => { const t = k / 8 * 2 * Math.PI; return [j[pt][i][0] + r * Math.cos(t), j[pt][i][1] + r * Math.sin(t)]; })));
+    const seg = (i, a, b, pr, mus, ln) => {
       const s = near(i) ? 1 : 0.94;
       return shape(BC(i), j => smooth(limbPts(j, j[a][i], j[b][i], pr, s))) +
-        mus.filter(m => hit(...m[0])).map(m => shape(MC(i), j => smooth(musPts(j, j[a][i], j[b][i], pr, s, m[1], m[2], m[3])))).join('');
+        mus.filter(m => hit(...m[0])).map(m => shape(MC(i), j => smooth(musPts(j, j[a][i], j[b][i], pr, s, m[1], m[2], m[3])))).join('') +
+        (ln ? lines(i, a, b, pr[0][1] * 2 * s, ln) : '');
     };
     // Glieder als Punktnamen: hips→kn→an, shs→el→ha
     const leg = i => {
@@ -526,15 +539,15 @@
         const A0 = j.an[i], u = U(V(A0, j.to[i])), d0 = V(j.kn[i], A0), so = (rot(u, 90)[0] * d0[0] + rot(u, 90)[1] * d0[1]) >= 0 ? rot(u, 90) : rot(u, -90), T0 = j.to[i];
         return smooth([P2(A0, u, -1.5, so, -3.8 * s), P2(A0, u, -4.6, so, 0.5), P2(A0, u, -4, so, 4.2 * s), P2(T0, u, 0, so, 3.6 * s), P2(T0, u, 2.6, so, 1.2), P2(T0, u, 0.6, so, -1.8 * s), P2(A0, u, 2.6, so, -3.6 * s)]);
       });
-      return seg(i, 'hips', 'kn', PR.th, [[['quads'], 1, 0.1, 0.9], [['hams'], -1, 0.08, 0.88], [['glutes'], -1, -0.08, 0.26]]) +
-        seg(i, 'kn', 'an', PR.sh, [[['calves'], -1, 0.06, 0.66]]) + shoe;
+      return seg(i, 'hips', 'kn', PR.th, [[['quads'], 1, 0.1, 0.9], [['hams'], -1, 0.08, 0.88], [['glutes'], -1, -0.08, 0.26]], [[0.28, 0.14, 0.78], [-0.3, 0.2, 0.8]]) +
+        seg(i, 'kn', 'an', PR.sh, [[['calves'], -1, 0.06, 0.66]], [[-0.3, 0.12, 0.7], [0.25, 0.2, 0.8]]) + tendon(i, 'kn', 2.1) + tendon(i, 'an', 1.6) + shoe;
     };
     const arm = i => {
       const s = near(i) ? 1 : 0.94;
       const hand = shape(BC(i), j => { const u = U(V(j.el[i], j.ha[i])); return smooth(limbPts(j, P2(j.ha[i], u, -2.5, u, 0), P2(j.ha[i], u, 3.5, u, 0), [[0, 3.1, 3.1], [0.5, 3.9, 3.9], [1, 3.2, 3.2]], s)); });
       const delt = hit('fdelt', 'sdelt', 'rdelt') ? shape(MC(i), j => smooth(musPts(j, j.shs[i], j.el[i], PR.ua, s, hit('sdelt') ? 0 : hit('fdelt') ? 1 : -1, -0.16, 0.4))) : '';
-      return seg(i, 'shs', 'el', PR.ua, [[['biceps'], 1, 0.22, 0.88], [['triceps'], -1, 0.12, 0.86]]) + delt +
-        seg(i, 'el', 'ha', PR.fa, [[['forearms'], 0, 0.05, 0.72]]) + hand;
+      return seg(i, 'shs', 'el', PR.ua, [[['biceps'], 1, 0.22, 0.88], [['triceps'], -1, 0.12, 0.86]], [[0.25, 0.2, 0.8], [-0.25, 0.25, 0.85]]) + delt +
+        seg(i, 'el', 'ha', PR.fa, [[['forearms'], 0, 0.05, 0.72]], [[0.2, 0.2, 0.75]]) + tendon(i, 'el', 1.5) + hand;
     };
     // Rumpf: [s entlang Wirbelsäule (Hüfte 0 → Schulter 1), Versatz nach vorn (+) / hinten (−)]
     const TS = [[1.05, 4.2], [0.95, 8.6], [0.8, 11.6], [0.67, 10.4], [0.46, 8.7], [0.24, 9.2], [0.03, 8.2], [-0.13, 2.4], [-0.11, -6.6], [0.04, -11.2], [0.28, -7.8], [0.52, -8.4], [0.78, -10.6], [0.95, -8.6], [1.06, -4.2]];
@@ -556,7 +569,8 @@
       [['chest'], 1, 0.6, 0.94, 0.25, [1.5, 12.5]], [['abs'], 1, 0.06, 0.58, 0.35, [-4.5, 4.5]], [['obliques'], 1, 0.14, 0.56, 0.55, [8, 12.6]],
       [['lats'], -1, 0.44, 0.84, 0.4, [12.5, 17.5]], [['upperback'], -1, 0.7, 1.0, 0.35, [5, 12]], [['lowback'], -1, 0.14, 0.5, 0.35, null], [['glutes'], -1, -0.12, 0.2, 0.25, null]
     ];
-    const torso = shape('bn', torsoD) + TM.filter(m => hit(...m[0]) && (!fr || m[5])).map(m => {
+    const chestLn = fr ? '' : shape('bl', j => { const a = j.cA, b = j.cB, m = lp(a, b, 0.5); return `M${f1(lp(a, b, 0.15)[0] + 2)} ${f1(lp(a, b, 0.15)[1])}Q${f1(m[0] + 4)} ${f1(m[1] + 3)} ${f1(lp(a, b, 0.9)[0] + 2)} ${f1(lp(a, b, 0.9)[1])}`; }) + shape('bl', j => { const h = j.hip, s2 = lp(j.hip, j.sh, 0.48); return `M${f1(h[0] + 1)} ${f1(h[1] - 4)}Q${f1(s2[0] + 5)} ${f1(s2[1] + 1)} ${f1(j.cA[0] + 2)} ${f1(j.cA[1] + 4)}`; });
+    const torso = shape('bn', torsoD) + chestLn + TM.filter(m => hit(...m[0]) && (!fr || m[5])).map(m => {
       if (fr) { const sides = m[5][0] < 0 ? [1] : [1, -1]; return sides.map(sg => shape('bm', j => smooth(tMus([sg], m[2], m[3], 0, m[5])(j)))).join(''); }
       return shape('bm', j => smooth(tMus(m[1], m[2], m[3], m[4])(j)));
     }).join('');
