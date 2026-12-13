@@ -32,7 +32,7 @@ const SUPINE = /rückenlage|bankdrück|bench.?press|floor.?press|hüftheben|glut
 const OK_ELBOW = new Set(['cable-high-row', 'face-pull', 'ring-curl', 'cable-oh-ext', 'db-oh-ext', 'ring-tri-ext', 'back-squat', 'box-squat',
   'glute-bridge', 'sl-hip-thrust', 'db-hip-thrust', 'bb-hip-thrust', 'machine-hip-thrust', 'frog-pump', 'db-glute-bridge', 'sliding-curl',
   'ring-leg-curl', 'adv-tuck-fl', 'straddle-fl', 'full-fl', 'skin-cat']);
-const OK_CHEST = new Set(['ring-fly', 'cable-crunch']);
+const OK_CHEST = new Set(['ring-fly', 'cable-crunch', 'db-reverse-fly']); // db-reverse-fly: stehend vorgebeugt, kein Rückenlage-Fall
 function check(ex) {
   const tpl = F._resolve(ex); if (!tpl || !tpl.k) return [];
   const out = []; const K = tpl.k;
