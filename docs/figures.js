@@ -67,7 +67,7 @@
       return [an[i][0] + dx, Math.min(an[i][1] + Math.max(0, dy), FLOOR + 1)];
     });
     const head2 = cy(head, FLOOR - 9), nose2 = head2 === head ? nose : [nose[0], nose[1] - (head[1] - head2[1])];
-    return { hip, sh, head: head2, shs, hips, nose: nose2, fd, cA, cB, el: [cy(A[0][0], FLOOR - 3), cy(A[1][0], FLOOR - 3)], ha: [cy(A[0][1], FLOOR - 2), cy(A[1][1], FLOOR - 2)], kn, an, to };
+    return { hip, sh, head: head2, shs, hips, nose: nose2, fd, sg: sgn, cA, cB, el: [cy(A[0][0], FLOOR - 3), cy(A[1][0], FLOOR - 3)], ha: [cy(A[0][1], FLOOR - 2), cy(A[1][1], FLOOR - 2)], kn, an, to };
   }
   function lerp(a, b, t) {
     if (Array.isArray(a)) return a.map((x, i) => lerp(x, b ? b[i] : x, t));
@@ -288,7 +288,15 @@
   // Frontansicht (fr: 1) für seitliche Bewegungen
   const FR = (o) => { o = o || {}; const b = { fr: 1, hip: [100, 99], t: 180 }; if (!o.f) b.l = [[4, 0], [-4, 0]]; if (!o.h) b.a = [[8, 4], [-8, -4]]; return Object.assign(b, o); };
   const FAR = [80, 116];
+  // 3.54: eigene Haltungen statt falscher Vorlagen
+  T.calfseat = { k: [{ hip: [84, 140], t: 182, f: [[124, 179], [118, 179]], tp: [0, 0], h: [[118, 132], [114, 132]] }, { hip: [84, 134], t: 182, f: [[124, 173], [118, 173]], tp: [1, 1], h: [[118, 126], [114, 126]] }], p: [{ k: 'seat', x: 84, y: 144 }, { k: 'box', x: 106, y: 177, w: 34 }] };
+  T.legpresscalf = { k: [{ hip: [70, 150], t: 232, f: [[136, 106], [132, 108]], tp: [0, 0], h: [[64, 150], [60, 150]] }, { hip: [70, 150], t: 232, f: [[140, 102], [136, 104]], tp: [1, 1], h: [[64, 150], [60, 150]] }], p: [{ k: 'bench', x1: 70, y1: 158, x2: 30, y2: 120 }, { k: 'footplate' }] };
+  T.highknee = { k: [ST({ hip: [100, 97], f: [[124, 128], [96, 182]], tp: [1, 0], a: [[-40, 30], [40, 150]] }), ST({ hip: [100, 97], f: [[96, 182], [124, 128]], tp: [0, 1], a: [[40, 150], [-40, 30]] })], p: [] };
   T.latF = (eq) => ({ k: [FR({ a: [[12, 8], [-12, -8]] }), FR({ a: [[86, 80], [-86, -80]] })], p: eq === 'db1' ? [{ k: 'db', h: [0] }] : eq === 'db' ? [{ k: 'db', h: [0, 1] }] : [] });
+  T.jacksF = { k: [FR({ a: [[10, 6], [-10, -6]] }), FR({ hip: [100, 102], f: [[134, 182], [66, 182]], a: [[150, 165], [-150, -165]] })], p: [] };
+  T.skaterF = { k: [FR({ hip: [78, 110], f: [[74, 182], [118, 172]], a: [[40, 20], [-60, -30]] }), FR({ hip: [122, 110], f: [[82, 172], [126, 182]], a: [[60, 30], [-40, -20]] })], p: [] };
+  T.uprowF = { k: [FR({ a: [[6, 2], [-6, -2]] }), FR({ h: [[121, 72], [79, 72]], es: [-1, 1] })], p: [{ k: 'db', h: [0, 1] }] };
+  T.cabductF = { k: [FR({ f: [[108, 182], [88, 182]], h: [[150, 100], FAR] }), FR({ f: [[108, 182], [48, 170]], h: [[150, 100], FAR] })], p: [{ k: 'post', x: 160, y: 40 }] };
   T.latF1 = { k: [FR({ h: [[122, 116], FAR] }), FR({ h: [[179, 56], FAR] })], p: [{ k: 'cable', from: [40, 186], h: 0 }] };
   T.revflyF = { k: [FR({ h: [[88, 70], FAR], es: [-1, 1] }), FR({ h: [[179, 58], FAR] })], p: [{ k: 'cable', from: [30, 40], h: 0 }] };
   T.yraiseF = { k: [FR({ h: [[94, 108], FAR], es: [-1, 1] }), FR({ h: [[162, -2], FAR] })], p: [{ k: 'cable', from: [60, 186], h: 0 }] };
@@ -342,19 +350,19 @@
     // Erweiterung 3.6
     'neutral-pulldown': 'latpd', 'wide-pullup': 'pullup', 'neutral-pullup': 'pullup', 'active-hang': 'scap',
     'tbar-row': ['bentrow', 'bb'], 'pendlay-row': ['bentrow', 'bb'], 'cable-row-1arm': 'seatedrow', 'seal-row': 'sealrow', 'wide-cable-row': 'seatedrow',
-    'seated-db-press': ['press', 'db'], 'landmine-press': ['press', 'db1'], 'push-press': ['press', 'bb'],
+    'seated-db-press': ['press', 'db', true], 'landmine-press': ['press', 'db1'], 'push-press': ['press', 'bb'],
     'wall-pushup': 'inclinepu', 'knee-pushup': 'kneepush', 'deficit-pushup': 'pushup', 'cable-press': 'cflyF', 'incline-machine': 'chestpress', 'db-squeeze-press': ['bench', 'db'],
     'machine-dip': ['dip', 'post'], 'straight-bar-dip': ['dip', 'post'], 'incline-db-fly': ['fly', 'db'], 'cable-fly-low': 'cflyF',
-    'db-lateral-seated': ['latF', 'db'], 'db-upright-row': ['latF', 'db'], 'db-rear-row': 'chestrow', 'ytw-raise': ['revflyFB', 'db'],
+    'db-lateral-seated': ['latF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'ytw-raise': ['revflyFB', 'db'],
     'cable-curl': 'cablecurl', 'bb-curl': ['curl', 'bb'], 'spider-curl': 'preacher', 'db-preacher': 'preacher', 'cross-hammer': ['curl', 'db'],
     'cable-pushdown-1arm': 'pushdown', 'bb-skull': 'skull', 'cable-kickback': 'kickback', 'machine-triceps': 'pushdown',
     'heel-goblet': 'goblet', 'box-squat': 'backsq', 'wall-sit': 'squat', 'reverse-nordic': 'sissy', 'sl-leg-ext': 'legext',
     'split-squat': ['lunge', null], 'db-split-squat': ['lunge', 'db'], 'db-lateral-lunge': 'cossackF', 'skater-squat': ['pistol', true], 'stepup-bw': 'stepup',
     'good-morning': ['rdl', 'bb'], 'cable-pull-through': 'swing', 'sumo-dl': 'deadlift', 'db-sumo-dl': 'deadlift',
-    'frog-pump': 'bridge', 'db-glute-bridge': 'bridge', 'machine-hip-thrust': ['hipthrust', 'bb'], 'cable-abduction': 'abduct', 'cable-glute-kick': ['slrdl', null],
-    'seated-leg-curl': 'legcurl', 'db-leg-curl': 'legcurl', 'seated-calf': ['calf', null], 'db-calf': ['calf', 'db1'], 'leg-press-calf': ['calf', null],
+    'frog-pump': 'bridge', 'db-glute-bridge': 'bridge', 'machine-hip-thrust': ['hipthrust', 'bb'], 'cable-abduction': 'cabductF', 'cable-glute-kick': ['slrdl', null],
+    'seated-leg-curl': 'legcurl', 'db-leg-curl': 'legcurl', 'seated-calf': 'calfseat', 'db-calf': ['calf', 'db1'], 'leg-press-calf': 'legpresscalf',
     'pallof': 'woodchop', 'reverse-crunch': 'deadbug', 'crunch': 'crunch', 'bird-dog': 'plank', 'side-plank-hip': 'sideplank', 'copenhagen': 'sideplank', 'hanging-oblique': 'knee', 'v-up': 'hollow', 'plank-tap': 'plank',
-    'jumping-jacks': 'jump', 'high-knees': 'jump', 'skater-jumps': 'jump', 'db-snatch': 'thruster', 'bear-crawl': 'climber',
+    'jumping-jacks': 'jacksF', 'high-knees': 'highknee', 'skater-jumps': 'skaterF', 'db-snatch': 'thruster', 'bear-crawl': 'climber',
     'crow': 'tuckplanche', 'chest-wall-hs': 'wallhs'
   };
   const LS = (feet, o) => ({ k: [Object.assign({ hip: [82, 152], t: 160, h: [[102, 169], [98, 169]], f: feet, ks: [-1, -1] }, o || {}), Object.assign({ hip: [82, 149], t: 160, h: [[102, 169], [98, 169]], f: feet.map(x => [x[0], x[1] - 3]), ks: [-1, -1] }, o || {})], p: [{ k: 'para', x: 100, y: 171 }] });
@@ -459,50 +467,106 @@
     const hit = (...m) => m.some(x => pm.has(x));
     const mc = (base, m) => hit(...m) ? (base === 'fnear' ? 'fmus' : 'fmusf') : base;
     const TH = ['quads', 'hams'], SHN = ['calves'], UA = ['biceps', 'triceps'], FA = ['forearms'];
-    // 3.53 (Nutzerwunsch 13.12.: ordentlich, realistisch): Körper aus gefüllten, verjüngten Formen (Hülle zwischen zwei Kreisen) statt Strichen:
-    // Oberschenkel → Knie, Wade mit Wölbung, Schuhe, kurze Hose, Kurzarm-Shirt, Hals, Haar; Posen/Gelenke bleiben unverändert (figcheck gilt weiter).
-    const tap = (a, b, ra, rb) => {
-      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 0.01, ang = Math.atan2(dy, dx);
-      const phi = Math.acos(Math.max(-0.999, Math.min(0.999, (ra - rb) / d)));
-      const q = (c, r, t) => f1(c[0] + r * Math.cos(t)) + ' ' + f1(c[1] + r * Math.sin(t));
-      return `M${q(a, ra, ang + phi)} L${q(b, rb, ang + phi)} A${rb} ${rb} 0 ${ra < rb ? 1 : 0} 0 ${q(b, rb, ang - phi)} L${q(a, ra, ang - phi)} A${ra} ${ra} 0 ${ra > rb ? 1 : 0} 0 ${q(a, ra, ang + phi)}Z`;
-    };
+    // 3.54 (Nutzerwunsch 13.12.: „so realistisch wie möglich in dem Stil“): anatomische Umrisse statt Röhren.
+    // Jedes Glied = weiche Kurve (Catmull-Rom) aus einem Breitenprofil vorn/hinten (Vorderseite über joints().sg wie die Zehen),
+    // Rumpf mit Brust, Bauch, Gesäß, Rücken; Kopf im Profil mit Nase/Kinn; Hände, Schuhe; trainierte Muskeln als eigene Form (eisblau).
+    // Posen/Gelenke unverändert (figcheck gilt weiter).
     const lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const shape = (cls, fn) => { const ds = SF.map(fn); return `<path d="${ds[still]}" class="${cls}" stroke="none">${A('d', ds)}</path>`; };
-    const SK = (i) => i && !fr ? 'tkf' : 'tk', MU = (i) => i && !fr ? 'tmf' : 'tm', SH_ = (i) => i && !fr ? 'tsf' : 'ts', SO = (i) => i && !fr ? 'tof' : 'to', SHOE = (i) => i && !fr ? 'tgf' : 'tg';
-    const leg = (i) => {
-      const k = i && !fr ? 0.93 : 1, thm = hit(...TH), cam = hit(...SHN);
-      return shape(thm ? MU(i) : SK(i), j => tap(j.hips[i], j.kn[i], 9.8 * k, 6.9 * k)) +
-        shape(cam ? MU(i) : SK(i), j => tap(j.kn[i], lp(j.kn[i], j.an[i], 0.3), 6.3 * k, 7.2 * k) + tap(lp(j.kn[i], j.an[i], 0.3), j.an[i], 7.2 * k, 4.1 * k)) +
-        shape(SHOE(i), j => tap(j.an[i], j.to[i], 5 * k, 3.7 * k)) +
-        shape(SO(i), j => tap(j.hips[i], lp(j.hips[i], j.kn[i], thm ? 0.34 : 0.5), 10.2 * k, (thm ? 8.8 : 8.4) * k));
+    const V = (a, b) => [b[0] - a[0], b[1] - a[1]], U = v => { const n = Math.hypot(v[0], v[1]) || 1; return [v[0] / n, v[1] / n]; };
+    const P2 = (o, u, a, n, b) => [o[0] + u[0] * a + n[0] * b, o[1] + u[1] * a + n[1] * b];
+    const smooth = pts => {
+      const n = pts.length, q = i => pts[(i + n) % n]; let d = 'M' + f1(pts[0][0]) + ' ' + f1(pts[0][1]);
+      for (let i = 0; i < n; i++) {
+        const p0 = q(i - 1), p1 = q(i), p2 = q(i + 1), p3 = q(i + 2);
+        d += 'C' + [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]].map(f1).join(' ');
+      }
+      return d + 'Z';
     };
-    const arm = (i) => {
-      const k = i && !fr ? 0.93 : 1, uam = hit(...UA), fam = hit(...FA);
-      return shape(uam ? MU(i) : SK(i), j => tap(j.shs[i], j.el[i], 6 * k, 4.8 * k)) +
-        shape(fam ? MU(i) : SK(i), j => tap(j.el[i], lp(j.el[i], j.ha[i], 0.28), 4.6 * k, 5.1 * k) + tap(lp(j.el[i], j.ha[i], 0.28), j.ha[i], 5.1 * k, 3.4 * k)) +
-        shape(SH_(i), j => tap(j.shs[i], lp(j.shs[i], j.el[i], uam ? 0.2 : 0.38), 6.6 * k, 5.6 * k)) +
-        shape(SK(i), j => tap(j.ha[i], j.ha[i], 4.3 * k, 4.3 * k));
+    const ant = (j, v) => rot(U(v), -90 * (j.sg || 1));
+    const wAt = (pr, t, k) => { for (let i = 1; i < pr.length; i++) if (t <= pr[i][0]) { const a = pr[i - 1], b = pr[i], f = (t - a[0]) / (b[0] - a[0] || 1); return a[k] + (b[k] - a[k]) * f; } return pr[pr.length - 1][k]; };
+    // Profile [t, vorn, hinten] (Vorderseite = Anatomie vorn: Quadrizeps, Schienbein, Bizeps)
+    const PR = {
+      th: [[0, 9.6, 10.2], [0.25, 10, 9.4], [0.5, 9.2, 8.4], [0.78, 7.6, 7], [1, 6, 5.8]],
+      sh: [[0, 5.6, 5.8], [0.18, 5.2, 7.4], [0.36, 4.7, 7], [0.65, 3.8, 4.6], [1, 3.3, 3.5]],
+      ua: [[0, 6.6, 6.8], [0.3, 5.8, 6.4], [0.55, 6, 5.4], [0.82, 4.8, 4.6], [1, 4.1, 4.1]],
+      fa: [[0, 4.3, 4.3], [0.22, 5.1, 4.7], [0.55, 4, 3.8], [1, 2.9, 2.9]]
     };
-    const shoulderM = hit('fdelt', 'sdelt', 'rdelt'), gl = hit('glutes'), core = hit('abs', 'obliques', 'lowback'), chestM = hit('chest', 'upperback', 'lats');
-    const torso = fr
-      ? path(j => [j.shs[1], j.shs[0]], 'fnear', 13) + path(j => [j.hips[1], j.hips[0]], gl ? 'fmus' : 'tos', 16) +
-        path(j => [j.hip, j.sh], core ? 'fmus' : 'fnear', 28) + (chestM ? path(j => [j.cA, j.cB], 'fmus', 24) : '')
-      : shape(gl ? 'tm' : 'to', j => tap(j.hip, j.hip, 10.2, 10.2)) +
-        shape(core ? 'tm' : 'ts', j => tap(j.hip, lp(j.hip, j.sh, 0.5), 9.3, 8.4)) +
-        shape(core ? 'tm' : 'ts', j => tap(lp(j.hip, j.sh, 0.5), j.cA, 8.4, 10.6)) +
-        shape(chestM ? 'tm' : 'ts', j => tap(j.cA, j.cB, 11.2, 10.4));
-    const neck = shape('tk', j => tap(j.sh, lp(j.sh, j.head, 0.62), 4.4, 4));
-    const head = shape('thair', j => tap(j.head, j.head, L.HR + 0.4, L.HR + 0.4)) +
-      shape('tk', j => { const c = fr ? [j.head[0], j.head[1] + 1.8] : [j.head[0] + j.fd[0] * 2.6, j.head[1] + 1.6]; return tap(c, c, L.HR - 1.4, L.HR - 1.4); }) +
-      (fr ? '' : shape('tk', j => tap(j.nose, j.nose, 3, 3)));
+    const limbPts = (j, A, B, pr, s) => {
+      const u = U(V(A, B)), L0 = Math.hypot(...V(A, B)), n = fr ? rot(u, 90) : ant(j, V(A, B)), o = [];
+      const w = (t, k) => wAt(pr, t, k) * s, sym = t => (wAt(pr, t, 1) + wAt(pr, t, 2)) / 2 * s;
+      for (const r of pr) o.push(P2(A, u, r[0] * L0, n, fr ? sym(r[0]) : w(r[0], 1)));
+      o.push(P2(B, u, w(1, 1) * 0.8, n, 0));
+      for (const r of pr.slice().reverse()) o.push(P2(A, u, r[0] * L0, n, -(fr ? sym(r[0]) : w(r[0], 2))));
+      o.push(P2(A, u, -w(0, 2) * 0.75, n, 0));
+      return o;
+    };
+    // Muskel-Form auf einem Glied: side +1 vorn, -1 hinten, 0 ganz
+    const musPts = (j, A, B, pr, s, side, t0, t1) => {
+      const u = U(V(A, B)), L0 = Math.hypot(...V(A, B)), n = fr ? rot(u, 90) : ant(j, V(A, B)), o = [], N = 5;
+      const w = (t, k) => (fr ? (wAt(pr, t, 1) + wAt(pr, t, 2)) / 2 : wAt(pr, t, k)) * s * 0.86;
+      const ts = Array.from({ length: N }, (_, i) => t0 + (t1 - t0) * i / (N - 1));
+      if (side === 0 || fr) { for (const t of ts) o.push(P2(A, u, t * L0, n, w(t, 1))); for (const t of ts.slice().reverse()) o.push(P2(A, u, t * L0, n, -w(t, 2))); return o; }
+      const k = side > 0 ? 1 : 2;
+      for (const t of ts) o.push(P2(A, u, t * L0, n, side * w(t, k)));
+      o.push(P2(A, u, (t1 - (t1 - t0) * 0.12) * L0, n, side * w(t1, k) * 0.05)); o.push(P2(A, u, (t0 + (t1 - t0) * 0.12) * L0, n, side * w(t0, k) * 0.05));
+      return o;
+    };
+    const near = i => !i || fr;
+    const BC = i => near(i) ? 'bn' : 'bf', MC = i => near(i) ? 'bm' : 'bmf', SC = i => near(i) ? 'bs' : 'bsf';
+    const shape = (cls, fn) => { const ds = SF.map(fn); return `<path d="${ds[still]}" class="${cls}">${A('d', ds)}</path>`; };
+    const seg = (i, a, b, pr, mus) => {
+      const s = near(i) ? 1 : 0.94;
+      return shape(BC(i), j => smooth(limbPts(j, j[a][i], j[b][i], pr, s))) +
+        mus.filter(m => hit(...m[0])).map(m => shape(MC(i), j => smooth(musPts(j, j[a][i], j[b][i], pr, s, m[1], m[2], m[3])))).join('');
+    };
+    // Glieder als Punktnamen: hips→kn→an, shs→el→ha
+    const leg = i => {
+      const s = near(i) ? 1 : 0.94;
+      const shoe = shape(SC(i), j => {
+        const A0 = j.an[i], u = U(V(A0, j.to[i])), d0 = V(j.kn[i], A0), so = (rot(u, 90)[0] * d0[0] + rot(u, 90)[1] * d0[1]) >= 0 ? rot(u, 90) : rot(u, -90), T0 = j.to[i];
+        return smooth([P2(A0, u, -1.5, so, -3.8 * s), P2(A0, u, -4.6, so, 0.5), P2(A0, u, -4, so, 4.2 * s), P2(T0, u, 0, so, 3.6 * s), P2(T0, u, 2.6, so, 1.2), P2(T0, u, 0.6, so, -1.8 * s), P2(A0, u, 2.6, so, -3.6 * s)]);
+      });
+      return seg(i, 'hips', 'kn', PR.th, [[['quads'], 1, 0.1, 0.9], [['hams'], -1, 0.08, 0.88], [['glutes'], -1, -0.08, 0.26]]) +
+        seg(i, 'kn', 'an', PR.sh, [[['calves'], -1, 0.06, 0.66]]) + shoe;
+    };
+    const arm = i => {
+      const s = near(i) ? 1 : 0.94;
+      const hand = shape(BC(i), j => { const u = U(V(j.el[i], j.ha[i])); return smooth(limbPts(j, P2(j.ha[i], u, -2.5, u, 0), P2(j.ha[i], u, 3.5, u, 0), [[0, 3.1, 3.1], [0.5, 3.9, 3.9], [1, 3.2, 3.2]], s)); });
+      const delt = hit('fdelt', 'sdelt', 'rdelt') ? shape(MC(i), j => smooth(musPts(j, j.shs[i], j.el[i], PR.ua, s, hit('sdelt') ? 0 : hit('fdelt') ? 1 : -1, -0.16, 0.4))) : '';
+      return seg(i, 'shs', 'el', PR.ua, [[['biceps'], 1, 0.22, 0.88], [['triceps'], -1, 0.12, 0.86]]) + delt +
+        seg(i, 'el', 'ha', PR.fa, [[['forearms'], 0, 0.05, 0.72]]) + hand;
+    };
+    // Rumpf: [s entlang Wirbelsäule (Hüfte 0 → Schulter 1), Versatz nach vorn (+) / hinten (−)]
+    const TS = [[1.05, 4.2], [0.95, 8.6], [0.8, 11.6], [0.67, 10.4], [0.46, 8.7], [0.24, 9.2], [0.03, 8.2], [-0.13, 2.4], [-0.11, -6.6], [0.04, -11.2], [0.28, -7.8], [0.52, -8.4], [0.78, -10.6], [0.95, -8.6], [1.06, -4.2]];
+    const TF = [[1.05, 5.5], [0.99, 13], [0.92, 20.5], [0.8, 20], [0.68, 15.8], [0.5, 13], [0.28, 13.4], [0.08, 14.8], [-0.08, 12.4], [-0.15, 4]];
+    const tFrame = j => { const tv = V(j.hip, j.sh); return { u: U(tv), L: Math.hypot(...tv), f: fr ? U(V(j.shs[1], j.shs[0])) : U(j.fd) }; };
+    const tPt = (j, F, s, off) => P2(j.hip, F.u, s * F.L, F.f, off);
+    const prof = (side) => { const pts = TS.filter(p => side > 0 ? p[1] > 0 : p[1] < 0).map(p => [p[0], Math.abs(p[1])]).sort((a, b) => a[0] - b[0]); return s => wAt(pts.map(p => [p[0], p[1], p[1]]), s, 1); };
+    const PF = prof(1), PB = prof(-1);
+    const torsoD = j => { const F = tFrame(j); return smooth(fr ? TF.map(p => tPt(j, F, p[0], p[1])).concat(TF.slice().reverse().map(p => tPt(j, F, p[0], -p[1]))) : TS.map(p => tPt(j, F, p[0], p[1]))); };
+    const tMus = (side, s0, s1, inner, lat) => j => {
+      const F = tFrame(j), N = 5, ts = Array.from({ length: N }, (_, i) => s0 + (s1 - s0) * i / (N - 1)), o = [];
+      if (fr) { const [a, b] = lat; for (const sg of side) { for (const t of ts) o.push(tPt(j, F, t, sg * b)); for (const t of ts.slice().reverse()) o.push(tPt(j, F, t, sg * a)); } return o; }
+      const pf = side > 0 ? PF : PB;
+      for (const t of ts) o.push(tPt(j, F, t, side * pf(t) * 0.86));
+      for (const t of [s1 - (s1 - s0) * 0.1, s0 + (s1 - s0) * 0.1]) o.push(tPt(j, F, t, side * pf(t) * inner));
+      return o;
+    };
+    const TM = [
+      [['chest'], 1, 0.6, 0.94, 0.25, [1.5, 12.5]], [['abs'], 1, 0.06, 0.58, 0.35, [-4.5, 4.5]], [['obliques'], 1, 0.14, 0.56, 0.55, [8, 12.6]],
+      [['lats'], -1, 0.44, 0.84, 0.4, [12.5, 17.5]], [['upperback'], -1, 0.7, 1.0, 0.35, [5, 12]], [['lowback'], -1, 0.14, 0.5, 0.35, null], [['glutes'], -1, -0.12, 0.2, 0.25, null]
+    ];
+    const torso = shape('bn', torsoD) + TM.filter(m => hit(...m[0]) && (!fr || m[5])).map(m => {
+      if (fr) { const sides = m[5][0] < 0 ? [1] : [1, -1]; return sides.map(sg => shape('bm', j => smooth(tMus([sg], m[2], m[3], 0, m[5])(j)))).join(''); }
+      return shape('bm', j => smooth(tMus(m[1], m[2], m[3], m[4])(j)));
+    }).join('');
+    const neck = shape('bn', j => smooth(limbPts(j, P2(j.sh, U(V(j.sh, j.head)), -2, [0, 0], 0), lp(j.sh, j.head, 0.62), [[0, 5, 5.4], [1, 4.3, 4.6]], 1)));
+    const HS = [[11.4, 0], [8.2, -8], [1, -10.9], [-6.4, -8.2], [-9.6, -1.6], [-11.3, 4.6], [-8.6, 8.4], [-5.4, 9.2], [-3.2, 10.6], [-0.6, 12.2], [1.6, 9.6], [6.6, 8.8]];
+    const HF = [[11.6, 0], [8, 7.8], [0, 9.8], [-7, 8.2], [-11, 3.4], [-11.4, 0], [-11, -3.4], [-7, -8.2], [0, -9.8], [8, -7.8]];
+    const head = shape('bn', j => { const u = U(V(j.sh, j.head)), f = fr ? rot(u, 90) : U(j.fd); return smooth((fr ? HF : HS).map(p => P2(j.head, u, p[0], f, p[1]))); });
     const body = fr
-      ? neck + torso + leg(1) + leg(0) + arm(1) + (shoulderM ? circ(j => j.shs[0], 7.2, 'fmusb') : '') + head + arm(0)
-      : leg(1) + arm(1) +
-      neck + torso +
-      (shoulderM ? circ(j => j.shs[0], 7.2, 'fmusb') : '') +
-      head +
-      leg(0) + arm(0);
+      ? neck + torso + leg(1) + leg(0) + arm(1) + head + arm(0)
+      : leg(1) + arm(1) + neck + torso + head + leg(0) + arm(0);
     const sc = tpl.sc || 1;
     const inner = `${props.length ? propEls({ k: 'none' }, SF, still, anim) : ''}${back.map(p => propEls(p, SF, still, anim)).join('')}${body}${front.map(p => propEls(p, SF, still, anim)).join('')}`;
     const vb = fitBox(SF, props, sc);
