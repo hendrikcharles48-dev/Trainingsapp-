@@ -4,6 +4,7 @@
   --ink: #EEF2F7; --ink2: #C3CAD6; --muted: #8D97A8;
   --accent: #8FB3D9; --navy: #14203A; --navy2: #1C2B4A; --highlight: #C9D8EA;
   --green: #7FBF9A; --yellow: #D9C27F; --red: #D98F8F;
+  --ov: rgba(255, 255, 255, .07); --dim: rgba(0, 0, 0, .55); --on-accent: #0A1220;
   --tabh: 64px;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
 }
@@ -98,7 +99,7 @@ h3 { font-size: 13px; font-weight: 700; letter-spacing: .07em; text-transform: u
 .notes { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .notes li { font-size: 14px; color: var(--ink2); padding-left: 16px; position: relative; }
 .notes li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.weekdots { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .07); font-size: 14px; color: var(--ink2); }
+.weekdots { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ov); font-size: 14px; color: var(--ink2); }
 .weekdots .dots { display: flex; gap: 5px; }
 .weekdots .dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
 .weekdots .dots i.on { background: var(--accent); }
@@ -164,7 +165,7 @@ h3 { font-size: 13px; font-weight: 700; letter-spacing: .07em; text-transform: u
 .field:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .lblf { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px 2px; }
 .btn { min-height: 52px; border-radius: 20px; padding: 0 20px; font-weight: 700; background: var(--surface2); border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.btn.primary { background: var(--accent); color: #0A1220; border-color: var(--accent); min-height: 58px; font-size: 17px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); min-height: 58px; font-size: 17px; }
 .btn.block { width: 100%; }
 .btn.ghost { background: transparent; }
 .btn.danger { color: var(--red); }
@@ -182,7 +183,7 @@ h3 { font-size: 13px; font-weight: 700; letter-spacing: .07em; text-transform: u
 
 /* Fenster von unten */
 #layer { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
-#layer .dim { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); opacity: 0; transition: opacity .25s; pointer-events: auto; }
+#layer .dim { position: absolute; inset: 0; background: var(--dim); opacity: 0; transition: opacity .25s; pointer-events: auto; }
 #layer .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 40px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: var(--surface); border-radius: 28px 28px 0 0; border-top: 1px solid var(--line); padding: 10px 18px calc(var(--safe-b) + 22px); transform: translateY(100%); transition: transform .3s cubic-bezier(.2, .8, .2, 1); pointer-events: auto; max-width: 560px; margin: 0 auto; }
 #layer.open .dim { opacity: 1; } #layer.open .sheet { transform: none; }
 .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
@@ -325,3 +326,14 @@ h1 { font-size: 32px; letter-spacing: -.03em; }
 .goals { padding: 4px 16px; }
 .goalrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .goalrow:first-child { border-top: 0; }
+
+/* Heller Modus (Mehr → Darstellung; Standard dunkel) */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F2F4F8; --surface: #FFFFFF; --surface2: #E9EDF3; --line: #D6DCE6;
+  --ink: #12161D; --ink2: #3A4452; --muted: #5E6A7C;
+  --accent: #3D6A9E; --navy: #DDE7F4; --navy2: #CBDAEE; --highlight: #2F4F7A;
+  --green: #2F8F5B; --yellow: #A8841F; --red: #C0504F;
+  --ov: rgba(18, 22, 29, .08); --dim: rgba(18, 22, 29, .35); --on-accent: #FFFFFF;
+}
+html[data-theme="light"] .ph-deep { background: #3D6A9E; } html[data-theme="light"] .ph-light { background: #9DB6D6; } html[data-theme="light"] .ph-awake { background: #B7BFCC; }
