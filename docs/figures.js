@@ -213,13 +213,13 @@
   T.incline = (eq) => ({ k: [{ fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[96, 116], [92, 116]], es: [-1, -1] }, { fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[140, 72], [136, 72]], es: [-1, -1] }], p: [{ k: 'bench', x1: 60, y1: 156, x2: 110, y2: 120 }, eqProp(eq)] });
   T.floorpress = (eq) => ({ k: [{ fc: -1, hip: [70, 176], t: 90, f: [[26, 182], [30, 182]], ks: [1, 1], h: [[90, 150], [86, 150]], es: [-1, -1] }, { fc: -1, hip: [70, 176], t: 90, f: [[26, 182], [30, 182]], ks: [1, 1], h: [[122, 118], [118, 118]], es: [-1, -1] }], p: [eqProp(eq)] });
   T.chestpress = { k: [seat({ h: [[100, 112], [96, 112]], es: [1, 1] }), seat({ h: [[150, 98], [146, 98]], es: [1, 1] })], p: [{ k: 'seat', x: 92, y: 146, back: true }] };
-  T.fly = (eq) => ({ k: [lieBench([[100, 150], [96, 150]], { es: [-1, -1] }), lieBench([[124, 88], [120, 88]], { es: [-1, -1] })], p: [{ k: 'bench', x1: 30, y1: 152, x2: 150, y2: 152 }, eqProp(eq)] });
+  T.fly = (eq) => ({ k: [lieBench([[110, 151], [106, 151]], { es: [-1, -1], ars: 0.5 }), lieBench([[124, 88], [120, 88]], { es: [-1, -1] })], p: [{ k: 'bench', x1: 30, y1: 152, x2: 150, y2: 152 }, eqProp(eq)] });
   T.skull = { k: [lieBench(null, { a: [[168, 70], [168, 70]] }), lieBench(null, { a: [[176, 176], [176, 176]] })], p: [{ k: 'bench', x1: 30, y1: 152, x2: 150, y2: 152 }, { k: 'db', h: [0, 1] }] };
   T.pullover = { k: [lieBench([[176, 150], [172, 150]]), lieBench([[124, 90], [120, 90]])], p: [{ k: 'bench', x1: 30, y1: 152, x2: 150, y2: 152 }, { k: 'db', h: [0] }] };
   T.support = (eq) => ({ k: [{ tp: [1, 1], hip: [100, 76], t: 180, h: [[106, 82], [100, 82]], f: [[92, 154], [88, 155]], ks: [1, 1] }, { tp: [1, 1], hip: [100, 74], t: 180, h: [[106, 82], [100, 82]], f: [[92, 152], [88, 153]], ks: [1, 1] }], p: [eq === 'rings' ? { k: 'rings', top: -22 } : { k: 'post', x: 106, y: 82 }] });
   T.dip = (eq) => ({ k: [{ tp: [1, 1], hip: [100, 76], t: 180, h: [[106, 82], [100, 82]], f: [[90, 154], [86, 155]], ks: [1, 1] }, { tp: [1, 1], hip: [98, 104], t: 166, h: [[106, 82], [100, 82]], f: [[80, 176], [76, 176]], ks: [1, 1], es: [1, 1] }], p: [eq === 'rings' ? { k: 'rings', top: -22 } : { k: 'post', x: 106, y: 82 }] });
   T.benchdip = { k: [{ hip: [86, 112], t: 178, h: [[72, 122], [68, 122]], f: [[128, 182], [124, 182]], es: [1, 1] }, { hip: [88, 140], t: 176, h: [[72, 122], [68, 122]], f: [[128, 182], [124, 182]], es: [1, 1] }], p: [{ k: 'box', x: 20, y: 124, w: 56 }] };
-  T.ringfly = { k: [lineBody(30, 182, 116, [[178, 124], [174, 124]]), lineBody(30, 182, 108, [[178, 150], [174, 150]])], p: [{ k: 'rings', top: -22 }] };
+  T.ringfly = { k: [lineBody(30, 182, 116, [[160, 177], [156, 177]]), Object.assign(lineBody(30, 182, 106, [[162, 177], [158, 177]]), { ars: 0.5 })], p: [{ k: 'rings', top: -22 }] };
   T.ringtri = { k: [lineBody(30, 182, 118, [[172, 112], [168, 112]]), lineBody(30, 182, 110, [[160, 118], [156, 118]], { es: [-1, -1] })], p: [{ k: 'rings', top: -22 }] };
   T.rollout = { k: [kneel({ hip: [70, 138], t: 150, h: [[104, 150], [100, 150]] }), { hip: [43, 148], t: 102, l: [[40, -90], [40, -90]], h: [[150, 150], [146, 150]] }], p: [{ k: 'rings', top: -22 }] };
 
@@ -301,7 +301,7 @@
   T.latF1 = { k: [FR({ h: [[122, 116], FAR] }), FR({ h: [[179, 56], FAR] })], p: [{ k: 'cable', from: [40, 186], h: 0 }] };
   T.revflyF = { k: [FR({ h: [[88, 70], FAR], es: [-1, 1] }), FR({ h: [[179, 58], FAR] })], p: [{ k: 'cable', from: [30, 40], h: 0 }] };
   T.yraiseF = { k: [FR({ h: [[94, 108], FAR], es: [-1, 1] }), FR({ h: [[162, -2], FAR] })], p: [{ k: 'cable', from: [60, 186], h: 0 }] };
-  T.cflyF = { k: [FR({ h: [[165, 12], [35, 12]] }), FR({ h: [[94, 106], [106, 106]], es: [1, -1] })], p: [{ k: 'cable', from: [205, -16], h: 0 }, { k: 'cable', from: [-5, -16], h: 1 }] };
+  T.cflyF = { k: [FR({ h: [[166, 66], [34, 66]] }), FR({ h: [[103, 112], [97, 112]], es: [1, -1] })], p: [{ k: 'cable', from: [205, -16], h: 0 }, { k: 'cable', from: [-5, -16], h: 1 }] };
   T.cfly1F = { k: [FR({ h: [[165, 12], FAR] }), FR({ h: [[92, 108], FAR], es: [1, 1] })], p: [{ k: 'cable', from: [205, -16], h: 0 }] };
   T.archerF = { k: [FR({ hip: [100, 89], h: [[144, -10], [56, -10]], es: [-1, 1] }), FR({ hip: [126, 62], h: [[144, -10], [56, -10]], es: [-1, 1] })], p: [{ k: 'bar', x: 100, y: -10, w: 60 }] };
   T.cossackF = { k: [FR({ f: [[150, 182], [50, 182]], ks: [-1, 1], a: [[12, 6], [-12, -6]] }), FR({ hip: [134, 146], f: [[150, 182], [50, 182]], ks: [-1, 1], a: [[40, -40], [-40, 40]] })], p: [] };
@@ -311,14 +311,15 @@
   T.revflyBent = { k: [{ hip: [92, 104], t: 110, f: [[100, 182], [94, 182]], h: [[140, 146], [136, 146]], es: [1, 1] }, { hip: [92, 104], t: 110, f: [[100, 182], [94, 182]], ars: 0.55, h: [[152, 96], [148, 96]], es: [1, 1] }], p: [{ k: 'db', h: [0, 1] }] };
   /* 3.58: einzeln geprüfte Korrekturen */
   T.spider = { k: [{ hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[110, 159], [106, 159]] }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[136, 132], [132, 132]] }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[130, 108], [126, 108]] }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[136, 132], [132, 132]] }], p: [{ k: 'bench', x1: 70, y1: 145, x2: 124, y2: 100 }, { k: 'db', h: [0, 1] }] };
-  T.revpec = { k: [seat({ h: [[150, 98], [146, 98]], es: [1, 1] }), seat({ ars: 0.6, h: [[100, 104], [96, 104]], es: [1, 1] })], p: [{ k: 'seat', x: 92, y: 146, pad: [110, 108] }] };
+  T.pecdeck = { k: [seat({ a: [[90, 180], [86, 176]] }), seat({ ars: 0.45, a: [[78, 180], [74, 176]] })], p: [{ k: 'seat', x: 92, y: 146, back: true }] };
+  T.revpec = { k: [seat({ h: [[150, 98], [146, 98]], es: [1, 1] }), seat({ ars: 0.45, a: [[-95, -100], [-98, -103]] })], p: [{ k: 'seat', x: 92, y: 146, pad: [110, 108] }] };
   T.abductF = { k: [FR({ hip: [100, 134], ths: 0.3, l: [[22, 0], [-22, 0]], a: [[16, 4], [-16, -4]] }), FR({ hip: [100, 134], ths: 0.3, l: [[72, 6], [-72, -6]], a: [[16, 4], [-16, -4]] })], p: [{ k: 'seat', x: 100, y: 142 }] };
   T.landmine = { k: [ST({ t: 174, f: [[114, 182], [84, 182]], h: [[114, 58], [110, 60]], es: [1, 1] }), ST({ t: 170, f: [[114, 182], [84, 182]], h: [[150, 20], [110, 60]], es: [1, 1] })], p: [{ k: 'lm', from: [214, 184] }] };
   T.dipmach = { k: [seat({ h: [[100, 108], [96, 108]], es: [1, 1] }), seat({ h: [[96, 140], [92, 140]], es: [1, 1] })], p: [{ k: 'seat', x: 92, y: 146, back: true }] };
   T.wallpu = { k: [lineBody(40, 182, 148, [[163, 80], [159, 80]]), lineBody(40, 182, 132, [[163, 80], [159, 80]])], p: [{ k: 'wall', x: 171 }] };
   T.deficitpu = { k: [Object.assign(plank(140, 166, 16, 181), {}), Object.assign(plank(140, 190, 16, 181, true), { h: [[140, 166], [136, 166]] })], p: [{ k: 'para', x: 138, y: 168 }] };
-  T.inclinefly = (eq) => ({ k: [{ fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[112, 152], [108, 152]], es: [-1, -1] }, { fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[140, 72], [136, 72]], es: [-1, -1] }], p: [{ k: 'bench', x1: 60, y1: 156, x2: 110, y2: 120 }, eqProp(eq)] });
-  T.cflyLowF = { k: [FR({ h: [[150, 100], [50, 100]] }), FR({ h: [[106, 78], [94, 78]], es: [1, -1] })], p: [{ k: 'cable', from: [205, 182], h: 0 }, { k: 'cable', from: [-5, 182], h: 1 }] };
+  T.inclinefly = (eq) => ({ k: [{ fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], ars: 0.5, h: [[108, 142], [104, 142]], es: [-1, -1] }, { fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[140, 72], [136, 72]], es: [-1, -1] }], p: [{ k: 'bench', x1: 60, y1: 156, x2: 110, y2: 120 }, eqProp(eq)] });
+  T.cflyLowF = { k: [FR({ h: [[152, 96], [48, 96]] }), FR({ h: [[103, 72], [97, 72]], es: [1, -1] })], p: [{ k: 'cable', from: [205, 182], h: 0 }, { k: 'cable', from: [-5, 182], h: 1 }] };
   T.wallsit = { k: [{ hip: [80, 140], t: 180, f: [[124, 182], [118, 182]], ks: [-1, -1], h: [[114, 134], [110, 134]] }, { hip: [80, 139], t: 180, f: [[124, 182], [118, 182]], ks: [-1, -1], h: [[114, 133], [110, 133]] }], p: [{ k: 'wall', x: 72 }] };
   T.revnordic = { k: [kneel({ a: [[90, 90], [90, 90]] }), { hip: [76, 146], t: 215, l: [[35, -90], [35, -90]], tp: [1, 1], a: [[110, 110], [110, 110]] }], p: [] };
   T.boxsq = Object.assign({}, T.backsq, { p: [{ k: 'bbsh' }, { k: 'box', x: 50, y: 146, w: 34 }] });
@@ -361,7 +362,7 @@
     'incline-pushup': 'inclinepu', 'pushup': 'pushup', 'diamond-pushup': 'pushup', 'ring-pushup': 'ringpu', 'decline-pushup': 'declinepu', 'archer-pushup': 'pushup', 'pseudo-planche-pu': 'pseudo',
     'db-floor-press': ['floorpress', 'db'], 'db-floor-press-1arm': ['floorpress', 'db1'], 'db-bench': ['bench', 'db'], 'db-incline': ['incline', 'db'], 'bench': ['bench', 'bb'], 'incline-bench': ['incline', 'bb'], 'machine-chest': 'chestpress',
     'dip-support': ['support', 'post'], 'neg-dip': ['dip', 'post'], 'dip': ['dip', 'post'], 'ring-support': ['support', 'rings'], 'ring-dip': ['dip', 'rings'], 'rto-ring-dip': ['dip', 'rings'], 'bench-dip': 'benchdip',
-    'ring-fly': 'ringfly', 'cable-fly-high': 'cfly1F', 'db-fly': ['fly', 'db'], 'cable-fly': 'cflyF', 'pec-deck': 'chestpress',
+    'ring-fly': 'ringfly', 'cable-fly-high': 'cfly1F', 'db-fly': ['fly', 'db'], 'cable-fly': 'cflyF', 'pec-deck': 'pecdeck',
     'db-lateral': ['latF', 'db'], 'lean-lateral': ['latF', 'db1'], 'cable-lateral': 'latF1', 'machine-lateral': ['latF', null], 'cable-y-raise': 'yraiseF',
     'face-pull': 'facepull', 'cable-reverse-fly': 'revflyF', 'ring-face-pull': 'ringface', 'db-reverse-fly': 'revflyBent', 'band-pull-apart': 'pullapartF', 'reverse-pec': 'revpec',
     'db-curl': ['curl', 'db'], 'hammer-curl': ['curl', 'db'], 'conc-curl': 'conccurl', 'incline-curl': 'inclinecurl', 'cable-curl-high': 'cablecurl', 'cable-curl-rope': 'bayesH', 'ring-curl': 'ringcurl', 'ez-curl': ['curl', 'bb'], 'preacher-machine': 'preacher', 'bayesian-curl': 'bayes',
