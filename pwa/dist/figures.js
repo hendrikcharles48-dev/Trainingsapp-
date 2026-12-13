@@ -206,7 +206,8 @@
   T.wallhs = { k: [{ hip: [104, 74], t: 2, f: [[102, -8], [98, -6]], h: [[108, 182], [100, 182]], tp: [1, 1] }, { hip: [104, 74], t: -2, f: [[106, -8], [102, -6]], h: [[108, 182], [100, 182]], tp: [1, 1] }], p: [{ k: 'wall', x: 90 }] };
   T.freehs = { k: [{ hip: [100, 74], t: 3, f: [[98, -8], [95, -6]], h: [[104, 182], [96, 182]], tp: [1, 1] }, { hip: [100, 74], t: -3, f: [[104, -8], [101, -6]], h: [[104, 182], [96, 182]], tp: [1, 1] }], p: [] };
   T.planchelean = { k: [plank(128, 182, 26, 181), Object.assign(plank(128, 182, 26, 181), { hip: [106, 143], t: 100 })], p: [] };
-  T.tuckplanche = { k: [{ hip: [100, 124], t: 94, f: [[112, 112], [110, 114]], ks: [1, 1], h: [[132, 182], [128, 182]] }], p: [] };
+  T.tuckplanche = { k: [{ hip: [100, 130], t: 95, f: [[96, 120], [92, 122]], ks: [1, 1], h: [[128, 182], [124, 182]] }], p: [] };
+  T.crowF = { k: [{ hip: [96, 112], t: 58, f: [[84, 140], [80, 142]], ks: [1, 1], h: [[130, 182], [124, 182]], es: [1, 1] }], p: [] };
   T.press = (eq, sit) => ({ k: [ST(Object.assign({ h: [[116, 52], [112, 52]], es: [1, 1] }, sit ? seat({ h: [[110, 96], [106, 96]], es: [1, 1] }) : {})), ST(Object.assign({ h: [[106, -10], [102, -10]] }, sit ? seat({ h: [[100, 34], [96, 34]] }) : {}))], p: [eqProp(eq)].concat(sit ? [{ k: 'seat', x: 92, y: 146, back: true }] : []) });
   T.bench = (eq) => ({ k: [lieBench([[94, 124], [90, 124]], { es: [-1, -1] }), lieBench([[122, 88], [118, 88]], { es: [-1, -1] })], p: [{ k: 'bench', x1: 30, y1: 152, x2: 150, y2: 152 }, eqProp(eq)] });
   T.incline = (eq) => ({ k: [{ fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[96, 116], [92, 116]], es: [-1, -1] }, { fc: -1, hip: [72, 146], t: 118, f: [[36, 182], [46, 182]], ks: [1, 1], h: [[140, 72], [136, 72]], es: [-1, -1] }], p: [{ k: 'bench', x1: 60, y1: 156, x2: 110, y2: 120 }, eqProp(eq)] });
@@ -367,7 +368,7 @@
     'seated-leg-curl': 'legcurl', 'db-leg-curl': 'legcurl', 'seated-calf': 'calfseat', 'db-calf': ['calf', 'db1'], 'leg-press-calf': 'legpresscalf',
     'pallof': 'woodchop', 'reverse-crunch': 'deadbug', 'crunch': 'crunch', 'bird-dog': 'plank', 'side-plank-hip': 'sideplank', 'copenhagen': 'sideplank', 'hanging-oblique': 'knee', 'v-up': 'hollow', 'plank-tap': 'plank',
     'jumping-jacks': 'jacksF', 'high-knees': 'highknee', 'skater-jumps': 'skaterF', 'db-snatch': 'thruster', 'bear-crawl': 'climber',
-    'crow': 'tuckplanche', 'chest-wall-hs': 'wallhs'
+    'crow': 'crowF', 'chest-wall-hs': 'wallhs'
   };
   const LS = (feet, o) => ({ k: [Object.assign({ hip: [82, 152], t: 160, h: [[102, 169], [98, 169]], f: feet, ks: [-1, -1] }, o || {}), Object.assign({ hip: [82, 149], t: 160, h: [[102, 169], [98, 169]], f: feet.map(x => [x[0], x[1] - 3]), ks: [-1, -1] }, o || {})], p: [{ k: 'para', x: 100, y: 171 }] });
   T.lsit = LS([[164, 154], [162, 156]], { tp: [1, 1] });
