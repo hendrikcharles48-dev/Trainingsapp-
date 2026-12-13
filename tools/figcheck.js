@@ -29,7 +29,7 @@ const SUPINE = /rückenlage|bankdrück|bench.?press|floor.?press|hüftheben|glut
 
 // Von Hand im Bild geprüft (15.11.2026): Oberarm gedreht (Stange auf dem Rücken, über Kopf, Face Pull, Arme auf der Bank,
 // Hang am Ring/an der Stange) – Ellbogen in der Seitenansicht richtig; bzw. Brust bewusst nach unten (Ring-Flys, Kabel-Crunch).
-const OK_ELBOW = new Set(['cable-high-row', 'face-pull', 'ring-curl', 'cable-oh-ext', 'db-oh-ext', 'ring-tri-ext', 'back-squat', 'box-squat',
+const OK_ELBOW = new Set(['cable-high-row', 'face-pull', 'ring-curl', 'cable-oh-ext', 'db-oh-ext', 'ring-tri-ext', 'back-squat', 'box-squat', 'good-morning',
   'glute-bridge', 'sl-hip-thrust', 'db-hip-thrust', 'bb-hip-thrust', 'machine-hip-thrust', 'frog-pump', 'db-glute-bridge', 'sliding-curl',
   'ring-leg-curl', 'adv-tuck-fl', 'straddle-fl', 'full-fl', 'skin-cat']);
 const OK_CHEST = new Set(['ring-fly', 'cable-crunch', 'db-reverse-fly']); // db-reverse-fly: stehend vorgebeugt, kein Rückenlage-Fall
