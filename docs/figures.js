@@ -459,34 +459,50 @@
     const hit = (...m) => m.some(x => pm.has(x));
     const mc = (base, m) => hit(...m) ? (base === 'fnear' ? 'fmus' : 'fmusf') : base;
     const TH = ['quads', 'hams'], SHN = ['calves'], UA = ['biceps', 'triceps'], FA = ['forearms'];
-    const seg = (i, c) => {
-      const cl = i ? c : 'fnear';
-      return path(j => [j.hips[i], j.kn[i]], mc(cl, TH), i ? 14 : 15.5) +
-        path(j => [j.kn[i], j.an[i]], mc(cl, SHN), i ? 10.5 : 11.5) +
-        path(j => [j.an[i], j.to[i]], cl, i ? 6.5 : 7.5);
+    // 3.53 (Nutzerwunsch 13.12.: ordentlich, realistisch): Körper aus gefüllten, verjüngten Formen (Hülle zwischen zwei Kreisen) statt Strichen:
+    // Oberschenkel → Knie, Wade mit Wölbung, Schuhe, kurze Hose, Kurzarm-Shirt, Hals, Haar; Posen/Gelenke bleiben unverändert (figcheck gilt weiter).
+    const tap = (a, b, ra, rb) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 0.01, ang = Math.atan2(dy, dx);
+      const phi = Math.acos(Math.max(-0.999, Math.min(0.999, (ra - rb) / d)));
+      const q = (c, r, t) => f1(c[0] + r * Math.cos(t)) + ' ' + f1(c[1] + r * Math.sin(t));
+      return `M${q(a, ra, ang + phi)} L${q(b, rb, ang + phi)} A${rb} ${rb} 0 ${ra < rb ? 1 : 0} 0 ${q(b, rb, ang - phi)} L${q(a, ra, ang - phi)} A${ra} ${ra} 0 ${ra > rb ? 1 : 0} 0 ${q(a, ra, ang + phi)}Z`;
     };
-    const arm = (i, c) => {
-      const cl = i ? c : 'fnear';
-      return path(j => [j.shs[i], j.el[i]], mc(cl, UA), i ? 10 : 11) +
-        path(j => [j.el[i], j.ha[i]], mc(cl, FA), i ? 8 : 9);
+    const lp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const shape = (cls, fn) => { const ds = SF.map(fn); return `<path d="${ds[still]}" class="${cls}" stroke="none">${A('d', ds)}</path>`; };
+    const SK = (i) => i && !fr ? 'tkf' : 'tk', MU = (i) => i && !fr ? 'tmf' : 'tm', SH_ = (i) => i && !fr ? 'tsf' : 'ts', SO = (i) => i && !fr ? 'tof' : 'to', SHOE = (i) => i && !fr ? 'tgf' : 'tg';
+    const leg = (i) => {
+      const k = i && !fr ? 0.93 : 1, thm = hit(...TH), cam = hit(...SHN);
+      return shape(thm ? MU(i) : SK(i), j => tap(j.hips[i], j.kn[i], 9.8 * k, 6.9 * k)) +
+        shape(cam ? MU(i) : SK(i), j => tap(j.kn[i], lp(j.kn[i], j.an[i], 0.3), 6.3 * k, 7.2 * k) + tap(lp(j.kn[i], j.an[i], 0.3), j.an[i], 7.2 * k, 4.1 * k)) +
+        shape(SHOE(i), j => tap(j.an[i], j.to[i], 5 * k, 3.7 * k)) +
+        shape(SO(i), j => tap(j.hips[i], lp(j.hips[i], j.kn[i], thm ? 0.34 : 0.5), 10.2 * k, (thm ? 8.8 : 8.4) * k));
+    };
+    const arm = (i) => {
+      const k = i && !fr ? 0.93 : 1, uam = hit(...UA), fam = hit(...FA);
+      return shape(uam ? MU(i) : SK(i), j => tap(j.shs[i], j.el[i], 6 * k, 4.8 * k)) +
+        shape(fam ? MU(i) : SK(i), j => tap(j.el[i], lp(j.el[i], j.ha[i], 0.28), 4.6 * k, 5.1 * k) + tap(lp(j.el[i], j.ha[i], 0.28), j.ha[i], 5.1 * k, 3.4 * k)) +
+        shape(SH_(i), j => tap(j.shs[i], lp(j.shs[i], j.el[i], uam ? 0.2 : 0.38), 6.6 * k, 5.6 * k)) +
+        shape(SK(i), j => tap(j.ha[i], j.ha[i], 4.3 * k, 4.3 * k));
     };
     const shoulderM = hit('fdelt', 'sdelt', 'rdelt'), gl = hit('glutes'), core = hit('abs', 'obliques', 'lowback'), chestM = hit('chest', 'upperback', 'lats');
     const torso = fr
-      ? path(j => [j.shs[1], j.shs[0]], 'fnear', 13) + path(j => [j.hips[1], j.hips[0]], gl ? 'fmus' : 'fnear', 16) +
+      ? path(j => [j.shs[1], j.shs[0]], 'fnear', 13) + path(j => [j.hips[1], j.hips[0]], gl ? 'fmus' : 'tos', 16) +
         path(j => [j.hip, j.sh], core ? 'fmus' : 'fnear', 28) + (chestM ? path(j => [j.cA, j.cB], 'fmus', 24) : '')
-      : path(j => [j.hip, j.sh], core ? 'fmus' : 'fnear', 19) +
-        path(j => [j.cA, j.cB], chestM ? 'fmus' : 'fnear', 25) +
-        (gl ? circ(j => j.hip, 10.5, 'fmusb') : circ(j => j.hip, 10, 'fneb'));
-    const neck = path(j => [j.sh, [j.sh[0] + (j.head[0] - j.sh[0]) * 0.55, j.sh[1] + (j.head[1] - j.sh[1]) * 0.55]], 'fnear', 8);
-    const body =
-      seg(1, farC) + arm(1, farC) +
-      circ(j => j.ha[1], 4.8, fr ? 'fhead' : 'ffarf') +
+      : shape(gl ? 'tm' : 'to', j => tap(j.hip, j.hip, 10.2, 10.2)) +
+        shape(core ? 'tm' : 'ts', j => tap(j.hip, lp(j.hip, j.sh, 0.5), 9.3, 8.4)) +
+        shape(core ? 'tm' : 'ts', j => tap(lp(j.hip, j.sh, 0.5), j.cA, 8.4, 10.6)) +
+        shape(chestM ? 'tm' : 'ts', j => tap(j.cA, j.cB, 11.2, 10.4));
+    const neck = shape('tk', j => tap(j.sh, lp(j.sh, j.head, 0.62), 4.4, 4));
+    const head = shape('thair', j => tap(j.head, j.head, L.HR + 0.4, L.HR + 0.4)) +
+      shape('tk', j => { const c = fr ? [j.head[0], j.head[1] + 1.8] : [j.head[0] + j.fd[0] * 2.6, j.head[1] + 1.6]; return tap(c, c, L.HR - 1.4, L.HR - 1.4); }) +
+      (fr ? '' : shape('tk', j => tap(j.nose, j.nose, 3, 3)));
+    const body = fr
+      ? neck + torso + leg(1) + leg(0) + arm(1) + (shoulderM ? circ(j => j.shs[0], 7.2, 'fmusb') : '') + head + arm(0)
+      : leg(1) + arm(1) +
       neck + torso +
-      (shoulderM ? circ(j => j.shs[0], 7.5, 'fmusb') : '') +
-      circ(j => j.head, L.HR, 'fhead') +
-      (fr ? '' : circ(j => j.nose, 3.4, 'fhead')) +
-      seg(0) + arm(0) +
-      circ(j => j.ha[0], 5, 'fhead');
+      (shoulderM ? circ(j => j.shs[0], 7.2, 'fmusb') : '') +
+      head +
+      leg(0) + arm(0);
     const sc = tpl.sc || 1;
     const inner = `${props.length ? propEls({ k: 'none' }, SF, still, anim) : ''}${back.map(p => propEls(p, SF, still, anim)).join('')}${body}${front.map(p => propEls(p, SF, still, anim)).join('')}`;
     const vb = fitBox(SF, props, sc);
