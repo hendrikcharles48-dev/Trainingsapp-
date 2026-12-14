@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.61.0';
+  const APP_VERSION = '3.62.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -1599,24 +1599,21 @@
       <div class="toolbar"><button data-a="setPlus" data-i="${idx}">${I.plus}<span>Satz</span></button><button data-a="swapWorkout" data-i="${idx}">${I.swap}<span>Tauschen</span></button><button data-a="exLater" data-i="${idx}" ${!finished && st.active.exercises.some((x, k) => k !== idx && !(entry.ss && x.ss === entry.ss) && !exState(x).finished) ? '' : 'disabled'}>${I.later}<span>Später</span></button><button data-a="noteOpen" data-i="${idx}">${I.note}<span>Notiz</span></button><button data-a="exMenu" data-i="${idx}">${I.more}<span>Mehr</span></button></div>`;
   }
 
-  // 3.61 (Nutzerwunsch 13.12.): Tausch-Vorschläge bleiben in der Muskelgruppe der Übung. Rückenübung (auch Kreuzheben, Face Pull) → nur Rückenübungen, auch andere Zug-Bewegungen; Rest nur als Auffüllung
+  // 3.62 (Nutzerwunsch 14.12.): Tausch-Vorschläge = gleiche Bewegung UND gleiche Hauptmuskeln. Erst Übungen mit demselben ersten Hauptmuskel,
+  // dann mit mindestens einem gemeinsamen Hauptmuskel; Übungen ohne gemeinsamen Hauptmuskel fallen weg (nur als Auffüllung, wenn < 3 passen)
   function swapAlts(ex, slot, loc, used) {
-    const norm = list => list.filter(x => !ex || x.ex.id !== ex.id);
-    const base = norm(E.alternatives(slot, loc, P(), used));
+    const base = E.alternatives(slot, loc, P(), used).filter(x => !ex || x.ex.id !== ex.id);
     if (!ex || !ex.prim || !ex.prim.length) return base;
-    const back = D.GROUPS['Rücken'];
-    if (ex.prim.some(m => back.includes(m)) || (ex.sec || []).includes('upperback') && ex.pat === 'rear') {
-      const more = norm(E.alternatives(Object.assign({}, slot, { p: [...new Set([...(slot.p || []), 'hpull', 'vpull'])] }), loc, P(), used));
-      const seen = new Set(); const all = [];
-      for (const x of base.concat(more)) if (!seen.has(x.ex.id)) { seen.add(x.ex.id); all.push(x); }
-      const isB = x => (x.ex.prim || []).some(m => back.includes(m));
-      const same = all.filter(isB); if (same.length >= 3) return same.concat(all.filter(x => !isB(x)));
-      return base;
-    }
-    const gm = Object.values(D.GROUPS).find(g => g.includes(ex.prim[0])); if (!gm) return base;
-    const inG = x => (x.ex.prim || []).some(m => gm.includes(m));
-    const same = base.filter(inG); if (same.length < 3) return base;
-    return same.concat(base.filter(x => !inG(x)));
+    const first = ex.prim[0];
+    const rank = x => { const pm = x.ex.prim || []; return pm.includes(first) ? 0 : pm.some(m => ex.prim.includes(m)) ? 1 : 2; };
+    const sorted = base.map((x, k) => ({ x, k, r: rank(x) })).sort((a, b) => a.r - b.r || a.k - b.k);
+    const good = sorted.filter(o => o.r < 2).map(o => o.x);
+    if (good.length >= 3) return good;
+    // zu wenig mit gleichem Muskel in dieser Bewegung: andere Bewegungen mit gleichem Hauptmuskel dazunehmen
+    const more = E.alternatives(Object.assign({}, slot, { p: [...new Set([...(slot.p || []), ...Object.keys(D.PATTERNS || {})])] }), loc, P(), used).filter(x => !ex || x.ex.id !== ex.id);
+    const seen = new Set(good.map(x => x.ex.id)); const out = good.slice();
+    for (const x of more) if (!seen.has(x.ex.id) && rank(x) < 2) { seen.add(x.ex.id); out.push(x); }
+    return out.length >= 3 ? out : base;
   }
   function themeOf() { const t = ((st.profile || {}).settings || {}).theme; return t === 'light' || t === 'auto' ? t : 'dark'; }
   function applyTheme() {
