@@ -1239,7 +1239,7 @@
      Belege: Volumen entscheidet, Häufigkeit nur praktisch (Saric 2018, Metaanalyse 2019); je Einheit bringen > ≈ 11 anteilige Sätze kaum mehr (Pelland/Remmert) →
      kleine Einheiten nutzen jeden Satz; Reserve 2 hält die Erholung kurz (Morán-Navarro 2017: Versagen verlängert sie um 24–48 h); Liegestütze ≈ Bankdrücken bei gleicher Last (Kikuchi 2017);
      tägliche kleine Dosis (Nippard-Selbstversuch 2025, Untrainierten-Studie mit Absenken) – nur Hinweise, daher Start mit 2 Sätzen und jeden zweiten Tag. */
-  function miniCfg(profile) { const m = ((profile && profile.settings) || {}).mini; return m && m.on ? Object.assign({ muscles: ['chest', 'biceps'], sets: 0 }, m) : null; }
+  function miniCfg(profile) { const m = ((profile && profile.settings) || {}).mini; if (!(m && m.on)) return null; const c = Object.assign({ muscles: ['chest', 'biceps'], sets: 0 }, m); c.muscles = (c.muscles || []).slice(); if (!c.noSide && !c.muscles.includes('sdelt')) c.muscles.push('sdelt'); return c; }
   function isoAdd(iso, n) { return todayISO(new Date(new Date(iso + 'T12:00:00').getTime() + n * 864e5)); }
   function miniPlan(profile, ctx) {
     ctx = ctx || {}; const cfg = miniCfg(profile); const today = ctx.today || todayISO();
@@ -1250,7 +1250,6 @@
     const rd = ctx.ready || null; const plan = ctx.plan || profile.plan || null;
     if (lastMini === today) { out.done = true; out.next = isoAdd(today, 2); out.why = 'Heute schon gemacht'; return out; }
     if (!ctx.force) {
-      if (lastMini && isoAdd(lastMini, 2) > today) { out.next = isoAdd(lastMini, 2); out.why = 'Jeden zweiten Tag'; return out; }
       if (real.some(w => w.date === today)) { out.why = 'Heute war Studio – Mini ab morgen wieder'; return out; }
     }
     if (rd && (rd.color === 'red' || rd.sick)) { out.why = 'Erholung heute schwach – Mini heute lieber auslassen'; return out; }
@@ -1263,14 +1262,25 @@
     const wi = plan ? weekInfo(plan, profile) : { deload: false };
     const nMini = minis.length; let base = cfg.sets > 0 ? Math.min(4, Math.max(1, +cfg.sets)) : (nMini < 3 ? 2 : 3); if (wi.deload) base = Math.max(1, Math.round(base * 0.6));
     const skipM = skipMuscles(profile); const items = []; const skipped = [];
+    // 3.63: Abstand je Muskel – Bizeps täglich (erholt sich schnell), Brust und Seitheben jeden zweiten Tag
+    const GAP = { chest: 2, biceps: 1, sdelt: 2 }; let nextDue = null;
+    const hitsM = (x, m) => m === 'chest' ? x.pat === 'hpush' : (x.prim || []).includes(m);
+    const lastDateOf = m => { for (let i = minis.length - 1; i >= 0; i--) if ((minis[i].exercises || []).some(e => { const x = exOf(e.exId); return x && hitsM(x, m); })) return minis[i].date; return null; };
+    // Wdh. ohne Gewichtsvorgabe: gleiche Übung wie zuletzt, eine Wdh. mehr bis zur Obergrenze
+    const repsFor = x => { const last = lastOf(y => y.id === x.id); const lo = x.rr[0], hi = x.rr[1]; const rs = last ? last.sets.map(q => +q.reps || 0).filter(Boolean) : [];
+      if (!rs.length) return { reps: Math.round((lo + hi) / 2), note: '' }; const mn = Math.min(...rs);
+      if (mn >= hi) return { reps: hi, note: 'Obergrenze erreicht – nimm etwas mehr Gewicht' }; if (mn < lo) return { reps: lo, note: '' }; return { reps: Math.min(hi, mn + 1), note: 'Wie letztes Mal, eine Wdh. mehr' }; };
     const lastOf = pred => { for (let i = minis.length - 1; i >= 0; i--) for (const e of minis[i].exercises || []) { const x = exOf(e.exId); if (x && pred(x)) return { ex: x, sets: (e.sets || []).filter(q => q.done !== false) }; } return null; };
     for (const m of cfg.muscles) {
-      const g = m === 'chest' ? 'brust' : m === 'biceps' ? 'bizeps' : null;
-      if (skipM.has(m) || !(T[m] > 0)) { skipped.push(m + ': weggelassen'); continue; }
-      if (got[m] >= T[m]) { skipped.push(m + ': Wochenziel erreicht'); continue; }
+      const g = m === 'chest' ? 'brust' : m === 'biceps' ? 'bizeps' : m === 'sdelt' ? 'schultern' : null;
+      const Tm = m === 'biceps' && !ctx.eff ? Math.max(T[m] || 0, 14) : T[m];
+      if (skipM.has(m) || !(Tm > 0)) { skipped.push(m + ': weggelassen'); continue; }
+      if (!ctx.force) { const ld = lastDateOf(m); if (ld && isoAdd(ld, GAP[m] || 2) > today) { const nd = isoAdd(ld, GAP[m] || 2); if (!nextDue || nd < nextDue) nextDue = nd; skipped.push(m + ': Pause'); continue; } }
+      if (got[m] >= Tm) { skipped.push(m + ': Wochenziel erreicht'); continue; }
+      if (m === 'sdelt' && rd && rd.yesterdayBaseball && bbHurt(rd)) { skipped.push(m + ': Baseball gestern'); continue; }
       if (ySets[m] >= 6) { skipped.push(m + ': gestern viel Studio'); continue; }
       if (g && (sore[g] || 0) >= 2) { skipped.push(m + ': Muskelkater'); continue; }
-      let room = Math.max(1, Math.min(base, Math.round(T[m] - got[m])));
+      let room = Math.max(1, Math.min(m === 'sdelt' ? Math.min(base, 3) : base, Math.round(Tm - got[m])));
       if (ctx.light && m === 'chest') room = Math.min(room, 2); // Studio morgen: Brust schonen (2 Sätze, Reserve 3)
       let ex = null, reps = null, w = 0, why = '';
       if (m === 'chest') {
@@ -1295,17 +1305,19 @@
         const ham = exOf('hammer-curl'); const pool = [first, ham && available(ham, eq) ? ham : null].filter(Boolean);
         if (!pool.length) { skipped.push(m + ': keine Übung'); continue; }
         ex = pool[nBi % pool.length]; why = ex.id === 'hammer-curl' ? 'Hammer-Curls: Oberarmmuskel und Unterarm, schont das Handgelenk' : ex.id === 'incline-curl' ? 'Schrägbank: größte Dehnung für den Bizeps' : 'Klassisch mit Drehung des Handgelenks';
-        const sl = { id: 'mini-bi', r: 'iso', p: ['biceps'], sets: room, rr: ex.rr, ex: { home: ex.id } };
-        const pr = prescription(sl, ex, profile, plan || {}); pr.rir = 2; pr.sets = room;
-        let rec = null; try { rec = recommend(ex, pr, [], hist(ex.id), { profile, loc: 'home' }); } catch (e) { rec = null; }
-        reps = rec && rec.reps ? rec.reps : ex.rr[0]; w = rec && rec.w > 0 ? rec.w : 0;
+        const rp = repsFor(ex); reps = rp.reps; w = 0; if (rp.note) why += ' · ' + rp.note;
+      } else if (m === 'sdelt') {
+        ex = ['db-lateral', 'lean-lateral'].map(exOf).find(e => e && available(e, eq));
+        if (!ex) { skipped.push(m + ': keine Übung'); continue; }
+        const rp = repsFor(ex); reps = rp.reps; why = 'Seitliche Schulter: erholt sich schnell, verträgt häufiges leichtes Training' + (rp.note ? ' · ' + rp.note : '');
       }
       if (!ex) continue;
       if ((ex.inj || []).some(t => pain.has(t))) { skipped.push(m + ': Schmerz'); continue; }
       const lt = !!ctx.light && m === 'chest'; if (lt) { reps = Math.max(1, reps - 1); why = 'Schonend vor dem Studio: Reserve 3'; }
-      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w, kind: ex.kind, why, rir: lt ? 3 : 2 });
+      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w: 0, kind: ex.kind, why, rir: lt ? 3 : 2 });
     }
-    out.wk = {}; for (const m of cfg.muscles) out.wk[m] = [Math.round(got[m] * 10) / 10, T[m]];
+    out.wk = {}; for (const m of cfg.muscles) out.wk[m] = [Math.round(got[m] * 10) / 10, m === 'biceps' && !ctx.eff ? Math.max(T[m] || 0, 14) : T[m]];
+    if (!items.length && nextDue && skipped.every(x => /: Pause$/.test(x) || /Wochenziel|weggelassen/.test(x))) { out.next = nextDue; out.why = 'Jeden zweiten Tag'; return out; }
     if (!items.length) { out.why = skipped.length ? 'Heute nichts zu tun (' + skipped.join(' · ') + ')' : 'Heute nichts zu tun'; return out; }
     out.items = items; out.muscles = items.map(i => i.m); out.due = true; out.next = today;
     out.minutes = Math.max(3, Math.round(items.reduce((t, i) => t + i.sets, 0) * 1.2)); out.skipped = skipped;
