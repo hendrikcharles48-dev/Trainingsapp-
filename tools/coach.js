@@ -72,6 +72,8 @@ function facts(f, summaryF, checkF) {
     plan: plan ? { id: plan.id, name: plan.name, custom: !!plan.custom, edited: !!plan.edited, auto: !plan.custom && !plan.edited, days: plan.days.length, meso: plan.meso, mesoWeek: E.mesoWeek(plan), forceDeload: !!plan.forceDeload, loc } : null,
     week: { sessions: wk.length, prevSessions: prev.length, planned: plan ? plan.days.length : null, list: wk.map(w => ({ date: w.date, name: w.name, min: (w.dur > 0 && w.dur <= 5 * 3600 ? Math.round(w.dur / 60) : null), rating: w.rating || null, prs: (w.prs || []).length })) },
     totalWorkouts: ws.length, lastWorkout: ws.length ? ws[ws.length - 1].date : null,
+    // 3.63: Ort seit ≥ 28 Tagen (oder nie) nicht trainiert = ruhend → dafür keine Vorschläge (nur still speichern)
+    locs: Object.fromEntries(['gym', 'home'].map(l => { const last = ws.filter(w => w.loc === l).map(w => w.date).sort().pop() || null; const days = last ? Math.round((Date.now() - new Date(last + 'T12:00:00').getTime()) / 864e5) : null; return [l, { last, days, dormant: days == null || days >= 28 }]; })),
     muscles, slots, rir, weight,
     checkins: (p.checkins || []).slice(-3), sportDays: p.sportDays || [],
     coachDone: p.coachDone || {},

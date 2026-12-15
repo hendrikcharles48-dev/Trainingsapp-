@@ -50,18 +50,22 @@ function runAll(max) {
           if ((color === 'red') && (M.due || M.items.length)) bad('Mini trotz roter Erholung', ctx, M.items.map(i => i.name).join('+'));
           if (rd.sick && (M.due || M.items.length)) bad('Mini trotz Krankheit', ctx, '');
           for (const it of M.items) {
-            const e2 = getEx(it.exId); const gg = it.m === 'chest' ? 'brust' : 'bizeps';
-            if (!['chest', 'biceps'].includes(it.m)) bad('Mini: Muskel nicht Brust/Bizeps', ctx, it.m);
+            const e2 = getEx(it.exId); const gg = it.m === 'chest' ? 'brust' : it.m === 'sdelt' ? 'schultern' : 'bizeps';
+            if (!['chest', 'biceps', 'sdelt'].includes(it.m)) bad('Mini: Muskel nicht Brust/Bizeps/Seitheben', ctx, it.m);
+            if (it.w) bad('Mini: Gewichtsvorgabe zu Hause', ctx, it.name + ' ' + it.w);
+            if (!(it.rir >= 2)) bad('Mini: Reserve unter 2', ctx, it.name);
+            if (it.m === 'sdelt' && rd.yesterdayBaseball && ((rd.pain || []).length || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => (rd.sore[g] || 0) > 0))) bad('Mini: Seitheben nach Baseball mit Beschwerden', ctx, it.name);
             if (!e2) { bad('Mini: Übung fehlt', ctx, it.exId); continue; }
             if (!(it.sets >= 1 && it.sets <= 4) || !(it.reps >= 1 && it.reps <= 60)) bad('Mini: Sätze/Wdh. unplausibel', ctx, it.name + ' ' + it.sets + '×' + it.reps);
             if ((rd.sore[gg] || 0) >= 2) bad('Mini trotz Muskelkater am Muskel', ctx, it.name);
             if (pain.some(([k]) => (e2.inj || []).includes(PAIN[k]))) bad('Mini: Übung belastet die schmerzende Stelle', ctx, it.name + ' · ' + pain.map(p => p[0]).join('+'));
             if (it.m === 'chest' && e2.pat !== 'hpush') bad('Mini: Brust-Übung ohne Druck-Bewegung', ctx, it.name);
             if (it.m === 'biceps' && !e2.prim.includes('biceps')) bad('Mini: Bizeps-Übung ohne Bizeps', ctx, it.name);
+            if (it.m === 'sdelt' && !e2.prim.includes('sdelt')) bad('Mini: Seitheben-Übung ohne seitliche Schulter', ctx, it.name);
             const [got, tgt] = M.wk[it.m] || [0, 0]; if (got + it.sets > tgt + 1.01) bad('Mini überschreitet das Wochenziel', ctx, it.m + ' ' + got + '+' + it.sets + ' > ' + tgt);
           }
           if (mp({ minis: [{ date: today, exercises: [] }] }).due) bad('Mini am selben Tag doppelt', ctx, '');
-          if (mp({ minis: [{ date: yd, exercises: [] }] }).due) bad('Mini an zwei Tagen hintereinander', ctx, '');
+          { const MD = mp({ minis: [{ date: yd, exercises: [{ exId: 'pushup', sets: [{ reps: 10 }] }, { exId: 'db-curl', sets: [{ reps: 10 }] }, { exId: 'db-lateral', sets: [{ reps: 15 }] }] }] }); if (MD.items.some(i => i.m === 'chest' || i.m === 'sdelt')) bad('Mini: Brust/Seitheben an zwei Tagen hintereinander', ctx, MD.items.map(i => i.m).join('+')); }
           if (press) { const heavy = [{ date: yd, exercises: [{ exId: press.id, sets: Array.from({ length: 8 }, () => ({ w: 60, reps: 8, done: true })) }] }];
             const MY = mp({ workouts: heavy }); if (MY.items.some(i => i.m === 'chest')) bad('Mini: Brust trotz viel Studio-Brust gestern', ctx, press.name);
             const MT = mp({ workouts: [{ date: today, exercises: [] }] }); if (MT.due) bad('Mini am Studio-Tag', ctx, ''); }

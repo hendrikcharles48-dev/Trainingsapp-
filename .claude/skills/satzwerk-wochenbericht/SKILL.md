@@ -64,6 +64,7 @@ Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abg
   "built": [] }
 ```
 
+- **Ruhender Ort (3.63, Nutzerwunsch 15.12.):** `facts.locs.<gym|home>.dormant` = dort seit ≥ 28 Tagen (oder nie) nicht trainiert → für diesen Ort KEINE `actions` und keine Plan-/Volumen-Vorschläge im Bericht; nur still mitzählen. Erst wenn der Nutzer dort wieder plant, bietet die App Empfehlungen an. Gilt für Studio wie Zuhause (wer lange nur zu Hause war, wird im Studio vorsichtig behandelt). Die Mini-Einheit zu Hause ist kein Heim-Training und löst keine Vorschläge aus.
 - `id` = ISO-Kalenderwoche. `title` ≤ 60 Zeichen, `summary` 2–3 Sätze (≤ 600 Zeichen), höchstens 6 `points`, 4 `actions`.
 - Erst das Gute, dann das Wichtigste. Zahlen nennen, die der Nutzer kennt (Sätze, kg, Wdh., Prozent).
 - Vorschläge nur mit klarem Grund aus den Fakten und nach den Regeln in `CLAUDE.md` (Wissenschaftliche Regeln):
