@@ -1266,6 +1266,15 @@
     const GAP = { chest: 2, biceps: 1, sdelt: 2 }; let nextDue = null;
     const hitsM = (x, m) => m === 'chest' ? x.pat === 'hpush' : (x.prim || []).includes(m);
     const lastDateOf = m => { for (let i = minis.length - 1; i >= 0; i--) if ((minis[i].exercises || []).some(e => { const x = exOf(e.exId); return x && hitsM(x, m); })) return minis[i].date; return null; };
+    // Gewicht (3.63, Nutzerwunsch: wie im Studio): Verlauf dieser Übung, sonst Kurzhantel-Gewicht aus dem Studio für denselben Muskel; auf die Gewichtsliste gerundet
+    const snapKg = (ex, kg) => { const o = loadOptions(ex, 'home', profile) || []; if (!o.length) return Math.round(kg * 2) / 2; let b = o[0]; for (const v of o) if (v <= kg + 1e-9) b = v; return b; };
+    const kgFor = (ex, m, room) => {
+      const h = hist(ex.id);
+      if (h && h.length) { try { const sl = { id: 'mini-' + m, r: 'iso', p: [m], sets: room, rr: ex.rr, ex: { home: ex.id } }; const pr = prescription(sl, ex, profile, plan || {}); pr.rir = 2; pr.sets = room; const rec = recommend(ex, pr, [], h, { profile, loc: 'home' }); if (rec && rec.w > 0) return { w: rec.w, reps: rec.reps || 0 }; } catch (e) { /* weiter */ } }
+      const rs = real.slice().sort((a, b) => a.date < b.date ? 1 : -1); const ws = [];
+      for (const wo of rs) { for (const e of wo.exercises || []) { const x = exOf(e.exId); if (x && x.kind === 'load' && (x.eq || []).includes('db') && hitsM(x, m)) for (const q of e.sets || []) if (q.done !== false && q.w > 0) ws.push(q.w); } if (ws.length >= 3) break; }
+      if (!ws.length) return { w: 0, reps: 0 }; ws.sort((a, b) => a - b); return { w: snapKg(ex, ws[Math.floor(ws.length / 2)]), reps: 0 };
+    };
     // Wdh. ohne Gewichtsvorgabe: gleiche Übung wie zuletzt, eine Wdh. mehr bis zur Obergrenze
     const repsFor = x => { const last = lastOf(y => y.id === x.id); const lo = x.rr[0], hi = x.rr[1]; const rs = last ? last.sets.map(q => +q.reps || 0).filter(Boolean) : [];
       if (!rs.length) return { reps: Math.round((lo + hi) / 2), note: '' }; const mn = Math.min(...rs);
@@ -1305,16 +1314,16 @@
         const ham = exOf('hammer-curl'); const pool = [first, ham && available(ham, eq) ? ham : null].filter(Boolean);
         if (!pool.length) { skipped.push(m + ': keine Übung'); continue; }
         ex = pool[nBi % pool.length]; why = ex.id === 'hammer-curl' ? 'Hammer-Curls: Oberarmmuskel und Unterarm, schont das Handgelenk' : ex.id === 'incline-curl' ? 'Schrägbank: größte Dehnung für den Bizeps' : 'Klassisch mit Drehung des Handgelenks';
-        const rp = repsFor(ex); reps = rp.reps; w = 0; if (rp.note) why += ' · ' + rp.note;
+        const rp = repsFor(ex); reps = rp.reps; const kg = kgFor(ex, 'biceps', room); w = kg.w; if (kg.reps && kg.w) reps = Math.max(ex.rr[0], Math.min(ex.rr[1], kg.reps)); if (rp.note) why += ' · ' + rp.note;
       } else if (m === 'sdelt') {
         ex = ['db-lateral', 'lean-lateral'].map(exOf).find(e => e && available(e, eq));
         if (!ex) { skipped.push(m + ': keine Übung'); continue; }
-        const rp = repsFor(ex); reps = rp.reps; why = 'Seitliche Schulter: erholt sich schnell, verträgt häufiges leichtes Training' + (rp.note ? ' · ' + rp.note : '');
+        const rp = repsFor(ex); reps = rp.reps; const kg = kgFor(ex, 'sdelt', room); w = kg.w; if (kg.reps && kg.w) reps = Math.max(ex.rr[0], Math.min(ex.rr[1], kg.reps)); why = 'Seitliche Schulter: erholt sich schnell, verträgt häufiges leichtes Training' + (rp.note ? ' · ' + rp.note : '');
       }
       if (!ex) continue;
       if ((ex.inj || []).some(t => pain.has(t))) { skipped.push(m + ': Schmerz'); continue; }
       const lt = !!ctx.light && m === 'chest'; if (lt) { reps = Math.max(1, reps - 1); why = 'Schonend vor dem Studio: Reserve 3'; }
-      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w: 0, kind: ex.kind, why, rir: lt ? 3 : 2 });
+      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w, kind: ex.kind, why, rir: lt ? 3 : 2 });
     }
     out.wk = {}; for (const m of cfg.muscles) out.wk[m] = [Math.round(got[m] * 10) / 10, m === 'biceps' && !ctx.eff ? Math.max(T[m] || 0, 14) : T[m]];
     if (!items.length && nextDue && skipped.every(x => /: Pause$/.test(x) || /Wochenziel|weggelassen/.test(x))) { out.next = nextDue; out.why = 'Jeden zweiten Tag'; return out; }

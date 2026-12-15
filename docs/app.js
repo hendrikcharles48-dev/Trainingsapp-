@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.63.0';
+  const APP_VERSION = '3.63.1';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -526,7 +526,7 @@
     const wk = Object.keys(m.wk).filter(k => m.wk[k][1] > 0).map(k => (k === 'chest' ? 'Brust ' : k === 'sdelt' ? 'Seitheben ' : 'Bizeps ') + Math.round(m.wk[k][0]) + '/' + m.wk[k][1]).join(' · ');
     const mg = miniGym(), auto = mg && gymTomorrowAuto() && !(P().mini || {}).gym;
     return `<div class="card stack minicard"><div class="row" style="align-items:center"><div class="grow"><div class="eyebrow">Mini heute · ca. ${m.minutes} Min</div></div><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
-      <div class="mlist">${m.items.map(i => `<div class="mrow"><div class="grow" style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="tiny muted clamp2">${esc(i.why)}</div></div><div class="mval num"><b>${i.sets} × ${i.reps}</b><span>Reserve ${i.rir || 2}</span></div></div>`).join('')}</div>
+      <div class="mlist">${m.items.map(i => `<div class="mrow"><div class="grow" style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="tiny muted clamp2">${esc(i.why)}</div></div><div class="mval num"><b>${i.sets} × ${i.reps}</b><span>${i.kind === 'load' && i.w > 0 ? fmt(i.w, 1) + ' kg · ' : ''}Reserve ${i.rir || 2}</span></div></div>`).join('')}</div>
       <div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Pause 2–5 min, wie es passt · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>
       <button class="btn primary big" data-a="miniDone">Alles geschafft</button></div>`;
   }
@@ -1011,8 +1011,10 @@
     </div>`;
   }
   // 3.34: bessere Übungen für den aktiven Plan (je Platz bis zu 3, Favoriten zuerst); „Behalten“ merkt sich das bis zum nächsten Tausch
+  // 3.63: Ort ≥ 28 Tage (oder nie) nicht trainiert = ruhend → dort keine Vorschläge, bis er wieder dort trainiert
+  const locDormant = loc => { if (!st.workouts.length) return false; const cut = E.todayISO(new Date(Date.now() - 28 * 864e5)); return !st.workouts.some(w => w.loc === loc && w.date >= cut); };
   function betterList(p, loc) {
-    const no = P().betterNo || {}; const out = [];
+    const no = P().betterNo || {}; const out = []; if (locDormant(loc)) return out;
     p.days.forEach((d, di) => d.slots.forEach((sl, si) => { const id = sl.ex && sl.ex[loc]; if (!id || no[sl.id + '@' + loc] === id) return; const o = E.betterOptions(d, si, loc, P()); if (o.length) out.push({ d, di, sl, si, cur: getEx(id), o }); }));
     return out;
   }
@@ -1609,7 +1611,7 @@
     if (!ex || !ex.prim || !ex.prim.length) return base;
     const first = ex.prim[0];
     const rank = x => { const pm = x.ex.prim || []; return pm.includes(first) ? 0 : pm.some(m => ex.prim.includes(m)) ? 1 : 2; };
-    const sorted = base.map((x, k) => ({ x, k, r: rank(x) })).sort((a, b) => a.r - b.r || a.k - b.k);
+    const sorted = base.map((x, k) => ({ x, k, r: rank(x) })).sort((a, b) => a.r - b.r || ((a.x.ex.pat === ex.pat ? 0 : 1) - (b.x.ex.pat === ex.pat ? 0 : 1)) || a.k - b.k);
     const good = sorted.filter(o => o.r < 2).map(o => o.x);
     if (good.length >= 3) return good;
     // zu wenig mit gleichem Muskel in dieser Bewegung: andere Bewegungen mit gleichem Hauptmuskel dazunehmen
@@ -2015,8 +2017,8 @@
     },
     mini(s) {
       const step = (i, f, l, v) => `<div><small>${l}</small><div class="mini"><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${fmt(v, f === 'w' ? 1 : 0)}</b><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
-      const row = (it, i) => `<div class="card flat stack" style="gap:8px"><b>${esc(it.name)}</b><div class="minigrid" style="grid-template-columns:repeat(3,1fr)">${step(i, 'sets', 'Sätze', it.sets)}${step(i, 'reps', 'Wdh.', it.reps)}${step(i, 'rir', 'Reserve', it.rir || 2)}</div></div>`;
-      return `<div class="stack"><div><div class="eyebrow">Mini</div><h2>Was du geschafft hast</h2><div class="small muted">Reserve = wie viele Wdh. du noch geschafft hättest. Das Gewicht stellst du selbst ein.</div></div>${s.items.map(row).join('')}<button class="btn primary big" data-a="miniSave">Speichern</button></div>`;
+      const row = (it, i) => `<div class="card flat stack" style="gap:8px"><b>${esc(it.name)}</b><div class="minigrid" style="grid-template-columns:repeat(2,1fr)">${step(i, 'sets', 'Sätze', it.sets)}${step(i, 'reps', 'Wdh.', it.reps)}${it.kind === 'load' ? step(i, 'w', 'kg', it.w) : ''}${step(i, 'rir', 'Reserve', it.rir || 2)}</div></div>`;
+      return `<div class="stack"><div><div class="eyebrow">Mini</div><h2>Was du geschafft hast</h2><div class="small muted">Reserve = wie viele Wdh. du noch geschafft hättest. Gewicht nach deinem Studio-Training, du kannst es ändern.</div></div>${s.items.map(row).join('')}<button class="btn primary big" data-a="miniSave">Speichern</button></div>`;
     },
     rir(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry);
