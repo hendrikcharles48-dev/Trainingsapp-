@@ -52,7 +52,6 @@ function runAll(max) {
           for (const it of M.items) {
             const e2 = getEx(it.exId); const gg = it.m === 'chest' ? 'brust' : it.m === 'sdelt' ? 'schultern' : 'bizeps';
             if (!['chest', 'biceps', 'sdelt'].includes(it.m)) bad('Mini: Muskel nicht Brust/Bizeps/Seitheben', ctx, it.m);
-            if (it.w) bad('Mini: Gewichtsvorgabe zu Hause', ctx, it.name + ' ' + it.w);
             if (!(it.rir >= 2)) bad('Mini: Reserve unter 2', ctx, it.name);
             if (it.m === 'sdelt' && rd.yesterdayBaseball && ((rd.pain || []).length || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => (rd.sore[g] || 0) > 0))) bad('Mini: Seitheben nach Baseball mit Beschwerden', ctx, it.name);
             if (!e2) { bad('Mini: Übung fehlt', ctx, it.exId); continue; }
