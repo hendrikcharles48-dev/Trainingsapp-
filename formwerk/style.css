@@ -339,3 +339,6 @@ html[data-theme="light"] {
   --ov: rgba(18, 22, 29, .08); --dim: rgba(18, 22, 29, .35); --on-accent: #FFFFFF;
 }
 html[data-theme="light"] .ph-deep { background: #3D6A9E; } html[data-theme="light"] .ph-light { background: #9DB6D6; } html[data-theme="light"] .ph-awake { background: #B7BFCC; }
+
+/* 1.26: sichtbarer Tastatur-Fokus (Barrierefreiheit) */
+:focus-visible { outline: 2px solid var(--accent, #8FB3D9); outline-offset: 2px; }
