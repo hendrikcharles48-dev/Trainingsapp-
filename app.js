@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.67.0';
+  const APP_VERSION = '3.68.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -726,6 +726,7 @@
   const weekLite = () => { const w = P() && P().weekN; return !!(w && w.lite && w.wk === E.todayISO(E.startOfWeek())); };
   const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek()) && +w.n > 0); };
   function setSuggestions(day, di, loc, rd) {
+    const pmS = E.prioMuscles(P());
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p, false, day); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(allW(), sowIso);
     const doneIds = new Set(st.workouts.filter(w => w.date >= sowIso && (!w.planId || w.planId === p.id)).map(w => w.dayId).filter(Boolean));
@@ -739,7 +740,7 @@
     const addM = {}; let plusN = 0; const room = (ex, d) => plusN + d <= 5 && ex.prim.every(m => (sess[m] || 0) + (addM[m] || 0) + d <= 11) && (ex.sec || []).every(m => (sess[m] || 0) + (addM[m] || 0) + d / 2 <= 11);
     const take = (ex, d) => { plusN += d; for (const m of ex.prim) addM[m] = (addM[m] || 0) + d; for (const m of ex.sec || []) addM[m] = (addM[m] || 0) + d / 2; };
     const cap = sl => (sl.r === 'main' || sl.r === 'sec' ? 5 : 4);
-    const order = Object.keys(T).filter(m => T[m] > 0).map(m => ({ m, gap: T[m] - ((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0)) })).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+    const order = Object.keys(T).filter(m => T[m] > 0).map(m => ({ m, gap: T[m] - ((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0)) })).sort((a, b) => ((pmS.has(b.m) && b.gap > 0) - (pmS.has(a.m) && a.gap > 0)) || Math.abs(b.gap) - Math.abs(a.gap)); /* 3.68: priorisierte Muskeln mit Lücke zuerst */
     for (const { m, gap } of order) {
       if (out.length >= 4) break; const g = M2G[m];
       const c = slots.filter(sl => getEx(sl.ex[loc]).prim.includes(m) && !usedSlot.has(sl.id));
@@ -860,8 +861,8 @@
     // 3.46: mit den höheren Zielen (Maximal) bleibt eine Einheit trotzdem ≤ 140 min – zuerst fallen Extra-Übungen aus „Zeit: Viel“ weg
     { const ti0 = tiOf(s), capT = ti0 === 2 ? 145 : 128; const extra = it => !it.slotId || /^add-/.test(it.slotId);
       for (let i = items.length - 1; i >= 0 && trainTime(items).total > capT; i--) if (extra(items[i])) items.splice(i, 1);
-      const KR = { iso: 0, core: 0, sec: 1, skill: 2, main: 3 };
-      for (let g = 0; g < 40 && trainTime(items).total > capT; g++) { const c = items.filter(it => it.sets > 2 && !(day._min)).sort((a, b) => (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (!c) break; c.sets--; }
+      const KR = { iso: 0, core: 0, sec: 1, skill: 2, main: 3 }; const pmT = E.prioMuscles(P());
+      for (let g = 0; g < 40 && trainTime(items).total > capT; g++) { const c = items.filter(it => it.sets > 2 && !(day._min)).sort((a, b) => (pmT.has(a.ex.prim[0]) - pmT.has(b.ex.prim[0])) || (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; /* 3.68: erst nicht priorisierte Muskeln kürzen */ if (!c) break; c.sets--; }
       // höchstens 12 anteilige Sätze je Muskel und Einheit (Remmert/Pelland 2025: mehr bringt in einer Einheit kaum etwas) – zuerst Isolation/Ergänzung kürzen, nie unter 2 Sätze
       const msOf = () => { const v = {}; for (const it of items) { for (const m of it.ex.prim) v[m] = (v[m] || 0) + it.sets; for (const m of it.ex.sec || []) v[m] = (v[m] || 0) + it.sets / 2; } return v; };
       for (let g = 0; g < 40; g++) { const v = msOf(); const m = Object.keys(v).find(k => v[k] > 12); if (!m) break;
@@ -1428,7 +1429,7 @@
   function newEntry(exId, slot) {
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
-    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.REST_MAX) presc.rest = E.REST_MAX; // 3.67: höchstens 3:30
+    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.REST_MAX && !(slot && slot.restOk)) presc.rest = E.REST_MAX; // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
@@ -2031,6 +2032,38 @@
     if (!list.length) return `<div class="empty">Keine Übung gefunden.</div>`;
     return list.slice(0, 80).map(ex => `<button class="li" data-a="pickDo" data-id="${ex.id}"><div class="grow"><div style="font-weight:600">${esc(ex.name)}</div><div class="small muted">${esc(D.PATTERNS[ex.pat] || '')} · ${ex.eq.map(e => D.EQUIP[e]).join(' + ')}</div></div></button>`).join('');
   }
+  /* 3.68 (Nutzerwunsch 17.12.): Trainingslogik-Wächter – bevor eine Änderung gegen die festen Regeln verstößt, kommt ein Fenster mit dem Grund
+     („Abbrechen“ / „Trotzdem machen“). Regeln: je Muskel und Einheit ≤ 11 anteilige Sätze, je Woche ≤ 20 (bzw. Ziel × 1,5), priorisierte Muskeln ≥ 60 % des Wochenziels,
+     kein Muskel mit Ziel fällt ganz raus, keine Sätze für „nicht trainieren“, Pause ≤ 3:30 / Grundübung ≥ 2:30, Wdh.-Bereich 3–30 (Grundübung ≤ 20),
+     Grundübungs-Platz bleibt Mehrgelenksübung, Übung belastet keine eingetragene Beschwerde, im Training schwere Übungen vor Isolation. */
+  const MN = m => D.MUSCLES[m] || m;
+  function guardPlan(mutate, di) {
+    const p = plan(); const loc = st.planLoc || defLoc(); const pr = P(); const c = JSON.parse(JSON.stringify(p)); mutate(c, loc);
+    const a = E.planVolume(p, pr, loc), b = E.planVolume(c, pr, loc); const T = E.volTargets(pr, p); const pm = E.prioMuscles(pr); const skip = E.skipMuscles(pr); const out = [];
+    for (const m in b.week) {
+      const w0 = a.week[m] || 0, w1 = b.week[m] || 0; if (Math.abs(w1 - w0) < 0.25) continue;
+      if (w1 > w0) {
+        if (skip.has(m)) out.push(MN(m) + ' steht bei dir auf „nicht trainieren“.');
+        const d1 = di != null && b.perDay[di] ? b.perDay[di][m] || 0 : 0; if (d1 > 11) out.push(MN(m) + ': ' + fmt(d1, 1) + ' Sätze in dieser Einheit – mehr als ≈ 11 bringt in einer Einheit kaum noch etwas, lieber auf zwei Tage verteilen.');
+        if (T[m] > 0 && w1 > Math.max(20, T[m] * 1.5)) out.push(MN(m) + ': ' + fmt(w1, 1) + ' Sätze pro Woche (Ziel ' + T[m] + ') – das kostet Erholung für andere Muskeln.');
+      } else {
+        if (pm.has(m) && T[m] > 0 && w1 < T[m] * 0.6) out.push(MN(m) + ' ist priorisiert, hätte dann nur ' + fmt(w1, 1) + ' von ' + T[m] + ' Sätzen pro Woche.');
+        else if (T[m] > 0 && w1 < 0.5 && w0 >= 0.5 && !skip.has(m)) out.push(MN(m) + ' wäre dann gar nicht mehr im Plan.');
+      }
+    }
+    return out;
+  }
+  function guardEx(ex, slotR) {
+    const out = []; if (!ex) return out; const inj = ((P().answers || {}).injuries || []).filter(t => (ex.inj || []).includes(t)); const favs = P().favs || [];
+    const IN = { shoulder: 'Schulter', elbow: 'Ellbogen', wrist: 'Handgelenk', lowback: 'unteren Rücken', knee: 'Knie' };
+    if (inj.length && !favs.includes(ex.id)) out.push(ex.name + ' belastet ' + inj.map(t => IN[t] || t).join(' & ') + ' – dort hast du Beschwerden eingetragen.');
+    if (slotR === 'main' && ex.role !== 'c') out.push(ex.name + ' ist eine Isolationsübung auf dem Platz einer Grundübung – schwere Mehrgelenksübungen bringen dort mehr.');
+    return out;
+  }
+  function guard(msgs, go) {
+    msgs = [...new Set(msgs || [])]; if (!msgs.length) return go();
+    st.guardGo = go; st.guardPrev = st.sheet; st.sheet = { type: 'guard', msgs }; renderSheet();
+  }
   const SHEETS = {
     wk() {
       const w = FW.week && FW.week(); if (!w) return '<div class="stack"><h2>Diese Woche</h2><div class="muted">Noch keine Daten aus Formwerk.</div></div>';
@@ -2288,6 +2321,11 @@
         <div class="card flat stack" style="gap:8px"><b>Feste Einheit</b><div class="small muted">Diese Einheit steht immer auf der Startseite und wird jeden Tag angepasst (Muskelkater, Schmerz, Vorschläge).</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="chip ${!p.fixedDay ? 'on' : ''}" data-a="fixDay" data-id="" aria-pressed="${!p.fixedDay}">Abwechselnd</button>${p.days.map(d => `<button class="chip ${p.fixedDay === d.id ? 'on' : ''}" data-a="fixDay" data-id="${d.id}" aria-pressed="${p.fixedDay === d.id}">${esc(d.name)}</button>`).join('')}</div></div>
         <div class="tiny muted">${p.fixedDay ? 'Andere Einheiten kannst du hier trotzdem jederzeit für heute wählen.' : 'Abwechselnd: nach dem Training ist der Tag danach dran – Tage ohne Grundübung kommen nicht von selbst.'}</div></div>`;
+    },
+    guard(s) {
+      return `<div class="stack"><div><div class="eyebrow">Trainingslogik</div><h2>Passt nicht ganz</h2><div class="small muted">Das widerspricht den Regeln, nach denen Satzwerk plant:</div></div>
+        ${s.msgs.map(m => `<div class="card flat small" style="padding:12px 14px">${esc(m)}</div>`).join('')}
+        <button class="btn prim" data-a="guardNo">Abbrechen</button><button class="btn ghost" data-a="guardYes">Trotzdem machen</button></div>`;
     },
     tagb() {
       const t = tagbInfo(); if (!t) return `<div class="stack"><h2>Tag B</h2><div class="small muted">Gerade kein Vorschlag.</div><button class="btn" data-a="closeSheet">Schließen</button></div>`;
@@ -2844,6 +2882,8 @@
     gapAll() { const loc = st.homeLoc || curLoc(); const g = E.planGaps(plan(), P(), loc, 3).filter(x => x.have < x.target * 0.4); if (!g.length) return; try { Backup.snapshot('vor-luecke'); } catch (e) { } g.forEach(x => addToPlan(x.day, x.exId, x.sets)); toast(g.length + (g.length === 1 ? ' Übung' : ' Übungen') + ' zum Plan hinzugefügt'); },
     gapShow() { st.tab = 'plan'; render(); },
     tagbShow() { openSheet({ type: 'tagb' }); },
+    guardYes() { const g = st.guardGo; st.guardGo = null; st.sheet = st.guardPrev || null; st.guardPrev = null; st.guardOk = true; try { if (g) g(); } finally { st.guardOk = false; } if (st.sheet && st.sheet.type === 'guard') st.sheet = null; renderSheet(); },
+    guardNo() { st.guardGo = null; st.sheet = st.guardPrev || null; st.guardPrev = null; renderSheet(); },
     tagbNo() { const t = tagbInfo(); const pr = P(); pr.tagbNo = pr.tagbNo || {}; if (t) pr.tagbNo[t.p.id + '@' + t.loc] = E.todayISO(new Date(Date.now() + 30 * 864e5)); Store.saveProfile(); tagbInfo.k = null; closeSheet(); render(); },
     tagbApply() {
       const t = tagbInfo(); if (!t) { closeSheet(); return; } try { Backup.snapshot('vor-tagb'); } catch (e) { }
@@ -3390,7 +3430,34 @@
   }, 250);
 
   /* ================= Start ================= */
+  // 3.68: Wächter um die Aktionen legen (Plan: Sätze/Pause/Wdh., Löschen, Hinzufügen, Tauschen, Reihenfolge · Training: Reihenfolge, Zusatzsatz, Übung vorziehen)
+  function wrapGuards() {
+    const W = (name, check) => { const f = A[name]; if (!f || f._g) return; const g = (t, e) => { if (st.guardOk) return f(t, e); let m = []; try { m = check(t) || []; } catch (x) { m = []; } guard(m, () => f(t, e)); }; g._g = true; A[name] = g; };
+    const slotOf = () => { const s = st.sheet; return s && s.d != null && plan().days[s.d] ? plan().days[s.d].slots[s.s] : null; };
+    const ss0 = A.slotStep; A.slotStep = (t, e) => { const r = ss0(t, e); const sl = slotOf(); if (st.guardOk && sl && t.dataset.k === 'rest' && (sl.rest || 0) > E.REST_MAX) { sl.restOk = true; Store.saveProfile(); } return r; };
+    W('slotStep', t => {
+      const s = st.sheet, sl = slotOf(); if (!sl) return []; const k = t.dataset.k, d = +t.dataset.d; const loc = st.planLoc || defLoc(); const ex = getEx(sl.ex[loc]); const role = E.slotRole(sl, ex) || sl.r;
+      if (k === 'sets') return guardPlan((c) => { const x = c.days[s.d].slots[s.s]; x.sets = Math.max(1, Math.min(10, (x.sets || 3) + d)); }, s.d);
+      if (k === 'rest') { const r = (sl.rest || 90) + d; const out = []; if (d > 0 && r > E.REST_MAX && !sl.restOk) out.push('Mehr als ' + mmss(E.REST_MAX) + ' Pause – das zieht das Training in die Länge. Bei Einbruch macht Satzwerk die späteren Sätze lieber etwas leichter.'); if (d < 0 && role === 'main' && r < 150) out.push('Grundübung mit weniger als 2:30 Pause – die Folgesätze verlieren deutlich Wiederholungen.'); return out; }
+      const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i];
+      const out = []; if (rr[0] < 3 && d < 0) out.push('Unter 3 Wiederholungen trainierst du vor allem Maximalkraft – für Muskelaufbau ist 5–30 sinnvoll.'); if (rr[1] > 30 && d > 0) out.push('Über 30 Wiederholungen werden die Sätze sehr lang und ermüden mehr als nötig.'); if (role === 'main' && rr[1] > 20 && d > 0) out.push('Grundübung über 20 Wiederholungen – da begrenzt eher die Puste als der Muskel.'); return out;
+    });
+    W('slotDelYes', () => { const s = st.sheet; return guardPlan(c => { c.days[s.d].slots.splice(s.s, 1); }, s.d); });
+    W('addToPlanDo', t => { const di = +t.dataset.d, id = t.dataset.id; const ex = getEx(id); const loc = st.planLoc || defLoc(); return guardPlan(c => { c.days[di].slots.push({ id: 'g', p: [ex.pat], r: 'iso', sets: 3, ex: { [loc]: id } }); }, di).concat(guardEx(ex)); });
+    W('slotSwap', t => { const s = st.sheet, sl = slotOf(); if (!sl) return []; const loc = st.planLoc || defLoc(); const ex = getEx(t.dataset.id); return guardEx(ex, sl.r).concat(guardPlan(c => { c.days[s.d].slots[s.s].ex[loc] = t.dataset.id; }, s.d)); });
+    W('slotMove', () => (st.guardMv ? [] : (st.guardMv = true, ['Die Reihenfolge im Training legt Satzwerk selbst fest: erst die schweren Übungen (priorisierte Muskeln zuerst), dann die kleinen (priorisierte zuerst), dann Rumpf. Die Reihenfolge hier wirkt nur innerhalb dieser Gruppen.'])));
+    const heavy = en => { const ex = getEx(en.exId); return !!(ex && ex.role === 'c'); };
+    W('exMove', t => { const a = st.active; const i = +t.dataset.i, j = i + +t.dataset.dir; if (j < 0 || j >= a.exercises.length) return []; const me = a.exercises[i], other = a.exercises[j];
+      return (+t.dataset.dir < 0 && !heavy(me) && heavy(other) && !other.sets.some(x => x.done)) ? [getEx(me.exId).name + ' vor ' + getEx(other.exId).name + ': kleine Übungen vor schweren ermüden genau die Helfer-Muskeln, die du für die schwere Übung brauchst.'] : []; });
+    W('focusEx', t => { const i = +t.dataset.i; const en = st.active.exercises[i]; if (!en || heavy(en) || en.sets.some(x => x.done) || st.active.gWarnF) return [];
+      if (!st.active.exercises.some((e2, j) => j !== i && heavy(e2) && !e2.sets.some(x => x.done) && !e2.closed)) return []; st.active.gWarnF = true; return ['Es sind noch schwere Übungen offen. ' + getEx(en.exId).name + ' jetzt vorzuziehen kostet Leistung bei den Grundübungen.']; });
+    W('setPlus', t => { const en = st.active.exercises[+t.dataset.i]; const ex = getEx(en && en.exId); if (!ex) return []; const out = []; const S0 = exState(en);
+      if (S0.rec && S0.rec.stop) out.push('Deine Leistung ist bei ' + ex.name + ' schon deutlich gefallen – ein weiterer Satz bringt wenig und kostet Erholung.');
+      for (const m of ex.prim) { let n = 0; for (const e2 of st.active.exercises) { const x = getEx(e2.exId); if (!x) continue; const k = exState(e2).planned + (e2 === en ? 1 : 0); if (x.prim.includes(m)) n += k; else if ((x.sec || []).includes(m)) n += k * 0.5; } if (n > 11) out.push(MN(m) + ': ' + fmt(n, 1) + ' Sätze heute – mehr als ≈ 11 bringt in einer Einheit kaum noch etwas.'); }
+      return out; });
+  }
   (async function boot() {
+    try { wrapGuards(); } catch (e) { }
     await Store.init();
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
