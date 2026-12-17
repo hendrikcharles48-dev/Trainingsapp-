@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.22.0';
+export const WORKER_VERSION = '2.23.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -85,8 +85,8 @@ export default {
     }
     // Geldwerk-Erinnerungen (2.12): einmal am Tag um 8 Uhr, unabhängig vom Garmin-Abruf
     if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/gw', { method: 'POST' }).catch(() => {}));
-    // Mini-Einheit (2.17/2.18): alle 30 min prüfen, ob die vom Nutzer gewählte Erinnerungszeit erreicht ist
-    if (event.cron === '0,30 * * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
+    // Mini-Einheit (2.17/2.18, seit 2.23 alle 15 min wegen Supplement-Erinnerung): alle 15 min prüfen, ob die vom Nutzer gewählte Erinnerungszeit erreicht ist
+    if (event.cron === '0,15,30,45 * * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
     ctx.waitUntil(store(env).fetch('https://store/internal/refresh', { method: 'POST' }).catch(() => {}));
   }
 };
@@ -100,7 +100,9 @@ export class FormwerkStore {
     try {
       if (p === '/internal/refresh') { await this.refresh('cron'); return json({ ok: true }); }
       if (p === '/internal/gw') return json(await this.gwDaily());
-      if (p === '/internal/mini') return json(await this.miniDaily());
+      if (p === '/internal/mini') { const sp = await this.suppDaily(); return json(sp.sent ? sp : await this.miniDaily()); }
+      if (p === '/v1/supp' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putSupp(await req.json()));
+      if (p === '/v1/supp') return json({ supp: (await this.st.get('supp')) || null });
       if (p === '/v1/ride' && req.method === 'POST') return json(await this.putRide(await req.json()));
       if (p === '/v1/mini' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putMini(await req.json()));
       if (p === '/v1/mini') return json({ mini: (await this.st.get('mini')) || null });
@@ -314,6 +316,35 @@ export class FormwerkStore {
     const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), ride: !!(b && b.ride), gym: !!(b && b.gym), gymGoal, gymName: cut(b && b.gymName, 40), due, time, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
     await this.st.put('mini', m);
     return { ok: true, mini: m };
+  }
+  /* Supplement-Erinnerung (2.23, Formwerk 1.23, Nutzerwunsch 17.12.): Formwerk meldet {on, time, items:[{id,name}], done:[ids], date}. Zur Zeit (Standard 06:45, bis +4 h)
+     kommt EINE Mitteilung mit den heute noch nicht abgehakten Supplementen – nur mit Mitteilungs-Abo, nie während eines Trainings, höchstens einmal am Tag. Nur Namen, gekürzt. */
+  async putSupp(b) {
+    const cut = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
+    const items = (Array.isArray(b && b.items) ? b.items : []).slice(0, 12).map(x => ({ id: cut(x && x.id, 20), name: cut(x && x.name, 30) })).filter(x => x.id && x.name);
+    const done = (Array.isArray(b && b.done) ? b.done : []).slice(0, 12).map(x => cut(x, 20));
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(b && b.date || '') ? b.date : this.today();
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(b && b.time || '') ? b.time : '06:45';
+    const m = { on: !!(b && b.on) && items.length > 0, time, items, done, date, t: Date.now() };
+    await this.st.put('supp', m);
+    return { ok: true, supp: m };
+  }
+  async suppDaily(at) {
+    const today = this.today(); const m = await this.st.get('supp');
+    if (!m || !m.on || !m.items || !m.items.length) return { ok: true, sent: 0, why: 'aus' };
+    const nowMin = at != null ? at : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: this.tz(), hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value])); return +p.hour * 60 + +p.minute; })();
+    const want = String(m.time || '06:45').split(':').reduce((h, x) => h * 60 + +x);
+    if (nowMin < want) return { ok: true, sent: 0, why: 'noch zu früh' };
+    if (nowMin >= want + 240) return { ok: true, sent: 0, why: 'zu spät' };
+    if ((await this.st.get('supp:sent')) === today) return { ok: true, sent: 0, why: 'heute schon' };
+    if (!(await this.st.get('push:sub'))) return { ok: true, sent: 0, why: 'kein Abo' };
+    const live = await this.st.get('live'); if (live && live.restEnd && live.restEnd > Date.now()) return { ok: true, sent: 0, why: 'Training läuft' };
+    const got = new Set(m.date === today ? m.done : []); const open = m.items.filter(x => !got.has(x.id));
+    if (!open.length) return { ok: true, sent: 0, why: 'alles genommen' };
+    await this.st.put('live', { title: 'Supplemente offen', body: open.map(x => x.name).join(', ').slice(0, 120), t: Date.now() }); await this.st.deleteAlarm();
+    await this.st.put('supp:sent', today);
+    const r = await this.pushNow();
+    return { ok: !!r.ok, sent: r.ok ? 1 : 0, open: open.length };
   }
   /* Tages-Erinnerung (2.19): EINE Mitteilung zur gewählten Zeit (Satzwerk, `mini.time`), Inhalt Mini und/oder Rolle.
      Mini: fällig (due ≤ heute), höchstens jeden zweiten Tag, heute noch keine Einheit. Rolle (`mini.ride`): `weekView` sagt fällig,

@@ -568,5 +568,29 @@ await t('Studio-Erinnerung (2.21): Einheiten fehlen + ≥ 4 Tage Pause → eine 
   } finally { globalThis.fetch = realFetch; }
 });
 
+await t('Supplement-Erinnerung (2.23): zur Zeit eine Mitteilung mit offenen Supplementen, einmal am Tag, nichts wenn alles genommen', async () => {
+  const sent = []; const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith('https://push.example/supp')) { sent.push(String(u)); return new Response(null, { status: 201 }); } return realFetch(u, o); };
+  try {
+    const td = doObj.today();
+    await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/supp' } }) });
+    await doObj.st.delete('supp:sent'); await doObj.st.delete('live');
+    const put = b => call('/v1/supp', { method: 'PUT', body: JSON.stringify(b) }).then(r => r.json());
+    const items = [{ id: 'a', name: 'Kreatin' }, { id: 'b', name: 'Vitamin D' }];
+    assert.equal((await put({ on: false, items, date: td })).supp.on, false);
+    assert.equal((await doObj.suppDaily(7 * 60)).why, 'aus');
+    const r = await put({ on: true, items, done: ['a'], date: td, time: '06:45' }); assert.equal(r.supp.time, '06:45');
+    assert.equal((await doObj.suppDaily(6 * 60 + 30)).why, 'noch zu früh');
+    const d = await doObj.suppDaily(6 * 60 + 50); assert.ok(d.sent === 1 && d.open === 1, JSON.stringify(d));
+    const live = await doObj.st.get('live'); assert.equal(live.title, 'Supplemente offen'); assert.equal(live.body, 'Vitamin D');
+    assert.equal((await doObj.suppDaily(7 * 60)).why, 'heute schon');
+    await doObj.st.delete('supp:sent'); await put({ on: true, items, done: ['a', 'b'], date: td });
+    assert.equal((await doObj.suppDaily(7 * 60)).why, 'alles genommen');
+    await put({ on: true, items, done: ['a', 'b'], date: '2000-01-01' });
+    const d2 = await doObj.suppDaily(7 * 60); assert.equal(d2.open, 2, 'Stand von gestern zählt nicht');
+    assert.equal(d2.sent, 1);
+  } finally { globalThis.fetch = realFetch; }
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
