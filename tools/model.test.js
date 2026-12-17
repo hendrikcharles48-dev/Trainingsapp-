@@ -1,0 +1,17 @@
+global.window = global; require('../exercises.js'); require('../engine.js'); const E = window.ENGINE; const M = require('../model.js');
+let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FEHLER', m); } };
+const day = i => new Date(Date.UTC(2026, 0, 5) + i * 86400000).toISOString().slice(0, 10);
+const mk = (vals, step) => vals.map((v, i) => ({ date: day(i * step), v }));
+ok(M.exerciseTrend(mk([50, 52], 7)).status === 'zuwenig', 'wenig');
+ok(M.exerciseTrend(mk([50, 52, 54, 56, 58, 60, 62, 64], 7)).status === 'fortschritt', 'fortschritt');
+ok(M.exerciseTrend(mk([60, 60, 60, 60, 60, 60, 60, 60], 7)).status === 'plateau', 'plateau');
+ok(M.exerciseTrend(mk([70, 70, 69, 66, 64, 62, 60, 58], 7)).status === 'rueckgang', 'rueckgang');
+ok(M.exerciseTrend(mk([50, 60, 51, 61, 50, 60], 3)).status === 'zuwenig', 'kurze Spanne');
+ok(M.exerciseTrend(mk([50, 52, 54], 7)).conf < 0.35, 'Konfidenz gering');
+const ex = E.allExercises ? null : null; const id = Object.keys(window.EXDB.byId || {})[0];
+const ws = []; for (let i = 0; i < 6; i++) ws.push({ date: day(i * 7), exercises: [{ exId: 'dead-hang', sets: [{ w: 60 + i, reps: 8 }] }] });
+const r = M.build(ws, { E, getEx: x => window.EXDB.byId[x], bw: 80, today: day(50) });
+ok(!r.enough, 'zu wenig Daten erkannt'); ok(Object.keys(r.exercises).length === 1, 'Übung ausgewertet'); ok(r.sessions === 6, 'Zähler');
+const empty = M.build([], { E, getEx: () => null, bw: 80 }); ok(!empty.enough, 'leer');
+console.log(bad ? bad + ' Fehler' : 'model: Alles ok');
+process.exit(bad ? 1 : 0);

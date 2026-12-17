@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.69.0';
+  const APP_VERSION = '3.70.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1187,6 +1187,19 @@
     }
     return out;
   }
+  /* 3.70: Lernmodell nur als Anzeige (ändert keine Empfehlung) */
+  let _lm = null;
+  function learnCard() {
+    if (!window.MODEL) return '';
+    const key = Store.wv + '|' + E.todayISO();
+    if (!_lm || _lm.k !== key) { try { _lm = { k: key, r: window.MODEL.build(allW(), { E, getEx, bw: E.bodyweight(P()), today: E.todayISO() }) }; } catch (e) { _lm = { k: key, r: null }; } }
+    const r = _lm.r; if (!r || !st.workouts.length) return '';
+    const nm = { fortschritt: 'Steigt', plateau: 'Stillstand', rueckgang: 'Fällt', stabil: 'Stabil' };
+    const rows = Object.keys(r.exercises).map(id => ({ id, t: r.exercises[id] })).filter(x => x.t.status !== 'zuwenig' && x.t.status !== 'stabil').sort((a, b) => b.t.conf - a.t.conf).slice(0, 5);
+    const head = '<div class="section"><div class="head"><h3>Was Satzwerk über dich lernt</h3></div>';
+    if (!r.enough) return head + '<div class="card"><div class="small muted">Noch zu wenig Daten (' + r.sessions + ' Trainings, ' + r.activeWeeks + ' Wochen). Ab 8 Trainings in 4 Wochen erscheinen hier Trends.</div></div></div>';
+    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>'; }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Nur Anzeige – ändert noch keine Empfehlung. Kein medizinischer Befund.</div></div></div>';
+  }
   function progOverview() {
     const total = st.workouts.length;
     const since7 = E.todayISO(new Date(Date.now() - 6 * 864e5));
@@ -1212,6 +1225,7 @@
         <div class="card"><div class="bars">${Object.keys(gs).map(g => { const v = gs[g]; const lo = pri.includes(g) ? 14 : 10, hi = pri.includes(g) ? 22 : 20; return `<div class="bar"><span>${g}${pri.includes(g) ? ' ★' : ''}</span><div class="track"><span class="band" style="left:${lo / maxV * 100}%;width:${(hi - lo) / maxV * 100}%"></span><i style="width:${Math.min(100, v / maxV * 100)}%"></i></div><span class="num" style="text-align:right;font-size:17px">${fmt(v, 1)}</span></div>`; }).join('')}</div>
         <p class="tiny muted" style="margin:12px 0 0">Markierter Bereich = sinnvolle Wochensätze für Muskelaufbau (10–20, bei Priorität 14–22). Nebenmuskeln zählen halb. ${vol ? 'Bewegte Last: ' + fmt(Math.round(vol)) + ' kg.' : ''}</p></div></div>
       ${(() => { const r = records().sort((x, y) => (y.date || '').localeCompare(x.date || '')).slice(0, 5); return r.length ? `<div class="section"><div class="head"><h3>Rekorde</h3><button class="btn ghost sm" data-a="progSeg" data-k="records">Alle</button></div><div class="list">${r.map(x => `<div class="li">${thumb(x.ex)}<div class="grow"><div class="ell" style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted ell">${setTxt(x.ex, x.set)} · ${dateDE(x.date)}</div></div></div>`).join('')}</div></div>` : ''; })()}
+      ${learnCard()}
       <div class="section"><div class="head"><h3>Trainingstage</h3><span class="small muted">12 Wochen</span></div><div class="card"><div class="heat flat" style="margin-bottom:6px">${DAYS.map(d => `<div class="tiny muted" style="text-align:center">${d}</div>`).join('')}</div><div class="heat flat cells">${heat}</div><div class="legend" style="margin-top:10px"><span><i class="lg-kraft"></i>Kraft</span>${sport.size ? '<span><i class="lg-sport"></i>Baseball</span>' : ''}</div></div></div>
       ${(() => { const rec = recovery(); const low = rec.filter(r => r.pct < 95); return `<div class="section"><div class="head"><h3>Erholung</h3><span class="small muted">Muskelgruppen</span></div>${low.length ? `<div class="card stack"><div class="bars">${low.map(r => `<div class="bar"><span class="ell">${r.g}</span><div class="track"><i class="${r.pct < 50 ? 'warn' : ''}" style="width:${r.pct}%"></i></div><span class="num small" style="text-align:right">${r.pct}%</span></div>`).join('')}</div><div class="tiny muted">${rec.length - low.length ? 'Alle anderen Muskelgruppen sind erholt. ' : ''}Geschätzt aus Sätzen und Zeit seit dem letzten Training.</div></div>` : `<div class="card row" style="align-items:center;gap:12px"><span class="okdot">${I.check}</span><div class="grow"><b>Alle Muskelgruppen erholt</b><div class="tiny muted">Geschätzt aus Sätzen und Zeit seit dem letzten Training</div></div></div>`}</div>`; })()}`;
   }
