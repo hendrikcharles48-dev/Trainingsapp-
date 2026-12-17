@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.19.0';
+  const VERSION = '1.20.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -122,7 +122,7 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${weightNudge(d)}${muscleCard(d)}${sleepCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${suppCard()}${weightNudge(d)}${muscleCard(d)}${sleepCard(d)}${sleepPlan(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -208,6 +208,50 @@
   }
 
   function sleepTime(ts, local) { return ts ? new Date(ts).toLocaleTimeString('de-DE', Object.assign({ hour: '2-digit', minute: '2-digit' }, local ? { timeZone: 'UTC' } : {})) : null; }
+  /* 1.20 (Nutzerwunsch 17.12.): Schlaf-Plan aus den letzten 14 Nächten – wann ins Bett (übliche Aufwachzeit − Bedarf − 15 min Einschlafen),
+     wie viel im Schnitt fehlt, wie stark die Einschlafzeit schwankt. Nur Hinweise, keine medizinischen Aussagen. */
+  function sleepPlan(d) {
+    const H = (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep).slice(-14); if (H.length < 5) return '';
+    const mod = (ts, loc) => { const x = new Date(ts); return loc ? x.getUTCHours() * 60 + x.getUTCMinutes() : x.getHours() * 60 + x.getMinutes(); };
+    const med = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+    const bed = H.map(h => { const m = mod(h.sleepStart, h.sleepLocal); return m < 720 ? m + 1440 : m; });
+    const tmr = new Date(Date.now() + 864e5).getDay(); const workTmr = tmr >= 1 && tmr <= 5;
+    const wkH = H.filter(h => { const g = new Date(h.date + 'T12:00:00').getDay(); return (g >= 1 && g <= 5) === workTmr; });
+    const wake = med((wkH.length >= 3 ? wkH : H).map(h => mod(h.sleepEnd, h.sleepLocal)));
+    const need = (d.sleep && d.sleep.need) || 8 * 3600; const avg = H.reduce((t, h) => t + h.sleep, 0) / H.length * 3600;
+    const mean = bed.reduce((t, x) => t + x, 0) / bed.length; const sd = Math.sqrt(bed.reduce((t, x) => t + (x - mean) ** 2, 0) / bed.length);
+    const go = ((wake - Math.round(need / 60) - 15) % 1440 + 1440) % 1440; const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
+    const r5 = m => Math.round(m / 5) * 5; const miss = Math.round((need - avg) / 60);
+    const tips = [];
+    if (miss >= 20) tips.push(`Dir fehlen im Schnitt etwa ${r5(miss)} min pro Nacht (Schnitt ${hm(avg)} h, Ziel ${hm(need)} h).`);
+    else tips.push(`Im Schnitt ${hm(avg)} h – passt zu deinem Ziel von ${hm(need)} h.`);
+    if (sd >= 45) tips.push(`Deine Einschlafzeit schwankt um etwa ±${r5(sd)} min. Jeden Tag ungefähr gleich ins Bett macht es leichter.`);
+    if (mean - 1440 > 30 && miss >= 20) tips.push('Du gehst meist nach Mitternacht ins Bett – schon 20–30 min früher bringt viel.');
+    return `<div class="card"><div class="ctitle"><h3>Schlaf-Plan</h3><span class="aside">letzte ${H.length} Nächte</span></div>
+      <div class="split"><div><div class="tiny muted">Heute ins Bett bis</div><div class="bigval num">${hhmm(r5(go))}</div></div><div class="small ink2" style="text-align:right">damit du bis ${hhmm(r5(wake))} Uhr<br>${hm(need)} h schläfst</div></div>
+      ${tips.map(t => `<p class="small ink2" style="margin:10px 0 0">${esc(t)}</p>`).join('')}</div>`;
+  }
+  /* 1.20 (Nutzerwunsch 17.12.): Supplemente – eigene Liste, täglich abhaken, Einhaltung der letzten 7 Tage. Nur lokal (formwerk_supp), nie im Worker/Repo. */
+  const SUPP_PRE = [['Kreatin', '5 g'], ['Vitamin D', ''], ['Omega-3', ''], ['Magnesium', ''], ['Eiweiß-Shake', '']];
+  const dLocal = (k = 0) => { const x = new Date(Date.now() + k * 864e5); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+  function suppData() { const v = LS.get('supp', null); return v && v.list ? v : { list: [], log: {} }; }
+  function suppCard() {
+    const S = suppData(); const t = dLocal(); const done = new Set(S.log[t] || []);
+    if (!S.list.length) return `<div class="card"><div class="ctitle"><h3>Supplemente</h3></div><p class="small ink2" style="margin:0 0 10px">Trag ein, was du nimmst – dann hakst du es hier jeden Tag mit einem Tipp ab und siehst, wie regelmäßig es klappt.</p><button class="btn block" data-a="suppEdit">Einrichten</button></div>`;
+    const week = id => { let n = 0; for (let k = 0; k < 7; k++) if ((S.log[dLocal(-k)] || []).includes(id)) n++; return n; };
+    const all = S.list.every(x => done.has(x.id));
+    return `<div class="card"><div class="ctitle"><h3>Supplemente</h3><span class="aside">${all ? 'heute alles genommen' : done.size + ' von ' + S.list.length + ' heute'}</span></div>
+      <div class="stack" style="gap:8px">${S.list.map(x => `<button class="ckchip ${done.has(x.id) ? 'on' : ''}" data-a="suppTap" data-k="${x.id}" style="width:100%;min-height:48px;display:flex;justify-content:space-between;align-items:center"><b class="ell">${done.has(x.id) ? '✓ ' : ''}${esc(x.name)}${x.dose ? ' · ' + esc(x.dose) : ''}</b><span class="tiny muted">${week(x.id)}/7 Tage</span></button>`).join('')}</div>
+      <button class="btn ghost block" data-a="suppEdit" style="margin-top:8px">Bearbeiten</button></div>`;
+  }
+  function suppSheet() {
+    const S = suppData(); const have = new Set(S.list.map(x => x.name));
+    return `<h2 style="margin:4px 0 6px">Supplemente</h2><p class="small ink2" style="margin:0 0 12px">Deine Liste. Formwerk empfiehlt keine Mittel – nimm, was du mit Arzt oder nach eigener Recherche festgelegt hast.</p>
+      <div class="stack" style="gap:8px">${S.list.map(x => `<div class="goalrow"><div class="grow"><b>${esc(x.name)}</b>${x.dose ? `<div class="tiny muted">${esc(x.dose)}</div>` : ''}</div><button class="btn" data-a="suppDel" data-k="${x.id}" style="min-height:44px">Entfernen</button></div>`).join('') || '<div class="tiny muted">Noch nichts eingetragen.</div>'}</div>
+      <div class="lblf" style="margin-top:14px">Schnell hinzufügen</div><div class="ckpills" style="flex-wrap:wrap">${SUPP_PRE.filter(([n]) => !have.has(n)).map(([n, ds]) => `<button class="ckpill" data-a="suppAdd" data-n="${esc(n)}" data-d="${esc(ds)}">+ ${esc(n)}${ds ? ' ' + esc(ds) : ''}</button>`).join('')}</div>
+      <div class="lblf" style="margin-top:14px">Eigenes</div><div style="display:flex;gap:8px"><input id="suppName" placeholder="Name" style="flex:1;min-width:0;font-size:16px;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)"><input id="suppDose" placeholder="Menge" style="width:90px;font-size:16px;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)"></div>
+      <button class="btn block" data-a="suppAddOwn" style="margin-top:8px">Hinzufügen</button><button class="btn primary block" data-a="closeSheet" style="margin-top:8px">Fertig</button>`;
+  }
   function sleepCard(d) {
     const s = d.sleep;
     if (!s.has) {
@@ -530,6 +574,12 @@
     explain: explainSheet,
     closeSheet,
     insAll() { st.insAll = !st.insAll; render(); },
+    suppEdit() { openSheet(suppSheet()); },
+    suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
+      const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); render(); },
+    suppAdd(t) { const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: t.dataset.n, dose: t.dataset.d || '' }); LS.set('supp', S); openSheet(suppSheet()); render(); },
+    suppAddOwn() { const n = ($('#suppName') || {}).value || ''; if (!n.trim()) return toast('Bitte einen Namen eingeben'); const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: n.trim().slice(0, 40), dose: (($('#suppDose') || {}).value || '').trim().slice(0, 20) }); LS.set('supp', S); openSheet(suppSheet()); render(); },
+    suppDel(t) { const S = suppData(); S.list = S.list.filter(x => x.id !== t.dataset.k); LS.set('supp', S); openSheet(suppSheet()); render(); },
     range(t) { st.range = +t.dataset.n; st.sel = {}; LS.set('range', st.range); render(); },
     chartSel(t, e) {
       const r = t.getBoundingClientRect(); const n = +t.dataset.n; const id = t.dataset.id;

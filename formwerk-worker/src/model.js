@@ -443,6 +443,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
     history.push({
       date: d, rec: r.score, color: r.color, hrv: x.hrv ?? null, rhr: x.rhr ?? null,
       sleep: x.sleep ? round(x.sleep.total / 3600, 2) : null, sleepScore: x.sleep ? x.sleep.score ?? null : null,
+      sleepStart: x.sleep ? x.sleep.start ?? null : null, sleepEnd: x.sleep ? x.sleep.end ?? null : null, sleepLocal: x.sleep ? !!x.sleep.local : null, // 2.22: Schlaf-Plan in Formwerk
       load: loads[d].score, strength: strength.length, sets: strength.reduce((s, x2) => s + (x2.exercises || []).reduce((u, e) => u + (e.sets || []).length, 0), 0),
       bb: x.bbHigh ?? null, kg: kgBy[d] ?? null
     });
