@@ -26,7 +26,7 @@ Grundregel: **Bestehende Trainingsdaten, Verlauf, Pläne und Rekorde nie verlier
      Verlauf, Plan und Rekorde vollständig bleiben.
 7. Ausliefern:
    - `APP_VERSION` in `app.js` erhöhen, `CACHE` in `pwa/sw.js` hochzählen.
-   - `cp pwa/dist/* docs/` (nie `rm -rf docs/*`).
+   - `cp pwa/dist/* docs/` (den Ordner `docs/` nie leeren: dort liegen auch die anderen Apps).
    - Regel „eigene Übungen prüfen“ aus `CLAUDE.md` beachten.
 8. `docs/ROADMAP.md`: Etappe abhaken (`[x]`, Datum, Version). `CLAUDE.md` aktualisieren, wenn sich Aufbau,
    Datenmodell, Speicherschlüssel oder Trainingsregeln geändert haben.
