@@ -59,6 +59,17 @@
       const conf = Math.min(1, act / 8);
       out.muscles[m] = { mean: Math.round(mean * 10) / 10, sd: Math.round(sd * 10) / 10, activeWeeks: act, conf: Math.round(conf * 100) / 100, confLabel: label(conf), enough: act >= MIN.activeWeeks };
     }
+    // Mögliche Ursachen (nur Hinweise aus deinen Daten, keine Diagnose)
+    for (const id in out.exercises) {
+      const x = out.exercises[id]; if (x.status !== 'plateau' && x.status !== 'rueckgang') continue;
+      const ex = opts.getEx(id), c = [];
+      const m = ex && ex.prim && ex.prim[0] && out.muscles[ex.prim[0]];
+      if (m && m.enough && m.mean < 6) c.push('wenig Sätze für diesen Muskel (Ø ' + m.mean + ' pro Woche)');
+      if (m && m.enough && m.sd > m.mean * 0.6 && m.mean > 0) c.push('sehr unregelmäßiges Training');
+      if (active < 6 || keys.length && ws.filter(w => w.date >= keys[Math.max(0, keys.length - 4)]).length < 4) c.push('wenige Einheiten in letzter Zeit');
+      if (x.status === 'rueckgang') c.push('Erholung, Schlaf und Essen prüfen');
+      x.causes = c.slice(0, 3);
+    }
     out.counts = { fortschritt: 0, plateau: 0, rueckgang: 0, stabil: 0, zuwenig: 0 };
     for (const id in out.exercises) out.counts[out.exercises[id].status]++;
     return out;
