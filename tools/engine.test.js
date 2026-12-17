@@ -253,5 +253,17 @@ t('Mini-Einheit: Brust + Bizeps, Rhythmus, Erholung, Wochenziel, Steigerung (3.4
   const i = E.miniPlan(Object.assign(pr(), { settings: { effort: 'max', mini: { on: true, sets: 4 } } }), { today }); assert.ok(i.items.every(x => x.sets <= 4) && i.items[0].sets === 4, 'eigene Satzzahl');
 });
 
+t('Lücken im Wochenplan: Muskel unter 60 % → passende Übung, nie doppelt, Tag mit den wenigsten Sätzen (3.64)', () => {
+  const prof = { answers: { location: 'gym', goal: 'muscle', exp: 'some', intensity: 'hard', days: 3 }, favs: [], custom: [], settings: { effort: 'max' } };
+  const pl = E.buildPlan(prof); prof.plans = [pl]; prof.plan = pl; prof.planId = pl.id;
+  // Beine komplett aus dem Plan nehmen
+  for (const d of pl.days) d.slots = d.slots.filter(sl => { const ex = D.byId[sl.ex.gym]; return !(ex && ['quads', 'hams', 'glutes'].includes(ex.prim[0])); });
+  const g = E.planGaps(pl, prof, 'gym', 5); assert.ok(g.length > 0, 'Lücken erkannt');
+  const used = new Set(pl.days.flatMap(d => d.slots.map(sl => sl.ex.gym)));
+  for (const x of g) { const e = D.byId[x.exId]; assert.ok(e.prim[0] === x.m && !used.has(x.exId) && x.have < x.target * 0.6 && x.sets >= 2 && x.sets <= 4, 'passende neue Übung für ' + x.m); }
+  assert.ok(g.some(x => ['quads', 'hams', 'glutes'].includes(x.m)), 'Beine fehlen → Vorschlag');
+  prof.gapNo = {}; for (const x of g) prof.gapNo[x.m] = E.todayISO(new Date(Date.now() + 5 * 864e5)); assert.equal(E.planGaps(pl, prof, 'gym', 5).length, 0, 'ausgeblendet für 14 Tage');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

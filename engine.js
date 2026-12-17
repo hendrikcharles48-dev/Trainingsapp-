@@ -425,6 +425,33 @@
     }
     return { week, perDay, targets: volTargets(profile, plan) };
   }
+  /* 3.64: Lücken im Wochenplan – Muskeln, die der Plan weniger als zu 60 % ans Wochenziel bringt, mit passender Zusatzübung
+     (gleicher Hauptmuskel, am Ort vorhanden, noch nicht im Plan, beste Punktzahl, Favoriten/Grundübungen bevorzugt) für den Tag mit den wenigsten Sätzen.
+     Ändert nie selbst etwas – die App zeigt es als Vorschlag mit einem Tipp (auch bei selbst angepassten Plänen). */
+  function planGaps(plan, profile, loc, max) {
+    if (!plan || !plan.days || !plan.days.length) return [];
+    loc = loc || mainLoc(plan, profile); const T = volTargets(profile, plan); const skip = skipMuscles(profile); const pv = planVolume(plan, profile, loc);
+    const eq = locEquip(profile, loc); const used = new Set(); const today = todayISO(); const no = (profile && profile.gapNo) || {};
+    plan.days.forEach(d => d.slots.forEach(sl => { const id = sl.ex && sl.ex[loc]; if (id) used.add(id); }));
+    const tot = plan.days.map(d => d.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0));
+    const di = tot.indexOf(Math.min(...tot)); const day = plan.days[di];
+    const dayUsed = new Set(day.slots.map(sl => sl.ex && sl.ex[loc]).filter(Boolean));
+    const ctx = { profile, loc, eqSet: eq, used: new Set(), dayUsed, ab: abilities(profile.answers || {}), seed: 'gap' }; const fav = new Set(profile.favs || []);
+    const out = [];
+    for (const m of Object.keys(T)) {
+      if (!(T[m] > 0) || skip.has(m)) continue; const have = pv.week[m] || 0; if (have >= T[m] * 0.6) continue; if (no[m] && no[m] > today) continue;
+      let best = null;
+      for (const e of allExercises(profile)) {
+        if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || used.has(e.id) || !available(e, eq)) continue;
+        const r = scoreExercise(e, { id: 'gap', p: [e.pat], r: e.role === 'c' ? 'sec' : 'iso', sets: 3 }, ctx); if (!r) continue;
+        const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable'); const sc = r.s + (fav.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0); if (!best || sc > best.sc) best = { ex: e, sc };
+      }
+      if (!best) continue;
+      out.push({ m, name: DB.MUSCLES[m], have: Math.round(have * 2) / 2, target: T[m], exId: best.ex.id, exName: best.ex.name, day: di, dayName: day.name, sets: Math.min(4, Math.max(2, Math.ceil((T[m] - have) / plan.days.length))) });
+    }
+    out.sort((a, b) => ((a.m === 'abs') - (b.m === 'abs')) || (b.target - b.have) - (a.target - a.have)); // Bauch nachrangig
+    return out.slice(0, max || 3);
+  }
   // Tin: eigene Ziele (z. B. schrittweise beim automatischen Anpassen), tol: erlaubte Abweichung bevor etwas geändert wird
   function balancePlan(plan, profile, Tin, tol, opts) {
     opts = opts || {}; let added = 0;
@@ -1399,7 +1426,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
