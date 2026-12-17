@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -590,6 +590,18 @@ await t('Supplement-Erinnerung (2.23): zur Zeit eine Mitteilung mit offenen Supp
     const d2 = await doObj.suppDaily(7 * 60); assert.equal(d2.open, 2, 'Stand von gestern zählt nicht');
     assert.equal(d2.sent, 1);
   } finally { globalThis.fetch = realFetch; }
+});
+
+await t('Schlaf ↔ Leistung: zu wenig Daten, dann klarer Unterschied', () => {
+  const days = {}, sessions = [];
+  for (let i = 0; i < 30; i++) { const d = addDays(today, -60 + i * 2); const short = i % 2 === 0;
+    days[d] = { sleep: { total: (short ? 6 : 8) * 3600 }, hrv: short ? 40 : 60 };
+    sessions.push({ date: d, exercises: [{ exId: 'a', sets: [{ w: short ? 95 : 100, reps: 8 }] }, { exId: 'b', sets: [{ w: short ? 47.5 : 50, reps: 10 }] }] }); }
+  const few = sleepPerf({ days, sessions: sessions.slice(0, 8), today });
+  assert.equal(few.sleep.enough, false);
+  const r = sleepPerf({ days, sessions, today });
+  assert.equal(r.sleep.enough, true); assert.ok(r.sleep.diffPct > 2, 'kurz schlechter'); assert.equal(r.sleep.clear, true);
+  assert.equal(sleepPerf({ days: {}, sessions: [], today }).sleep.enough, false);
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
