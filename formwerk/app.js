@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.26.1';
+  const VERSION = '1.27.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -466,6 +466,7 @@
       ${chartCard('kg', 'Körpergewicht', h, { key: 'kg', type: 'line', unit: 'kg', fmtv: v => fmt(v, 1) + ' kg', avg: avg('kg'), aside: avg('kg') != null ? 'Ø ' + fmt(avg('kg'), 1) + ' kg' : '' })}
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
       ${trendCard(d)}
+      ${weekLoadCard(d)}
       ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
   }
@@ -481,6 +482,20 @@
     }).join('');
     const body = rows || '<p class="muted small" style="margin:0">Noch zu wenig Daten – für einen Vergleich braucht es mindestens 2 × 14 Tage mit Werten.</p>';
     return `<div class="card"><div class="ctitle"><h3>Langzeittrend</h3><span class="tiny muted">28 Tage gegen davor</span></div>${body}<div class="tiny muted" style="margin-top:6px">Nur ein Überblick, kein medizinischer Befund. Einzelne Wochen schwanken normal.</div></div>`;
+  }
+  /* 1.27: Gemeinsame Übersicht je Woche – Kraft aus Satzwerk, Belastung aus Garmin, Erholung, Schlaf (nur Anzeige) */
+  function weekLoadCard(d) {
+    const hs = d.history || []; if (hs.length < 7) return '';
+    const mon = iso => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x.toISOString().slice(0, 10); };
+    const wk = {}; for (const h of hs) { const k = mon(h.date); (wk[k] = wk[k] || []).push(h); }
+    const avg = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const keys = Object.keys(wk).sort().slice(-8).reverse();
+    const rows = keys.map(k => { const a = wk[k]; const n = a.reduce((t, x) => t + (x.strength || 0), 0), sets = a.reduce((t, x) => t + (x.sets || 0), 0);
+      const dt = new Date(k + 'T12:00:00'); const lbl = dt.getDate() + '.' + (dt.getMonth() + 1) + '.';
+      return `<tr><td>${lbl}</td><td>${n ? n + '× · ' + sets : '–'}</td><td>${fmt(avg(a, 'load'))}</td><td>${avg(a, 'rec') != null ? fmt(avg(a, 'rec')) + ' %' : '–'}</td><td>${avg(a, 'sleep') != null ? hm(avg(a, 'sleep') * 3600) : '–'}</td></tr>`; }).join('');
+    return `<div class="card"><div class="ctitle"><h3>Wochen im Überblick</h3></div>
+      <table class="wtab"><thead><tr><th>Woche</th><th>Kraft · Sätze</th><th>Belastung Ø</th><th>Erholung Ø</th><th>Schlaf Ø</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="tiny muted" style="margin-top:6px">Kraft aus Satzwerk, Belastung, Erholung und Schlaf aus Garmin. Laufende Woche ist noch nicht vollständig.</div></div>`;
   }
   function chartCard(id, title, h, o) {
     const W = 300, H = 120, n = h.length;
