@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.20.0';
+export const WORKER_VERSION = '2.21.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -310,7 +310,8 @@ export class FormwerkStore {
     const cut = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
     const due = /^\d{4}-\d{2}-\d{2}$/.test(b && b.due || '') ? b.due : '';
     const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(b && b.time || '') ? b.time : '07:00';
-    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), ride: !!(b && b.ride), due, time, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
+    const gymGoal = Math.min(7, Math.max(0, Math.round(+(b && b.gymGoal) || 0)));
+    const m = { on: !!(b && b.on), remind: !!(b && b.on && b.remind), ride: !!(b && b.ride), gym: !!(b && b.gym), gymGoal, gymName: cut(b && b.gymName, 40), due, time, title: cut(b && b.title, 60) || 'Mini-Einheit heute', body: cut(b && b.body, 120), t: Date.now() };
     await this.st.put('mini', m);
     return { ok: true, mini: m };
   }
@@ -319,8 +320,8 @@ export class FormwerkStore {
      heute kein Studio. Nie während eines Trainings, höchstens eine Mitteilung pro Tag (`day:sent`). */
   async miniDaily(at) {
     const today = this.today(); const m = await this.st.get('mini');
-    const wantMini = !!(m && m.on && m.remind), wantRide = !!(m && m.ride);
-    if (!m || (!wantMini && !wantRide)) return { ok: true, sent: 0, why: 'aus' };
+    const wantMini = !!(m && m.on && m.remind), wantRide = !!(m && m.ride), wantGym = !!(m && m.gym);
+    if (!m || (!wantMini && !wantRide && !wantGym)) return { ok: true, sent: 0, why: 'aus' };
     const nowMin = at != null ? at : (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: this.tz(), hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date()).map(x => [x.type, x.value])); return +p.hour * 60 + +p.minute; })();
     const want = String(m.time || '07:00').split(':').reduce((h, x) => h * 60 + +x);
     if (nowMin < want) return { ok: true, sent: 0, why: 'noch zu früh' };
@@ -340,7 +341,33 @@ export class FormwerkStore {
       if (gymToday) why.push('heute Studio');
       else { const w = await this.weekNow(today, true); if (w.ride.due) ride = w.ride; else why.push('Rolle nicht fällig'); }
     }
-    if (!mini && !ride) return { ok: true, sent: 0, why: why.join(' · ') || 'nichts fällig' };
+    /* Studio-Erinnerung (2.21, Satzwerk 3.65): fehlen der Woche noch Einheiten und wird die Zeit knapp (Einheiten fehlen ≥ verbleibende Tage − 1) oder
+       war seit ≥ 4 Tagen kein Studio, kommt EINE Mitteilung – nicht an Studio-Tagen, nicht bei roter Erholung, höchstens jeden zweiten Tag. Ersetzt dann Mini/Rolle. */
+    let gym = null;
+    if (wantGym) {
+      if (gymToday) why.push('heute Studio');
+      else {
+        const rd = await this.readiness(today).catch(() => null); const lastG = await this.st.get('gym:sent');
+        if (rd && rd.color === 'red') why.push('Erholung rot');
+        else if (lastG && lastG >= addDays(today, -1)) why.push('Studio gestern/heute schon');
+        else {
+          const wk = await this.weekNow(today); const goal = m.gymGoal > 0 ? m.gymGoal : (wk.strength.goal || 2); const done = wk.strength.done; const left = goal - done;
+          const wd = (new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7; const daysLeft = 7 - wd;
+          const lastS = (await this.sessions(14)).filter(x => !x.mini).map(x => x.date).sort().pop();
+          const gap = lastS ? Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(lastS + 'T12:00:00Z')) / 864e5) : 99;
+          if (left > 0 && (left >= daysLeft - 1 || gap >= 4)) gym = { done, goal, gap }; else why.push('Studio nicht fällig');
+        }
+      }
+    }
+    if (gym) { mini = false; ride = null; }
+    if (!mini && !ride && !gym) return { ok: true, sent: 0, why: why.join(' · ') || 'nichts fällig' };
+    if (gym) {
+      const gtxt = (m.gymName ? m.gymName + ' · ' : '') + 'diese Woche ' + gym.done + ' von ' + gym.goal + (gym.gap < 99 && gym.gap >= 4 ? ' · zuletzt vor ' + gym.gap + ' Tagen' : '');
+      await this.st.put('live', { title: 'Training heute?', body: gtxt.slice(0, 120), t: Date.now() }); await this.st.deleteAlarm();
+      await this.st.put('day:sent', today); await this.st.put('gym:sent', today);
+      const r = await this.pushNow();
+      return { ok: !!r.ok, sent: r.ok ? 1 : 0, gym: true };
+    }
     const rideTxt = ride ? 'Rolle 30–45 min locker (' + ride.done + '/' + ride.goal + ' diese Woche)' : '';
     const msg = mini && ride ? { title: 'Heute: Mini + Rolle', body: (m.body || 'Mini-Einheit').split(' · ')[0] + ' · ' + rideTxt }
       : mini ? { title: m.title || 'Mini-Einheit heute', body: m.body || '' } : { title: 'Rolle heute', body: rideTxt };

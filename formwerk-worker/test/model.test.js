@@ -543,5 +543,30 @@ await t('Tages-Erinnerung (2.19): Rolle per /v1/ride, eine Mitteilung für Mini 
   } finally { globalThis.fetch = realFetch; }
 });
 
+await t('Studio-Erinnerung (2.21): Einheiten fehlen + ≥ 4 Tage Pause → eine Mitteilung, nie an Studio-Tagen, höchstens jeden 2. Tag', async () => {
+  const sent = []; const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith('https://push.example/gym')) { sent.push(String(u)); return new Response(null, { status: 201 }); } return realFetch(u, o); };
+  try {
+    const td = doObj.today();
+    await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/gym' } }) });
+    const old = await doObj.st.list({ prefix: 's:' }); for (const k of old.keys()) await doObj.st.delete(k);
+    for (const k of ['day:sent', 'gym:sent', 'mini:sent']) await doObj.st.delete(k);
+    const put = b => call('/v1/mini', { method: 'PUT', body: JSON.stringify(Object.assign({ time: '07:00' }, b)) }).then(r => r.json());
+    const daily = () => doObj.miniDaily(7 * 60 + 10);
+    const r0 = await put({ on: false, remind: false, ride: false, gym: false }); assert.equal(r0.mini.gym, false); assert.equal((await daily()).why, 'aus');
+    const r1 = await put({ on: false, gym: true, gymGoal: 3, gymName: 'Satzwerk plan' }); assert.ok(r1.mini.gym && r1.mini.gymGoal === 3 && r1.mini.gymName === 'Satzwerk plan');
+    assert.equal((await put({ gym: true, gymGoal: 99 })).mini.gymGoal, 7, 'Ziel begrenzt');
+    await put({ on: false, gym: true, gymGoal: 3, gymName: 'Satzwerk plan' });
+    const d1 = await daily(); assert.ok(d1.gym && d1.sent === 1, 'kein Studio seit Tagen → Erinnerung'); assert.equal(sent.length, 1);
+    const live = await doObj.st.get('live'); assert.equal(live.title, 'Training heute?'); assert.ok(/Satzwerk plan/.test(live.body) && /0 von 3/.test(live.body), live.body);
+    assert.equal((await daily()).sent, 0, 'eine Mitteilung pro Tag');
+    await doObj.st.delete('day:sent'); assert.equal((await daily()).why, 'Studio gestern/heute schon', 'höchstens jeden 2. Tag');
+    await doObj.st.delete('gym:sent');
+    await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [{ id: 'gg1', date: td, end: Date.now(), name: 'Studio', exercises: [{ id: 'x', name: 'x', muscles: { primary: ['chest'], secondary: [] }, sets: [{ reps: 8, kg: 50 }] }] }] }) });
+    assert.equal((await daily()).why, 'heute Studio', 'nie an Studio-Tagen');
+    await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [], deleted: ['gg1'] }) });
+  } finally { globalThis.fetch = realFetch; }
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
