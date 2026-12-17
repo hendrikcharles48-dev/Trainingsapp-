@@ -2,7 +2,22 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.23.0';
+  const VERSION = '1.24.0';
+  /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
+  const ErrLog = {
+    list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
+    add(msg, where) {
+      try {
+        const l = this.list(); const m = String(msg || 'Fehler').slice(0, 300), w = String(where || '').slice(0, 120); const last = l[l.length - 1];
+        if (last && last.m === m && last.w === w) { last.n = (last.n || 1) + 1; last.t = Date.now(); } else l.push({ t: Date.now(), m, w, v: VERSION, n: 1 });
+        localStorage.setItem('formwerk_errlog', JSON.stringify(l.slice(-30)));
+      } catch (e) { }
+    },
+    text() { const l = this.list(); return l.length ? 'Formwerk ' + VERSION + ' – Fehlerprotokoll\n' + l.map(x => new Date(x.t).toLocaleString('de-DE') + ' · ' + x.m + (x.w ? ' · ' + x.w : '') + (x.n > 1 ? ' (×' + x.n + ')' : '')).join('\n') : 'Kein Fehler protokolliert.'; },
+    clear() { try { localStorage.removeItem('formwerk_errlog'); } catch (e) { } }
+  };
+  window.addEventListener('error', e => ErrLog.add(e && e.message, ((e && e.filename) || '').split('/').pop() + ':' + ((e && e.lineno) || 0)));
+  window.addEventListener('unhandledrejection', e => { const r = e && e.reason; ErrLog.add(r && r.message ? r.message : String(r), 'promise'); });
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -525,7 +540,7 @@
         <button class="li" data-a="setupEdit"><div class="grow"><b>Adresse oder Passwort ändern</b></div><span class="chev">${I.chev}</span></button>
       </div>
       <div class="eyebrow sethead">App</div>
-      <div class="list"><button class="li" data-a="forget"><div class="grow"><b class="c-red">Auf diesem Gerät abmelden</b><div class="small muted">Löscht nur Formwerks Zugang und Zwischenspeicher hier</div></div></button></div>
+      <div class="list"><button class="li" data-a="errCopy"><div class="grow"><b>Fehlerprotokoll</b><div class="small muted">${ErrLog.list().length ? ErrLog.list().length + ' Einträge – antippen zum Kopieren' : 'Keine Fehler protokolliert'}</div></div></button><button class="li" data-a="forget"><div class="grow"><b class="c-red">Auf diesem Gerät abmelden</b><div class="small muted">Löscht nur Formwerks Zugang und Zwischenspeicher hier</div></div></button></div>
       <p class="tiny muted" style="text-align:center;margin:8px 0 0">Formwerk ${VERSION} · Anzeige ${innerWidth}×${innerHeight}/${screen.height}${status ? ' · Worker ' + esc(status.worker || '') : ''}<br>Trainingshilfe – keine medizinischen Aussagen.</p></div>`;
   }
 
@@ -638,6 +653,7 @@
     async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
     async sgw(t) { const s = Object.assign({ stepGoal: 7500 }, st.data && st.data.settings); await saveSettings({ stepGoal: Math.min(20000, Math.max(3000, (s.stepGoal || 7500) + 500 * t.dataset.d)) }); },
     async spw(t) { const s = Object.assign({ strengthPerWeek: 2 }, st.data && st.data.settings); const v = Math.min(6, Math.max(1, s.strengthPerWeek + +t.dataset.d)); await saveSettings({ strengthPerWeek: v }); },
+    async errCopy() { const l = ErrLog.list(); try { await navigator.clipboard.writeText(ErrLog.text()); toast(l.length ? 'Protokoll kopiert – füge es im Chat ein' : 'Kein Fehler protokolliert'); if (l.length) ErrLog.clear(); } catch (e) { toast('Kopieren hier nicht möglich'); } render(); },
     async refetch() { if (!confirm('Garmin-Daten der letzten 120 Tage neu laden? Das dauert etwa 20 Sekunden.')) return; toast('Lade Garmin-Daten neu …', 4000); try { await api('/v1/refetch', { method: 'POST', timeout: 60000 }); await load(false); toast('Neu geladen'); } catch (e) { toast(e.message, 4000); } },
     openTest() { window.open(base() + '/', '_blank'); },
     setupEdit() { openSheet(setupView(true)); },

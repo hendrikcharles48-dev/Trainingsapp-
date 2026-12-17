@@ -8,6 +8,8 @@
   'use strict';
   const K = { cfg: 'satzwerk.formwerk', sync: 'satzwerk.formwerkSync', today: 'satzwerk.formwerkToday', coach: 'satzwerk.formwerkCoach', ready: 'satzwerk.formwerkReady' };
   const WINDOW_DAYS = 45;
+  const MIN_WORKER = '2.21.0'; // älter kennt z. B. die Studio-Erinnerung nicht (Phase 2: Versionsprüfung)
+  const vnum = v => String(v || '0').split('.').slice(0, 3).reduce((a, x) => a * 1000 + (parseInt(x, 10) || 0), 0);
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev'; // Adresse des Formwerk-Workers (kein Geheimnis)
   const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
@@ -66,12 +68,41 @@
       // Einmalig: bisherige Gewichtseinträge aus Satzwerk an Formwerk geben (überschreibt dort nichts)
       let bwSent = S.bwSent;
       if (!bwSent) { const log = (opt.bwLog() || []).filter(x => x && x.d && x.kg); if (log.length) await api('/v1/weight', { method: 'POST', body: { entries: log.map(x => ({ date: x.d, kg: x.kg, ifMissing: true, src: 'satzwerk' })) } }); bwSent = Date.now(); }
-      set(K.sync, { sent: (res && res.have) || {}, last: Date.now(), err: null, bwSent });
+      set(K.sync, { sent: (res && res.have) || {}, last: Date.now(), err: null, fails: 0, bwSent, wv: S.wv, wvAt: S.wvAt });
+      await checkWorker();
       if (changed.some(p => p.date === iso(new Date()))) refreshToday(true);
     } catch (e) {
-      set(K.sync, Object.assign(S, { err: e.message, errAt: Date.now() }));
+      set(K.sync, Object.assign(S, { err: e.message, errAt: Date.now(), fails: (S.fails || 0) + 1 }));
     }
     busy = false;
+  }
+
+  // Versionsprüfung (höchstens einmal am Tag): meldet, wenn der Worker älter ist als das, was Satzwerk braucht
+  async function checkWorker() {
+    const S = get(K.sync, {}); if (S.wvAt && Date.now() - S.wvAt < 24 * 3600e3) return;
+    try { const j = await api('/v1/ping', { timeout: 8000 }); set(K.sync, Object.assign(get(K.sync, {}), { wv: j && j.worker || null, wvAt: Date.now() })); } catch (e) { /* offline: später wieder */ }
+  }
+  // Zustand der Verbindung ohne Netz berechnet: für Hinweiszeile und Tests
+  function health() {
+    const c = cfg(); if (!c) return { configured: false };
+    const S = get(K.sync, {}); const all = (opt.workouts() || []); const min = iso(new Date(Date.now() - WINDOW_DAYS * 864e5));
+    const sent = S.sent || {}; const ids = new Set(all.map(w => String(w.id)));
+    const pending = all.filter(w => w.date >= min).map(payload).filter(p => sent[p.id] !== p.sig).length + Object.keys(sent).filter(id => !ids.has(id)).length;
+    const ageH = S.last ? (Date.now() - S.last) / 3600e3 : null;
+    const outdated = !!S.wv && vnum(S.wv) < vnum(MIN_WORKER);
+    const failing = !!S.err && ((S.fails || 0) >= 3 || ageH == null || ageH > 48);
+    const stale = pending > 0 && (ageH == null || ageH > 24);
+    return { configured: true, last: S.last || null, err: S.err || null, fails: S.fails || 0, pending, ageH, worker: S.wv || null, minWorker: MIN_WORKER, outdated, failing, stale };
+  }
+  // Kurze Hinweiszeile für „Heute“ – nur bei echten Problemen (selten, damit sie ernst genommen wird)
+  function nudge() {
+    const h = health(); if (!h.configured) return '';
+    let t = '', sub = '';
+    if (h.outdated) { t = 'Formwerk-Worker ist veraltet'; sub = 'Version ' + h.worker + ', nötig ab ' + h.minWorker + '. Neue Funktionen (z. B. Erinnerungen) gehen erst nach dem Neubau.'; }
+    else if (h.failing) { t = 'Abgleich mit Formwerk klappt nicht'; sub = (h.err || 'Fehler') + ' · deine Einheiten bleiben auf dem Gerät und gehen später raus.'; }
+    else if (h.stale) { t = h.pending + (h.pending === 1 ? ' Einheit' : ' Einheiten') + ' noch nicht an Formwerk gesendet'; sub = 'Wird beim nächsten Abgleich nachgeholt.'; }
+    if (!t) return '';
+    return `<div class="card row"><div class="grow"><b>${esc(t)}</b><div class="small muted">${esc(sub)}</div></div><button class="btn sm" data-a="formwerkSheet">Ansehen</button></div>`;
   }
 
   // Tageszustand (Worker 2.7, /v1/readiness): Grundlage für Satzwerks Tagesanpassung. Höchstens alle 5 min neu holen.
@@ -239,6 +270,7 @@
     coach() { const C = get(K.coach, null); return cfg() && C && C.data ? C.data : null; },
     refreshCoach,
     statusLine() { if (!cfg()) return 'Nicht verbunden'; const S = get(K.sync, {}); return S.err ? 'Fehler: ' + S.err : 'Verbunden' + (S.last ? ' · abgeglichen ' + new Date(S.last).toLocaleDateString('de-DE') : ''); },
-    _payload: payload, _sync: sync
+    nudge, health,
+    _payload: payload, _sync: sync, _checkWorker: checkWorker
   };
 })();

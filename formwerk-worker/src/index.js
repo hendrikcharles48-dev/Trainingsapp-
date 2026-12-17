@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.23.0';
+export const WORKER_VERSION = '2.24.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -87,6 +87,12 @@ export default {
     if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/gw', { method: 'POST' }).catch(() => {}));
     // Mini-Einheit (2.17/2.18, seit 2.23 alle 15 min wegen Supplement-Erinnerung): alle 15 min prüfen, ob die vom Nutzer gewählte Erinnerungszeit erreicht ist
     if (event.cron === '0,15,30,45 * * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
+    // 2.24: Der 15-Minuten-Lauf holt Garmin nur noch morgens (05–12 Uhr Ortszeit, dort liegen die Erinnerungszeiten) – nachts und abends nicht mehr.
+    // Vorher rief er rund um die Uhr alle ~30 min Garmin ab. Die anderen Zeitpläne und alle App-Abrufe bleiben unverändert.
+    if (event.cron === '0,15,30,45 * * * *') {
+      const h = +new Intl.DateTimeFormat('en-GB', { timeZone: env.TZ || 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(new Date(event.scheduledTime || Date.now()));
+      if (h < 5 || h > 12) return;
+    }
     ctx.waitUntil(store(env).fetch('https://store/internal/refresh', { method: 'POST' }).catch(() => {}));
   }
 };
