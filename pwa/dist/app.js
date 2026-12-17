@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.66.0';
+  const APP_VERSION = '3.67.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -801,7 +801,11 @@
     const A = dayAdjust(s.d, loc, s.acc || null, s.pm || null);
     let day = A ? A.day : base; day = Object.assign({}, day, { slots: day.slots.map(sl => Object.assign({}, sl)) });
     { const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 }; // 3.39: sinnvolle Reihenfolge – schwere, ermüdende Übungen zuerst (Nutzerwunsch 07.12.)
-      const rk = sl => ORD[E.slotRole(sl, getEx(sl.ex[loc])) || sl.r] ?? 3; day.slots = day.slots.map((sl, i) => ({ sl, i })).sort((a, b) => rk(a.sl) - rk(b.sl) || a.i - b.i).map(x => x.sl); }
+      // 3.67 (Nutzerwunsch 17.12.): priorisierte Muskeln zuerst – erst schwere Übungen (priorisiert vor anderen), dann Isolation (priorisiert zuerst), dann Rumpf
+      const pm = E.prioMuscles(P()); const isP = sl => { const ex = getEx(sl.ex[loc]); return ex && pm.has(ex.prim[0]) ? 0 : 1; };
+      const grp = r => r === 'skill' ? 0 : (r === 'main' || r === 'sec') ? 1 : r === 'iso' ? 2 : 3;
+      const rk = sl => ORD[E.slotRole(sl, getEx(sl.ex[loc])) || sl.r] ?? 3; const gk = sl => grp(E.slotRole(sl, getEx(sl.ex[loc])) || sl.r);
+      day.slots = day.slots.map((sl, i) => ({ sl, i })).sort((a, b) => gk(a.sl) - gk(b.sl) || isP(a.sl) - isP(b.sl) || rk(a.sl) - rk(b.sl) || a.i - b.i).map(x => x.sl); }
     // 3.40: nach ≥ 10 Tagen ohne Training: erste Einheit mit ⅔ der Sätze und ohne Gewichtssteigerung (Wiedereinstieg)
     const lastDate = st.workouts.reduce((m, w) => w.date > m ? w.date : m, ''); const gapD = lastDate ? Math.round((Date.now() - new Date(lastDate + 'T12:00:00').getTime()) / 864e5) : 0;
     // 3.63: auch je Ort – wer an diesem Ort ≥ 28 Tage nicht (oder nie) trainiert hat, startet dort vorsichtig (Studio wie Zuhause)
@@ -1424,7 +1428,7 @@
   function newEntry(exId, slot) {
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
-    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = Math.min(300, presc.rest + ra.s);
+    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.REST_MAX) presc.rest = E.REST_MAX; // 3.67: höchstens 3:30
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
@@ -1720,7 +1724,7 @@
       let next = cur;
       if (drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25)) next = cur + 30;
       else if (real != null && real >= plan + 30 && drop <= 1) next = Math.round((real - base) / 15) * 15;
-      next = Math.max(0, Math.min(300 - base, next));
+      next = Math.max(0, Math.min(E.REST_MAX - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
       if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = { s: next, d: E.todayISO() }; out.push(ex.name + ' ' + mmss(base + next)); }
     }
     return out;

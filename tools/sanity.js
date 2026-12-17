@@ -18,7 +18,7 @@ function runAll(max) {
   const S = window.__SATZ; const { E, P, plan, getEx, M2G } = S; const out = []; const today = E.todayISO(); const cov = { sug: 0, add: 0, drop: 0, ss: 0, swap: 0, pain: 0 };
   const bad = (rule, ctx, msg) => out.push({ rule, ctx, msg }); const warn = [];
   const hint = (rule, ctx, msg) => warn.push({ rule, ctx, msg });
-  const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 };
+  const ORD = { skill: 0, main: 1, sec: 1, iso: 3, core: 4, cond: 5 }; // 3.67: Grund- und Ergänzungsübungen = eine Gruppe (priorisierte Muskeln dürfen zuerst, Nutzerwunsch 17.12.)
   const PAIN = { schulter: 'shoulder', ellbogen: 'elbow', knie: 'knee', ruecken: 'lowback' }; const LBL = { schulter: 'Schulter', ellbogen: 'Ellenbogen', knie: 'Knie', ruecken: 'Rücken' };
   const colors = [['green', 85], ['yellow', 50], ['red', 25]];
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
