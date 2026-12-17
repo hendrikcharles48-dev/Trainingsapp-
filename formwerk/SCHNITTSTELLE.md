@@ -1,6 +1,6 @@
 # Formwerk-Schnittstelle (Worker ⇄ Satzwerk ⇄ Formwerk)
 
-Stand: Worker 1.0.0 · Modell 1. Diese Datei ist der Vertrag zwischen den Apps. Wenn Satzwerk umgebaut wird,
+Stand: Worker 2.24.0 (Grundformat seit 1.0.0, spätere Endpunkte stehen im Abschnitt „Spätere Ergänzungen“ am Ende). Diese Datei ist der Vertrag zwischen den Apps. Wenn Satzwerk umgebaut wird,
 muss nur `formwerk-link.js` (Repo-Root) dieses Format weiter liefern – sonst nichts.
 
 ## Grundsätze
@@ -124,3 +124,26 @@ Eigenes Push-Abo der Geldwerk-App (gleicher VAPID-Schlüssel `GET /v1/push/key`)
 - `PUT /v1/gw/reminders {items:[{d:'JJJJ-MM-TT', t:'…'}]}` ersetzt alle Termine (max. 200, Titel max. 90 Zeichen, andere Felder werden verworfen).
 - Täglich 8 Uhr (Cron `0 6,7 * * *`, nur der Lauf mit lokal 8 Uhr): fällige Termine von heute (und verpasste der letzten 3 Tage) als eine Mitteilung, Erledigtes wird entfernt.
 - `GET /v1/gw/state?t=<token>` ohne Passwort: Text der letzten Mitteilung für den Service Worker. `POST /v1/gw/test`: Test-Mitteilung.
+
+
+## Spätere Ergänzungen (Worker 1.1 – 2.24)
+
+Alle unter `/v1/…` mit demselben Passwort-Kopf, Antworten JSON, Fehler `{error, message}`.
+
+| Endpunkt | Zweck |
+|---|---|
+| `GET /v1/readiness[?date=]` | Tagesform für Satzwerks Tagesanpassung (müde Muskeln, Schmerz mit Stufe, Gefühl/Alkohol/Stress, Erholungsfarbe) |
+| `GET /v1/today` | kleine Fassung von `summary` (Erholung, Empfehlung, Muskeln, Woche, Volumen-Signale, Gewicht) |
+| `GET/PUT /v1/coach` | Wochenbericht von Claude (siehe oben) |
+| `GET/POST /v1/inbox`, `POST /v1/inbox/done` | Nachrichten an den Trainer und seine Antworten |
+| `PUT/GET /v1/backup/satzwerk` | Sicherung von Satzwerk (zwei Fassungen im Wechsel, max. 12 MB) |
+| `GET /v1/push/key`, `POST /v1/push/subscribe`, `POST /v1/push/off`, `POST /v1/live`, `GET /v1/live/state?t=` | Web-Push für die Mitteilung im Training (Push ohne Text, der Service Worker holt ihn mit Token) |
+| `PUT/GET /v1/mini`, `POST /v1/ride` | Mini-Einheit, Studio-/Rolle-Erinnerung, Rolle von Hand |
+| `PUT/GET /v1/supp` | Supplement-Liste (nur Namen, Uhrzeit, Erledigt) und Erinnerung |
+| `/v1/gw/…` | Erinnerungen der App Geldwerk (nur Datum + kurzer Titel) |
+
+**Version prüfen:** `GET /v1/ping` liefert `worker` (z. B. `2.24.0`). Satzwerk (`formwerk-link.js`, `MIN_WORKER`) prüft das einmal am Tag und zeigt auf „Heute“ einen Hinweis, wenn der Worker älter ist als `2.21.0`. Beim Erhöhen von `MIN_WORKER` zuerst den Worker neu bauen lassen.
+
+**Zeitpläne (seit 2.24):** `40 4,5 * * *` und `0 6,7 * * *` (nur der Lauf mit lokal 8 Uhr) holen Garmin wie bisher; `0,15,30,45 * * * *` prüft Erinnerungen und holt Garmin nur zwischen 05 und 12 Uhr Ortszeit.
+
+**Tests:** `node formwerk-worker/test/sync.test.js` (Client `formwerk-link.js` gegen den echten Worker-Code: neu/geändert/gelöscht, > 50 Einheiten, offline, Abbruch, falsches Passwort, Versions- und Zeitplan-Prüfung).
