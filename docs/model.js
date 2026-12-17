@@ -70,6 +70,11 @@
       if (x.status === 'rueckgang') c.push('Erholung, Schlaf und Essen prüfen');
       x.causes = c.slice(0, 3);
     }
+    // 3.74: Zeiträume 4/8/12 Wochen (nur abgeschlossene Wochen): Einheiten und harte Sätze je Woche
+    const allKeys = Object.keys(byWk).sort(); const lastWk = allKeys.length ? allKeys[allKeys.length - 1] : null;
+    const wkBack = n => { if (!lastWk) return []; const d0 = new Date(thisWk + 'T12:00:00'); const res = []; for (let i = 1; i <= n; i++) { const d = new Date(d0); d.setDate(d.getDate() - 7 * i); res.push(weekKey(E, d.toISOString().slice(0, 10))); } return res; };
+    const setsOf = w => (w.exercises || []).reduce((t, e) => t + (e.sets || []).filter(z => z.done !== false).length, 0);
+    out.periods = [4, 8, 12].map(n => { const ks = wkBack(n); const wsN = ks.flatMap(k => byWk[k] || []); return { weeks: n, sessions: wsN.length, perWeek: Math.round(wsN.length / n * 10) / 10, setsPerWeek: Math.round(wsN.reduce((t, w) => t + setsOf(w), 0) / n * 10) / 10 }; });
     out.counts = { fortschritt: 0, plateau: 0, rueckgang: 0, stabil: 0, zuwenig: 0 };
     for (const id in out.exercises) out.counts[out.exercises[id].status]++;
     return out;
@@ -77,6 +82,7 @@
   /* Kurzbericht als Text zum Einfügen in Claude (lokal erzeugt, nichts wird gesendet). names: {exId: Name}, mus: {id: Name} */
   function toText(r, names, mus, today) {
     const L = ['Satzwerk-Auswertung vom ' + today, 'Trainings: ' + r.sessions + ', aktive Wochen (von 12): ' + r.activeWeeks + (r.enough ? '' : ' – noch zu wenig Daten für sichere Trends'), ''];
+    if (r.periods) { L.push('Zeiträume (abgeschlossene Wochen):'); r.periods.forEach(q => L.push('- letzte ' + q.weeks + ' Wochen: ' + q.sessions + ' Einheiten (Ø ' + q.perWeek + '/Woche), Ø ' + q.setsPerWeek + ' Sätze/Woche')); L.push(''); }
     L.push('Sätze pro Woche je Muskel (Ø, Streuung, Sicherheit):');
     Object.keys(r.muscles).sort((a, b) => r.muscles[b].mean - r.muscles[a].mean).forEach(m => { const x = r.muscles[m]; L.push('- ' + ((mus && mus[m]) || m) + ': ' + x.mean + ' (±' + x.sd + '), ' + x.activeWeeks + ' Wochen, Sicherheit ' + x.confLabel); });
     L.push('', 'Übungen mit Trend (Veränderung der besten Satzleistung je Woche):');
