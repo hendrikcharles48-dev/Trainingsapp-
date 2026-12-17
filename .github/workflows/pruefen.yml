@@ -42,3 +42,4 @@ jobs:
           node tools/uicheck.js index.html --root pwa/dist --width 375,390 --deep --storage /tmp/seed.json
           for p in formwerk/index.html kochwerk/index.html stunden/index.html toleranzen/index.html; do node tools/uicheck.js $p --width 375,390; done
           node tools/offline.test.js docs
+          node tools/backup.test.js pwa/dist
