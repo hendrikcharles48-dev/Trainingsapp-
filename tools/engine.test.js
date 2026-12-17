@@ -265,5 +265,24 @@ t('Lücken im Wochenplan: Muskel unter 60 % → passende Übung, nie doppelt, Ta
   prof.gapNo = {}; for (const x of g) prof.gapNo[x.m] = E.todayISO(new Date(Date.now() + 5 * 864e5)); assert.equal(E.planGaps(pl, prof, 'gym', 5).length, 0, 'ausgeblendet für 14 Tage');
 });
 
+t('Tag B passend zu Tag A (3.66)', () => {
+  const p = mkPlan(); const pr = profile(); pr.favs = ['bench'];
+  const r = E.complementDay(p, pr, 'gym', 0); assert.ok(r && r.slots.length >= 3, 'Vorschlag');
+  const ids = r.slots.map(s => s.ex.gym); assert.equal(new Set(ids).size, ids.length, 'keine doppelte Übung');
+  assert.ok(!ids.includes('bench'), 'Favorit von Tag A nicht noch einmal (Abwechslung)');
+  assert.ok(r.total <= 22 && r.total >= 6, 'Sätze im Rahmen');
+  assert.ok(r.slots.some(s => ['quads', 'hams', 'glutes'].includes(D.byId[s.ex.gym].prim[0])), 'Beine dabei, wenn Tag A keine hat');
+  assert.equal(r.slots[0].r, 'main'); r.covered.forEach(c => assert.ok(c.b <= 11, 'je Muskel ≤ 11'));
+});
+t('Satz unter dem Wdh.-Bereich: Rest etwas leichter (3.66)', () => {
+  const ex = D.byId['bench']; const pr = profile(); const d0 = iso(new Date(Date.now() - 4 * 864e5));
+  const hist = [{ date: d0, entry: { exId: 'bench', sets: [{ w: 80, reps: 8, rir: 1 }, { w: 80, reps: 7, rir: 1 }], rirT: 1 } }];
+  const presc = { rr: [6, 10], rir: 1, sets: 4, role: 'main' };
+  const r = E.recommend(ex, presc, [{ done: true, w: 80, reps: 8, rir: 1 }, { done: true, w: 80, reps: 4, rir: 1 }], hist, { profile: pr, loc: 'gym' });
+  assert.ok(r.w < 80 && r.w >= 72, 'höchstens −10 %: ' + r.w); assert.ok(r.reps >= 6);
+  const ok = E.recommend(ex, presc, [{ done: true, w: 80, reps: 8, rir: 1 }, { done: true, w: 80, reps: 7, rir: 1 }], hist, { profile: pr, loc: 'gym' });
+  assert.equal(ok.w, 80, 'im Bereich: Gewicht bleibt');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
