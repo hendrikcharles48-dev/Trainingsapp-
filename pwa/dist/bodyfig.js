@@ -4,8 +4,12 @@
    Nutzung: BodyFig.img({view:'front', m:{chest:'on', quads:'mid', lats:'low', biceps:0.5}, cls:'…'}) → <img>-HTML.
    Zustände: 'on' blau (erholt/aktiv), 'mid' hellblau (leicht ermüdet), 'low' violett (stark ermüdet), Zahl 0–1 = Blau-Anteil. */
 (function () {
-  const ORDER = ['chest', 'lats', 'upperback', 'lowback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms', 'quads', 'hams', 'glutes', 'calves', 'abs', 'obliques', 'traps', 'glutemed'];
+  const ORDER = ['chest', 'lats', 'upperback', 'lowback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms', 'quads', 'hams', 'glutes', 'calves', 'abs', 'obliques', 'traps', 'glutemed', 'adductors', 'hipflex'];
   const SUB = { traps: 'upperback', glutemed: 'glutes' };
+  // Muskeln ohne eigenen Schlüssel in den Apps: Adduktoren arbeiten bei Kniebeuge/Ausfallschritt/Kreuzheben mit, Hüftbeuger beim Beinheben → schlechtester Zustand der Partner
+  const DERIV = { adductors: ['quads', 'glutes', 'hams'], hipflex: ['abs', 'quads'] };
+  const RANK = v => v === 'low' ? 4 : v === 'mid' ? 3 : v === 'on' || v === true ? 2 : typeof v === 'number' ? 1 + v : 0;
+  const pick = (m, k) => { if (m[k] != null) return m[k]; if (SUB[k]) return m[SUB[k]]; if (DERIV[k]) { let b = null; for (const x of DERIV[k]) if (m[x] != null && RANK(m[x]) > RANK(b)) b = m[x]; return typeof b === 'number' ? b * 0.6 : b; } return null; };
   const B = { base: 'body/', data: {}, wait: {}, cache: {}, busy: {} };
   function load(view) {
     if (B.data[view]) return Promise.resolve(B.data[view]);
@@ -21,7 +25,7 @@
   const lvl = v => v === 'on' || v === true ? [1, 0] : v === 'mid' ? [1, 1] : v === 'low' ? [1, 2] : typeof v === 'number' ? [Math.max(0, Math.min(1, v)), 0] : [0, 0];
   function compose(d, m) {
     const { w, h, off, on, id } = d; const n = w * h;
-    const G = ORDER.map(k => lvl(m[k] != null ? m[k] : SUB[k] ? m[SUB[k]] : null));
+    const G = ORDER.map(k => lvl(pick(m, k)));
     const wt = new Float32Array(n), kd = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const g = id[i * 4]; if (g > 0 && g <= ORDER.length) { const L = G[g - 1]; wt[i] = L[0]; kd[i] = L[1]; } }
     // weiche Kanten (1 px)
@@ -59,6 +63,47 @@
       return `<img class="bfig ${o.cls || ''}" alt="${o.alt || ''}" draggable="false" data-bfk="${k}" src="${B.cache[k] || B.base + view + '-off.webp'}">`;
     },
     preload() { load('front'); load('back'); },
-    credit: '3D-Modell: Z-Anatomy (CC BY-SA 4.0)'
+    credit: '3D-Modell: Z-Anatomy (CC BY-SA 4.0)',
+    /* Erholung JE MUSKEL (Satzwerk 4.0.1, gleiche Rechnung wie der Formwerk-Worker `muscleFatigue`):
+       Reiz je Satz = Anstrengung(Reserve) × (1 Hauptmuskel | 0,5 mitbeteiligt), Ermüdung = Σ Reiz · e^(−h/τ), 5 harte Sätze = 100 %. */
+    TAU: { quads: 40, hams: 40, glutes: 36, lowback: 40, chest: 32, lats: 30, upperback: 30, fdelt: 26, sdelt: 24, rdelt: 24, biceps: 24, triceps: 24, forearms: 20, calves: 22, abs: 20, obliques: 20 },
+    effort: r => (r == null || r === '' || isNaN(r) ? 0.8 : r <= 0 ? 1.15 : r <= 1 ? 0.95 : r <= 2 ? 0.85 : r <= 3 ? 0.7 : r <= 4 ? 0.55 : 0.4),
+    // sessions: [{ts, ex:[{prim:[], sec:[], rir:[…je Satz]}]}] → {muskel: Ermüdung % (0–100, ohne Deckel nach oben: Rohwert)}
+    fatigue(sessions, now) {
+      now = now || Date.now(); const f = {}; const T = this.TAU;
+      for (const s of sessions || []) {
+        const h = (now - s.ts) / 36e5; if (!(h >= 0) || h > 24 * 14) continue;
+        for (const e of s.ex || []) for (const r of e.rir || []) {
+          const v = this.effort(r);
+          for (const m of e.prim || []) if (T[m]) f[m] = (f[m] || 0) + v * Math.exp(-h / T[m]);
+          for (const m of e.sec || []) if (T[m]) f[m] = (f[m] || 0) + v * 0.5 * Math.exp(-h / T[m]);
+        }
+      }
+      for (const m in f) f[m] = Math.round(f[m] / 5 * 1000) / 10;
+      return f;
+    },
+    // gespeicherten Stand {t, f} auf jetzt fortschreiben (reine Abklingrechnung, neue Einheiten kommen nur aus Satzwerk)
+    decay(snap, now) {
+      const out = {}; if (!snap || !snap.f) return out; const h = Math.max(0, ((now || Date.now()) - snap.t) / 36e5);
+      for (const m in snap.f) if (this.TAU[m]) out[m] = snap.f[m] * Math.exp(-h / this.TAU[m]);
+      return out;
+    },
+    /* own = eigene Ermüdung je Muskel (%), groups = Formwerk-Gruppen [{m:[Muskeln], pct, pain, sore}] (oder leer).
+       Formwerk deutlich über der eigenen Rechnung (Muskelkater, Schmerz, Baseball) → gilt für alle Muskeln der Gruppe; sonst eigener Wert je Muskel.
+       Ergebnis {rec: {muskel: Erholung %}, lv: {muskel: 'on'|'mid'|'low'}}; Stufen wie Formwerk: ≥ 75 % erholt, ≥ 45 % leicht ermüdet. */
+    perMuscle(own, groups, keys) {
+      own = own || {}; const rec = {}, lv = {}; const gOf = {};
+      for (const g of groups || []) for (const m of g.m || []) gOf[m] = g;
+      const ks = keys || Object.keys(this.TAU);
+      for (const m of ks) {
+        let p = own[m] || 0; const g = gOf[m];
+        if (g) { const og = Math.max(0, ...(g.m || []).map(x => own[x] || 0)); if ((g.pct || 0) > og + 5) p = Math.max(p, g.pct || 0); }
+        const r = Math.max(0, Math.min(100, Math.round(100 - p))); rec[m] = r;
+        let l = r >= 75 ? 'on' : r >= 45 ? 'mid' : 'low';
+        if (g && g.pain >= 2) l = 'low'; else if (g && (g.pain === 1 || g.sore >= 2) && l === 'on') l = 'mid';
+        lv[m] = l;
+      }
+      return { rec, lv };
+    }
   };
 })();

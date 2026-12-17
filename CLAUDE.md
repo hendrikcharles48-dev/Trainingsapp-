@@ -110,6 +110,10 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   `-on.webp` (blau), `-id.png` (Muskelkarte, Grauwert = Gruppe in `BodyFig.ORDER`, zusätzlich `traps` = oberer Trapez, `glutemed`). `BodyFig.img({view, m:{muskel:'on'|'mid'|'low'|0–1}})`:
   on = Gut erholt/aktiv (blau), mid = Leicht ermüdet (hellblau), low = Stark ermüdet (violett). Gleiche Datei in `formwerk/bodyfig.js` + `formwerk/body/` (bei Änderung beide kopieren).
   Übungsfiguren (`figures.js`) bleiben animierte SVGs, per CSS graphit/blau eingefärbt.
+  4.0.1 (Nutzerwunsch 17.12.: jeder Muskel eigene Farbe, alle trainierbaren Muskeln erkennen): Gruppen zusätzlich `adductors`, `hipflex`, Waden inkl. Schienbein/Zehenstrecker, Bauch inkl. Transversus;
+  ohne eigene Satzwerk-Muskeln über `DERIV` (schlechtester Zustand der Partner). Erholung JE MUSKEL: `BodyFig.fatigue` (gleiche Rechnung wie Worker `muscleFatigue`: Reserve gewichtet, Haupt voll/Mitbeteiligt halb, τ je Muskel, 5 Sätze = 100 %),
+  `BodyFig.perMuscle(own, FW-Gruppen)` – Formwerk gewinnt nur, wenn es deutlich mehr meldet (Muskelkater/Schmerz/Baseball). Stufen ≥ 75 % erholt, ≥ 45 % leicht ermüdet (wie Formwerk). Satzwerk legt `satzwerk.musFat {t, f}` ab, Formwerk liest es nur (`BodyFig.decay`).
+  Trainingsmodus (4.0.1, Vorlage): Übungskarte Bild links, Kacheln Gewicht · Wdh. · RIR (`.qt3`/`.qt`, −/+ = `qAdj`), Satz-Balken `.sbar4`, Pause-Knopf „Nächster Satz“ (= `restSkip`), Ring mit Verlauf (`#rgRest`). Pausenleiste bleibt kompakt unten (Einhand-Regel).
 - Tipp-Flächen ≥ 44 px, wichtige Knöpfe unten in Daumenreichweite, höchstens 2 Tipps pro Satz.
 - Eingabefelder ≥ 16 px Schrift (sonst zoomt iOS), Zahlen lieber über −/+ als über die Tastatur.
 - Aktuelle Übung im Training immer sichtbar; nichts darf beim Sperren oder App-Wechsel verloren gehen.

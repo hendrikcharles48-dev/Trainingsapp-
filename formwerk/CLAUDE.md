@@ -115,3 +115,4 @@ Empfehlung (Baseball-Zeiten einstellbar, 2× Kraft/Woche). Keine medizinischen A
 - Design 2.0 (Nutzerwunsch 17.12.: Vorlage 1:1, wie Satzwerk 4.0): Tabs Übersicht · Analyse (`verlauf`) · Schlaf · Mehr; Übersicht = Marke (`brandBar`) → Begrüßung + Ring „Readiness“ (Verlauf Blau → Grün) →
   Empfehlung → 4 Kacheln Schlaf/HRV/Belastung/Ruhepuls mit Verlaufslinie (`vitalTiles`, `spark`) → … → Muskelstatus mit 3D-Figur (`muscleCard2`) → Unterseite `st.sub = 'muskel'` (`muskelView`, Zurück + Wischen vom Rand, `Nav`).
   Figur: `bodyfig.js` + `body/` sind Kopien aus dem Repo-Wurzelordner (Deploy: mit nach `docs/formwerk/` kopieren). Name in der Begrüßung nur lesend aus `satzwerk.profile`.
+- Formwerk 2.0.1: Figur färbt jeden Muskel einzeln (`musInfo`: `satzwerk.musFat` nur lesen + `BodyFig.decay`/`perMuscle`, Formwerk-Gruppen gewinnen bei Muskelkater/Schmerz/Baseball); Legende zählt Muskeln.
