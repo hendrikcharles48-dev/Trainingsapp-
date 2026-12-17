@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { loadSpike, sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -602,6 +602,14 @@ await t('Schlaf ↔ Leistung: zu wenig Daten, dann klarer Unterschied', () => {
   const r = sleepPerf({ days, sessions, today });
   assert.equal(r.sleep.enough, true); assert.ok(r.sleep.diffPct > 2, 'kurz schlechter'); assert.equal(r.sleep.clear, true);
   assert.equal(sleepPerf({ days: {}, sessions: [], today }).sleep.enough, false);
+});
+
+await t('Belastungsspitze: zu wenig Daten, normal, Spitze', () => {
+  const mk = (n, f) => Array.from({ length: n }, (_, i) => ({ load: f(i) }));
+  assert.equal(loadSpike(mk(10, () => 30)).enough, false);
+  assert.equal(loadSpike(mk(35, () => 30)).level, 'normal');
+  assert.equal(loadSpike(mk(35, i => i >= 28 ? 60 : 30)).level, 'spike');
+  assert.equal(loadSpike(mk(35, i => i >= 28 ? 10 : 30)).level, 'low');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);

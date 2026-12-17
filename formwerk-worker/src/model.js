@@ -468,7 +468,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
     week: weekView({ days, actsByDate, rides, sessions, settings, today, color: rec.color }),
     strength: { last: (sessions || []).filter(s => !s.mini && s.date <= today).sort((a, c) => (c.end || 0) - (a.end || 0))[0] || null },
     history,
-    insights: { sleepPerf: sleepPerf({ days, sessions, today }) }
+    insights: { sleepPerf: sleepPerf({ days, sessions, today }), loadSpike: loadSpike(history) }
   };
 }
 
@@ -955,4 +955,16 @@ export function sleepPerf({ days = {}, sessions = [], today }) {
     return Object.assign(out, { nLow: lo.length, nHigh: hi.length, diffPct: round((ph - pl) / pl * 100, 1), clear: Math.abs((ph - pl) / pl) >= 0.02 });
   };
   return { sessions: rows.length, sleep: split('sleep'), hrv: split('hrv') };
+}
+
+/* 2.26 (Phase 5): Belastungsspitze – Summe der letzten 7 Tage gegen den Wochenschnitt der 28 Tage davor (akut : chronisch).
+   Nur Anzeige. Erst ab 21 Tagen mit Werten im Vergleichszeitraum; ≥ 1,5 = Spitze, ≤ 0,6 = deutlich weniger als sonst. */
+export function loadSpike(history = []) {
+  const h = history.filter(x => x && x.load != null); if (h.length < 28) return { enough: false };
+  const last = history.slice(-7), prev = history.slice(-35, -7);
+  const pv = prev.filter(x => x.load != null); if (pv.length < 21) return { enough: false };
+  const acute = last.reduce((t, x) => t + (x.load || 0), 0), chronic = pv.reduce((t, x) => t + x.load, 0) / pv.length * 7;
+  if (chronic <= 0) return { enough: false };
+  const ratio = round(acute / chronic, 2);
+  return { enough: true, acute: round(acute), chronic: round(chronic), ratio, level: ratio >= 1.5 ? 'spike' : ratio <= 0.6 ? 'low' : 'normal' };
 }

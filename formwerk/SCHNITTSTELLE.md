@@ -1,6 +1,6 @@
 # Formwerk-Schnittstelle (Worker ⇄ Satzwerk ⇄ Formwerk)
 
-Stand: Worker 2.25.0 (Grundformat seit 1.0.0, spätere Endpunkte stehen im Abschnitt „Spätere Ergänzungen“ am Ende). Diese Datei ist der Vertrag zwischen den Apps. Wenn Satzwerk umgebaut wird,
+Stand: Worker 2.26.0 (Grundformat seit 1.0.0, spätere Endpunkte stehen im Abschnitt „Spätere Ergänzungen“ am Ende). Diese Datei ist der Vertrag zwischen den Apps. Wenn Satzwerk umgebaut wird,
 muss nur `formwerk-link.js` (Repo-Root) dieses Format weiter liefern – sonst nichts.
 
 ## Grundsätze
@@ -147,4 +147,5 @@ Alle unter `/v1/…` mit demselben Passwort-Kopf, Antworten JSON, Fehler `{error
 **Zeitpläne (seit 2.24):** `40 4,5 * * *` und `0 6,7 * * *` (nur der Lauf mit lokal 8 Uhr) holen Garmin wie bisher; `0,15,30,45 * * * *` prüft Erinnerungen und holt Garmin nur zwischen 05 und 12 Uhr Ortszeit.
 
 **Tests:** `node formwerk-worker/test/sync.test.js` (Client `formwerk-link.js` gegen den echten Worker-Code: neu/geändert/gelöscht, > 50 Einheiten, offline, Abbruch, falsches Passwort, Versions- und Zeitplan-Prüfung).
+- 2.26: `insights.loadSpike` = `{enough, acute, chronic, ratio, level: normal|spike|low}` (7 Tage gegen Wochenschnitt der 28 davor, nur Anzeige in Formwerk 1.29).
 - 2.25: `/v1/summary` liefert zusätzlich `insights.sleepPerf` = `{sessions, sleep:{n, cut, enough, nLow, nHigh, diffPct, clear}, hrv:{…}}` (Satzleistung nach Nächten unter/über dem persönlichen Median, erst ab 6 Einheiten je Hälfte; nur Anzeige in Formwerk 1.28).

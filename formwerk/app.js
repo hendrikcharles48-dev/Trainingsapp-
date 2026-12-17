@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.28.0';
+  const VERSION = '1.29.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -496,7 +496,7 @@
       return `<tr><td>${lbl}</td><td>${n ? n + '× · ' + sets : '–'}</td><td>${fmt(avg(a, 'load'))}</td><td>${avg(a, 'rec') != null ? fmt(avg(a, 'rec')) + ' %' : '–'}</td><td>${avg(a, 'sleep') != null ? hm(avg(a, 'sleep') * 3600) : '–'}</td></tr>`; }).join('');
     return `<div class="card"><div class="ctitle"><h3>Wochen im Überblick</h3></div>
       <table class="wtab"><thead><tr><th>Woche</th><th>Kraft · Sätze</th><th>Belastung Ø</th><th>Erholung Ø</th><th>Schlaf Ø</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="tiny muted" style="margin-top:6px">Kraft aus Satzwerk, Belastung, Erholung und Schlaf aus Garmin. Laufende Woche ist noch nicht vollständig.</div></div>`;
+      ${(() => { const ls = d.insights && d.insights.loadSpike; if (!ls || !ls.enough || ls.level === 'normal') return ''; return `<div class="small" style="margin-top:8px">${ls.level === 'spike' ? 'Letzte 7 Tage deutlich mehr Belastung als sonst (' + fmt(ls.ratio * 100) + ' % deines Wochenschnitts) – auf Erholung achten.' : 'Letzte 7 Tage deutlich weniger Belastung als sonst (' + fmt(ls.ratio * 100) + ' % deines Wochenschnitts).'}</div>`; })()}<div class="tiny muted" style="margin-top:6px">Kraft aus Satzwerk, Belastung, Erholung und Schlaf aus Garmin. Laufende Woche ist noch nicht vollständig.</div></div>`;
   }
   /* 1.28: Schlaf/HRV ↔ Satzleistung (Worker 2.25, insights.sleepPerf). Nur Anzeige, ab 6 Einheiten je Hälfte. */
   function perfCard(d) {
