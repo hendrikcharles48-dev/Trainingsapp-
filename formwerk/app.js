@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.27.0';
+  const VERSION = '1.28.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -467,6 +467,7 @@
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
       ${trendCard(d)}
       ${weekLoadCard(d)}
+      ${perfCard(d)}
       ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
   }
@@ -478,7 +479,7 @@
       const x = mean(a, k), y = mean(b, k); if (x == null || y == null) return '';
       const df = x - y, rel = y ? df / y * 100 : 0, small = Math.abs(rel) < 3;
       const word = small ? 'gleich geblieben' : (df > 0 ? 'höher' : 'niedriger') + ' (' + (df > 0 ? '+' : '') + fmt(rel, 1) + ' %)';
-      return `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${n}</span><span class="muted">Ø ${fmt(x, dg)} ${u} · ${word}</span></div>`;
+      return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0"><span>${n}</span><span class="muted">Ø ${fmt(x, dg)} ${u} · ${word}</span></div>`;
     }).join('');
     const body = rows || '<p class="muted small" style="margin:0">Noch zu wenig Daten – für einen Vergleich braucht es mindestens 2 × 14 Tage mit Werten.</p>';
     return `<div class="card"><div class="ctitle"><h3>Langzeittrend</h3><span class="tiny muted">28 Tage gegen davor</span></div>${body}<div class="tiny muted" style="margin-top:6px">Nur ein Überblick, kein medizinischer Befund. Einzelne Wochen schwanken normal.</div></div>`;
@@ -496,6 +497,19 @@
     return `<div class="card"><div class="ctitle"><h3>Wochen im Überblick</h3></div>
       <table class="wtab"><thead><tr><th>Woche</th><th>Kraft · Sätze</th><th>Belastung Ø</th><th>Erholung Ø</th><th>Schlaf Ø</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="tiny muted" style="margin-top:6px">Kraft aus Satzwerk, Belastung, Erholung und Schlaf aus Garmin. Laufende Woche ist noch nicht vollständig.</div></div>`;
+  }
+  /* 1.28: Schlaf/HRV ↔ Satzleistung (Worker 2.25, insights.sleepPerf). Nur Anzeige, ab 6 Einheiten je Hälfte. */
+  function perfCard(d) {
+    const sp = d.insights && d.insights.sleepPerf; if (!sp) return '';
+    const line = (x, name, cutTxt) => {
+      if (!x || !x.enough) return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0"><span>${name}</span><span class="muted">noch zu wenig Daten (${x ? x.n : 0} Einheiten)</span></div>`;
+      const txt = !x.clear ? 'kein klarer Unterschied' : (x.diffPct > 0 ? 'ca. ' + fmt(x.diffPct, 1) + ' % stärker nach mehr' : 'ca. ' + fmt(-x.diffPct, 1) + ' % stärker nach weniger');
+      return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;gap:10px"><span>${name}</span><span class="muted" style="text-align:right">${txt}<br><span class="tiny">Grenze ${cutTxt} · ${x.nLow} + ${x.nHigh} Einheiten</span></span></div>`;
+    };
+    return `<div class="card"><div class="ctitle"><h3>Schlaf, HRV und Kraft</h3></div>
+      ${line(sp.sleep, 'Schlaf', sp.sleep && sp.sleep.cut != null ? hm(sp.sleep.cut * 3600) + ' h' : '–')}
+      ${line(sp.hrv, 'HRV', sp.hrv && sp.hrv.cut != null ? fmt(sp.hrv.cut) + ' ms' : '–')}
+      <div class="tiny muted" style="margin-top:6px">Vergleicht deine Satzleistung nach Nächten unter und über deinem üblichen Wert. Ein Zusammenhang, kein Beweis und kein medizinischer Befund.</div></div>`;
   }
   function chartCard(id, title, h, o) {
     const W = 300, H = 120, n = h.length;
