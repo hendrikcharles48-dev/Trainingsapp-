@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.70.1';
+  const APP_VERSION = '3.71.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1198,7 +1198,7 @@
     const rows = Object.keys(r.exercises).map(id => ({ id, t: r.exercises[id] })).filter(x => x.t.status !== 'zuwenig' && x.t.status !== 'stabil').sort((a, b) => b.t.conf - a.t.conf).slice(0, 5);
     const head = '<div class="section"><div class="head"><h3>Was Satzwerk über dich lernt</h3></div>';
     if (!r.enough) return head + '<div class="card"><div class="small muted">Noch zu wenig Daten (' + r.sessions + ' Trainings, ' + r.activeWeeks + ' Wochen). Ab 8 Trainings in 4 Wochen erscheinen hier Trends.</div></div></div>';
-    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Nur Anzeige – ändert noch keine Empfehlung. Kein medizinischer Befund.</div></div></div>';
+    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Nur Anzeige – ändert noch keine Empfehlung. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
   }
   function progOverview() {
     const total = st.workouts.length;
@@ -3067,6 +3067,7 @@
     async cloudPull() { const r = await Cloud.pull(); if (r.error) { toast(r.error); return; } if (!validBackup(r.d)) { toast('Die Sicherung ist kein Satzwerk-Backup'); return; } openSheet({ type: 'importPreview', d: r.d }); },
     cloudOff() { Cloud.disconnect(); renderSheet(); render(); toast('Automatische Sicherung aus'); },
     exportData() { exportData(); },
+    async lmCopy() { const r = _lm && _lm.r; if (!r) return; const names = {}; for (const id in r.exercises) { const e = getEx(id); if (e) names[id] = e.name; } const mus = {}; for (const m in r.muscles) mus[m] = (D.MUSCLES[m] && (D.MUSCLES[m].name || D.MUSCLES[m])) || m; try { await navigator.clipboard.writeText(window.MODEL.toText(r, names, mus, E.todayISO())); toast('Kopiert – füge es im Claude-Chat ein'); } catch (e) { toast('Kopieren hier nicht möglich'); } },
     async errCopy() { const l = ErrLog.list(); try { await navigator.clipboard.writeText(ErrLog.text()); toast(l.length ? 'Protokoll kopiert – füge es im Chat ein' : 'Kein Fehler protokolliert'); if (l.length) ErrLog.clear(); } catch (e) { toast('Kopieren hier nicht möglich'); } render(); },
     reset() { st.sheet.confirm = true; renderSheet(); },
     async resetYes() { await Backup.snapshot('vor-reset'); for (const w of st.workouts) Store.deleteWorkout(w.id); st.workouts = []; st.active = null; st.profile = null; LS.set('profile', null); LS.set('workouts', []); Store.saveActive(true); if (Store.mode === 'db') Store.write('p', () => Store.pRef().delete()); closeSheet(); render(); toast('Alle Daten gelöscht'); },

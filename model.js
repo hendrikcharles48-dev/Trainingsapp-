@@ -74,6 +74,18 @@
     for (const id in out.exercises) out.counts[out.exercises[id].status]++;
     return out;
   }
-  const api = { build, exerciseTrend, MIN };
+  /* Kurzbericht als Text zum Einfügen in Claude (lokal erzeugt, nichts wird gesendet). names: {exId: Name}, mus: {id: Name} */
+  function toText(r, names, mus, today) {
+    const L = ['Satzwerk-Auswertung vom ' + today, 'Trainings: ' + r.sessions + ', aktive Wochen (von 12): ' + r.activeWeeks + (r.enough ? '' : ' – noch zu wenig Daten für sichere Trends'), ''];
+    L.push('Sätze pro Woche je Muskel (Ø, Streuung, Sicherheit):');
+    Object.keys(r.muscles).sort((a, b) => r.muscles[b].mean - r.muscles[a].mean).forEach(m => { const x = r.muscles[m]; L.push('- ' + ((mus && mus[m]) || m) + ': ' + x.mean + ' (±' + x.sd + '), ' + x.activeWeeks + ' Wochen, Sicherheit ' + x.confLabel); });
+    L.push('', 'Übungen mit Trend (Veränderung der besten Satzleistung je Woche):');
+    const ids = Object.keys(r.exercises).filter(i => r.exercises[i].status !== 'zuwenig').sort((a, b) => r.exercises[b].conf - r.exercises[a].conf).slice(0, 25);
+    ids.forEach(i => { const x = r.exercises[i]; L.push('- ' + ((names && names[i]) || i) + ': ' + x.status + ', ' + x.ratePct + ' %/Woche, ' + x.n + ' Einheiten, Sicherheit ' + x.confLabel + (x.causes && x.causes.length ? ', mögliche Gründe: ' + x.causes.join('; ') : '')); });
+    if (!ids.length) L.push('- noch keine ausreichenden Verläufe');
+    L.push('', 'Bitte bewerte vorsichtig: Ziel Muskelaufbau, keine medizinischen Aussagen, bei geringer Sicherheit nur Hinweise, keine Pläne ändern ohne Rückfrage.');
+    return L.join('\n');
+  }
+  const api = { toText, build, exerciseTrend, MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MODEL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
