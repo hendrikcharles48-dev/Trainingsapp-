@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.24.0';
+  const VERSION = '1.25.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -465,8 +465,22 @@
       ${chartCard('sleep', 'Schlaf', h, { key: 'sleep', type: 'bar', unit: 'h', fmtv: v => hm(v * 3600) + ' h', avg: avg('sleep'), aside: avg('sleep') != null ? 'Ø ' + hm(avg('sleep') * 3600) + ' h' : '' })}
       ${chartCard('kg', 'Körpergewicht', h, { key: 'kg', type: 'line', unit: 'kg', fmtv: v => fmt(v, 1) + ' kg', avg: avg('kg'), aside: avg('kg') != null ? 'Ø ' + fmt(avg('kg'), 1) + ' kg' : '' })}
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
+      ${trendCard(d)}
       ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
+  }
+  /* 1.25: Langzeittrend – letzte 28 Tage gegen die 28 davor (nur Anzeige, mit Mindestdaten, keine Diagnose) */
+  function trendCard(d) {
+    const hs = d.history || []; const a = hs.slice(-28), b = hs.slice(-56, -28);
+    const mean = (arr, k) => { const v = arr.map(x => x[k]).filter(x => x != null); return v.length >= 14 ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const rows = [['hrv', 'HRV', 'ms', 0, 1], ['rhr', 'Ruhepuls', 'bpm', 1, -1], ['sleep', 'Schlaf', 'h', 1, 1], ['rec', 'Erholung', '%', 0, 1]].map(([k, n, u, dg, good]) => {
+      const x = mean(a, k), y = mean(b, k); if (x == null || y == null) return '';
+      const df = x - y, rel = y ? df / y * 100 : 0, small = Math.abs(rel) < 3;
+      const word = small ? 'gleich geblieben' : (df > 0 ? 'höher' : 'niedriger') + ' (' + (df > 0 ? '+' : '') + fmt(rel, 1) + ' %)';
+      return `<div class="row" style="justify-content:space-between;padding:6px 0"><span>${n}</span><span class="muted">Ø ${fmt(x, dg)} ${u} · ${word}</span></div>`;
+    }).join('');
+    const body = rows || '<p class="muted small" style="margin:0">Noch zu wenig Daten – für einen Vergleich braucht es mindestens 2 × 14 Tage mit Werten.</p>';
+    return `<div class="card"><div class="ctitle"><h3>Langzeittrend</h3><span class="tiny muted">28 Tage gegen davor</span></div>${body}<div class="tiny muted" style="margin-top:6px">Nur ein Überblick, kein medizinischer Befund. Einzelne Wochen schwanken normal.</div></div>`;
   }
   function chartCard(id, title, h, o) {
     const W = 300, H = 120, n = h.length;
