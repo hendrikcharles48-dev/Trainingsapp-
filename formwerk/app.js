@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.20.0';
+  const VERSION = '1.21.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -122,7 +122,8 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    return header('Heute') + `<div class="stack">${banners()}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${suppCard()}${weightNudge(d)}${muscleCard(d)}${sleepCard(d)}${sleepPlan(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
+    return header('Heute') + `<div class="stack">${banners()}${eve ? sleepPlan(d) : ''}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${suppCard()}${weightNudge(d)}${muscleCard(d)}${sleepCard(d)}${eve ? '' : sleepPlan(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -211,25 +212,41 @@
   /* 1.20 (Nutzerwunsch 17.12.): Schlaf-Plan aus den letzten 14 Nächten – wann ins Bett (übliche Aufwachzeit − Bedarf − 15 min Einschlafen),
      wie viel im Schnitt fehlt, wie stark die Einschlafzeit schwankt. Nur Hinweise, keine medizinischen Aussagen. */
   function sleepPlan(d) {
-    const H = (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep).slice(-14); if (H.length < 5) return '';
+    // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
+    const H = (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep).slice(-14);
     const mod = (ts, loc) => { const x = new Date(ts); return loc ? x.getUTCHours() * 60 + x.getUTCMinutes() : x.getHours() * 60 + x.getMinutes(); };
     const med = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
+    const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+    const r5 = m => Math.round(m / 5) * 5; const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
+    const morning = now.getHours() < 12 ? dLocal(0) : dLocal(1); const mDay = new Date(morning + 'T12:00:00').getDay(); const work = mDay >= 1 && mDay <= 5;
     const bed = H.map(h => { const m = mod(h.sleepStart, h.sleepLocal); return m < 720 ? m + 1440 : m; });
-    const tmr = new Date(Date.now() + 864e5).getDay(); const workTmr = tmr >= 1 && tmr <= 5;
-    const wkH = H.filter(h => { const g = new Date(h.date + 'T12:00:00').getDay(); return (g >= 1 && g <= 5) === workTmr; });
-    const wake = med((wkH.length >= 3 ? wkH : H).map(h => mod(h.sleepEnd, h.sleepLocal)));
-    const need = (d.sleep && d.sleep.need) || 8 * 3600; const avg = H.reduce((t, h) => t + h.sleep, 0) / H.length * 3600;
-    const mean = bed.reduce((t, x) => t + x, 0) / bed.length; const sd = Math.sqrt(bed.reduce((t, x) => t + (x - mean) ** 2, 0) / bed.length);
-    const go = ((wake - Math.round(need / 60) - 15) % 1440 + 1440) % 1440; const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
-    const r5 = m => Math.round(m / 5) * 5; const miss = Math.round((need - avg) / 60);
+    const wkH = H.filter(h => { const g = new Date(h.date + 'T12:00:00').getDay(); return (g >= 1 && g <= 5) === work; });
+    const usualWake = H.length >= 3 ? r5(med((wkH.length >= 3 ? wkH : H).map(h => mod(h.sleepEnd, h.sleepLocal)))) : 420;
+    const usualBed = bed.length >= 3 ? r5(med(bed)) : null;
+    const need = Math.round(((d.sleep && d.sleep.need) || 8 * 3600) / 60); const avg = H.length ? H.reduce((t, h) => t + h.sleep, 0) / H.length * 60 : null;
+    const miss = avg != null ? Math.round(need - avg) : 0;
+    const set = (LS.get('sleepset', {}) || {})[morning] || {}; const mode = set.mode || 'wake'; const wake = set.wake != null ? set.wake : usualWake;
+    const FALL = 15; let main, sub, win = '';
+    if (mode === 'wake') {
+      const ideal = wake - need - FALL, latest = wake - Math.min(need, 420) - FALL;
+      main = hhmm(r5(ideal)) + (latest > ideal + 4 ? '–' + hhmm(r5(latest)) : '');
+      sub = `Einschlafen ${latest > ideal + 4 ? 'zwischen ' + hhmm(r5(ideal)) + ' (' + hm(need * 60) + ' h, dein Ziel) und spätestens ' + hhmm(r5(latest)) + ' (7 h)' : 'bis ' + hhmm(r5(ideal)) + ' (' + hm(need * 60) + ' h)'} – inkl. ${FALL} min zum Einschlafen.`;
+      const toIdeal = ((r5(ideal) - nowM) % 1440 + 1440) % 1440;
+      if (now.getHours() >= 17 || now.getHours() < 3) win = toIdeal <= 600 ? `Noch ${hm(toIdeal * 60)} h bis zum Fenster` : 'Fenster läuft';
+    } else {
+      const extra = Math.max(0, Math.min(60, miss)); const dur = need + extra; const b = usualBed != null ? usualBed : wake - need - FALL;
+      main = hhmm(b); sub = `Ausschlafen: ins Bett etwa wie sonst (${hhmm(b)}) und ohne Wecker bis etwa ${hhmm(b + FALL + dur)} schlafen (≈ ${hm(dur * 60)} h${extra ? ', holt ' + extra + ' min nach' : ''}). Viel später ins Bett verschiebt deinen Rhythmus für die nächsten Tage.`;
+    }
     const tips = [];
-    if (miss >= 20) tips.push(`Dir fehlen im Schnitt etwa ${r5(miss)} min pro Nacht (Schnitt ${hm(avg)} h, Ziel ${hm(need)} h).`);
-    else tips.push(`Im Schnitt ${hm(avg)} h – passt zu deinem Ziel von ${hm(need)} h.`);
-    if (sd >= 45) tips.push(`Deine Einschlafzeit schwankt um etwa ±${r5(sd)} min. Jeden Tag ungefähr gleich ins Bett macht es leichter.`);
-    if (mean - 1440 > 30 && miss >= 20) tips.push('Du gehst meist nach Mitternacht ins Bett – schon 20–30 min früher bringt viel.');
-    return `<div class="card"><div class="ctitle"><h3>Schlaf-Plan</h3><span class="aside">letzte ${H.length} Nächte</span></div>
-      <div class="split"><div><div class="tiny muted">Heute ins Bett bis</div><div class="bigval num">${hhmm(r5(go))}</div></div><div class="small ink2" style="text-align:right">damit du bis ${hhmm(r5(wake))} Uhr<br>${hm(need)} h schläfst</div></div>
-      ${tips.map(t => `<p class="small ink2" style="margin:10px 0 0">${esc(t)}</p>`).join('')}</div>`;
+    if (avg != null && miss >= 20) tips.push(`Dir fehlen im Schnitt etwa ${r5(miss)} min pro Nacht (Schnitt ${hm(avg * 60)} h, Ziel ${hm(need * 60)} h).`);
+    if (bed.length >= 5) { const mean = bed.reduce((t, x) => t + x, 0) / bed.length; const sd = Math.sqrt(bed.reduce((t, x) => t + (x - mean) ** 2, 0) / bed.length); if (sd >= 45) tips.push(`Deine Einschlafzeit schwankt um etwa ±${r5(sd)} min – ungefähr gleiche Zeiten machen das Einschlafen leichter.`); }
+    const dayN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][mDay];
+    return `<div class="card" id="sleepPlan"><div class="ctitle"><h3>Schlaf-Plan</h3><span class="aside">für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})</span></div>
+      <div class="ckpills" style="margin-bottom:12px"><button class="ckpill ${mode === 'wake' ? 'on' : ''}" data-a="spMode" data-v="wake" style="flex:1;min-height:44px">Aufstehen</button><button class="ckpill ${mode === 'free' ? 'on' : ''}" data-a="spMode" data-v="free" style="flex:1;min-height:44px">Ausschlafen</button></div>
+      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
+      <div><div class="tiny muted">${mode === 'wake' ? 'Einschlaf-Fenster' : 'Ins Bett gegen'}</div><div class="bigval num" style="font-size:${main.length > 6 ? 34 : 44}px">${main}</div>${win ? `<div class="small" style="color:var(--accent);margin-top:2px">${esc(win)}</div>` : ''}</div>
+      <p class="small ink2" style="margin:10px 0 0">${esc(sub)}</p>
+      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}</div>`;
   }
   /* 1.20 (Nutzerwunsch 17.12.): Supplemente – eigene Liste, täglich abhaken, Einhaltung der letzten 7 Tage. Nur lokal (formwerk_supp), nie im Worker/Repo. */
   const SUPP_PRE = [['Kreatin', '5 g'], ['Vitamin D', ''], ['Omega-3', ''], ['Magnesium', ''], ['Eiweiß-Shake', '']];
@@ -574,6 +591,8 @@
     explain: explainSheet,
     closeSheet,
     insAll() { st.insAll = !st.insAll; render(); },
+    spMode(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; S[m] = Object.assign({}, S[m], { mode: t.dataset.v }); for (const k of Object.keys(S)) if (k < dLocal(-7)) delete S[k]; LS.set('sleepset', S); render(); },
+    spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
     suppEdit() { openSheet(suppSheet()); },
     suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
       const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); render(); },
