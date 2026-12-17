@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.71.1';
+  const APP_VERSION = '3.72.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -811,6 +811,18 @@
         if (c) { take(c, 3); out.push({ id: 'add:' + m, r: projM(m) / T[m], add: { m, exId: c.id }, text: '+ ' + c.name + ' (3 Sätze)', why: D.MUSCLES[m] + (w21[m] > 0 ? ': Woche erst ≈ ' + Math.round(projM(m)) + ' von ' + T[m] + ' Sätzen, heute keine eigene Übung' : ': seit 3 Wochen kein Satz') + ' – kurze Übung am Ende' }); break; }
       }
     }
+    // 3.72 (Phase 4, Lernmodell): Übung steht seit Wochen still (Sicherheit mindestens mittel) und ihr Muskel bleibt unter dem Wochenziel → höchstens 1 Vorschlag „+1 Satz“.
+    // Nie in leichterer Woche, Wiedereinstieg, Minimum, bei Muskelkater oder rot; nur innerhalb der bestehenden Grenzen (room/cap); im Modus „Bestätigen“ nur auf Tipp, „Vollautomatisch“ wählt vor, wenn es in die übliche Zeit passt.
+    try {
+      const lm = learnModel(); const rdy = rd || {};
+      if (lm && lm.enough && out.length < 4 && !E.weekInfo(p, P()).deload && !day._re && !day._min && !(rdy.color === 'red' || rdy.sick)) {
+        const cand = slots.filter(sl => !usedSlot.has(sl.id) && sl.sets < cap(sl)).map(sl => ({ sl, ex: getEx(sl.ex[loc]), t: lm.exercises[sl.ex[loc]] }))
+          .filter(x => x.t && x.t.status === 'plateau' && x.t.conf >= 0.35 && x.ex.prim[0] && T[x.ex.prim[0]] > 0 && !(sore[M2G[x.ex.prim[0]]] >= 1) && room(x.ex, 1))
+          .filter(x => { const m = x.ex.prim[0]; return (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0) + (addM[m] || 0) < T[m]; })
+          .sort((a, b) => b.t.conf - a.t.conf)[0];
+        if (cand) { usedSlot.add(cand.sl.id); take(cand.ex, 1); out.push({ id: 'sg:' + cand.sl.id + ':+1l', slotId: cand.sl.id, delta: 1, lm: true, text: '+1 Satz ' + cand.ex.name, why: 'Stillstand seit ' + cand.t.n + ' Einheiten (Sicherheit ' + cand.t.confLabel + '), ' + D.MUSCLES[cand.ex.prim[0]] + ' unter Wochenziel' }); }
+      }
+    } catch (e) { /* Lernmodell darf das Startfenster nie stören */ }
     return out;
   }
   // Alles fürs Startfenster: Tagesanpassung → bestätigte Vorschläge → eigene Satz-Änderungen → Zeit (kürzer/länger)
@@ -1189,16 +1201,19 @@
   }
   /* 3.70: Lernmodell nur als Anzeige (ändert keine Empfehlung) */
   let _lm = null;
-  function learnCard() {
-    if (!window.MODEL) return '';
+  function learnModel() {
+    if (!window.MODEL || !P()) return null;
     const key = Store.wv + '|' + E.todayISO();
     if (!_lm || _lm.k !== key) { try { _lm = { k: key, r: window.MODEL.build(allW(), { E, getEx, bw: E.bodyweight(P()), today: E.todayISO() }) }; } catch (e) { _lm = { k: key, r: null }; } }
-    const r = _lm.r; if (!r || !st.workouts.length) return '';
+    return _lm.r;
+  }
+  function learnCard() {
+    const r = learnModel(); if (!r || !st.workouts.length) return '';
     const nm = { fortschritt: 'Steigt', plateau: 'Stillstand', rueckgang: 'Fällt', stabil: 'Stabil' };
     const rows = Object.keys(r.exercises).map(id => ({ id, t: r.exercises[id] })).filter(x => x.t.status !== 'zuwenig' && x.t.status !== 'stabil').sort((a, b) => b.t.conf - a.t.conf).slice(0, 5);
     const head = '<div class="section"><div class="head"><h3>Was Satzwerk über dich lernt</h3></div>';
     if (!r.enough) return head + '<div class="card"><div class="small muted">Noch zu wenig Daten (' + r.sessions + ' Trainings, ' + r.activeWeeks + ' Wochen). Ab 8 Trainings in 4 Wochen erscheinen hier Trends.</div></div></div>';
-    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Nur Anzeige – ändert noch keine Empfehlung. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
+    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Bei Stillstand schlägt das Startfenster höchstens +1 Satz vor. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
   }
   function progOverview() {
     const total = st.workouts.length;
