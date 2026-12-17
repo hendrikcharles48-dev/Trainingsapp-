@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.72.1';
+  const APP_VERSION = '3.73.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1200,11 +1200,33 @@
     return out;
   }
   /* 3.70: Lernmodell nur als Anzeige (ändert keine Empfehlung) */
+  /* 3.73 (Phase 6): Feedbackschleife. profile.recLog (nur anhängen, höchstens 400): je gezeigtem Startfenster-Vorschlag
+     {id, date, kind, sid, text, exId, acc, src}. Nach ≥ 2 Tagen füllt recLogFill „after.perf“ = beste Satzleistung der nächsten Einheit
+     dieser Übung gegen die letzte davor (%), nach 28 Tagen ohne Einheit „after.none“. Nur Statistik – ändert keine Regel. */
+  function recLogAdd(X, s) {
+    const p = P(); if (!p || !X || !X.sug || !X.sug.length) return; const day = X.day; const loc = s.l;
+    const log = p.recLog = Array.isArray(p.recLog) ? p.recLog : []; const d = E.todayISO();
+    for (const x of X.sug) { const sl = x.slotId && day && day.slots ? day.slots.find(q => q.id === x.slotId) : null;
+      const exId = sl ? sl.ex[loc] : x.add ? x.add.exId : null;
+      log.push({ id: uid(), date: d, kind: String(x.id).split(':')[0] + (x.lm ? ':lm' : ''), sid: x.id, text: x.text, exId: exId || null, acc: !!X.sgOn(x.id), src: 'satzwerk' }); }
+    if (log.length > 400) log.splice(0, log.length - 400);
+    Store.saveProfile();
+  }
+  function recLogFill() {
+    const p = P(); if (!p || !Array.isArray(p.recLog)) return; const today = E.todayISO(); let ch = false;
+    const age = d => Math.round((new Date(today + 'T12:00:00') - new Date(d + 'T12:00:00')) / 864e5);
+    for (const r of p.recLog) { if (r.after || !r.exId || age(r.date) < 2) continue; const ex = getEx(r.exId); if (!ex) { r.after = { none: true }; ch = true; continue; }
+      const h = histOf(r.exId); const bw = E.bodyweight(p);
+      const before = h.filter(x => x.date < r.date).pop(), next = h.find(x => x.date > r.date);
+      if (before && next) { const b = E.sessionBest(ex, before.entry, before.bw || bw), n = E.sessionBest(ex, next.entry, next.bw || bw); if (b > 0 && n > 0) { r.after = { perf: Math.round((n / b - 1) * 1000) / 10, date: next.date }; ch = true; continue; } }
+      if (age(r.date) > 28) { r.after = { none: true }; ch = true; } }
+    if (ch) Store.saveProfile();
+  }
   let _lm = null;
   function learnModel() {
     if (!window.MODEL || !P()) return null;
     const key = Store.wv + '|' + E.todayISO();
-    if (!_lm || _lm.k !== key) { try { _lm = { k: key, r: window.MODEL.build(allW(), { E, getEx, bw: E.bodyweight(P()), today: E.todayISO() }) }; } catch (e) { _lm = { k: key, r: null }; } }
+    if (!_lm || _lm.k !== key) { try { recLogFill(); const r = window.MODEL.build(allW(), { E, getEx, bw: E.bodyweight(P()), today: E.todayISO() }); r.rec = window.MODEL.recStats(P().recLog); _lm = { k: key, r }; } catch (e) { _lm = { k: key, r: null }; } }
     return _lm.r;
   }
   function learnCard() {
@@ -1213,7 +1235,7 @@
     const rows = Object.keys(r.exercises).map(id => ({ id, t: r.exercises[id] })).filter(x => x.t.status !== 'zuwenig' && x.t.status !== 'stabil').sort((a, b) => b.t.conf - a.t.conf).slice(0, 5);
     const head = '<div class="section"><div class="head"><h3>Was Satzwerk über dich lernt</h3></div>';
     if (!r.enough) return head + '<div class="card"><div class="small muted">Noch zu wenig Daten (' + r.sessions + ' Trainings, ' + r.activeWeeks + ' Wochen). Ab 8 Trainings in 4 Wochen erscheinen hier Trends.</div></div></div>';
-    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Bei Stillstand schlägt das Startfenster höchstens +1 Satz vor. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
+    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + (r.rec && r.rec.enough ? '<div class="small" style="margin-top:8px">Nach deinen Vorschlägen (' + r.rec.acc + ' von ' + r.rec.all + ' angenommen): nächste Einheit angenommen Ø ' + fmt(r.rec.yes.mean, 1) + ' %, abgelehnt Ø ' + fmt(r.rec.no.mean, 1) + ' %.</div>' : '') + '<div class="small muted" style="margin-top:8px">Bei Stillstand schlägt das Startfenster höchstens +1 Satz vor. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
   }
   function progOverview() {
     const total = st.workouts.length;
@@ -2773,7 +2795,7 @@
     rateW(t) { const w = st.summary; if (!w) return; w.rating = +t.dataset.r; Store.saveWorkout(w); renderSheet(); },
     chartPick(t) { st.chartEx = t.dataset.id; render(); },
     tfPick(t) { st.sheet[t.dataset.k] = +t.dataset.v; renderSheet(); },
-    tfGo() { const s = st.sheet; const X = startCalc(s); closeSheet();
+    tfGo() { const s = st.sheet; const X = startCalc(s); closeSheet(); try { recLogAdd(X, s); } catch (e) { }
       startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items }); },
     setDelta(t) { const s = st.sheet; s.dm = Object.assign({}, s.dm); s.dm[t.dataset.id] = (s.dm[t.dataset.id] || 0) + +t.dataset.d; renderSheet(); },
     sgTog(t) { const s = st.sheet; const id = t.dataset.id; const cur = startCalc(s).sgOn(id); s.sg = Object.assign({}, s.sg, { [id]: !cur }); renderSheet(); },
