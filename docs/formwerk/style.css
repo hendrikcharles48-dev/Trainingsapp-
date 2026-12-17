@@ -33,8 +33,10 @@ input, select { font: inherit; font-size: 16px; }
 #tabs { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) - 16px)); z-index: 5; display: flex; gap: 2px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 26px; }
 #tabs button { width: 84px; height: 54px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
 #tabs button svg { width: 22px; height: 22px; }
+#tabs button { position: relative; }
+#tabs .tdot { position: absolute; top: 8px; right: 24px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 #tabs button[aria-current="page"] { background: var(--navy); color: var(--accent); }
-@media (max-width: 380px) { #tabs button { width: 76px; } }
+@media (max-width: 380px) { #tabs button { width: 74px; } }
 
 /* Typo */
 .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }

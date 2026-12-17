@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.21.0';
+  const VERSION = '1.22.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -37,6 +37,7 @@
   const I = {
     today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" stroke-width="3"/></svg>',
     hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
@@ -78,13 +79,14 @@
     renderTabs();
     const v = $('#view');
     if (!st.cfg) v.innerHTML = setupView();
-    else v.innerHTML = st.tab === 'verlauf' ? histView() : st.tab === 'mehr' ? moreView() : todayView();
+    else v.innerHTML = st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView();
     requestAnimationFrame(animateRing);
   }
   function renderTabs() {
-    const tabs = [['heute', 'Heute', I.today], ['verlauf', 'Verlauf', I.hist], ['mehr', 'Mehr', I.more]];
+    const tabs = [['heute', 'Heute', I.today], ['verlauf', 'Verlauf', I.hist], ['schlaf', 'Schlaf', I.moon], ['mehr', 'Mehr', I.more]];
+    const sp = (() => { const S = suppData(); const t = (S.log[dLocal()] || []); return S.list.length && S.list.some(x => !t.includes(x.id)); })();
     $('#tabs').hidden = !st.cfg;
-    $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button data-a="tab" data-k="${k}" ${st.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${l}</span></button>`).join('');
+    $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button data-a="tab" data-k="${k}" ${st.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${l}</span>${k === 'schlaf' && sp ? '<i class="tdot"></i>' : ''}</button>`).join('');
   }
   function renderHead() { const b = $('#refreshBtn'); if (b) b.classList.toggle('busy', st.loading); }
 
@@ -123,7 +125,7 @@
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
     const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
-    return header('Heute') + `<div class="stack">${banners()}${eve ? sleepPlan(d) : ''}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${suppCard()}${weightNudge(d)}${muscleCard(d)}${sleepCard(d)}${eve ? '' : sleepPlan(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    return header('Heute') + `<div class="stack">${banners()}${eve ? sleepLine(d) : ''}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${weightNudge(d)}${muscleCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -211,6 +213,18 @@
   function sleepTime(ts, local) { return ts ? new Date(ts).toLocaleTimeString('de-DE', Object.assign({ hour: '2-digit', minute: '2-digit' }, local ? { timeZone: 'UTC' } : {})) : null; }
   /* 1.20 (Nutzerwunsch 17.12.): Schlaf-Plan aus den letzten 14 Nächten – wann ins Bett (übliche Aufwachzeit − Bedarf − 15 min Einschlafen),
      wie viel im Schnitt fehlt, wie stark die Einschlafzeit schwankt. Nur Hinweise, keine medizinischen Aussagen. */
+  // 1.22 (Nutzerwunsch 17.12.: übersichtlicher): eigener Reiter „Schlaf“ – Schlaf-Plan, letzte Nacht, Supplemente; auf Heute abends nur eine Zeile
+  function sleepView() {
+    const d = st.data;
+    if (!d) return header('Schlaf') + banners() + '<div class="card"><p class="ink2" style="margin:0">Noch keine Daten.</p></div>';
+    return header('Schlaf') + `<div class="stack">${banners()}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
+  }
+  function sleepLine(d) {
+    const h = document.createElement('div'); h.innerHTML = sleepPlan(d);
+    const v = h.querySelector('.bigval'); if (!v) return '';
+    const lbl = h.querySelector('.bigval').previousElementSibling; const w = h.querySelector('.bigval + .small');
+    return `<button class="card" data-a="tab" data-k="schlaf" style="display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;min-height:56px"><div><div class="tiny muted">${lbl ? lbl.textContent : 'Schlaf'}</div><b class="num" style="font-size:22px">${v.textContent}</b>${w ? `<div class="tiny" style="color:var(--accent)">${w.textContent}</div>` : ''}</div><span class="muted" style="font-size:22px">›</span></button>`;
+  }
   function sleepPlan(d) {
     // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
     const H = (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep).slice(-14);
