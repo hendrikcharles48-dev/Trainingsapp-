@@ -83,9 +83,18 @@
     const ids = Object.keys(r.exercises).filter(i => r.exercises[i].status !== 'zuwenig').sort((a, b) => r.exercises[b].conf - r.exercises[a].conf).slice(0, 25);
     ids.forEach(i => { const x = r.exercises[i]; L.push('- ' + ((names && names[i]) || i) + ': ' + x.status + ', ' + x.ratePct + ' %/Woche, ' + x.n + ' Einheiten, Sicherheit ' + x.confLabel + (x.causes && x.causes.length ? ', mögliche Gründe: ' + x.causes.join('; ') : '')); });
     if (!ids.length) L.push('- noch keine ausreichenden Verläufe');
+    if (r.rec && r.rec.all) { const q = r.rec; L.push('', 'Vorschläge im Startfenster: ' + q.acc + ' von ' + q.all + ' angenommen' + (q.enough ? '; beste Satzleistung beim nächsten Mal: angenommen Ø ' + q.yes.mean + ' %, abgelehnt Ø ' + q.no.mean + ' %' : ' (noch zu wenig Verlauf für einen Vergleich)')); }
     L.push('', 'Bitte bewerte vorsichtig: Ziel Muskelaufbau, keine medizinischen Aussagen, bei geringer Sicherheit nur Hinweise, keine Pläne ändern ohne Rückfrage.');
     return L.join('\n');
   }
-  const api = { toText, build, exerciseTrend, MIN };
+  /* 3.73 (Phase 6): Feedbackschleife – wie ging es nach angenommenen bzw. abgelehnten Vorschlägen weiter? log: profile.recLog */
+  function recStats(log) {
+    const done = (log || []).filter(x => x && x.after && typeof x.after.perf === 'number');
+    const grp = a => { const v = done.filter(x => !!x.acc === a).map(x => x.after.perf); return { n: v.length, mean: v.length ? Math.round(v.reduce((p, q) => p + q, 0) / v.length * 10) / 10 : null }; };
+    const all = (log || []).length, acc = (log || []).filter(x => x && x.acc).length;
+    const yes = grp(true), no = grp(false);
+    return { all, acc, rated: done.length, yes, no, enough: yes.n >= 3 && no.n >= 3 };
+  }
+  const api = { recStats, toText, build, exerciseTrend, MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MODEL = api;
 })(typeof window !== 'undefined' ? window : globalThis);
