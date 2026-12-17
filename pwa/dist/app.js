@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.64.0';
+  const APP_VERSION = '3.65.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -541,6 +541,8 @@
     toast('Mini abgehakt', 6000, { a: 'miniUndo', l: 'Rückgängig' });
   }
   /* Morgen-Mitteilung (Worker 2.17): die App meldet, ab wann die nächste Mini fällig ist; der Worker schickt um 8 Uhr, wenn sie dann noch offen ist */
+  // 3.65: Studio-Erinnerung (Worker 2.20) – Standard an, sobald Mitteilungen eingerichtet sind; sonst nur auf Wunsch
+  const gymOn = () => { const se = settings(); return se.gymRemind != null ? !!se.gymRemind : !!(se.live || se.miniRemind || se.rideRemind); };
   let miniSig = '';
   function miniSync(force) {
     try {
@@ -549,7 +551,8 @@
       const m = on ? E.miniPlan(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), plan: plan(), ready: FW.readyData ? FW.readyData() : null, hist: histOf }) : null;
       const due = !m ? '' : m.due ? E.todayISO() : m.done ? m.next : (m.next > E.todayISO() ? m.next : E.todayISO(new Date(Date.now() + 864e5)));
       const names = m && m.items.length ? m.items.map(i => i.m === 'chest' ? 'Brust' : i.m === 'sdelt' ? 'Seitheben' : 'Bizeps').join(' + ') : 'Brust + Bizeps + Seitheben';
-      const body = { on, remind, ride: !!settings().rideRemind, due, time: settings().miniTime || '07:00', title: 'Mini-Einheit heute', body: names + ' · ' + (m && m.minutes ? 'ca. ' + m.minutes : '5–7') + ' Min, zusätzlich zum Studio' };
+      let gymName = ''; try { const di = nextDayIdx(); gymName = (plan().days[di] || {}).name || ''; } catch (e) { }
+      const body = { on, remind, ride: !!settings().rideRemind, gym: gymOn(), gymGoal: E.freqOf(P()) || 0, gymName, due, time: settings().miniTime || '07:00', title: 'Mini-Einheit heute', body: names + ' · ' + (m && m.minutes ? 'ca. ' + m.minutes : '5–7') + ' Min, zusätzlich zum Studio' };
       const sig = JSON.stringify(body); if (!force && sig === miniSig) return; miniSig = sig; FW.miniSync(body);
     } catch (e) { }
   }
@@ -2454,7 +2457,7 @@
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort beim Trainer (' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 8 Sätze (Schwerpunkte 10) – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
         <div class="card flat stack" style="gap:8px"><b>Mini-Einheit</b><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Zusätzlich jeden 2. Tag</div><div class="small muted">Liegestütze + Curls zu Hause, ca. 5–7 Min, 2 Wdh. Reserve. Zählt zum Wochenvolumen, der Plan bleibt.</div></div><input type="checkbox" data-a="miniToggle" ${(se.mini || {}).on ? 'checked' : ''} style="width:22px;height:22px"></label></div>${(se.mini || {}).on ? `<div class="tiny muted">Die Sätze legt Satzwerk fest (2–3 je Muskel, nach Wochenziel und Erholung).</div>${FW.configured() ? '<div class="tiny muted">Erinnerung: Einstellungen → Signale → Tages-Erinnerung.</div>' : ''}` : ''}</div>
         ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
-        ${FW.configured() ? `<div class="card flat stack" style="gap:8px"><b>Tages-Erinnerung</b><div class="tiny muted">Höchstens eine kurze Mitteilung am Tag – nur wenn etwas dran ist.</div><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mini-Einheit</div><div class="small muted">${(se.mini || {}).on ? 'Wenn Mini fällig ist' : 'Mini ist aus (Einstellungen → Training)'}</div></div><input type="checkbox" data-a="remindSet" data-k="miniRemind" ${se.miniRemind ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Rolle</div><div class="small muted">Wenn sie dran ist – nicht an Studio-Tagen</div></div><input type="checkbox" data-a="remindSet" data-k="rideRemind" ${se.rideRemind ? 'checked' : ''} style="width:22px;height:22px"></label></div><div class="row" style="align-items:center;gap:10px"><div class="grow small">Uhrzeit</div><div class="mini" style="max-width:170px;flex:0 0 150px"><button data-a="miniTime" data-d="-1" aria-label="Früher">−</button><b class="num">${esc(se.miniTime || '07:00')}</b><button data-a="miniTime" data-d="1" aria-label="Später">+</button></div></div></div>` : ''}
+        ${FW.configured() ? `<div class="card flat stack" style="gap:8px"><b>Tages-Erinnerung</b><div class="tiny muted">Höchstens eine kurze Mitteilung am Tag – nur wenn etwas dran ist.</div><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mini-Einheit</div><div class="small muted">${(se.mini || {}).on ? 'Wenn Mini fällig ist' : 'Mini ist aus (Einstellungen → Training)'}</div></div><input type="checkbox" data-a="remindSet" data-k="miniRemind" ${se.miniRemind ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Studio</div><div class="small muted">Wenn Einheiten der Woche fehlen und die Zeit knapp wird</div></div><input type="checkbox" data-a="remindSet" data-k="gymRemind" ${gymOn() ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Rolle</div><div class="small muted">Wenn sie dran ist – nicht an Studio-Tagen</div></div><input type="checkbox" data-a="remindSet" data-k="rideRemind" ${se.rideRemind ? 'checked' : ''} style="width:22px;height:22px"></label></div><div class="row" style="align-items:center;gap:10px"><div class="grow small">Uhrzeit</div><div class="mini" style="max-width:170px;flex:0 0 150px"><button data-a="miniTime" data-d="-1" aria-label="Früher">−</button><b class="num">${esc(se.miniTime || '07:00')}</b><button data-a="miniTime" data-d="1" aria-label="Später">+</button></div></div></div>` : ''}
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>
         ${head('Baseball-Tage')}${FW.plan() ? `<div class="card flat small">Kommen aus Formwerk (Mehr → Feste Baseball-Zeiten): <b>${sportDaysEff().length ? sportDaysEff().map(k => DAYS[k]).join(', ') : 'keine festen Tage'}</b>. Einmal-Termine und Absagen trägst du in Formwerk auf „Heute“ ein.</div>` : `<div class="seg">${DAYS.map((d, k) => `<button data-a="sportDay" data-k="${k}" aria-pressed="${(P().sportDays || []).includes(k)}">${d}</button>`).join('')}</div>`}
         <div class="tiny muted" style="margin-top:-6px">An diesen Tagen und am Tag davor warnt die App vor schweren Bein- und Überkopfübungen.</div>
@@ -2809,6 +2812,8 @@
     addToPlanAsk(t) { openSheet({ type: 'addToPlan', id: t.dataset.id }); },
     addToPlanDo(t) { addToPlan(+t.dataset.d, t.dataset.id); },
     gapAdd(t) { try { Backup.snapshot('vor-luecke'); } catch (e) { } addToPlan(+t.dataset.d, t.dataset.id, +t.dataset.s || 3); },
+    gapAll() { const loc = st.homeLoc || curLoc(); const g = E.planGaps(plan(), P(), loc, 3).filter(x => x.have < x.target * 0.4); if (!g.length) return; try { Backup.snapshot('vor-luecke'); } catch (e) { } g.forEach(x => addToPlan(x.day, x.exId, x.sets)); toast(g.length + (g.length === 1 ? ' Übung' : ' Übungen') + ' zum Plan hinzugefügt'); },
+    gapShow() { st.tab = 'plan'; render(); },
     gapHide(t) { P().gapNo = Object.assign({}, P().gapNo, { [t.dataset.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) }); Store.saveProfile(); render(); toast('Vorschlag für 14 Tage ausgeblendet'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
@@ -2882,7 +2887,7 @@
     delCustom(t) { P().custom = (P().custom || []).filter(x => x.id !== t.dataset.id); Store.saveProfile(); closeSheet(); render(); },
     setFont(t) { P().settings = Object.assign(settings(), { font: t.dataset.k }); Store.saveProfile(); render(); },
     async liveToggle(t) {
-      if (!t.checked) { P().settings = Object.assign(settings(), { live: false }); Store.saveProfile(); if (!settings().miniRemind && !settings().rideRemind) FW.liveDisable(); toast('Mitteilung aus'); return; }
+      if (!t.checked) { P().settings = Object.assign(settings(), { live: false }); Store.saveProfile(); if (!settings().miniRemind && !settings().rideRemind && !gymOn()) FW.liveDisable(); toast('Mitteilung aus'); return; }
       toast('Erlaubnis wird angefragt …', 4000);
       const r = await FW.liveEnable();
       if (r.ok) { P().settings = Object.assign(settings(), { live: true }); Store.saveProfile(); toast('Mitteilung im Training ist an', 4000); }
@@ -2909,8 +2914,8 @@
     miniTime(t) { const [h, m] = (settings().miniTime || '07:00').split(':').map(Number); let x = h * 60 + m + (+t.dataset.d) * 30; x = Math.max(5 * 60, Math.min(12 * 60, x)); P().settings = Object.assign(settings(), { miniTime: String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0') }); Store.saveProfile(); miniSync(true); renderSheet(); },
     miniSets(t) { const v = +t.dataset.v; P().settings = Object.assign(settings(), { mini: Object.assign({}, settings().mini, { sets: v }) }); Store.saveProfile(); renderSheet(); render(); },
     async remindSet(t) {
-      const k = t.dataset.k === 'rideRemind' ? 'rideRemind' : 'miniRemind';
-      if (!t.checked) { P().settings = Object.assign(settings(), { [k]: false }); Store.saveProfile(); miniSync(true); if (!settings().live && !settings().miniRemind && !settings().rideRemind) FW.liveDisable(); toast('Erinnerung aus'); renderSheet(); return; }
+      const k = t.dataset.k === 'rideRemind' ? 'rideRemind' : t.dataset.k === 'gymRemind' ? 'gymRemind' : 'miniRemind';
+      if (!t.checked) { P().settings = Object.assign(settings(), { [k]: false }); Store.saveProfile(); miniSync(true); if (!settings().live && !settings().miniRemind && !settings().rideRemind && !gymOn()) FW.liveDisable(); toast('Erinnerung aus'); renderSheet(); return; }
       toast('Erlaubnis wird angefragt …', 4000);
       const r = await FW.liveEnable();
       if (r.ok) { P().settings = Object.assign(settings(), { [k]: true }); Store.saveProfile(); miniSync(true); toast('Die Erinnerung kommt zur gewählten Uhrzeit, wenn etwas dran ist', 5000); renderSheet(); }
@@ -3133,10 +3138,17 @@
       ${locSeg()}<button class="btn primary big" data-a="planNewAt" data-l="${l}">${I.plus} Neuer Plan</button>${old ? `<button class="btn" data-a="planSplit" data-id="${old.id}">„${esc(old.name || old.splitName)}“ aufteilen</button>` : ''}</div>`;
   }
   const locSeg = (cls) => locs().length > 1 ? `<div class="seg ${cls || 'onlight'}">${['home', 'gym'].map(l => `<button data-a="homeLoc" data-l="${l}" aria-pressed="${curLoc() === l}">${LOCN[l]}</button>`).join('')}</div>` : '';
+  // 3.65: auf Heute die gravierenden Plan-Lücken (Muskel unter 40 % des Wochenziels) mit einem Tipp für alle – die Karte im Plan-Reiter zeigt alle unter 60 %
+  function gapHome() {
+    if (st.active || !plan()) return ''; const loc = st.homeLoc || curLoc(); if (locDormant(loc)) return '';
+    let g = []; try { g = E.planGaps(plan(), P(), loc, 3).filter(x => x.have < x.target * 0.4); } catch (e) { g = []; } if (!g.length) return '';
+    return `<div class="card stack" style="gap:10px"><b>Dein Plan hat Lücken</b><div class="small muted">${g.map(x => esc(x.name) + ' ' + fmt(x.have) + ' von ' + x.target + ' Sätzen').join(' · ')} pro Woche. Vorschlag: ${g.map(x => esc(x.exName)).join(', ')}.</div><div class="row" style="gap:8px"><button class="btn sm grow" data-a="gapAll">Alle hinzufügen</button><button class="btn ghost sm" data-a="gapShow">Ansehen</button></div></div>`;
+  }
   function homeCards() {
     const p = P(); let out = volLastCard() + splitCard();
     const g = (p.answers || {}).goal;
     if (!(p.seen || {}).recomp && ['muscle', 'fit', 'health'].includes(g)) out += `<div class="card stack" style="gap:10px"><b>Neues Ziel: Fett weg & Muskeln aufbauen</b><div class="small muted">Für die Zeit, in der du Körperfett verlierst: gleiche Übungen, etwas weniger Zusatzvolumen, Fokus darauf, die Kraft zu halten. Dein Plan bleibt, wie er ist.</div><div class="row"><button class="btn primary grow" data-a="recompYes">Umstellen</button><button class="btn grow" data-a="recompNo">Nein danke</button></div></div>`;
+    out += gapHome();
     out += sportHint();
     if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Deload-Woche empfohlen</b><div class="small muted">${(() => { const fs = FW.signals(); const r = fs && fs.deload ? fs.deload.reasons : []; return (st.dlWhy ? esc(st.dlWhy) + ' ' : r.length ? 'Formwerk: ' + esc(r.join(' · ')) + '. ' : 'Bei mehreren Grundübungen ist deine Leistung zweimal hintereinander gesunken. ') + 'Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich meist stärker zurück.'; })()}</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
     const since = p.lastExport || ''; const nNew = st.workouts.filter(w => w.date > since).length;
