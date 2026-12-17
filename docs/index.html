@@ -1,5 +1,5 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#090B0F"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#050913"><link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Satzwerk">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Satzwerk Training</title>
 <meta name="theme-color" content="#090B0F">
@@ -843,6 +843,154 @@ h2.lg{font-size:26px;font-weight:900;letter-spacing:-.03em;line-height:1.08;marg
 .btn.nowrap{white-space:nowrap;flex:0 0 auto}
 
 /* 3.59: Heller Modus (Einstellungen → Anzeige; Standard dunkel) */
+/* ===== Design 4.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage – tiefes Navy, elektrisches Blau, Cyan-Verläufe, 3D-Figur) ===== */
+:root{
+  --bg:#050913; --surface:#0B1322; --surface2:#121C30; --sunk:#08101D; --line:rgba(90,130,210,.16); --glass:rgba(8,13,25,.86);
+  --ink:#EEF3FB; --ink2:#C3CDDF; --muted:#8693AC; --tabmute:#6D7A93;
+  --accent:#2F7BFF; --accent2:#22C3F3; --accent-ink:#FFFFFF; --accent-soft:rgba(47,123,255,.15);
+  --navy:#0E1A33; --navy2:#152747; --highlight:#4FC3FF; --on-light:#FFFFFF;
+  --green:#34DFA0; --amber:#FFB547; --violet:#9B6BFF; --ringbg:rgba(80,120,200,.16);
+  --cardbg:linear-gradient(180deg,rgba(20,32,58,.78),rgba(10,17,32,.82));
+  --btnbg:linear-gradient(180deg,#3389FF,#1D62F2);
+  --r-main:#2F7BFF; --r-sec:#4FC3FF; --r-iso:#5A86D6; --r-skill:#22C3F3; --r-core:#8693AC; --r-cond:#5C6A80;
+  --r:20px;
+}
+html{background:var(--bg)}
+body{background:radial-gradient(120% 60% at 50% -10%,#0D1B38 0%,rgba(5,9,19,0) 60%) no-repeat,var(--bg);background-attachment:fixed}
+#app{position:relative;background:transparent}
+#app.navtop{z-index:2;background:var(--bg);box-shadow:-18px 0 40px rgba(0,0,0,.45);min-height:100lvh}
+.navghost{position:fixed;inset:0;overflow:hidden;pointer-events:none;background:var(--bg)}
+.navghost>div{max-width:620px;margin:0 auto;padding-inline:16px}
+.navghost.shadowed{box-shadow:-18px 0 40px rgba(0,0,0,.45)}
+.scrim.leaving,.overlay.leaving{pointer-events:none;position:fixed;inset:0}
+.overlay.leaving{z-index:41}
+h1{font-size:30px;font-weight:800;letter-spacing:-.03em}
+.topbar h1{font-size:30px}
+.eyebrow{letter-spacing:.06em}
+/* Karten */
+.card{background:var(--cardbg);border:1px solid var(--line);border-radius:var(--r);box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+.card.navy,.nextcard,.card.lime,.card.lav{background:linear-gradient(180deg,rgba(24,40,74,.9),rgba(12,22,42,.9));border:1px solid rgba(80,130,230,.22)}
+.ctitle{font-size:15px;font-weight:700;color:var(--ink)}
+/* Knöpfe */
+.btn{border-radius:14px;background:var(--surface2);border:1px solid var(--line)}
+.btn.primary,.btn.dark,.btn.lav{background:var(--btnbg);color:#fff;border:0;box-shadow:0 8px 22px rgba(29,98,242,.32)}
+.btn.ghost{background:transparent;border:0;color:var(--accent)}
+.btn.primary.big{min-height:52px;border-radius:15px;font-size:16px}
+.iconbtn{background:var(--surface2);border:1px solid var(--line)}
+.iconbtn.sm{width:38px;height:38px}.iconbtn.sm svg{width:19px;height:19px}
+button,.li,.card[data-a],.lrow{transition:transform .18s cubic-bezier(.32,.72,0,1),opacity .18s}
+.btn:active,.iconbtn:active,.chip:active,button.card:active,.li:active,.lrow:active,.seg button:active{transform:scale(.97);opacity:.88}
+/* Segmente und Chips */
+.seg{background:rgba(14,24,44,.9);border:1px solid var(--line);border-radius:14px;padding:4px}
+.seg button{border-radius:10px;color:var(--muted);transition:background-color .25s,color .25s}
+.seg button[aria-pressed="true"]{background:linear-gradient(180deg,#2E7DFF,#1D5FE8);color:#fff}
+.chip{background:var(--surface2);border:1px solid var(--line);color:var(--ink2)}
+.chip.on,.chip.set{background:var(--accent);border-color:var(--accent);color:#fff}
+.toptabs button[aria-pressed="true"]{color:#fff;background:var(--accent)}
+.search{background:var(--surface);border:1px solid var(--line);border-radius:14px}
+/* Tab-Leiste wie iOS: ganze Breite, Glas, Symbol + Text */
+.tabs{left:0;right:0;transform:none;bottom:0;border-radius:0;border:0;border-top:1px solid var(--line);background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs nav{max-width:620px;margin:0 auto;gap:0;padding:6px 8px 4px;justify-content:space-around}
+.tabs button{flex:1;width:auto;height:50px;border-radius:12px;color:var(--tabmute);background:transparent;gap:3px}
+.tabs button[aria-current="page"]{background:transparent;color:var(--accent)}
+.tabs button[aria-current="page"] svg{filter:drop-shadow(0 0 8px rgba(47,123,255,.55))}
+.tabs button:active svg{transform:scale(.82)}.tabs button svg{transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.tabs button span{font-size:10.5px;font-weight:600}
+#app{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px)}
+/* Kopf: Marke + Begrüßung mit Ring */
+.homebar.compact{background:transparent}
+.scrolled .homebar,.scrolled .topbar{background:rgba(5,9,19,.86);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);box-shadow:0 1px 0 var(--line)}
+.topbar,.homebar{background:transparent}
+.brand{display:flex;align-items:center;gap:9px;width:100%}
+.brand .logo svg{width:28px;height:19px;fill:var(--accent);filter:drop-shadow(0 0 6px rgba(47,123,255,.5))}
+.brand>b{font-size:19px;font-weight:800;letter-spacing:-.02em}
+.brand .iconbtn{margin-left:4px}
+.hello{display:flex;align-items:center;gap:14px;padding:6px 2px 14px}
+.hello h1{font-size:27px;line-height:1.15;font-weight:800}
+.hello p{margin:8px 0 4px;color:var(--ink2);font-size:14px;font-weight:500}
+.ring4{position:relative;flex:none}
+.ring4 svg{width:100%;height:100%;display:block;overflow:visible}
+.ring4 .arc{filter:drop-shadow(0 0 6px rgba(47,150,255,.55));transition:stroke-dashoffset 1s cubic-bezier(.32,.72,0,1)}
+.ring4 .rin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ring4 .rin b{font-size:36px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.ring4 .rin span{font-size:10.5px;color:var(--ink2);margin-top:3px;font-weight:600}
+.ring4 .rin i{font-style:normal;font-size:10px;color:var(--green);margin-top:2px;font-weight:700}
+/* Wochenfortschritt */
+.wkprog{display:flex;align-items:baseline;gap:8px}
+.wkprog>b{font-size:24px;font-weight:800}.wkprog>b span{font-size:16px;color:var(--ink2);font-weight:700}
+.wkprog .pc{font-size:14px;color:var(--ink2)}
+.segs{display:flex;gap:5px;height:6px}
+.segs i{flex:1;border-radius:3px;background:var(--ringbg)}
+.segs i.on{background:linear-gradient(90deg,#2A6BFF,#2FA6FF);box-shadow:0 0 8px rgba(47,123,255,.5)}
+/* Muskelstatus */
+.dot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}
+.dot.on{background:#2F7BFF;box-shadow:0 0 6px rgba(47,123,255,.8)}.dot.mid{background:#33C8F0}.dot.low{background:#9B6BFF}
+.mcard{display:flex;flex-direction:column;gap:6px;width:100%;text-align:left;color:var(--ink)}
+.mcard .chev svg{width:16px;height:16px;color:var(--muted)}
+.mrow{display:flex;align-items:center;gap:14px}
+.mfig{width:110px;height:150px;flex:none;display:grid;place-items:center;overflow:hidden}
+.bfig{height:100%;width:auto;display:block;-webkit-user-drag:none;user-select:none;filter:drop-shadow(0 0 10px rgba(40,110,255,.18))}
+.mfig .bfig{height:150px}
+.mlist{flex:1;display:flex;flex-direction:column;gap:12px}
+.mlist>div{display:flex;align-items:center;gap:10px;font-size:14px}
+.mlist span{flex:1;color:var(--ink2)}.mlist b{font-weight:700}
+.mstage{display:flex;gap:12px;align-items:stretch}
+.mbig{flex:1.15;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--muted);min-width:0}
+.mbig .bfig{height:min(62vh,440px)}
+.mbig .flip{font-size:11px}
+.mtiles{flex:1;display:flex;flex-direction:column;gap:10px;justify-content:center;min-width:0}
+.mt{background:var(--cardbg);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.mt span{font-size:12.5px;color:var(--ink2)}.mt b{font-size:22px;font-weight:800}
+.mbar{height:4px;border-radius:2px;background:var(--ringbg);overflow:hidden}.mbar i{display:block;height:100%;border-radius:2px;background:#2F7BFF}
+.mbar.mid i{background:#33C8F0}.mbar.low i{background:#9B6BFF}
+.mleg{display:flex;justify-content:space-between;gap:8px;padding:0 4px}
+.mleg>div{display:flex;gap:6px;align-items:flex-start;font-size:11.5px;color:var(--ink2)}
+.mleg em{display:block;font-style:normal;color:var(--muted);font-size:10.5px}
+.mleg .dot{margin-top:3px}
+.list4{padding:4px 0}
+.lrow{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:13px 16px;color:var(--ink);text-align:left;font-size:15px}
+.lrow+.lrow{border-top:1px solid var(--line)}
+.lrow b{font-weight:600;display:block}.lrow em{display:block;font-style:normal;font-size:12.5px;color:var(--muted);font-weight:500}
+.lrow .chev svg{width:16px;height:16px;color:var(--muted)}
+.lic{width:32px;height:32px;border-radius:9px;background:var(--accent-soft);display:grid;place-items:center;color:var(--accent);flex:none}.lic svg{width:18px;height:18px}
+.vrow,.vlab{display:flex;align-items:flex-end;gap:12px}
+.vrow>span,.vlab>span{width:86px;font-size:13px;color:var(--ink2);flex:none}
+.vbars{flex:1;display:flex;gap:8px;height:70px;align-items:flex-end}
+.vbars i{flex:1;border-radius:6px 6px 2px 2px;background:rgba(47,123,255,.35);position:relative}
+.vbars i.now{background:linear-gradient(180deg,#3389FF,#1D62F2);box-shadow:0 0 10px rgba(47,123,255,.4)}
+.vbars em{position:absolute;top:-17px;left:0;right:0;text-align:center;font-style:normal;font-size:11px;color:var(--ink2)}
+.vbars.lab{height:16px}.vbars.lab i{background:none}.vbars.lab em{top:0;color:var(--muted);font-size:10px}
+.trainseg{position:sticky;top:0;z-index:6;padding:calc(env(safe-area-inset-top,0px) + 10px) 0 4px;margin-top:calc(-1 * env(safe-area-inset-top,0px));background:var(--bg)}
+.trainseg+.topbar{padding-top:10px;top:calc(env(safe-area-inset-top,0px) + 54px)}
+/* Fenster */
+.scrim{background:rgba(2,5,12,.6)}
+.sheet{background:linear-gradient(180deg,#0E1830,#08101F 40%);border-top:1px solid rgba(90,140,230,.25);border-radius:28px 28px 0 0}
+.grab{background:rgba(255,255,255,.25)}
+/* Training */
+.overlay{background:radial-gradient(120% 50% at 50% -10%,#0D1B38 0%,rgba(5,9,19,0) 60%) no-repeat,var(--bg)}
+.panel{background:rgba(10,17,32,.94);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);border:1px solid rgba(90,140,230,.22)}
+.segbar i,.segbar span{border-radius:3px}
+/* Figuren in Kacheln: Körper graphit, trainierte Muskeln elektrisch blau (wie die 3D-Figur) */
+.figtile,.thumb,.tile,.figtile.hero{background:radial-gradient(90% 90% at 50% 30%,#13254A,#0A1428)}
+.bn,.figdark .bn{fill:#2B3954;stroke:#0B1426;stroke-width:0.9}.bf,.figdark .bf{fill:#1E2A42;stroke:#0B1426;stroke-width:0.9}
+.bm,.figdark .bm{fill:#2F7BFF;stroke:#0B1A3A;stroke-width:0.7}.bmf,.figdark .bmf{fill:#1F5BD0;stroke:#0B1A3A;stroke-width:0.7}
+.bl,.figdark .bl{stroke:#0E1A30}
+.tend,.figdark .tend{fill:#3C4B68}
+.bs,.figdark .bs{fill:#151E30;stroke:#070D18}.bsf,.figdark .bsf{fill:#101828}
+.fp,.figdark .fp{fill:#6F7D96;stroke:#6F7D96}.fp2,.figdark .fp2{fill:#465169}
+.anacard{display:flex;flex-direction:column;gap:8px}
+.anabig{display:flex;align-items:baseline;gap:10px}.anabig b{font-size:30px;font-weight:800;letter-spacing:-.02em}.anabig b span{font-size:16px;color:var(--ink2)}
+.anabig em{font-style:normal;font-size:13px;font-weight:700}.anabig em.up{color:var(--green)}.anabig em.down{color:var(--amber)}
+.achart{width:100%;height:112px;display:block}.achart text{fill:var(--muted);font-size:9px;font-family:var(--body)}
+.dist{display:flex;align-items:center;gap:22px}.donut{width:96px;height:96px;flex:none;filter:drop-shadow(0 0 8px rgba(47,123,255,.35))}
+.toptabs{border:1px solid var(--line);background:rgba(14,24,44,.9);border-radius:14px;padding:4px;gap:4px}
+.toptabs button{border:0;border-radius:10px;padding:9px 2px;letter-spacing:.02em;text-transform:none;font-size:13.5px}
+.toptabs button[aria-pressed="true"]{background:linear-gradient(180deg,#2E7DFF,#1D5FE8);color:#fff;border:0}
+.kd.today{background:linear-gradient(180deg,#2E7DFF,#1D5FE8)!important;color:#fff}.kd.today b,.kd.today span{color:#fff!important}
+.tiles3>div{background:var(--cardbg);border:1px solid var(--line)}
+.ring4 .rin b{font-size:32px}
+@media (prefers-reduced-motion:reduce){button,.li,.card[data-a],.lrow,.ring4 .arc{transition:none}}
+html{overflow-x:clip}
 html[data-theme="light"]{
   color-scheme:light;
   --bg:#F2F4F8; --surface:#FFFFFF; --surface2:#E9EDF3; --sunk:#E4E9F0; --line:#D6DCE6; --glass:#FFFFFF;
@@ -864,6 +1012,11 @@ html[data-theme="light"] .reccard,html[data-theme="light"] .saveerr{color:#fff}
 html[data-theme="light"] .toast{background:var(--ink);color:#fff}
 html[data-theme="light"] .btn.white,html[data-theme="light"] .seg button[aria-pressed="true"],html[data-theme="light"] .chip.on,html[data-theme="light"] .chip.set{background:var(--ink);color:#fff;border-color:var(--ink)}
 html[data-theme="light"] .card.lime .seg,html[data-theme="light"] .card.lav .seg,html[data-theme="light"] .seg.onlight{background:var(--ov)}
+html[data-theme="light"]{--cardbg:#FFFFFF;--glass:rgba(255,255,255,.86);--ringbg:rgba(30,60,120,.12);--line:#D6DCE6;--accent:#1D62F2}
+html[data-theme="light"] body,html[data-theme="light"] .overlay{background:var(--bg)}
+html[data-theme="light"] .sheet{background:var(--bg)}html[data-theme="light"] .trainseg,html[data-theme="light"] #app.navtop,html[data-theme="light"] .navghost{background:var(--bg)}
+html[data-theme="light"] .scrolled .homebar,html[data-theme="light"] .scrolled .topbar{background:rgba(242,244,248,.86)}
+html[data-theme="light"] .panel{background:rgba(255,255,255,.94)}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
@@ -875,5 +1028,6 @@ html[data-theme="light"] .card.lime .seg,html[data-theme="light"] .card.lav .seg
 <script src="figures.js"></script>
 <script src="formwerk-link.js"></script>
 <script src="model.js"></script>
+<script src="bodyfig.js"></script>
 <script src="app.js"></script>
 <script>(function(){function f(){var d=document.documentElement,p=document.createElement('div');p.style.cssText='position:fixed;left:0;top:0;bottom:0;width:1px;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';document.body.appendChild(p);var cs=getComputedStyle(p),t=parseFloat(cs.paddingTop)||0,b=parseFloat(cs.paddingBottom)||0,r=p.getBoundingClientRect();p.style.cssText='position:fixed;top:0;height:100lvh;width:1px;visibility:hidden';var l=p.getBoundingClientRect().height;p.style.height='100svh';var sv=p.getBoundingClientRect().height;p.remove();var vv=window.visualViewport;window.__disp={sat:t,sab:b,fix:Math.round(r.height),lvh:Math.round(l),svh:Math.round(sv),vv:vv?Math.round(vv.height):0,sa:!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)};d.style.setProperty('--sat',t+'px');d.style.setProperty('--sab',b+'px')}f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,300)})})();</script><script>addEventListener('scroll',function(){document.documentElement.classList.toggle('scrolled',scrollY>4)},{passive:true});</script><script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));let had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had){had=true;return}let a=null;try{a=JSON.parse(localStorage.getItem('satzwerk.active'))}catch(e){}if(!a)location.reload()})}</script></body></html>
