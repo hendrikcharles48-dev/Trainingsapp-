@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.0.0';
+  const APP_VERSION = '4.0.1';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -616,18 +616,33 @@
   }
   // Erholung je Muskel: Formwerk (Restermüdung je Gruppe), sonst Satzwerks eigene Schätzung aus den letzten Trainings
   const REG = { Oberkörper: ['chest', 'lats', 'upperback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms'], Beine: ['quads', 'hams', 'glutes', 'calves'], Rumpf: ['abs', 'obliques', 'lowback'] };
-  const MUSLV = [['on', 'Gut erholt', '80–100 %'], ['mid', 'Leicht ermüdet', '60–79 %'], ['low', 'Stark ermüdet', '< 60 %']];
+  const MUSLV = [['on', 'Gut erholt', '75–100 %'], ['mid', 'Leicht ermüdet', '45–74 %'], ['low', 'Stark ermüdet', '< 45 %']];
+  // 4.0.1: Erholung JE MUSKEL aus den Sätzen der letzten 14 Tage (Haupt- voll, Mitbeteiligte halb, Reserve gewichtet, Abklingen je Muskel – `BodyFig.fatigue`);
+  // Formwerk liefert Gruppen (Muskelkater, Schmerz, Baseball) und gewinnt, wenn es deutlich mehr Ermüdung meldet (`BodyFig.perMuscle`).
+  // Stand wird als satzwerk.musFat {t, f} abgelegt – Formwerk liest ihn nur (gleiche Adresse), damit auch dort jeder Muskel eigene Farbe hat.
+  let musFatMemo = { k: '', f: null };
+  function musOwn() {
+    const now = Date.now(); const k = Store.wv + ':' + st.workouts.length + ':' + miniLog().length + ':' + st.ev + ':' + Math.floor(now / 6e5);
+    if (musFatMemo.k === k) return musFatMemo.f;
+    const since = now - 14 * 864e5; const ses = [];
+    const exOf = (id, sets, ts) => { const x = getEx(id); return x ? { prim: x.prim || [], sec: x.sec || [], rir: sets.map(z => z.rir) } : null; };
+    for (const w of allW()) { const ts = w.ts || Date.parse(w.date + 'T18:00:00'); if (!(ts > since)) continue; ses.push({ ts, ex: (w.exercises || []).map(e => exOf(e.exId, e.sets || [])).filter(Boolean) }); }
+    const a = st.active; if (a && Array.isArray(a.exercises)) for (const e of a.exercises) for (const z of (e.sets || [])) if (z.done) { const x = exOf(e.exId, [z]); if (x) ses.push({ ts: z.t || now, ex: [x] }); }
+    const f = BodyFig.fatigue(ses, now);
+    try { const raw = JSON.stringify({ t: now, f }); if (localStorage.getItem('satzwerk.musFat') !== raw) localStorage.setItem('satzwerk.musFat', raw); } catch (e) { /* nur Anzeige-Hilfe */ }
+    musFatMemo = { k, f }; return f;
+  }
   function musRec() {
-    const d = FW.today(); const fw = d && Array.isArray(d.muscles) && d.muscles.length ? d.muscles : null; const rec = {};
-    if (fw) { for (const m in D.MUSCLES) { const g = fw.find(x => x.k === M2G[m]); rec[m] = g ? Math.max(0, Math.min(100, Math.round(100 - (g.pct || 0)))) : 100; } }
-    else { for (const x of recovery()) for (const m of D.GROUPS[x.g] || []) rec[m] = x.pct; for (const m in D.MUSCLES) if (rec[m] == null) rec[m] = 100; }
-    const lv = {}; for (const m in rec) lv[m] = rec[m] >= 80 ? 'on' : rec[m] >= 60 ? 'mid' : 'low';
+    const d = FW.today(); const fw = d && Array.isArray(d.muscles) && d.muscles.length ? d.muscles : null;
+    const G = {}; for (const m in M2G) (G[M2G[m]] = G[M2G[m]] || []).push(m);
+    const groups = fw ? fw.map(g => ({ m: G[g.k] || [], pct: g.pct || 0, pain: g.pain || 0, sore: g.sore || 0 })) : [];
+    const { rec, lv } = BodyFig.perMuscle(musOwn(), groups, Object.keys(D.MUSCLES));
     const reg = {}; for (const k in REG) reg[k] = Math.round(REG[k].reduce((t, m) => t + rec[m], 0) / REG[k].length);
     const all = Object.values(rec); const avg = Math.round(all.reduce((a, b) => a + b, 0) / all.length);
     const r = d && d.recovery; const has = r && r.score != null && !r.building;
     return { rec, lv, reg, score: has ? r.score : avg, est: !has, fw: !!fw };
   }
-  const regLv = v => v >= 80 ? 'on' : v >= 60 ? 'mid' : 'low';
+  const regLv = v => v >= 75 ? 'on' : v >= 45 ? 'mid' : 'low';
   function muscleCard4() {
     const M = musRec();
     return `<button class="card mcard" data-a="muskel" aria-label="Muskelstatus"><div class="row between"><b class="ctitle">Muskelstatus</b><span class="chev">${I.chev}</span></div>
@@ -647,7 +662,7 @@
         <div class="mtiles">${Object.keys(REG).map(k => `<div class="mt"><span>${k}</span><b class="num">${M.reg[k]} %</b><div class="mbar ${regLv(M.reg[k])}"><i style="width:${M.reg[k]}%"></i></div></div>`).join('')}</div></div>
         <div class="mleg">${MUSLV.map(([c, n, r]) => `<div><i class="dot ${c}"></i><span>${n}<em>${r}</em></span></div>`).join('')}</div>
         <div class="card list4">${Object.keys(D.MUSCLES).filter(m => !(((P().settings || {}).skipM) || []).includes(m)).sort((a, b) => M.rec[a] - M.rec[b]).map(m => `<div class="lrow"><i class="dot ${M.lv[m]}"></i><span class="grow">${D.MUSCLES[m]}</span><b class="num">${M.rec[m]} %</b></div>`).join('')}</div>
-        <div class="tiny muted" style="text-align:center">${M.fw ? 'Erholung aus Formwerk' : 'Geschätzt aus deinen letzten Trainings'} · ${BodyFig.credit}</div>`;
+        <div class="tiny muted" style="text-align:center">${M.fw ? 'Aus deinen Sätzen je Muskel und Formwerk' : 'Geschätzt aus deinen Sätzen je Muskel'} · ${BodyFig.credit}</div>`;
     }
     return `<div class="topbar"><button class="iconbtn" data-a="navBack" aria-label="Zurück">${I.back}</button><h1>Muskelstatus</h1></div>
       <div class="stack"><div class="seg">${[['heute', 'Heute'], ['verlauf', 'Verlauf']].map(([k, n]) => `<button data-a="musSeg" data-k="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>${body}</div>`;
@@ -1625,9 +1640,9 @@
       const C = 2 * Math.PI * 52, fr = Math.max(0, Math.min(1, left / (st.rest.total || 1)));
       const nx = S ? `${esc(S.ex.name)}` : 'Training beenden';
       const nd = S ? `Satz ${Math.min(S.done.length + 1, S.planned)} von ${S.planned} · ${S.ex.kind === 'hold' || S.ex.kind === 'int' ? fmt(S.rec.sec) + ' s' : (S.rec.w ? fmt(S.rec.w) + ' kg × ' : '') + fmt(S.rec.reps) + ' Wdh.'}` : '';
-      el.innerHTML = `<div class="panel resting"><div class="restrow"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rtrack" cx="60" cy="60" r="52"/><circle id="restRing" class="rbar ${left <= 10 ? 'hot' : ''}" cx="60" cy="60" r="52" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fr)).toFixed(1)}" transform="rotate(-90 60 60)"/></svg><div class="rtxt"><b id="restT" class="${restTxt(left).length > 4 ? 'long' : ''}">${restTxt(left)}</b><small id="restOf" class="${mmss(st.rest.len ?? st.rest.total).length > 4 ? 'long' : ''}">von ${mmss(st.rest.len ?? st.rest.total)}</small></div></div>
+      el.innerHTML = `<div class="panel resting"><div class="restrow"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="rgRest" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F7BFF"/><stop offset="1" stop-color="#22C3F3"/></linearGradient></defs><circle class="rtrack" cx="60" cy="60" r="52"/><circle id="restRing" class="rbar ${left <= 10 ? 'hot' : ''}" cx="60" cy="60" r="52" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fr)).toFixed(1)}" transform="rotate(-90 60 60)"/></svg><div class="rtxt"><b id="restT" class="${restTxt(left).length > 4 ? 'long' : ''}">${restTxt(left)}</b><small id="restOf" class="${mmss(st.rest.len ?? st.rest.total).length > 4 ? 'long' : ''}">von ${mmss(st.rest.len ?? st.rest.total)}</small></div></div>
         <button class="nextup grow" data-a="toFocus"><small><span id="restLbl">${left > 0 ? 'Pause' : 'Bereit'}</span> · Dauer <span class="num" id="pElapsed">${mmss((Date.now() - a.start) / 1000)}</span> · Als Nächstes</small><b class="ell">${nx}</b><span class="ell">${nd}</span></button></div>
-        <div class="ctrl"><button data-a="restAdj" data-s="-15">−15 s</button><button class="go" data-a="restSkip">Stopp</button><button data-a="restAdj" data-s="15">+15 s</button></div></div>`;
+        <div class="ctrl"><button data-a="restAdj" data-s="-15">−15 s</button><button class="go" data-a="restSkip">Nächster Satz ${I.chev}</button><button data-a="restAdj" data-s="15">+15 s</button></div></div>`;
       return;
     }
     el.innerHTML = `<div class="panel">${S ? `<button class="pname" data-a="toFocus">${esc(S.ex.name)}</button>` : ''}<div class="cols"><div><small>Dauer</small><div class="v" id="pElapsed">${mmss((Date.now() - a.start) / 1000)}</div></div>
@@ -1824,11 +1839,12 @@
       const n = done.length + 1;
       const main = isHold ? `${fmt(rec.sec)} s${unitNote}` : (showW ? (kind === 'bw' ? (rec.w ? '+' + fmt(rec.w) + ' kg · ' : 'Körpergewicht · ') : fmt(rec.w) + ' kg · ') : '') + `${fmt(rec.reps)} Wdh.${unitNote}`;
       wupHtml = rec.warmup && rec.warmup.length && !done.length ? `<div class="wup"><span>Aufwärmen</span>${rec.warmup.map(w => `<b>${fmt(w.w)} kg × ${w.reps}</b>`).join('')}<i>zählt nicht als Satz · kurze Pause</i></div>` : '';
-      target = `<div class="target"><div class="row between"><span class="eyebrow">Satz ${n} von ${planned} · Empfehlung</span><span class="small" style="font-weight:800;opacity:.65">Reserve ${rirLabel(rec.rir, ex)}</span></div><b>${main}</b>
-        ${(() => { // Werte ohne Tastatur anpassen (große Plus/Minus-Knöpfe)
-          const cell = (f, l, v) => `<div><small>${l}</small><div class="mini"><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${fmt(v ?? 0)}</b><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
-          if (kind === 'int') return '';
-          return `<div class="qadj">${isHold ? cell('sec', 'Sekunden', nextS) : (showW ? cell('w', kind === 'bw' ? 'Zusatz kg' : 'kg', nextW) : '') + cell('reps', 'Wdh.', nextR)}</div>`; })()}
+      // 4.0.1 (Vorlage 1:1): drei Kacheln Gewicht · Wdh. · RIR, darunter Satz-Balken; −/+ wie bisher über qAdj
+      const tile = (f, l, v, u) => { const t = typeof v === 'string' ? esc(v) : fmt(v ?? 0); return `<div class="qt"><b class="num${t.length >= 5 ? ' l5' : t.length === 4 ? ' l4' : ''}">${t}${u ? `<small>${u}</small>` : ''}</b><span>${l}</span>${f ? `<div class="qtb"><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div>` : ''}</div>`; };
+      const tiles = kind === 'int' ? '' : `<div class="qadj qt3">${isHold ? tile('sec', 'Sekunden', nextS, 's') : (showW ? tile('w', kind === 'bw' ? 'Zusatz' : 'Gewicht', nextW, 'kg') : '') + tile('reps', 'Wdh.', nextR)}${kind === 'hold' ? tile('', 'Reserve', rirLabel(rec.rir, ex)) : settings().rpe ? tile('', 'RPE', fmt(Math.max(5, 10 - rec.rir), 1)) : tile('', 'RIR', rec.rir >= 5 ? '5+' : String(rec.rir ?? '–'))}</div>`;
+      target = `<div class="target"><div class="row between"><span class="eyebrow">Empfehlung</span><span class="small ell" style="font-weight:800;opacity:.75">${main}</span></div>
+        ${tiles}
+        <div class="sbar4"><i style="width:${Math.round(done.length / Math.max(1, planned) * 100)}%"></i><span class="num">Satz ${n} / ${planned}</span></div>
         ${recordLine(ex, S, nextW, nextR)}
         <div class="note">Ziel ${rrText(presc.rr, ex)}${unitNote}${prevSets[done.length] ? ' · Letztes Mal: ' + shortSet(ex, prevSets[done.length]) : ''}</div>
         ${rec.upPending ? `<button class="btn sm upbtn" data-a="upOk" data-i="${idx}">Alle Sätze oben geschafft – auf ${fmt(rec.upPending.to)} kg steigern?</button>` : ''}

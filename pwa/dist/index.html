@@ -991,6 +991,30 @@ button,.li,.card[data-a],.lrow{transition:transform .18s cubic-bezier(.32,.72,0,
 .ring4 .rin b{font-size:32px}
 @media (prefers-reduced-motion:reduce){button,.li,.card[data-a],.lrow,.ring4 .arc{transition:none}}
 html{overflow-x:clip}
+/* 4.0.1 Trainingsmodus wie Vorlage: Übungskarte mit Bild links, Kacheln kg · Wdh. · RIR, Satz-Balken */
+.stage{height:132px;background:var(--cardbg);border:1px solid var(--line)}
+.stage .fig{left:12px;right:auto;top:12px;bottom:12px;width:108px;height:auto;border-radius:18px}
+.stage .over{left:136px;right:14px;top:16px}
+.stage .over h2{font-size:21px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stage .setpill{left:136px;bottom:14px;padding:6px 10px}
+.target{background:var(--cardbg);border:1px solid var(--line)}
+.qt3{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin:10px 0 4px}
+.qt{background:rgba(47,123,255,.07);border:1px solid var(--line);border-radius:18px;padding:12px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.qt>b{font:900 32px/1 var(--display);letter-spacing:-.03em;color:var(--ink);white-space:nowrap}
+.qt>b small{display:inline;text-transform:none;opacity:1;margin:0 0 0 2px;font-size:13px;font-weight:700;color:var(--muted);letter-spacing:0}
+.qt>b.l4{font-size:26px}.qt>b.l5{font-size:22px}
+.qt>span{font-size:12px;font-weight:700;color:var(--muted)}
+.qtb{display:flex;gap:6px;margin-top:6px;width:100%}
+.qtb button{flex:1;min-width:0;height:40px;border:0;border-radius:12px;background:rgba(47,123,255,.14);color:var(--accent);font-size:24px;font-weight:600;line-height:1}
+.qtb button:active{transform:scale(.94)}
+.sbar4{position:relative;height:22px;margin:6px 0 2px;display:flex;align-items:center}
+.sbar4::before{content:"";position:absolute;left:0;right:64px;height:7px;border-radius:99px;background:var(--ringbg,rgba(255,255,255,.08))}
+.sbar4 i{position:absolute;left:0;height:7px;border-radius:99px;background:linear-gradient(90deg,#2F7BFF,#22C3F3);max-width:calc(100% - 64px)}
+.sbar4 span{margin-left:auto;font-size:12px;font-weight:800;color:var(--muted)}
+.ring .rbar{stroke:url(#rgRest)}
+.ring .rbar.hot{stroke:var(--highlight)}
+.panel.resting .ctrl button.go{flex:2}
+.panel .ctrl button svg{vertical-align:-4px}
 html[data-theme="light"]{
   color-scheme:light;
   --bg:#F2F4F8; --surface:#FFFFFF; --surface2:#E9EDF3; --sunk:#E4E9F0; --line:#D6DCE6; --glass:#FFFFFF;

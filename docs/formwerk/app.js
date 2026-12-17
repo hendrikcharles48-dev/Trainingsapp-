@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.0.0';
+  const VERSION = '2.0.1';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -147,9 +147,12 @@
   const lvOf = g => g.pain >= 2 || g.status === 'tired' ? 'low' : g.status === 'partial' || g.pain === 1 || g.sore >= 2 ? 'mid' : 'on';
   function musInfo(d) {
     const ms = d.muscles || []; const rec = {}, lv = {}; for (const g of ms) { rec[g.k] = Math.max(0, Math.min(100, Math.round(100 - (g.pct || 0)))); lv[g.k] = lvOf(g); }
-    const m = {}; for (const k in FG) for (const x of FG[k]) m[x] = lv[k] || 'on';
+    // je Muskel (2.0.1): Satzwerks Stand satzwerk.musFat (nur lesen, gleiche Adresse) fortgeschrieben + Formwerk-Gruppen (Muskelkater/Schmerz/Baseball gewinnen)
+    let own = {}; try { own = BodyFig.decay(JSON.parse(localStorage.getItem('satzwerk.musFat') || 'null')); } catch (e) { own = {}; }
+    const pm = BodyFig.perMuscle(own, ms.map(g => ({ m: FG[g.k] || [], pct: g.pct || 0, pain: g.pain || 0, sore: g.sore || 0 })));
+    const m = pm.lv;
     const reg = {}; for (const k in REG) { const a = REG[k].map(x => rec[x] == null ? 100 : rec[x]); reg[k] = Math.round(a.reduce((s, v) => s + v, 0) / a.length); }
-    const n = Math.max(1, ms.length); const share = LVS.map(([c]) => Math.round(ms.filter(g => lv[g.k] === c).length / n * 100));
+    const mk = Object.keys(m); const n = Math.max(1, mk.length); const share = LVS.map(([c]) => Math.round(mk.filter(k => m[k] === c).length / n * 100));
     return { rec, lv, m, reg, share };
   }
   const regLv = v => v >= 75 ? 'on' : v >= 45 ? 'mid' : 'low';
