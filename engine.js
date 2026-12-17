@@ -452,6 +452,49 @@
     out.sort((a, b) => ((a.m === 'abs') - (b.m === 'abs')) || (b.target - b.have) - (a.target - a.have)); // Bauch nachrangig
     return out.slice(0, max || 3);
   }
+  /* 3.66: Tag B passend zu Tag A (Nutzerwunsch 17.12.: Training soll Spaß machen, meist läuft Tag A).
+     Rechnet, was Tag A je Muskel an diesem Ort liefert, und füllt die Lücke zum Wochenziel (2 Einheiten/Woche: A + B).
+     Auswahl wie planGaps (Favoriten, im Studio Maschinen/Gewichte), andere Variante als an Tag A bevorzugt (Abwechslung),
+     je Muskel und Einheit ≤ 11 anteilige Sätze, Gesamtsätze ≈ wie Tag A (14–22). Grundübungen zuerst. Ändert nichts selbst. */
+  function complementDay(plan, profile, loc, aIdx) {
+    if (!plan || !plan.days || !plan.days[aIdx]) return null;
+    const A = plan.days[aIdx]; const T = volTargets(profile, plan); const skip = skipMuscles(profile); const eq = locEquip(profile, loc);
+    const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id));
+    const aEx = A.slots.map(sl => sl.ex && exOf(sl.ex[loc])).filter(Boolean); const aIds = new Set(aEx.map(e => e.id));
+    const aSets = A.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0);
+    const have = {}; const add = (o, e, n) => { for (const m of e.prim) o[m] = (o[m] || 0) + n; for (const m of e.sec || []) o[m] = (o[m] || 0) + n * 0.5; };
+    A.slots.forEach(sl => { const e = sl.ex && exOf(sl.ex[loc]); if (e && e.role !== 's' && e.role !== 'x') add(have, e, sl.sets); });
+    const need = {}; for (const m of Object.keys(T)) if (T[m] > 0 && !skip.has(m)) need[m] = Math.max(0, T[m] - (have[m] || 0));
+    const budget = Math.max(14, Math.min(22, aSets || 18));
+    const used = new Set(aIds); used.favN = {}; aIds.forEach(id => { used.favN[id] = 2; }); // Abwechslung: Übungen von Tag A ohne Favoriten-Vorteil
+    const ctx = { profile, loc, eqSet: eq, used, dayUsed: new Set(), ab: abilities(profile.answers || {}), seed: 'tagb' };
+    const B = {}; const picked = []; const usedPat = {}; let total = 0;
+    for (let guard = 0; guard < 12 && total < budget; guard++) {
+      const m = Object.keys(need).filter(k => need[k] >= 1.5 && (B[k] || 0) < 9).sort((a, b) => ((a === 'abs') - (b === 'abs')) || need[b] - need[a])[0];
+      if (!m) break;
+      let best = null;
+      for (const e of allExercises(profile)) {
+        if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || e.kind === 'int' || picked.some(p => p.ex.id === e.id) || !available(e, eq)) continue;
+        const r = scoreExercise(e, { id: 'tagb', p: [e.pat], r: e.role === 'c' ? 'sec' : 'iso', sets: 3 }, ctx); if (!r) continue;
+        const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable');
+        const sc = r.s + (e.role === 'c' ? (need[m] >= 5 ? 2.5 : 1) : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0)
+          - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0) - (usedPat[e.pat] || 0) * 1.5 - (e.uni && e.role === 'c' ? 1 : 0);
+        if (!best || sc > best.s) best = { ex: e, s: sc };
+      }
+      if (!best) { need[m] = 0; continue; }
+      const e = best.ex; const sets = Math.min(e.role === 'c' && need[m] >= 6 && !picked.some(p => p.ex.role === 'c') ? 4 : 3, budget - total);
+      if (sets < 2) break;
+      picked.push({ ex: e, sets }); total += sets; usedPat[e.pat] = (usedPat[e.pat] || 0) + 1;
+      add(B, e, sets); for (const k of e.prim) if (need[k] != null) need[k] = Math.max(0, need[k] - sets); for (const k of e.sec || []) if (need[k] != null) need[k] = Math.max(0, need[k] - sets * 0.5);
+    }
+    if (picked.length < 3) return null;
+    const ord = { c: 0, i: 1, k: 2 }; picked.sort((a, b) => (ord[a.ex.role] ?? 1) - (ord[b.ex.role] ?? 1) || (LOWER_M.includes(b.ex.prim[0]) - LOWER_M.includes(a.ex.prim[0])));
+    const R = goalRanges(plan.goal) || {};
+    const slots = picked.map((p, i) => { const r = p.ex.role === 'c' ? (i === 0 ? 'main' : 'sec') : p.ex.role === 'k' ? 'core' : 'iso';
+      return { id: 'sb' + i + Math.random().toString(36).slice(2, 7), p: [p.ex.pat], r, sets: p.sets, rest: defaultRest(r, plan.goal), rr: R[r] || null, ex: { [loc]: p.ex.id }, why: { [loc]: ['Tag B: ergänzt ' + (A.name || 'Tag A')] }, locked: { [loc]: true } }; });
+    const covered = Object.keys(B).filter(m => T[m] > 0 && !skip.has(m)).map(m => ({ m, a: Math.round((have[m] || 0) * 2) / 2, b: Math.round(B[m] * 2) / 2, t: T[m] }));
+    return { slots, total, covered, aSets };
+  }
   // Tin: eigene Ziele (z. B. schrittweise beim automatischen Anpassen), tol: erlaubte Abweichung bevor etwas geändert wird
   function balancePlan(plan, profile, Tin, tol, opts) {
     opts = opts || {}; let added = 0;
@@ -1211,7 +1254,14 @@
       }
       if (dayForm == null || Math.abs(dayForm) < 0.08) {
         const w = +done[0].w || 0; const first = +done[0].reps || hi;
-        out.w = w; out.reps = Math.max(1, Math.min(first, clampReps(capR(w), hi))); out.dp = true;
+        // 3.66: letzter Satz unter dem Wdh.-Bereich → restliche Sätze etwas leichter (höchstens −10 %, wie in Studien zu Back-off-Sätzen getestet), damit sie im Zielbereich bleiben
+        const lastD = done[done.length - 1]; const lw = +lastD.w || w, lr = +lastD.reps || 0;
+        if (lr && lr < lo && lw > 0 && ex.kind === 'load') {
+          const lighter = opts.filter(o => o < lw - 1e-9 && o >= lw * 0.9 - 1e-9);
+          const dn = lighter.filter(o => capR(o) >= lo).pop() ?? lighter[0];
+          if (dn != null) { out.w = dn; out.reps = Math.max(lo, Math.min(hi, clampReps(capR(dn), hi))); out.dp = true; out.backoff = true; notes.push('Letzter Satz unter ' + lo + ' Wdh.: etwas leichter, damit die nächsten Sätze im Zielbereich bleiben'); return out; }
+        }
+        out.w = lw < w ? lw : w; out.reps = Math.max(1, Math.min(first, clampReps(capR(out.w), hi))); out.dp = true;
         return out;
       }
     }
@@ -1426,7 +1476,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, complementDay, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.65.1';
+  const APP_VERSION = '3.66.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -1026,6 +1026,22 @@
     if (locDormant(loc)) return ''; let g = []; try { g = E.planGaps(p, P(), loc, 3); } catch (e) { g = []; } if (!g.length) return '';
     return `<div class="card stack" style="gap:12px"><div><div class="eyebrow">Lücken im Wochenplan</div><b style="font-size:17px">Zu wenig Sätze pro Woche</b></div>${g.map(x => `<div class="stack" style="gap:8px"><div><b>${esc(x.name)} ${fmt(x.have)} von ${x.target}</b><div class="small muted">+ ${esc(x.exName)} (${x.sets} Sätze) in ${esc(x.dayName)}</div></div><div class="row" style="gap:8px"><button class="btn sm grow" data-a="gapAdd" data-d="${x.day}" data-id="${x.exId}" data-s="${x.sets}">Hinzufügen</button><button class="btn ghost sm" data-a="gapHide" data-m="${x.m}">Später</button></div></div>`).join('')}<div class="tiny muted">Der Plan zählt jede Einheit einmal pro Woche. Mittrainierte Muskeln zählen halb.</div></div>`;
   }
+  // 3.66: Tag B passend zu Tag A – nur wenn an diesem Ort ein Tag in 8 Wochen ≥ 3× lief und ein anderer nie (E.complementDay)
+  function tagbInfo() {
+    const p = plan(); if (!p || !p.days || p.days.length < 2 || st.active) return null;
+    const loc = st.homeLoc || curLoc(); if (locDormant(loc) || !(p.locs || [loc]).includes(loc)) return null;
+    const no = P().tagbNo || {}; if (no[p.id + '@' + loc] && no[p.id + '@' + loc] > E.todayISO()) return null;
+    const cut = E.todayISO(new Date(Date.now() - 56 * 864e5)); const ws = st.workouts.filter(w => w.loc === loc && w.date >= cut && (!w.planId || w.planId === p.id));
+    const cnt = p.days.map(d => ws.filter(w => w.dayId === d.id).length); const aIdx = cnt.indexOf(Math.max(...cnt)); if (cnt[aIdx] < 3) return null;
+    const bIdx = p.days.findIndex((d, i) => i !== aIdx && !cnt[i]); if (bIdx < 0) return null;
+    const key = [p.id, loc, aIdx, bIdx, Store.wv, JSON.stringify(p.days[aIdx].slots).length, (P().favs || []).join()].join('|');
+    if (tagbInfo.k !== key) { tagbInfo.k = key; try { tagbInfo.r = E.complementDay(p, P(), loc, aIdx); } catch (e) { tagbInfo.r = null; } }
+    return tagbInfo.r ? { p, loc, aIdx, bIdx, r: tagbInfo.r } : null;
+  }
+  function tagbCard() {
+    const t = tagbInfo(); if (!t) return ''; const a = t.p.days[t.aIdx], b = t.p.days[t.bIdx];
+    return `<div class="card stack" style="gap:10px"><div><div class="eyebrow">Passend zu ${esc(a.name)} · ${LOCN[t.loc]}</div><b style="font-size:17px">Ein zweiter Tag, der Spaß macht</b></div><div class="small muted">${esc(a.name)} lief zuletzt immer, ${esc(b.name)} nie. Neuer Vorschlag für ${esc(b.name)}: ${esc(t.r.slots.map(sl => getEx(sl.ex[t.loc]).name).join(', '))} – ergänzt genau, was ${esc(a.name)} fehlt.</div><div class="row" style="gap:8px"><button class="btn sm grow" data-a="tagbShow">Ansehen</button><button class="btn ghost sm" data-a="tagbNo">Später</button></div></div>`;
+  }
   function planView() {
     if (placeMismatch()) return `<div class="topbar"><h1>Plan</h1><button class="btn sm" data-a="plans" style="margin-left:auto">Pläne</button></div><div class="stack">${noPlanCard()}</div>`;
     const p = plan(); const loc = p.place || st.planLoc || defLoc(); const wi = E.weekInfo(p, P());
@@ -1048,7 +1064,7 @@
         ${lastCi ? `<div class="tiny ink2">Letzter Check-in: ${ciTxt[lastCi.result] || ''}</div>` : ''}
       </div>
       ${weekList(p)}
-      ${gapCard(p, loc)}
+      ${tagbCard()}${tagbInfo() ? '' : gapCard(p, loc)}
       ${splitCard()}
       <div class="section"><div class="head"><h3>Einheiten</h3>${locs().length > 1 && !p.place ? `<div class="seg mini-seg">${['home', 'gym'].map(l => `<button data-a="planLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}</div>
         ${p.days.map((d, di) => { const o = false; const SLp = ssLabels(d.slots); return `<div class="daybox"><div class="dayhead"><button class="grow dayt" data-a="dayOpen" data-d="${di}"><div style="min-width:0"><b class="ell">${esc(d.name)}</b><span class="ell">${d.slots.filter(s => s.ex[loc]).length} Übungen · ≈ ${estMinutes(d, loc)} min${di === nd ? ' · als Nächstes' : ''}</span></div><span class="chev">${I.chev}</span></button><button class="iconbtn" data-a="dayEdit" data-d="${di}" aria-label="Tag bearbeiten">${I.more}</button></div>
@@ -2269,6 +2285,15 @@
           <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="chip ${!p.fixedDay ? 'on' : ''}" data-a="fixDay" data-id="" aria-pressed="${!p.fixedDay}">Abwechselnd</button>${p.days.map(d => `<button class="chip ${p.fixedDay === d.id ? 'on' : ''}" data-a="fixDay" data-id="${d.id}" aria-pressed="${p.fixedDay === d.id}">${esc(d.name)}</button>`).join('')}</div></div>
         <div class="tiny muted">${p.fixedDay ? 'Andere Einheiten kannst du hier trotzdem jederzeit für heute wählen.' : 'Abwechselnd: nach dem Training ist der Tag danach dran – Tage ohne Grundübung kommen nicht von selbst.'}</div></div>`;
     },
+    tagb() {
+      const t = tagbInfo(); if (!t) return `<div class="stack"><h2>Tag B</h2><div class="small muted">Gerade kein Vorschlag.</div><button class="btn" data-a="closeSheet">Schließen</button></div>`;
+      const a = t.p.days[t.aIdx], b = t.p.days[t.bIdx]; const keep = b.slots.filter(sl => Object.keys(sl.ex || {}).some(l => l !== t.loc && sl.ex[l])).length;
+      const ML = { quads: 'Beine vorn', hams: 'Beinbeuger', glutes: 'Gesäß' }; const cov = t.r.covered.filter(c => c.b >= 1).sort((x, y) => y.b - x.b).slice(0, 6);
+      return `<div class="stack"><div><div class="eyebrow">${esc(t.p.name || t.p.splitName)} · ${LOCN[t.loc]}</div><h2>${esc(b.name)} neu</h2><div class="small muted">Passend zu ${esc(a.name)}: andere Übungen für dieselben Muskeln und das, was dort fehlt. Zusammen ≈ ${t.r.aSets + t.r.total} Sätze pro Woche. Vorher wird gesichert.</div></div>
+        ${t.r.slots.map(sl => { const ex = getEx(sl.ex[t.loc]); return `<div class="li card" style="width:100%;gap:10px">${thumb(ex)}<div class="grow" style="min-width:0"><div class="ell" style="font-weight:700">${(P().favs || []).includes(ex.id) ? '★ ' : ''}${esc(ex.name)}</div><div class="small muted">${sl.sets} Sätze${sl.rr ? ' · ' + sl.rr[0] + '–' + sl.rr[1] + ' Wdh.' : ''}</div></div></div>`; }).join('')}
+        <div class="small muted">Pro Woche (${esc(a.name)} + neu): ${cov.map(c => esc(ML[c.m] || D.MUSCLES[c.m] || c.m) + ' ' + fmt(c.a) + ' → ' + fmt(c.a + c.b)).join(' · ')}${keep ? '. ' + esc(b.name) + ' für ' + (t.loc === 'gym' ? 'zu Hause' : 'das Studio') + ' bleibt, wie er ist.' : ''}</div>
+        <button class="btn prim" data-a="tagbApply">Übernehmen</button><button class="btn ghost" data-a="tagbNo">Später</button></div>`;
+    },
     better(s) {
       const p = plan(); const loc = p.place || st.planLoc || defLoc(); const L = betterList(p, loc); const fav = new Set(P().favs || []);
       if (!L.length) return `<div class="stack"><h2>Bessere Übungen</h2><div class="small muted">Für deinen Plan passt gerade alles – keine klar bessere Übung gefunden.</div><button class="btn" data-a="closeSheet">Schließen</button></div>`;
@@ -2814,6 +2839,23 @@
     gapAdd(t) { try { Backup.snapshot('vor-luecke'); } catch (e) { } addToPlan(+t.dataset.d, t.dataset.id, +t.dataset.s || 3); },
     gapAll() { const loc = st.homeLoc || curLoc(); const g = E.planGaps(plan(), P(), loc, 3).filter(x => x.have < x.target * 0.4); if (!g.length) return; try { Backup.snapshot('vor-luecke'); } catch (e) { } g.forEach(x => addToPlan(x.day, x.exId, x.sets)); toast(g.length + (g.length === 1 ? ' Übung' : ' Übungen') + ' zum Plan hinzugefügt'); },
     gapShow() { st.tab = 'plan'; render(); },
+    tagbShow() { openSheet({ type: 'tagb' }); },
+    tagbNo() { const t = tagbInfo(); const pr = P(); pr.tagbNo = pr.tagbNo || {}; if (t) pr.tagbNo[t.p.id + '@' + t.loc] = E.todayISO(new Date(Date.now() + 30 * 864e5)); Store.saveProfile(); tagbInfo.k = null; closeSheet(); render(); },
+    tagbApply() {
+      const t = tagbInfo(); if (!t) { closeSheet(); return; } try { Backup.snapshot('vor-tagb'); } catch (e) { }
+      const b = t.p.days[t.bIdx]; const loc = t.loc; const pr = P(); pr.tagbUndo = { planId: t.p.id, dayId: b.id, name: b.name, slots: JSON.parse(JSON.stringify(b.slots)), date: E.todayISO() };
+      const an = t.p.days[t.aIdx].name || ''; if (/ A$/.test(an) && !/ B$/.test(b.name || '') && !t.p.days.some(d => d.name === an.replace(/ A$/, ' B'))) b.name = an.replace(/ A$/, ' B'); // z. B. „Ganzkörper A“ → „Ganzkörper B“
+      const keep = b.slots.filter(sl => Object.keys(sl.ex || {}).some(l => l !== loc && sl.ex[l]));
+      keep.forEach(sl => { delete sl.ex[loc]; if (sl.why) delete sl.why[loc]; if (sl.locked) delete sl.locked[loc]; });
+      b.slots = JSON.parse(JSON.stringify(t.r.slots)).concat(keep);
+      pr.tagbNo = pr.tagbNo || {}; pr.tagbNo[t.p.id + '@' + loc] = E.todayISO(new Date(Date.now() + 365 * 864e5)); tagbInfo.k = null;
+      touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(b.name + ' ist neu – viel Spaß', 9000, { a: 'tagbUndo', l: 'Rückgängig' });
+    },
+    tagbUndo() {
+      const pr = P(); const u = pr.tagbUndo; if (!u) return; const p = (pr.plans || []).find(x => x.id === u.planId); const d = p && p.days.find(x => x.id === u.dayId); if (!d) return;
+      try { Backup.snapshot('vor-tagb-zurueck'); } catch (e) { } d.slots = u.slots; if (u.name) d.name = u.name; pr.tagbUndo = null; tagbInfo.k = null;
+      touchPlan(); Store.saveProfile(); render(); toast('Alter Tag wiederhergestellt');
+    },
     gapOk() { const ga = P().gapAuto; if (ga) { ga.seen = true; Store.saveProfile(); render(); } },
     gapUndo() { const ga = P().gapAuto; if (!ga) return; let n = 0; for (const a of ga.added || []) { const pl = (P().plans || []).find(x => x.id === a.planId) || plan(); const d = pl && pl.days.find(x => x.id === a.dayId); if (!d) continue; const i = d.slots.findIndex(x => x.id === a.slotId); if (i >= 0) { d.slots.splice(i, 1); n++; } } ga.seen = true; ga.undone = true; touchPlan(); Store.saveProfile(true); render(); toast(n + (n === 1 ? ' Übung' : ' Übungen') + ' wieder entfernt'); },
     gapHide(t) { P().gapNo = Object.assign({}, P().gapNo, { [t.dataset.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) }); Store.saveProfile(); render(); toast('Vorschlag für 14 Tage ausgeblendet'); },
@@ -3095,6 +3137,14 @@
     return n;
   }
   // Leistung fällt bei mehreren Grund-/Ergänzungsübungen zweimal hintereinander (> 3 %) → Deload vorschlagen
+  // 3.66 (einmalig): automatische leichtere Woche, die vor 3.64 trotz wenig Training gestartet wurde (< 5 Einheiten in 21 Tagen, keine Formwerk-Signale), beenden
+  function dlFix() {
+    const pr = P(); const p = plan(); if (!pr || !p || pr.dlFix366 || st.active) return; pr.dlFix366 = E.todayISO(); Store.saveProfile();
+    const t = E.todayISO(); if (!p.deloadUntil || p.deloadUntil <= t || p.forceDeload || !pr.dlAsk) return;
+    const start = new Date(pr.dlAsk + 'T12:00:00').getTime(); const n = st.workouts.filter(w => { const d = new Date(w.date + 'T12:00:00').getTime(); return d <= start && d > start - 21 * 864e5; }).length;
+    const fs = FW.signals(); if (n >= 5 || (fs && fs.deload && fs.deload.count >= 2)) return;
+    p.deloadUntil = null; p.meso.start = t; Store.saveProfile(); render(); toast('Leichtere Woche beendet: bei wenig Training bremst sie nur. Du trainierst wieder normal.', 7000);
+  }
   function deloadNeeded() {
     const p = plan(); if (!p || E.weekInfo(p, P()).deload) return false;
     if (E.restedLately(p)) return false; // 3.39: Erholung hat schon stattgefunden (trainingsfreie Woche)
@@ -3144,7 +3194,7 @@
   // 3.65 (Nutzerwunsch 17.12.: so viel wie möglich automatisieren): im Modus „Vollautomatisch“ ergänzt die App gravierende Lücken (Muskel < 40 % des Wochenziels, höchstens 2 Übungen,
   // frühestens alle 14 Tage, nur an einem Ort, an dem du in den letzten 28 Tagen trainiert hast) selbst – mit Sicherung, Hinweis auf Heute und „Rückgängig“.
   function gapAutoRun() {
-    if (adjMode() !== 'auto' || st.active || !plan() || !st.workouts.length) return;
+    if (adjMode() !== 'auto' || st.active || !plan() || !st.workouts.length || tagbInfo()) return;
     const P_ = P(); const last = P_.gapAuto && P_.gapAuto.date; if (last && (Date.now() - new Date(last + 'T12:00:00').getTime()) / 864e5 < (P_.gapAuto.undone ? 60 : 14)) return;
     const lw = st.workouts.reduce((m, w) => !m || w.date > m.date ? w : m, null); const loc = (lw && lw.loc) || defLoc(); if (locDormant(loc)) return;
     let g = []; try { g = E.planGaps(plan(), P_, loc, 2).filter(x => x.have < x.target * 0.4); } catch (e) { g = []; } if (!g.length) return;
@@ -3166,7 +3216,7 @@
     const p = P(); let out = volLastCard() + splitCard();
     const g = (p.answers || {}).goal;
     if (!(p.seen || {}).recomp && ['muscle', 'fit', 'health'].includes(g)) out += `<div class="card stack" style="gap:10px"><b>Neues Ziel: Fett weg & Muskeln aufbauen</b><div class="small muted">Für die Zeit, in der du Körperfett verlierst: gleiche Übungen, etwas weniger Zusatzvolumen, Fokus darauf, die Kraft zu halten. Dein Plan bleibt, wie er ist.</div><div class="row"><button class="btn primary grow" data-a="recompYes">Umstellen</button><button class="btn grow" data-a="recompNo">Nein danke</button></div></div>`;
-    out += gapAutoCard() + gapHome();
+    out += gapAutoCard() + (tagbInfo() ? tagbCard() : gapHome());
     out += sportHint();
     if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Deload-Woche empfohlen</b><div class="small muted">${(() => { const fs = FW.signals(); const r = fs && fs.deload ? fs.deload.reasons : []; return (st.dlWhy ? esc(st.dlWhy) + ' ' : r.length ? 'Formwerk: ' + esc(r.join(' · ')) + '. ' : 'Bei mehreren Grundübungen ist deine Leistung zweimal hintereinander gesunken. ') + 'Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich meist stärker zurück.'; })()}</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
     const since = p.lastExport || ''; const nNew = st.workouts.filter(w => w.date > since).length;
@@ -3386,6 +3436,7 @@
     // 3.24: leichtere Woche spätestens alle 6 Wochen – Zykluslänge einmalig auf 6 (alter Wert bleibt in meso.lenOld), vorher Sicherung
     if (((st.profile && st.profile.plans) || []).some(pl => pl.meso && !pl.mesoV)) { Backup.snapshot('vor-zyklus'); for (const pl of st.profile.plans) if (pl.meso && !pl.mesoV) { if (pl.meso.len !== 6) { pl.meso.lenOld = pl.meso.len; pl.meso.len = 6; } pl.mesoV = 2; } Store.saveProfile(true); }
     setTimeout(() => { try { gapAutoRun(); } catch (e) { } }, 5200);
+    setTimeout(() => { try { dlFix(); } catch (e) { } }, 4000);
     setTimeout(() => { try { if (adjMode() === 'auto' && !st.active && P() && deloadNeeded()) { A.dlYes(); toast('Leichtere Woche gestartet (−40 % Sätze)' + (st.dlWhy ? ': ' + st.dlWhy : ''), 5000); } } catch (e) { } }, 4500);
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
