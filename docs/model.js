@@ -1,0 +1,68 @@
+/* Satzwerk 3.70: Persönliches Lernmodell (nur Anzeige, ändert keine Empfehlung).
+   Reines JS, lokal, ohne Netz. Aus den Trainings: Trend je Übung, Wochensätze je Muskel, Konfidenz.
+   Unter den Mindestdaten sagt es nur „noch zu wenig Daten“. Keine medizinischen Aussagen. */
+(function (root) {
+  'use strict';
+  const DAY = 86400000;
+  const MIN = { sessions: 5, weeks: 3, activeWeeks: 4, totalSessions: 8 };
+  const t = d => new Date(d + 'T12:00:00').getTime();
+  const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
+  function theilSen(pts) { // Steigung je Tag, robust gegen Ausreißer
+    const sl = [];
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const dx = pts[j].x - pts[i].x; if (dx > 0) sl.push((pts[j].y - pts[i].y) / dx); }
+    return sl.length ? med(sl) : 0;
+  }
+  const label = c => c < 0.35 ? 'gering' : c < 0.7 ? 'mittel' : 'hoch';
+  function exerciseTrend(series) { // series: [{date, v}] aufsteigend
+    const s = series.filter(p => p.v > 0).slice(-8), n = s.length;
+    if (n < 2) return { status: 'zuwenig', n, conf: 0, confLabel: 'gering' };
+    const span = (t(s[n - 1].date) - t(s[0].date)) / (7 * DAY);
+    const conf = Math.min(1, n / 10) * Math.min(1, span / 8);
+    const base = med(s.map(p => p.v));
+    const slope = theilSen(s.map(p => ({ x: t(p.date) / DAY, y: p.v })));
+    const rate = base ? slope * 7 / base * 100 : 0; // % je Woche
+    const out = { n, spanWeeks: Math.round(span * 10) / 10, ratePct: Math.round(rate * 10) / 10, conf: Math.round(conf * 100) / 100, confLabel: label(conf) };
+    if (n < MIN.sessions || span < MIN.weeks) return Object.assign(out, { status: 'zuwenig' });
+    const last3 = med(s.slice(-3).map(p => p.v)), early = med(s.slice(0, -3).map(p => p.v));
+    if (rate <= -1 && early && last3 <= early * 0.97) return Object.assign(out, { status: 'rueckgang' });
+    if (rate >= 0.5) return Object.assign(out, { status: 'fortschritt' });
+    const best4 = Math.max.apply(null, s.slice(-4).map(p => p.v)), prev = Math.max.apply(null, s.slice(0, -4).map(p => p.v).concat([0]));
+    const gaps = s.slice(1).map((p, i) => (t(p.date) - t(s[i].date)) / DAY);
+    if (n >= 6 && span >= 4 && Math.abs(rate) < 0.5 && prev >= best4 && med(gaps) <= 14) return Object.assign(out, { status: 'plateau' });
+    return Object.assign(out, { status: 'stabil' });
+  }
+  function weekKey(E, date) { const d = E.startOfWeek(t(date)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  /* opts: {E, getEx, bw, today, weeks} */
+  function build(workouts, opts) {
+    const E = opts.E, today = opts.today || new Date().toISOString().slice(0, 10), nW = opts.weeks || 12;
+    const ws = (workouts || []).filter(w => w && w.date && w.date <= today);
+    const thisWk = weekKey(E, today);
+    const byWk = {};
+    for (const w of ws) { const k = weekKey(E, w.date); if (k !== thisWk) (byWk[k] = byWk[k] || []).push(w); }
+    const keys = Object.keys(byWk).sort().slice(-nW);
+    const active = keys.length;
+    const out = { enough: active >= MIN.activeWeeks && ws.length >= MIN.totalSessions, sessions: ws.length, activeWeeks: active, exercises: {}, muscles: {}, notes: [] };
+    // Übungen
+    const ids = {}; for (const w of ws) for (const e of w.exercises || []) if (e.exId) ids[e.exId] = 1;
+    for (const id of Object.keys(ids)) {
+      const ex = opts.getEx(id); if (!ex || ex.kind === 'int') continue;
+      const series = E.historyFor(id, ws).map(h => ({ date: h.date, v: E.sessionBest(ex, h.entry, h.bw || opts.bw) }));
+      out.exercises[id] = exerciseTrend(series);
+    }
+    // Muskeln: Wochensätze der letzten Wochen mit Training
+    const per = keys.map(k => E.weeklyMuscleSets(byWk[k], '0000-00-00'));
+    const mus = {}; per.forEach(r => { for (const m in r) (mus[m] = mus[m] || []).push(r[m]); });
+    for (const m in mus) {
+      const a = mus[m], act = a.filter(v => v > 0).length; if (!act) continue;
+      const mean = a.reduce((x, y) => x + y, 0) / a.length;
+      const sd = Math.sqrt(a.reduce((x, y) => x + (y - mean) * (y - mean), 0) / a.length);
+      const conf = Math.min(1, act / 8);
+      out.muscles[m] = { mean: Math.round(mean * 10) / 10, sd: Math.round(sd * 10) / 10, activeWeeks: act, conf: Math.round(conf * 100) / 100, confLabel: label(conf), enough: act >= MIN.activeWeeks };
+    }
+    out.counts = { fortschritt: 0, plateau: 0, rueckgang: 0, stabil: 0, zuwenig: 0 };
+    for (const id in out.exercises) out.counts[out.exercises[id].status]++;
+    return out;
+  }
+  const api = { build, exerciseTrend, MIN };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MODEL = api;
+})(typeof window !== 'undefined' ? window : globalThis);
