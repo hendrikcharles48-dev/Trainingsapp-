@@ -13,5 +13,6 @@ const ws = []; for (let i = 0; i < 6; i++) ws.push({ date: day(i * 7), exercises
 const r = M.build(ws, { E, getEx: x => window.EXDB.byId[x], bw: 80, today: day(50) });
 ok(!r.enough, 'zu wenig Daten erkannt'); ok(Object.keys(r.exercises).length === 1, 'Übung ausgewertet'); ok(r.sessions === 6, 'Zähler');
 const empty = M.build([], { E, getEx: () => null, bw: 80 }); ok(!empty.enough, 'leer');
+const pl = M.exerciseTrend(mk([60,60,60,60,60,60,60,60],7)); ok(pl.status==='plateau','plateau nochmal');
 console.log(bad ? bad + ' Fehler' : 'model: Alles ok');
 process.exit(bad ? 1 : 0);

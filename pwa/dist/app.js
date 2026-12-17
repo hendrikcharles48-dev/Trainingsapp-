@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.70.0';
+  const APP_VERSION = '3.70.1';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1198,7 +1198,7 @@
     const rows = Object.keys(r.exercises).map(id => ({ id, t: r.exercises[id] })).filter(x => x.t.status !== 'zuwenig' && x.t.status !== 'stabil').sort((a, b) => b.t.conf - a.t.conf).slice(0, 5);
     const head = '<div class="section"><div class="head"><h3>Was Satzwerk über dich lernt</h3></div>';
     if (!r.enough) return head + '<div class="card"><div class="small muted">Noch zu wenig Daten (' + r.sessions + ' Trainings, ' + r.activeWeeks + ' Wochen). Ab 8 Trainings in 4 Wochen erscheinen hier Trends.</div></div></div>';
-    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>'; }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Nur Anzeige – ändert noch keine Empfehlung. Kein medizinischer Befund.</div></div></div>';
+    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + '<div class="small muted" style="margin-top:8px">Nur Anzeige – ändert noch keine Empfehlung. Kein medizinischer Befund.</div></div></div>';
   }
   function progOverview() {
     const total = st.workouts.length;
