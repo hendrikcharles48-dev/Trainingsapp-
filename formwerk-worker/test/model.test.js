@@ -235,6 +235,7 @@ await t('Worker: Zusammenfassung lädt Verlauf und rechnet', async () => {
   assert.ok(j.recovery.score != null, 'Erholung ' + JSON.stringify(j.recovery));
   assert.ok(counter.calls < 50, 'Garmin-Abrufe ' + counter.calls);
   assert.equal(j.history.length, 90); assert.ok(j.load.activities.length === 1);
+  assert.ok(j.insights && j.insights.sleepPerf && typeof j.insights.sleepPerf.sessions === 'number', 'Langzeit-Auswertung vorhanden'); assert.ok(j.insights.loadSpike, 'Belastungsspitze vorhanden');
 });
 await t('Worker: Tageswerte v2 (verschachtelt) werden gelesen', async () => {
   const j = await (await call('/v1/summary')).json();
