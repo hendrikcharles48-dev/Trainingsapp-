@@ -25,6 +25,9 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
 ## Aufbau
 - `index.html`: Gerüst (`#app`, `#layer`) und gesamtes CSS. `pwa/build.js` setzt Kopf und Service-Worker-Anmeldung davor/dahinter.
 - `exercises.js` (`window.EXDB`: `list`, `byId`, `MUSCLES`, `GROUPS`, `PATTERNS`, `EQUIP`), `howto.js`, `figures.js` (`figSVG`).
+- `model.js` (`window.MODEL`, 3.70): lokales Lernmodell – `build(workouts, {E, getEx, bw, today})` → Trend je Übung (Theil-Sen, Status fortschritt/stabil/plateau/rueckgang/zuwenig, Konfidenz, `causes`),
+  Wochensätze je Muskel (12 Wochen), `enough` ab 8 Trainings in 4 Wochen; `toText` = Kurzbericht zum Kopieren in Claude (Knopf `lmCopy`). Anzeige `learnCard` in Fortschritt (Cache `learnModel()`, Schlüssel `Store.wv` + Datum).
+  Wirkung (3.72) nur in `setSuggestions`: höchstens 1 × „+1 Satz“ (`sg:<slot>:+1l`) bei Plateau mit Konfidenz ≥ 0,35 und Muskel unter Wochenziel, innerhalb `room`/`cap`, nie Deload/Wiedereinstieg/Minimum/Muskelkater/rot. Tests `node tools/model.test.js`; Offline-Test `node tools/offline.test.js docs`.
 - `engine.js` (`window.ENGINE`): Fragebogen `Q`, `buildPlan`/`fillDay`/`balancePlan`/`planVolume`, `timePlan`,
   `weekInfo`/`mesoWeek`, `prescription` (Sätze, Wdh.-Bereich, Reserve, Pause je Slot), `recommend` (Empfehlung je Satz),
   `setScore`/`sessionBest`/`historyFor`, `applyCheckin`.
