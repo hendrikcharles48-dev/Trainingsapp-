@@ -40,7 +40,7 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
   `pickResults`/`#pickRes`, `later()` verzögert). Bei offenem Overlay baut `render()` die Seite dahinter nicht neu.
 - Training schnell halten: Verlauf über `histOf(exId)` (Cache, ungültig über `Store.wv`), `exState` hat einen Cache
   (Schlüssel enthält `st.ev`, das jede Klick/Eingabe hochzählt). Die Trainingsseite springt nie von selbst (3.27.2: `renderOverlay` hält die Übungsliste `#wList` an ihrer Stelle); nach oben nur per Tipp auf „Als Nächstes“/Übungsname (`toFocus`). Trainingsleiste `.panel` kompakt ganz unten am Rand, Pausenleiste flach (3.27.3: Ring 64 px, eine Zeile Pause · Dauer · Als Nächstes; 3.27.5: Zeit ab 5 Zeichen kleiner (`b.long`), „von …“ dann ausgeblendet – Text berührt nie den Ring). Favoriten-Stern in der Übungsinfo rechts neben den Muskel-Chips (`.favbtn.inl`), nicht auf dem Bild.
-- Version: `APP_VERSION` in `app.js` (Anzeige in den Einstellungen) + `CACHE` in `pwa/sw.js` bei jedem Release erhöhen.
+- Version: `APP_VERSION` in `app.js` (Anzeige in den Einstellungen) + `CACHE` in `pwa/sw.js` bei jedem Release erhöhen. `pwa/build.js` kopiert auch `bodyfig.js` und `body/`.
 - Service Worker: Satzwerks eigene Dateien und Schriften „Cache zuerst, im Hintergrund auffrischen“; Unterordner (andere
   Apps) Netz zuerst. Neue Version lädt die Seite nur neu, wenn kein Training läuft (`build.js`, `controllerchange`).
 
@@ -97,6 +97,19 @@ Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/`
 - Reihenfolge: Skill → Grundübung → Ergänzung → Isolation → Rumpf; Schwerpunkt-Muskel früh in der Einheit.
 
 ## Designregeln (modernes iOS, Bedienung mit einer Hand)
+- **Design 4.0 (Nutzerwunsch 17.12.: Vorlage 1:1, ersetzt „Graphit/Eisblau“ – ältere Farbregeln unten gelten nicht mehr):** tiefes Navy `--bg #050913`, Karten mit
+  leichtem Verlauf `--cardbg` + feiner blauer Linie `--line`, Akzent elektrisch Blau `--accent #2F7BFF` (Knöpfe Verlauf `--btnbg` mit blauem Schein), Cyan `#22C3F3`/`#33C8F0`,
+  Grün `--green`, Violett `--violet`; Ringe mit Verlauf Blau → Cyan (`ring()` in app.js). Verläufe und dezenter blauer Schein sind jetzt erlaubt, Emojis weiter nicht.
+  Tabs: Übersicht (`heute`) · Training (`plan` + Segment „Analyse“ = `fortschritt`, `trainSegHtml`) · Übungen · Mehr (`moreView`); Unterseiten `muskel` (`muskelView`) und `timer` mit Zurück (`st.navFrom`, `tabOf`).
+  Übersicht: Marke (`brandBar`) → Begrüßung + Ring „Trainingsbereit“ (`musRec().score`: Formwerk-Erholung, sonst Schnitt der Muskel-Erholung) → Nächste Einheit → Wochenfortschritt (`weekCard3`) → Muskelstatus (`muscleCard4`).
+  Analyse oben: Trainingsvolumen 8 Wochen + Verteilung Push/Pull/Beine (`anaTop`).
+- **iOS-Navigation (`Nav` in app.js, gleich in Formwerk):** Tab-Wechsel kurz überblenden, Unterseite von rechts (vorige Seite −30 % und dunkler), zurück umgekehrt, vom linken Rand
+  mit dem Finger wegziehen (`Nav.move/end`), Fenster federn von unten (`sheetIn/sheetOut`, Kurve `EASE`), Training als Vollbild von unten (`ovIn/ovOut`). Animations-Kopien sind `inert` ohne IDs.
+  `prefers-reduced-motion` schaltet alles ab; `tools/uicheck.js` prüft mit `reducedMotion: 'reduce'`.
+- **3D-Körperfigur (`bodyfig.js`, Bilder `body/`):** Z-Anatomy (CC BY-SA 4.0, Hinweis `BodyFig.credit` muss sichtbar bleiben), in Blender gerendert; vorn/hinten je `-off.webp` (graphit),
+  `-on.webp` (blau), `-id.png` (Muskelkarte, Grauwert = Gruppe in `BodyFig.ORDER`, zusätzlich `traps` = oberer Trapez, `glutemed`). `BodyFig.img({view, m:{muskel:'on'|'mid'|'low'|0–1}})`:
+  on = Gut erholt/aktiv (blau), mid = Leicht ermüdet (hellblau), low = Stark ermüdet (violett). Gleiche Datei in `formwerk/bodyfig.js` + `formwerk/body/` (bei Änderung beide kopieren).
+  Übungsfiguren (`figures.js`) bleiben animierte SVGs, per CSS graphit/blau eingefärbt.
 - Tipp-Flächen ≥ 44 px, wichtige Knöpfe unten in Daumenreichweite, höchstens 2 Tipps pro Satz.
 - Eingabefelder ≥ 16 px Schrift (sonst zoomt iOS), Zahlen lieber über −/+ als über die Tastatur.
 - Aktuelle Übung im Training immer sichtbar; nichts darf beim Sperren oder App-Wechsel verloren gehen.

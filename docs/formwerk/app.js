@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.29.0';
+  const VERSION = '2.0.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -50,6 +50,10 @@
   const COL = { green: 'var(--green)', yellow: 'var(--yellow)', red: 'var(--red)', none: 'var(--muted)' };
   const COLTXT = { green: 'Gut erholt', yellow: 'Teilweise erholt', red: 'Wenig erholt', none: 'Keine Bewertung' };
   const I = {
+    heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.4-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 2.9 1.6-1.8 3-2.9 5-2.9 3.4 0 5.6 3.3 4.3 6.8-1.8 4.8-9.3 9.2-9.3 9.2z"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 2.5c.6 3.4-1.6 5-3.1 7-1.2 1.6-2.4 3.1-2.4 5.6A5 5 0 0 0 12 20.5a5.6 5.6 0 0 0 5.5-5.7c0-2.3-1-4.3-2.2-5.6-.3 1.4-1 2.4-2 3 .6-3.1-.2-6.8-.8-9.7z"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.4-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 2.9 1.6-1.8 3-2.9 5-2.9 3.4 0 5.6 3.3 4.3 6.8-1.8 4.8-9.3 9.2-9.3 9.2z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
     today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" stroke-width="3"/></svg>',
     hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
@@ -94,11 +98,11 @@
     renderTabs();
     const v = $('#view');
     if (!st.cfg) v.innerHTML = setupView();
-    else v.innerHTML = st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView();
+    else { if (st.sub === 'muskel' && !st.data) st.sub = null; const nav = Nav.before(); v.innerHTML = st.sub === 'muskel' ? muskelView() : st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView(); Nav.after(nav); }
     requestAnimationFrame(animateRing);
   }
   function renderTabs() {
-    const tabs = [['heute', 'Heute', I.today], ['verlauf', 'Verlauf', I.hist], ['schlaf', 'Schlaf', I.moon], ['mehr', 'Mehr', I.more]];
+    const tabs = [['heute', 'Übersicht', I.today], ['verlauf', 'Analyse', I.hist], ['schlaf', 'Schlaf', I.moon], ['mehr', 'Mehr', I.more]];
     const sp = (() => { const S = suppData(); const t = (S.log[dLocal()] || []); return S.list.length && S.list.some(x => !t.includes(x.id)); })();
     $('#tabs').hidden = !st.cfg;
     $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button data-a="tab" data-k="${k}" ${st.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${l}</span>${k === 'schlaf' && sp ? '<i class="tdot"></i>' : ''}</button>`).join('');
@@ -135,12 +139,108 @@
     return h;
   }
 
+  /* ----- Design 2.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage, Navigation wie auf dem iPhone) ----- */
+  const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lgF" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1E5BFF"/><stop offset=".6" stop-color="#2FA6FF"/><stop offset="1" stop-color="#3DE0B0"/></linearGradient></defs><path fill="url(#lgF)" d="M4 20c0-9 6-15 17-16-1 10-6 16-15 16.5 3-4 6-7 9.5-10-4 2.2-7.6 5.4-11.5 9.5z"/></svg>';
+  const FG = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
+  const REG = { Oberkörper: ['brust', 'ruecken', 'schultern', 'bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'], Rumpf: ['rumpf'] };
+  const LVS = [['on', 'Gut erholt'], ['mid', 'Leicht ermüdet'], ['low', 'Stark ermüdet']];
+  const lvOf = g => g.pain >= 2 || g.status === 'tired' ? 'low' : g.status === 'partial' || g.pain === 1 || g.sore >= 2 ? 'mid' : 'on';
+  function musInfo(d) {
+    const ms = d.muscles || []; const rec = {}, lv = {}; for (const g of ms) { rec[g.k] = Math.max(0, Math.min(100, Math.round(100 - (g.pct || 0)))); lv[g.k] = lvOf(g); }
+    const m = {}; for (const k in FG) for (const x of FG[k]) m[x] = lv[k] || 'on';
+    const reg = {}; for (const k in REG) { const a = REG[k].map(x => rec[x] == null ? 100 : rec[x]); reg[k] = Math.round(a.reduce((s, v) => s + v, 0) / a.length); }
+    const n = Math.max(1, ms.length); const share = LVS.map(([c]) => Math.round(ms.filter(g => lv[g.k] === c).length / n * 100));
+    return { rec, lv, m, reg, share };
+  }
+  const regLv = v => v >= 75 ? 'on' : v >= 45 ? 'mid' : 'low';
+  function userName() { try { const p = JSON.parse(localStorage.getItem('satzwerk.profile') || 'null'); const n = p && p.answers && p.answers.name; return n ? String(n).trim().slice(0, 30) : ''; } catch (e) { return ''; } }
+  function spark(vals, col) {
+    const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return '';
+    const W = 120, H = 30, mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1;
+    const d = v.map((x, i) => (i ? 'L' : 'M') + (i * W / (v.length - 1)).toFixed(1) + ' ' + (H - 3 - (x - mn) / r * (H - 6)).toFixed(1)).join(' ');
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  function brandBar() {
+    return `<div class="brand"><span class="logo">${LOGO}</span><b>Formwerk</b><span class="grow"></span><button class="iconbtn sm ${st.loading ? 'busy' : ''}" id="refreshBtn" data-a="refresh" aria-label="Aktualisieren">${I.refresh}</button></div>`;
+  }
+  function vitalTiles(d) {
+    const v = d.vitals || {}, sl = d.sleep || {}, L = d.load || {}; const h = (d.history || []).slice(-10);
+    const r = d.recovery || {}; const hp = (r.parts || []).find(p => p.k === 'hrv'), rp = (r.parts || []).find(p => p.k === 'rhr');
+    const dl = (x, u, inv) => x == null ? '' : `<em class="${(inv ? -x : x) >= 0 ? 'up' : 'down'}">${x > 0 ? '▲ +' : x < 0 ? '▼ −' : ''}${fmt(Math.abs(x), u === 'bpm' ? 1 : 0)}${u === '%' ? ' %' : ''}</em>`;
+    const t = (ic, cls, n, val, unit, delta, sp, a) => `<button class="vt ${cls}" data-a="${a}"><div class="vth"><i>${ic}</i><span>${n}</span><span class="grow"></span>${I.chev}</div><div class="vtv"><b class="num">${val}</b>${unit ? `<small>${unit}</small>` : ''}${delta || ''}</div>${sp}</button>`;
+    return `<div class="vt4">
+      ${t(I.moon, 'c-sleep', 'Schlaf', sl.has ? hm(sl.total) : '–', sl.has ? 'h' : '', sl.has && sl.ofAvg ? `<em class="${sl.ofAvg >= 100 ? 'up' : 'down'}">${sl.ofAvg} % vom Ø</em>` : '', spark(h.map(x => x.sleep), '#2F8BFF'), 'tab" data-k="schlaf')}
+      ${t(I.heart, 'c-hrv', 'HRV', fmt(v.hrv), v.hrv != null ? 'ms' : '', hp && hp.deltaPct != null ? dl(hp.deltaPct, '%') : '', spark(h.map(x => x.hrv), '#34DFA0'), 'why')}
+      ${t(I.flame, 'c-load', 'Belastung', L.score == null ? '–' : L.score, '/ 100', '', spark(h.map(x => x.load), '#FFB547'), 'tab" data-k="verlauf')}
+      ${t(I.pulse, 'c-rhr', 'Ruhepuls', fmt(v.rhr), v.rhr != null ? 'bpm' : '', rp && rp.delta != null ? dl(rp.delta, 'bpm', true) : '', spark(h.map(x => x.rhr), '#9B6BFF'), 'why')}</div>`;
+  }
+  function muscleCard2(d) {
+    const M = musInfo(d);
+    return `<button class="card mcard" data-a="muskel"><div class="ctitle"><h3>Muskelstatus</h3><span class="aside">${I.chev}</span></div>
+      <div class="mrow"><div class="mfig">${window.BodyFig ? BodyFig.img({ view: 'front', m: M.m }) : ''}</div><div class="mlist">${LVS.map(([c, n], i) => `<div><i class="dot ${c}"></i><span>${n}</span><b class="num">${M.share[i]} %</b></div>`).join('')}</div></div></button>`;
+  }
+  function muskelView() {
+    const d = st.data; if (!d) return '';
+    const M = musInfo(d); const view = st.musView || 'front'; const last = d.strength && d.strength.last;
+    return `<div class="topbar"><button class="iconbtn" data-a="navBack" aria-label="Zurück">${I.back}</button><h1>Muskelregeneration</h1></div>
+      <div class="stack"><div class="mstage"><button class="mbig" data-a="musFlip" aria-label="Figur drehen">${window.BodyFig ? BodyFig.img({ view, m: M.m }) : ''}<span class="flip">${view === 'back' ? 'Hinten' : 'Vorn'} · antippen zum Drehen</span></button>
+        <div class="mtiles">${Object.keys(REG).map(k => `<div class="mt"><span>${k}</span><b class="num">${M.reg[k]} %</b><div class="mbar ${regLv(M.reg[k])}"><i style="width:${M.reg[k]}%"></i></div></div>`).join('')}</div></div>
+        <div class="mleg">${LVS.map(([c, n], i) => `<div><i class="dot ${c}"></i><span>${n}<em>${M.share[i]} %</em></span></div>`).join('')}</div>
+        ${muscleCard(d)}
+        <div class="tiny muted" style="text-align:center">${last ? 'Letzte Einheit: ' + esc(last.name || 'Kraft') + ' · ' + (last.date === todayIso() ? 'heute' : dShort(last.date)) + ' · ' : ''}${window.BodyFig ? BodyFig.credit : ''}</div></div>`;
+  }
+  /* iOS-Navigation (wie Satzwerk 4.0): Tabs weich überblenden, Unterseite von rechts, zurück umgekehrt, vom linken Rand wischen */
+  const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+  const inert = c => { c.setAttribute('inert', ''); c.querySelectorAll('[data-a],[id]').forEach(x => { x.removeAttribute('data-a'); if (x.id && x.tagName.toLowerCase() !== 'lineargradient') x.removeAttribute('id'); }); return c; };
+  const motionOk = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && Element.prototype.animate;
+  const Nav = {
+    key: null, dep: 0, drag: null,
+    cur() { return { k: st.cfg ? st.tab + '|' + (st.sub || '') : 'setup', d: st.sub ? 1 : 0 }; },
+    before() {
+      const c = this.cur(); const prev = this.key; this.key = c.k; const pd = this.dep; this.dep = c.d;
+      if (prev == null || prev === c.k || !motionOk()) return null;
+      let kind = c.d > pd ? 'push' : c.d < pd ? 'pop' : 'fade'; if (this.drag === 'done') { kind = 'popd'; this.drag = null; }
+      const v = $('#view'); const g = document.createElement('div'); g.className = 'navghost'; g.setAttribute('aria-hidden', 'true');
+      const inner = inert(v.cloneNode(true)); inner.removeAttribute('id'); inner.style.transform = `translateY(${-window.scrollY}px)`; g.appendChild(inner); return { kind, g };
+    },
+    after(n) {
+      if (!n) return; const v = $('#view'); const g = n.g; const T = { duration: n.kind === 'fade' ? 220 : 460, easing: EASE }; document.body.appendChild(g);
+      const done = a => a.finished.then(() => g.remove(), () => g.remove());
+      if (n.kind === 'fade') { g.style.zIndex = 3; v.animate([{ opacity: .4 }, { opacity: 1 }], T); done(g.animate([{ opacity: 1 }, { opacity: 0 }], T)); return; }
+      if (n.kind === 'push') { g.style.zIndex = 1; v.classList.add('navtop'); v.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], T).finished.then(() => v.classList.remove('navtop'), () => {}); done(g.animate([{ transform: 'translateX(0)', filter: 'brightness(1)' }, { transform: 'translateX(-30%)', filter: 'brightness(.6)' }], T)); return; }
+      g.style.zIndex = 4; g.classList.add('shadowed');
+      v.animate([{ transform: 'translateX(-30%)', filter: 'brightness(.6)' }, { transform: 'translateX(0)', filter: 'brightness(1)' }], n.kind === 'popd' ? { duration: 300, easing: EASE } : T);
+      if (n.kind === 'popd') { g.remove(); return; } done(g.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], T));
+    },
+    back() { if (st.sub) { st.sub = null; render(); window.scrollTo(0, 0); return true; } return false; }
+  };
+  let edge = null;
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; edge = t.clientX <= 28 && st.sub && !$('#layer').classList.contains('open') ? { x: t.clientX, y: t.clientY, dx: 0, v: 0, lt: Date.now() } : null; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!edge) return; const t = e.touches[0]; const dx = t.clientX - edge.x, dy = t.clientY - edge.y;
+    if (!edge.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { edge = null; return; } if (dx < 6) return; edge.on = true; }
+    const now = Date.now(); edge.v = (dx - edge.dx) / Math.max(1, now - edge.lt); edge.lt = now; edge.dx = dx;
+    const v = $('#view'); v.classList.add('navtop', 'dragging'); v.style.transform = `translateX(${Math.max(0, dx)}px)`; if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const edgeEnd = () => {
+    if (!edge || !edge.on) { edge = null; return; } const { dx, v: vel } = edge; edge = null; const v = $('#view'); const from = `translateX(${Math.max(0, dx)}px)`;
+    if (!(dx > innerWidth * 0.35 || (vel > 0.5 && dx > 30))) { v.style.transform = ''; v.animate([{ transform: from }, { transform: 'translateX(0)' }], { duration: 300, easing: EASE }).finished.then(() => v.classList.remove('navtop', 'dragging'), () => {}); return; }
+    const a = v.animate([{ transform: from }, { transform: 'translateX(100%)' }], { duration: Math.max(120, 300 * (1 - dx / innerWidth)), easing: 'ease-out', fill: 'forwards' });
+    a.finished.then(() => { v.classList.remove('navtop', 'dragging'); v.style.transform = ''; Nav.drag = 'done'; Nav.back(); a.cancel(); }, () => {});
+  };
+  document.addEventListener('touchend', edgeEnd); document.addEventListener('touchcancel', edgeEnd);
+  // Fenster am Griff/oben nach unten ziehen schließt (wie iOS)
+  let sd = null;
+  document.addEventListener('touchstart', e => { const s = e.target.closest && e.target.closest('#layer .sheet'); sd = s && (s.scrollTop <= 0) && !e.target.closest('input,textarea,select') ? { s, y: e.touches[0].clientY, dy: 0, t: Date.now() } : null; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (!sd) return; const dy = e.touches[0].clientY - sd.y; if (dy <= 0 || sd.s.scrollTop > 0) { sd.dy = 0; sd.s.style.transform = ''; return; } sd.dy = dy; sd.s.style.transition = 'none'; sd.s.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchend', () => { if (!sd) return; const d = sd; sd = null; d.s.style.transition = ''; const vel = d.dy / Math.max(1, Date.now() - d.t); if (d.dy > 110 || (vel > 0.6 && d.dy > 40)) { d.s.style.transform = ''; closeSheet(); } else { d.s.style.transform = ''; } });
+
   /* ----- Heute ----- */
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
     const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
-    return header('Heute') + `<div class="stack">${banners()}${eve ? sleepLine(d) : ''}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${weightNudge(d)}${muscleCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${eve ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -163,7 +263,7 @@
     const C = 2 * Math.PI * 100;
     // 1.17: kompakte Kopfkarte – Ring links, Status + Werte rechts; ohne Wert ein ruhiger Strich statt leerem Riesenring
     const center = score == null ? `<div class="big num dim">–</div><div class="lbl">Erholung</div>`
-      : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Erholung'}</div>`;
+      : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Readiness'}</div>`;
     const status = r.building ? `<div class="rstat"><b>Basis wird aufgebaut</b><span>${r.baseNights || 0} von 5 Nächten</span></div>`
       : score == null ? `<div class="rstat"><b>${d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Warte auf die Nacht'}</b><span>${d.sleep && d.sleep.reason === 'notWorn' ? 'Erholung wird geschätzt' : 'Nach dem Aufwachen synchronisieren'}</span></div>`
       : `<div class="rstat c-${col}"><b><i class="bg-${col}"></i>${COLTXT[col]}</b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></div>`;
@@ -172,16 +272,14 @@
     const rp = (r.parts || []).find(p => p.k === 'rhr');
     const rhrDelta = rp ? rp.delta : null;
     const sl = d.sleep;
-    return `<div class="card ringcard"><div class="rtop">
-      <div class="ring"><svg viewBox="0 0 232 232"><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="18"/>
-        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="${COL[col]}" stroke-width="18" stroke-linecap="round" ${r.estimated ? 'opacity=".5"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
-        <div class="center">${center}</div></div>
-      <div class="rside">${status}
-      <div class="vitals">
-        <div><span>HRV</span><b class="num">${fmt(v.hrv)}${v.hrv != null ? '<small>ms</small>' : ''}</b><em>${hrvDelta == null ? (v.hrvBase ? 'Ø ' + fmt(v.hrvBase) : '&nbsp;') : hrvDelta === 0 ? 'wie dein Ø' : (hrvDelta > 0 ? '+' : '−') + Math.abs(hrvDelta) + ' % zum Ø'}</em></div>
-        <div><span>Ruhepuls</span><b class="num">${fmt(v.rhr)}${v.rhr != null ? '<small>bpm</small>' : ''}</b><em>${v.rhrDay ? 'Tageswert' : rhrDelta == null ? (v.rhrBase ? 'Ø ' + fmt(v.rhrBase, 0) : '&nbsp;') : Math.abs(rhrDelta) < 0.5 ? 'wie dein Ø' : (rhrDelta > 0 ? '+' : '−') + fmt(Math.abs(rhrDelta), 1) + ' zum Ø'}</em></div>
-        <div><span>Schlaf</span><b class="num">${sl.has ? hm(sl.total) + '<small>h</small>' : '–'}</b><em>${sl.has && sl.reason === 'partial' ? 'nur teilweise' : sl.has && sl.ofAvg ? sl.ofAvg + ' % vom Ø' : sl.reason === 'notWorn' ? 'fehlt' : sl.avg ? 'Ø ' + hm(sl.avg) : '&nbsp;'}</em></div>
-      </div></div></div>
+    const hr = new Date().getHours(); const hi = hr < 11 ? 'Guten Morgen' : hr < 18 ? 'Guten Tag' : 'Guten Abend'; const nm = userName();
+    const say = score == null ? '' : col === 'green' ? 'Deine Regeneration sieht heute sehr gut aus.' : col === 'yellow' ? 'Heute teilweise erholt – mach es dir nicht zu schwer.' : col === 'red' ? 'Dein Körper braucht heute Erholung.' : '';
+    void hrvDelta; void rhrDelta; void sl;
+    return `<div class="card ringcard hero2"><div class="rtop">
+      <div class="rside"><h1 class="hi">${hi}${nm ? ',<br>' + esc(nm) + '!' : '!'}</h1>${say ? `<p class="say">${say}</p>` : ''}${status}</div>
+      <div class="ring"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset=".55" stop-color="#2FB8F5"/><stop offset="1" stop-color="#3DE0A6"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
+        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="url(#rgF)" stroke-width="16" stroke-linecap="round" ${r.estimated ? 'opacity=".55"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
+        <div class="center">${center}</div></div></div>
       <button class="why" data-a="why"><span>${score == null ? 'So entsteht der Wert' : 'Warum heute ' + ({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '') + '?'}</span>${I.chev || '›'}</button>
     </div>`;
   }
@@ -454,11 +552,11 @@
     const d = st.data;
     const segs = [[7, 'Woche'], [30, 'Monat'], [90, '3 Monate']];
     const seg = `<div class="seg" role="group" aria-label="Zeitraum">${segs.map(([n, l]) => `<button data-a="range" data-n="${n}" aria-pressed="${st.range === n}">${l}</button>`).join('')}</div>`;
-    if (!d || !d.history) return header('Verlauf') + banners() + seg + '<div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Noch keine Daten.</p></div>';
+    if (!d || !d.history) return header('Analyse') + banners() + seg + '<div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Noch keine Daten.</p></div>';
     const h = d.history.slice(-st.range);
     const avg = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const recCol = x => COL[x.color] || COL.none;
-    return header('Verlauf') + `<div class="stack">${banners()}${seg}
+    return header('Analyse') + `<div class="stack">${banners()}${seg}
       ${chartCard('rec', 'Erholung', h, { key: 'rec', type: 'bar', max: 100, color: recCol, unit: '%', aside: avg('rec') != null ? 'Ø ' + fmt(avg('rec')) + ' %' : '' })}
       ${chartCard('hrv', 'HRV', h, { key: 'hrv', type: 'line', unit: 'ms', avg: avg('hrv'), aside: avg('hrv') != null ? 'Ø ' + fmt(avg('hrv')) + ' ms' : '' })}
       ${chartCard('rhr', 'Ruhepuls', h, { key: 'rhr', type: 'line', unit: 'bpm', avg: avg('rhr'), aside: avg('rhr') != null ? 'Ø ' + fmt(avg('rhr'), 1) + ' bpm' : '' })}
@@ -641,7 +739,10 @@
 
   /* ---------- Aktionen ---------- */
   const A = {
-    tab(t) { st.tab = t.dataset.k; LS.set('tab', st.tab); render(); window.scrollTo(0, 0); },
+    tab(t) { st.tab = t.dataset.k; st.sub = null; LS.set('tab', st.tab); render(); window.scrollTo(0, 0); },
+    muskel() { st.sub = 'muskel'; render(); window.scrollTo(0, 0); },
+    musFlip() { st.musView = st.musView === 'back' ? 'front' : 'back'; render(); },
+    navBack() { Nav.back(); },
     refresh() { load(true); },
     why() { if (st.data) whySheet(); },
     weightSheet() { st.wIn = null; weightSheet(); },
