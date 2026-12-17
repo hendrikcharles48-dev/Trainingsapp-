@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '3.63.1';
+  const APP_VERSION = '3.64.0';
   // Kurz verzögert ausführen (z. B. Suchfelder), damit beim Tippen nichts flackert
   const later = (key, ms, fn) => { clearTimeout(later[key]); later[key] = setTimeout(fn, ms); };
 
@@ -1018,6 +1018,11 @@
     p.days.forEach((d, di) => d.slots.forEach((sl, si) => { const id = sl.ex && sl.ex[loc]; if (!id || no[sl.id + '@' + loc] === id) return; const o = E.betterOptions(d, si, loc, P()); if (o.length) out.push({ d, di, sl, si, cur: getEx(id), o }); }));
     return out;
   }
+  // 3.64: Lücken im Wochenplan (Muskeln unter 60 % des Wochenziels) mit Vorschlag – ein Tipp fügt die Übung hinzu, der Plan ändert sich nie von selbst
+  function gapCard(p, loc) {
+    if (locDormant(loc)) return ''; let g = []; try { g = E.planGaps(p, P(), loc, 3); } catch (e) { g = []; } if (!g.length) return '';
+    return `<div class="card stack" style="gap:12px"><div><div class="eyebrow">Lücken im Wochenplan</div><b style="font-size:17px">Zu wenig Sätze pro Woche</b></div>${g.map(x => `<div class="stack" style="gap:8px"><div><b>${esc(x.name)} ${fmt(x.have)} von ${x.target}</b><div class="small muted">+ ${esc(x.exName)} (${x.sets} Sätze) in ${esc(x.dayName)}</div></div><div class="row" style="gap:8px"><button class="btn sm grow" data-a="gapAdd" data-d="${x.day}" data-id="${x.exId}" data-s="${x.sets}">Hinzufügen</button><button class="btn ghost sm" data-a="gapHide" data-m="${x.m}">Später</button></div></div>`).join('')}<div class="tiny muted">Der Plan zählt jede Einheit einmal pro Woche. Mittrainierte Muskeln zählen halb.</div></div>`;
+  }
   function planView() {
     if (placeMismatch()) return `<div class="topbar"><h1>Plan</h1><button class="btn sm" data-a="plans" style="margin-left:auto">Pläne</button></div><div class="stack">${noPlanCard()}</div>`;
     const p = plan(); const loc = p.place || st.planLoc || defLoc(); const wi = E.weekInfo(p, P());
@@ -1040,6 +1045,7 @@
         ${lastCi ? `<div class="tiny ink2">Letzter Check-in: ${ciTxt[lastCi.result] || ''}</div>` : ''}
       </div>
       ${weekList(p)}
+      ${gapCard(p, loc)}
       ${splitCard()}
       <div class="section"><div class="head"><h3>Einheiten</h3>${locs().length > 1 && !p.place ? `<div class="seg mini-seg">${['home', 'gym'].map(l => `<button data-a="planLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}</div>
         ${p.days.map((d, di) => { const o = false; const SLp = ssLabels(d.slots); return `<div class="daybox"><div class="dayhead"><button class="grow dayt" data-a="dayOpen" data-d="${di}"><div style="min-width:0"><b class="ell">${esc(d.name)}</b><span class="ell">${d.slots.filter(s => s.ex[loc]).length} Übungen · ≈ ${estMinutes(d, loc)} min${di === nd ? ' · als Nächstes' : ''}</span></div><span class="chev">${I.chev}</span></button><button class="iconbtn" data-a="dayEdit" data-d="${di}" aria-label="Tag bearbeiten">${I.more}</button></div>
@@ -2237,7 +2243,7 @@
       return `<div class="stack"><div><div class="eyebrow">Zyklus</div><h2>Woche ${wi.w} von ${wi.len} · ${wi.label}</h2></div>
         <div class="small ink2">Erst locker, dann Aufbau, zuletzt am härtesten; in Woche ${wi.len} Deload mit halben Sätzen und mehr Reserve. Gezählt werden nur Wochen, in denen du trainiert hast.</div>
         <div><div class="lbl">Deload alle … Wochen</div><div class="seg">${[4, 5, 6, 8].map(n => `<button data-a="mesoLen" data-n="${n}" aria-pressed="${wi.len === n}">${n}</button>`).join('')}</div></div>
-        <button class="btn" data-a="deloadToggle">${p.forceDeload ? 'Deload beenden' : 'Deload jetzt starten'}</button>
+        <button class="btn" data-a="deloadToggle">${wi.deload ? 'Deload beenden' : 'Deload jetzt starten'}</button>
         <div class="card stack" style="gap:8px"><div class="eyebrow">Wochen-Check-in</div><div class="small ink2">${c ? 'Letzter Check-in (' + dateDE(c.week, { day: 'numeric', month: 'short' }) + '): ' + (txt[c.result] || '') : '7 kurze Fragen; danach passe ich das Volumen der Woche an.'}</div><button class="btn primary" data-a="ciOpen">Check-in ausfüllen</button></div></div>`;
     },
     planTools() {
@@ -2802,12 +2808,14 @@
     freeAdd(t) { addToWorkout(t.dataset.id); const e = st.active.exercises[st.active.exercises.length - 1]; if (e) { e.extraEx = true; Store.saveActive(); } toast('Hinzugefügt – viel Spaß!'); },
     addToPlanAsk(t) { openSheet({ type: 'addToPlan', id: t.dataset.id }); },
     addToPlanDo(t) { addToPlan(+t.dataset.d, t.dataset.id); },
+    gapAdd(t) { try { Backup.snapshot('vor-luecke'); } catch (e) { } addToPlan(+t.dataset.d, t.dataset.id, +t.dataset.s || 3); },
+    gapHide(t) { P().gapNo = Object.assign({}, P().gapNo, { [t.dataset.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) }); Store.saveProfile(); render(); toast('Vorschlag für 14 Tage ausgeblendet'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
     slotMove(t) { const s = st.sheet; const d = plan().days[s.d]; const j = s.s + +t.dataset.dir; if (j < 0 || j >= d.slots.length) return; [d.slots[s.s], d.slots[j]] = [d.slots[j], d.slots[s.s]]; s.s = j; touchPlan(); Store.saveProfile(); renderSheet(); render(); },
     slotDel() { st.sheet.confirm = true; renderSheet(); },
     slotDelYes() { const s = st.sheet; plan().days[s.d].slots.splice(s.s, 1); touchPlan(); Store.saveProfile(); closeSheet(); render(); },
-    deloadToggle() { const p = plan(); p.forceDeload = !p.forceDeload; if (!p.forceDeload) p.meso.start = E.todayISO(); Store.saveProfile(); render(); toast(p.forceDeload ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Neuer Zyklus startet mit Woche 1'); },
+    deloadToggle() { const p = plan(); const on = E.weekInfo(p, P()).deload; if (on) { p.forceDeload = false; p.deloadUntil = null; p.meso.start = E.todayISO(); P().dlAsk = E.todayISO(); } else p.forceDeload = true; Store.saveProfile(); closeSheet(); render(); toast(!on ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Deload beendet – neuer Zyklus startet mit Woche 1'); },
     rebuildAsk() { openSheet({ type: 'rebuild' }); },
     betterOpen() { openSheet({ type: 'better' }); },
     betterPick(t) { const p = plan(); const loc = p.place || st.planLoc || defLoc(); const sl = p.days[+t.dataset.d].slots[+t.dataset.s]; const ex = getEx(t.dataset.id); if (!sl || !ex) return;
@@ -2962,9 +2970,9 @@
     Store.saveActive(); closeSheet(); if (!st.ov) openWorkout(); else renderOverlay();
     // Seite bleibt stehen (3.27.2)
   }
-  function addToPlan(di, id) {
+  function addToPlan(di, id, nSets) {
     const ex = getEx(id); const p = plan(); const day = p.days[di]; const r = roleOfEx(ex);
-    const sl = { id: 's' + uid(), p: [ex.pat], r, sets: 3, rest: E.defaultRest(r, p.goal), rr: (E.goalRanges(p.goal) || {})[r] || null, ex: {}, why: {}, locked: {} };
+    const sl = { id: 's' + uid(), p: [ex.pat], r, sets: nSets || 3, rest: E.defaultRest(r, p.goal), rr: (E.goalRanges(p.goal) || {})[r] || null, ex: {}, why: {}, locked: {} };
     for (const l of (p.locs || locs())) {
       if (E.available(ex, E.locEquip(P(), l)) || l === (st.planLoc || defLoc())) { sl.ex[l] = id; sl.why[l] = ['Von dir hinzugefügt']; }
       else { const alt = E.alternatives(sl, l, P(), day.slots.map(x => x.ex[l]))[0]; if (alt) { sl.ex[l] = alt.ex.id; sl.why[l] = ['Ersatz für ' + ex.name]; } }
@@ -3096,7 +3104,9 @@
     // 3.24: eine Übung 3 Einheiten ohne neuen Bestwert → leichtere Woche (−40 %)
     const st3 = [...ids].map(getEx).filter(ex => ex && E.stalled(ex, histOf(ex.id), E.bodyweight(P())));
     st.dlWhy = st3.length ? 'Kein neuer Bestwert seit 3 Einheiten: ' + st3.slice(0, 3).map(x => x.name).join(', ') + '.' : null;
-    return st3.length > 0 || falling >= 2 || fc >= 2 || (falling >= 1 && fc >= 1);
+    // 3.64: Stillstand/fallende Leistung allein zählt nur bei echter Belastung (≥ 5 Einheiten in 21 Tagen) – bei 1 Einheit pro Woche fehlt eher Reiz als Erholung
+    const cut21 = E.todayISO(new Date(Date.now() - 21 * 864e5)); const load = st.workouts.filter(w => w.date >= cut21).length >= 5; st.dlLow = !load && (st3.length > 0 || falling >= 2);
+    return (load && (st3.length > 0 || falling >= 2)) || fc >= 2 || (load && falling >= 1 && fc >= 1);
   }
   // Baseball & Co.: vor/an Spieltagen keine schweren Bein- oder Überkopf-Grundübungen
   function heavyDay(d, loc) { return d.slots.some(sl => sl.r === 'main' && (getEx(sl.ex[loc]) || {}).pat && ['squat', 'hinge', 'lunge', 'vpush'].includes(getEx(sl.ex[loc]).pat)); }
