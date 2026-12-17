@@ -16,5 +16,6 @@ const empty = M.build([], { E, getEx: () => null, bw: 80 }); ok(!empty.enough, '
 const pl = M.exerciseTrend(mk([60,60,60,60,60,60,60,60],7)); ok(pl.status==='plateau','plateau nochmal');
 const tx = M.toText(r, {}, {}, '2026-01-01'); ok(/Trainings: 6/.test(tx) && /zu wenig Daten/.test(tx), 'Text');
 const rs = M.recStats([{acc:true,after:{perf:2}},{acc:true,after:{perf:4}},{acc:true,after:{perf:0}},{acc:false,after:{perf:-1}},{acc:false,after:{perf:1}},{acc:false,after:{perf:0}},{acc:false}]); ok(rs.enough && rs.yes.mean===2 && rs.no.mean===0 && rs.all===7 && rs.acc===3, 'recStats'); ok(!M.recStats([]).enough, 'recStats leer');
+ok(r.periods && r.periods.length === 3 && r.periods[0].weeks === 4, 'Zeiträume'); ok(/letzte 4 Wochen/.test(M.toText(r, {}, {}, '2026-01-01')), 'Zeiträume im Text');
 console.log(bad ? bad + ' Fehler' : 'model: Alles ok');
 process.exit(bad ? 1 : 0);
