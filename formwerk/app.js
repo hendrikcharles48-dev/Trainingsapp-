@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.22.0';
+  const VERSION = '1.23.0';
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -71,7 +71,7 @@
       st.error = e.message;
       if (e.status === 401) { toast('Passwort falsch – bitte neu eingeben'); }
     }
-    st.loading = false; render();
+    st.loading = false; render(); suppSync();
   }
 
   /* ---------- Ansichten ---------- */
@@ -275,13 +275,24 @@
       <div class="stack" style="gap:8px">${S.list.map(x => `<button class="ckchip ${done.has(x.id) ? 'on' : ''}" data-a="suppTap" data-k="${x.id}" style="width:100%;min-height:48px;display:flex;justify-content:space-between;align-items:center"><b class="ell">${done.has(x.id) ? '✓ ' : ''}${esc(x.name)}${x.dose ? ' · ' + esc(x.dose) : ''}</b><span class="tiny muted">${week(x.id)}/7 Tage</span></button>`).join('')}</div>
       <button class="btn ghost block" data-a="suppEdit" style="margin-top:8px">Bearbeiten</button></div>`;
   }
+  // 1.23 (Nutzerwunsch 17.12.): Erinnerung 06:45 an nicht abgehakte Supplemente – Liste und Stand gehen (nur Namen) an den Worker, der die Mitteilung schickt
+  let suppSig = '';
+  function suppSync(force) {
+    try {
+      if (!st.cfg) return; const S = suppData(); const on = LS.get('suppRemind', true) !== false;
+      const body = { on: on && S.list.length > 0, time: '06:45', date: dLocal(), items: S.list.map(x => ({ id: x.id, name: x.name })), done: S.log[dLocal()] || [] };
+      const sig = JSON.stringify(body); if (!force && sig === suppSig) return; suppSig = sig;
+      api('/v1/supp', { method: 'PUT', body: JSON.stringify(body), timeout: 15000 }).catch(() => { suppSig = ''; });
+    } catch (e) { }
+  }
   function suppSheet() {
     const S = suppData(); const have = new Set(S.list.map(x => x.name));
     return `<h2 style="margin:4px 0 6px">Supplemente</h2><p class="small ink2" style="margin:0 0 12px">Deine Liste. Formwerk empfiehlt keine Mittel – nimm, was du mit Arzt oder nach eigener Recherche festgelegt hast.</p>
       <div class="stack" style="gap:8px">${S.list.map(x => `<div class="goalrow"><div class="grow"><b>${esc(x.name)}</b>${x.dose ? `<div class="tiny muted">${esc(x.dose)}</div>` : ''}</div><button class="btn" data-a="suppDel" data-k="${x.id}" style="min-height:44px">Entfernen</button></div>`).join('') || '<div class="tiny muted">Noch nichts eingetragen.</div>'}</div>
       <div class="lblf" style="margin-top:14px">Schnell hinzufügen</div><div class="ckpills" style="flex-wrap:wrap">${SUPP_PRE.filter(([n]) => !have.has(n)).map(([n, ds]) => `<button class="ckpill" data-a="suppAdd" data-n="${esc(n)}" data-d="${esc(ds)}">+ ${esc(n)}${ds ? ' ' + esc(ds) : ''}</button>`).join('')}</div>
       <div class="lblf" style="margin-top:14px">Eigenes</div><div style="display:flex;gap:8px"><input id="suppName" placeholder="Name" style="flex:1;min-width:0;font-size:16px;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)"><input id="suppDose" placeholder="Menge" style="width:90px;font-size:16px;min-height:44px;padding:0 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:var(--ink)"></div>
-      <button class="btn block" data-a="suppAddOwn" style="margin-top:8px">Hinzufügen</button><button class="btn primary block" data-a="closeSheet" style="margin-top:8px">Fertig</button>`;
+      <button class="btn block" data-a="suppAddOwn" style="margin-top:8px">Hinzufügen</button><div class="goalrow" style="margin-top:14px;min-height:48px"><span class="grow"><b>Erinnerung 06:45</b><span class="tiny muted" style="display:block">Mitteilung mit den Supplementen, die noch offen sind (nur mit eingerichteten Mitteilungen)</span></span><button class="ckpill ${LS.get('suppRemind', true) !== false ? 'on' : ''}" data-a="suppRemind" style="min-height:44px;min-width:64px">${LS.get('suppRemind', true) !== false ? 'An' : 'Aus'}</button></div>
+      <button class="btn primary block" data-a="closeSheet" style="margin-top:8px">Fertig</button>`;
   }
   function sleepCard(d) {
     const s = d.sleep;
@@ -609,10 +620,11 @@
     spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
     suppEdit() { openSheet(suppSheet()); },
     suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
-      const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); render(); },
-    suppAdd(t) { const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: t.dataset.n, dose: t.dataset.d || '' }); LS.set('supp', S); openSheet(suppSheet()); render(); },
-    suppAddOwn() { const n = ($('#suppName') || {}).value || ''; if (!n.trim()) return toast('Bitte einen Namen eingeben'); const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: n.trim().slice(0, 40), dose: (($('#suppDose') || {}).value || '').trim().slice(0, 20) }); LS.set('supp', S); openSheet(suppSheet()); render(); },
-    suppDel(t) { const S = suppData(); S.list = S.list.filter(x => x.id !== t.dataset.k); LS.set('supp', S); openSheet(suppSheet()); render(); },
+      const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); suppSync(); render(); },
+    suppRemind() { const on = LS.get('suppRemind', true) === false; LS.set('suppRemind', on); suppSync(true); openSheet(suppSheet()); toast(on ? 'Erinnerung um 06:45 an' : 'Erinnerung aus'); },
+    suppAdd(t) { const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: t.dataset.n, dose: t.dataset.d || '' }); LS.set('supp', S); suppSync(); openSheet(suppSheet()); render(); },
+    suppAddOwn() { const n = ($('#suppName') || {}).value || ''; if (!n.trim()) return toast('Bitte einen Namen eingeben'); const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: n.trim().slice(0, 40), dose: (($('#suppDose') || {}).value || '').trim().slice(0, 20) }); LS.set('supp', S); suppSync(); openSheet(suppSheet()); render(); },
+    suppDel(t) { const S = suppData(); S.list = S.list.filter(x => x.id !== t.dataset.k); LS.set('supp', S); suppSync(); openSheet(suppSheet()); render(); },
     range(t) { st.range = +t.dataset.n; st.sel = {}; LS.set('range', st.range); render(); },
     chartSel(t, e) {
       const r = t.getBoundingClientRect(); const n = +t.dataset.n; const id = t.dataset.id;
