@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.6.3';
+  const APP_VERSION = '4.6.4';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -2913,7 +2913,7 @@
     libReset() { st.libF = {}; render(); },
     miniToggle() { st.miniOpen = !st.miniOpen; render(); },
     libGrp(t) { st.libF = Object.assign({}, st.libF, { group: t.dataset.g || null }); render(); },
-    manualRest() { const ci = curIndex(); const e = ci >= 0 ? st.active.exercises[ci] : null; const sec = e ? e.presc.rest : 90; st.rest = { end: Date.now() + sec * 1000, total: sec, len: sec, label: '' }; renderRest(); },
+    manualRest() { const ci = curIndex(); const e = ci >= 0 ? st.active.exercises[ci] : null; const sec = e ? e.presc.rest : 90; st.rest = { end: Date.now() + sec * 1000, total: sec, len: sec, label: '' }; renderRest(); liveSend(); },
     doneCur() { const ci = curIndex(); if (ci >= 0) A.doneSet({ dataset: { i: ci } }); },
     noteOpen(t) { openSheet({ type: 'note', i: +t.dataset.i }); setTimeout(() => { const n = $('#noteText'); if (n) n.focus(); }, 80); },
     plates(t) { const e = st.active.exercises[+t.dataset.i]; const S = exState(e); openSheet({ type: 'plates', w: (e.draft && e.draft.w) ?? S.rec.w ?? 60, bar: 20 }); },
@@ -3079,7 +3079,7 @@
       const u = st.undo; const a = st.active; if (!u || !a) return;
       const e = a.exercises.find(x => x.key === u.key); if (!e) return;
       const i = e.sets.findIndex(s => s.t === u.t); if (i < 0) return;
-      e.sets.splice(i, 1); e.draft = u.draft; a.cur = u.cur != null ? u.cur : a.exercises.indexOf(e); st.rest = null; st.undo = null;
+      e.sets.splice(i, 1); e.draft = u.draft; a.cur = u.cur != null ? u.cur : a.exercises.indexOf(e); st.rest = null; st.undo = null; liveSend();
       Store.saveActive(); toast('Satz zurückgenommen'); render();
     },
     qAdj(t) {
@@ -3130,7 +3130,7 @@
       const d = entry.draft || {};
       const vals = { w: d.w ?? S.rec.w, reps: d.reps ?? S.rec.reps, sec: d.sec ?? S.rec.sec };
       if (ex.kind === 'int') { commitSet(i, vals, 2); return; }
-      if (st.rest) { st.rest = null; renderRest(); }
+      if (st.rest) { st.rest = null; renderRest(); liveSend(); }
       if (settings().quick) { commitSet(i, vals, S.rec.rir); return; } // Schnell abhaken: Ziel-Reserve übernehmen
       openSheet({ type: 'rir', i, vals });
     },
@@ -3152,7 +3152,7 @@
     exMove(t) { const a = st.active; const i = +t.dataset.i, j = i + +t.dataset.dir; if (j < 0 || j >= a.exercises.length) return; [a.exercises[i], a.exercises[j]] = [a.exercises[j], a.exercises[i]]; a.cur = j; Store.saveActive(); closeSheet(); renderOverlay(); },
     exRemove() { st.sheet.confirm = true; renderSheet(); },
     exRemoveYes(t) { st.active.exercises.splice(+t.dataset.i, 1); st.active.cur = null; Store.saveActive(); closeSheet(); renderOverlay(); },
-    holdStart(t) { const e = st.active.exercises[+t.dataset.i]; st.hold = { i: +t.dataset.i, start: Date.now(), name: getEx(e.exId).name }; st.rest = null; beep(880, 0.12); renderRest(); },
+    holdStart(t) { const e = st.active.exercises[+t.dataset.i]; st.hold = { i: +t.dataset.i, start: Date.now(), name: getEx(e.exId).name }; st.rest = null; beep(880, 0.12); renderRest(); liveSend(); },
     holdStop() { const h = st.hold; st.hold = null; const sec = Math.round((Date.now() - h.start) / 1000); const e = st.active.exercises[h.i]; e.draft = Object.assign({}, e.draft, { sec }); beep(660, 0.2); renderRest(); renderOverlay(); A.doneSet({ dataset: { i: h.i } }); },
     intStart(t) { const e = st.active.exercises[+t.dataset.i]; const S = exState(e); T.mode = 'interval'; T.iv = { work: S.presc.rr[0], rest: S.presc.rest || 20, rounds: S.planned - S.done.length }; T.ivRun = { start: Date.now() }; st.ov = null; st.tab = 'timer'; render(); toast('Intervall läuft. Danach im Training die Runden abhaken.'); },
     finishAsk() { openSheet({ type: 'finish' }); },
