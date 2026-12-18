@@ -90,10 +90,32 @@
     ids.forEach(i => { const x = r.exercises[i]; L.push('- ' + ((names && names[i]) || i) + ': ' + x.status + ', ' + x.ratePct + ' %/Woche, ' + x.n + ' Einheiten, Sicherheit ' + x.confLabel + (x.causes && x.causes.length ? ', mögliche Gründe: ' + x.causes.join('; ') : '')); });
     if (!ids.length) L.push('- noch keine ausreichenden Verläufe');
     if (r.rec && r.rec.all) { const q = r.rec; L.push('', 'Vorschläge im Startfenster: ' + q.acc + ' von ' + q.all + ' angenommen' + (q.enough ? '; beste Satzleistung beim nächsten Mal: angenommen Ø ' + q.yes.mean + ' %, abgelehnt Ø ' + q.no.mean + ' %' : ' (noch zu wenig Verlauf für einen Vergleich)')); }
+    if (r.supp) { const q = r.supp; L.push('', 'Supplemente seit ' + q.since + ': an ' + q.yes + ' Trainingstagen alle genommen, an ' + q.no + ' nicht alle' + (q.enough ? '; Leistung an Tagen mit allen Supplementen ' + (q.diffPct >= 0 ? '+' : '') + q.diffPct + ' % gegenüber den anderen (nur Zusammenhang, kein Beweis)' : ' – noch zu wenig Tage für einen Vergleich')); }
     L.push('', 'Bitte bewerte vorsichtig: Ziel Muskelaufbau, keine medizinischen Aussagen, bei geringer Sicherheit nur Hinweise, keine Pläne ändern ohne Rückfrage.');
     return L.join('\n');
   }
   /* 3.73 (Phase 6): Feedbackschleife – wie ging es nach angenommenen bzw. abgelehnten Vorschlägen weiter? log: profile.recLog */
+  /* 4.6.9 (Nutzerwunsch): Supplemente gegen Leistung. supp = Formwerk-Liste {list:[{id}], log:{datum:[ids]}} (nur lesen).
+     Je Trainingstag: alle Supplemente genommen? Leistung = Ø (beste Satzleistung ÷ Ø dieser Übung) über Übungen mit ≥ 3 Einheiten. */
+  function suppEffect(workouts, supp, E, getEx, bw) {
+    if (!supp || !supp.list || !supp.list.length || !supp.log) return null;
+    const dates = Object.keys(supp.log).sort(); if (!dates.length) return null; const start = dates[0];
+    const ws = (workouts || []).filter(w => w && w.date && w.date >= start);
+    const all = (workouts || []).filter(w => w && w.date);
+    const mean = {}; const ser = {};
+    for (const w of all) for (const e of w.exercises || []) { if (!e.exId) continue; const ex = getEx(e.exId); if (!ex || ex.kind === 'int') continue; const v = E.sessionBest(ex, e, w.bw || bw); if (v > 0) (ser[e.exId] = ser[e.exId] || []).push(v); }
+    for (const id in ser) if (ser[id].length >= 3) mean[id] = ser[id].reduce((a, b) => a + b, 0) / ser[id].length;
+    const yes = [], no = [];
+    for (const w of ws) {
+      const rel = []; for (const e of w.exercises || []) { if (!mean[e.exId]) continue; const ex = getEx(e.exId); const v = E.sessionBest(ex, e, w.bw || bw); if (v > 0) rel.push(v / mean[e.exId]); }
+      if (!rel.length) continue; const r = rel.reduce((a, b) => a + b, 0) / rel.length;
+      const taken = new Set(supp.log[w.date] || []); (supp.list.every(x => taken.has(x.id)) ? yes : no).push(r);
+    }
+    const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+    const out = { since: start, yes: yes.length, no: no.length, enough: yes.length >= 3 && no.length >= 3 };
+    out.diffPct = out.enough ? Math.round((avg(yes) - avg(no)) * 1000) / 10 : null;
+    return out;
+  }
   function recStats(log) {
     const done = (log || []).filter(x => x && x.after && typeof x.after.perf === 'number');
     const grp = a => { const v = done.filter(x => !!x.acc === a).map(x => x.after.perf); return { n: v.length, mean: v.length ? Math.round(v.reduce((p, q) => p + q, 0) / v.length * 10) / 10 : null }; };
@@ -101,6 +123,6 @@
     const yes = grp(true), no = grp(false);
     return { all, acc, rated: done.length, yes, no, enough: yes.n >= 3 && no.n >= 3 };
   }
-  const api = { recStats, toText, build, exerciseTrend, MIN };
+  const api = { suppEffect, recStats, toText, build, exerciseTrend, MIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MODEL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

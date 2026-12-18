@@ -1054,6 +1054,10 @@ html[data-theme="light"] .panel{background:rgba(255,255,255,.94)}
 .qadj{margin:4px 0 0}.qadj .mini b{font-size:22px}
 /* 4.6.6: iPhone meldet für top+bottom-Insets eine zu niedrige Fläche (793 statt 852) → Overlay/Fenster endeten 59 px über dem Rand. Höhe fest aus lvh. */
 .overlay,.scrim,.overlay.leaving,.scrim.leaving{inset:auto;top:0;left:0;right:0;height:100vh;height:100lvh}
+/* 4.6.9: kleiner Knopf Leichter/Schwerer; Seite nie niedriger als der Bildschirm (iOS verkleinert sonst die feste Fläche, früher Tab-Leiste 3.14.10) */
+.lvlpill{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:700 13px/1 var(--body)}
+.lvlpill svg{width:14px;height:14px}.lvlpill .recdot{margin-left:4px;color:var(--accent)}
+html{min-height:100lvh}body{min-height:100lvh}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
