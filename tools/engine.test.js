@@ -296,7 +296,8 @@ t('deloadCheck: ohne Belastung nie, mit Belastung + 2 Zeichen ab Woche 5, Sicher
   assert.equal(E.deloadCheck({ w: 5, sessions28: 8, effSets28: 200, stalledN: 2, fallingN: 0, fwCount: 0 }).need, false, 'nur 1 Punkt');
   assert.equal(E.deloadCheck({ w: 4, sessions28: 8, effSets28: 200, stalledN: 2, fallingN: 1, fwCount: 0 }).need, false, 'Woche 4 braucht 3 Punkte');
   assert.equal(E.deloadCheck({ w: 4, sessions28: 8, effSets28: 200, stalledN: 2, fallingN: 1, r0Sets: 8, r0Total: 12 }).need, true);
-  const n = E.deloadCheck({ w: 9, sessions28: 8, effSets28: 200 }); assert.equal(n.need, true); assert.match(n.why.join(' '), /9 harte Wochen/);
+  const n = E.deloadCheck({ w: 10, sessions28: 8, effSets28: 200, stalledN: 0, fallingN: 1 }); assert.equal(n.need, true); assert.match(n.why.join(' '), /9 harte Wochen/);
+  assert.equal(E.deloadCheck({ w: 10, sessions28: 8, effSets28: 200 }).need, false, 'Netz nur mit Ermüdungszeichen');
   assert.equal(E.deloadCheck({ w: 9, sessions28: 2, effSets28: 200 }).need, false, 'auch das Netz braucht Belastung');
 });
 t('Effektive Sätze: Reserve 5 zählt nicht, Reserve 4 halb', () => {

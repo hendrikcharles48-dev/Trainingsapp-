@@ -1343,7 +1343,7 @@
     if ((i.r0Total || 0) >= 10 && (i.r0Sets || 0) / i.r0Total >= 0.4) { P += 1; why.push('Oft bis ans Limit trainiert (' + Math.round(i.r0Sets / i.r0Total * 100) + ' % ohne Reserve)'); }
     if (i.plRatio != null && i.plRatio < 0.85) { P += 1; why.push('Geplante Sätze zuletzt nicht geschafft (' + Math.round(i.plRatio * 100) + ' %)'); }
     const w = i.w || 1;
-    const net = w >= 9; // Sicherheitsnetz: viele harte Wochen am Stück
+    const net = w >= 9 && P >= 1; // Sicherheitsnetz: viele harte Wochen am Stück
     const need = !!(load && ((w >= 5 && P >= 2) || (w >= 4 && P >= 3) || net));
     if (need && net) why.push('9 harte Wochen am Stück');
     return { need, load, P, why, low: !load && P > 0 };
