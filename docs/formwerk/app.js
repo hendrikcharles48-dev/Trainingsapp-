@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.1.2';
+  const VERSION = '2.2.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -153,8 +153,11 @@
     else { if (st.sub === 'muskel' && !st.data) st.sub = null; const nav = Nav.before(); v.innerHTML = st.sub === 'muskel' ? muskelView() : st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView(); Tiles.apply(); Nav.after(nav); }
     requestAnimationFrame(animateRing);
   }
+  // 2.2 (Nutzerwunsch 18.12.): Reihenfolge der unteren Reiter selbst wählbar (Mehr bleibt rechts)
+  function tabOrder() { const def = ['heute', 'verlauf', 'schlaf']; const o = (LS.get('taborder', null) || []).filter(k => def.includes(k)); def.forEach(k => { if (!o.includes(k)) o.push(k); }); return o.filter((k, i) => o.indexOf(k) === i); }
   function renderTabs() {
-    const tabs = [['heute', 'Übersicht', I.today], ['verlauf', 'Analyse', I.hist], ['schlaf', 'Schlaf', I.moon], ['mehr', 'Mehr', I.more]];
+    const TB = { heute: ['heute', 'Übersicht', I.today], verlauf: ['verlauf', 'Analyse', I.hist], schlaf: ['schlaf', 'Schlaf', I.moon] };
+    const tabs = tabOrder().map(k => TB[k]).concat([['mehr', 'Mehr', I.more]]);
     const sp = (() => { const S = suppData(); const t = (S.log[dLocal()] || []); return S.list.length && S.list.some(x => !t.includes(x.id)); })();
     $('#tabs').hidden = !st.cfg;
     $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button data-a="tab" data-k="${k}" ${st.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${l}</span>${k === 'schlaf' && sp ? '<i class="tdot"></i>' : ''}</button>`).join('');
@@ -383,7 +386,7 @@
   function sleepView() {
     const d = st.data;
     if (!d) return header('Schlaf') + banners() + '<div class="card"><p class="ink2" style="margin:0">Noch keine Daten.</p></div>';
-    return header('Schlaf') + `<div class="stack">${banners()}${sleepHero(d)}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
+    return header('Schlaf') + `<div class="stack">${banners()}${sleepHero(d)}${sleepPlan(d)}${rhythmCard()}${suppCard()}${sleepCard(d)}</div>`;
   }
   // Schlafdetails wie Vorlage: Ring mit Mond, Gesamtschlaf, Schlafwert und Tiefschlaf, ruhige Rückmeldung
   function sleepHero(d) {
@@ -401,6 +404,13 @@
     const lbl = h.querySelector('.bigval').previousElementSibling; const w = h.querySelector('.bigval + .small');
     return `<button class="card" data-a="tab" data-k="schlaf" style="display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;min-height:56px"><div><div class="tiny muted">${lbl ? lbl.textContent : 'Schlaf'}</div><b class="num" style="font-size:22px">${v.textContent}</b>${w ? `<div class="tiny" style="color:var(--accent)">${w.textContent}</div>` : ''}</div><span class="muted" style="font-size:22px">›</span></button>`;
   }
+  function rhythmCard() {
+    const C = LS.get('sleepcfg', {}) || {};
+    const row = (k, l, def) => { const c = Object.assign({ mode: 'auto' }, C[k]); const w = c.wake != null ? c.wake : def; const hh = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      return `<div class="stack" style="gap:8px"><div class="lblf">${l}</div><div class="ckpills">${[['auto', 'Auto'], ['wake', 'Wecker'], ['free', 'Ausschlafen']].map(([v, n]) => `<button class="ckpill ${c.mode === v ? 'on' : ''}" data-a="rhMode" data-t="${k}" data-v="${v}" style="flex:1;min-height:44px;font-size:13px;padding:0 6px">${n}</button>`).join('')}</div>
+        ${c.mode === 'wake' ? `<div class="goalrow"><div><div style="font-weight:600">Aufstehen um</div></div><div class="stepper"><button data-a="rhWake" data-t="${k}" data-d="-15" aria-label="Früher">−</button><b class="num">${hh(w)}</b><button data-a="rhWake" data-t="${k}" data-d="15" aria-label="Später">+</button></div></div>` : `<div class="tiny muted">${c.mode === 'free' ? 'Ohne Wecker: Bettzeit wie sonst, Aufwachen von selbst.' : 'Aufstehzeit aus deinen letzten Nächten.'}</div>`}</div>`; };
+    return `<div class="card stack" id="sleepRhythm"><div class="ctitle"><h3>Mein Rhythmus</h3><span class="aside">gilt jede Woche</span></div>${row('work', 'Werktage (Mo–Fr)', 390)}${row('we', 'Wochenende (Sa–So)', 480)}<div class="tiny muted">Der Schlaf-Plan oben richtet sich nach dem nächsten Morgen. Dort kannst du einzelne Tage abweichend setzen.</div></div>`;
+  }
   function sleepPlan(d) {
     // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
     const H = (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep).slice(-14);
@@ -415,7 +425,8 @@
     const usualBed = bed.length >= 3 ? r5(med(bed)) : null;
     const need = Math.round(((d.sleep && d.sleep.need) || 8 * 3600) / 60); const avg = H.length ? H.reduce((t, h) => t + h.sleep, 0) / H.length * 60 : null;
     const miss = avg != null ? Math.round(need - avg) : 0;
-    const set = (LS.get('sleepset', {}) || {})[morning] || {}; const mode = set.mode || 'wake'; const wake = set.wake != null ? set.wake : usualWake;
+    const set = (LS.get('sleepset', {}) || {})[morning] || {}; const cfg = Object.assign({ mode: 'auto' }, (LS.get('sleepcfg', {}) || {})[work ? 'work' : 'we']);
+    const mode = set.mode || (cfg.mode === 'free' ? 'free' : 'wake'); const wake = set.wake != null ? set.wake : (cfg.mode === 'wake' && cfg.wake != null ? cfg.wake : usualWake);
     const FALL = 15; let main, sub, win = '';
     if (mode === 'wake') {
       const ideal = wake - need - FALL, latest = wake - Math.min(need, 420) - FALL;
@@ -433,7 +444,7 @@
     const dayN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][mDay];
     return `<div class="card" id="sleepPlan"><div class="ctitle"><h3>Schlaf-Plan</h3><span class="aside">für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})</span></div>
       <div class="ckpills" style="margin-bottom:12px"><button class="ckpill ${mode === 'wake' ? 'on' : ''}" data-a="spMode" data-v="wake" style="flex:1;min-height:44px">Aufstehen</button><button class="ckpill ${mode === 'free' ? 'on' : ''}" data-a="spMode" data-v="free" style="flex:1;min-height:44px">Ausschlafen</button></div>
-      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
+      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : cfg.mode === 'wake' && cfg.wake != null ? 'dein Rhythmus (' + (work ? 'Werktage' : 'Wochenende') + ')' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
       <div><div class="tiny muted">${mode === 'wake' ? 'Einschlaf-Fenster' : 'Ins Bett gegen'}</div><div class="bigval num" style="font-size:${main.length > 6 ? 34 : 44}px">${main}</div>${win ? `<div class="small" style="color:var(--accent);margin-top:2px">${esc(win)}</div>` : ''}</div>
       <p class="small ink2" style="margin:10px 0 0">${esc(sub)}</p>
       ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}</div>`;
@@ -523,6 +534,7 @@
   const PAIN_AREAS = [['nacken', 'Nacken'], ['schulter', 'Schulter'], ['ellbogen', 'Ellbogen'], ['handgelenk', 'Handgelenk'], ['oberer_ruecken', 'Oberer Rücken'], ['unterer_ruecken', 'Unterer Rücken'], ['huefte', 'Hüfte'], ['leiste', 'Leiste'], ['oberschenkel', 'Oberschenkel hinten'], ['knie', 'Knie'], ['sprunggelenk', 'Sprunggelenk'], ['achilles', 'Achilles / Wade']];
   const painLabel = k => (PAIN_AREAS.concat([['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']]).find(a => a[0] === k) || [k, k])[1];
   const PAIN5 = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
+  const bbOff = () => !!LS.get('bbOff', false);
   function checkCard(d) {
     const b = d.body; if (!b) return '';
     const c = b.checkin; const ms = d.muscles || [];
@@ -530,8 +542,8 @@
     // Schalter zeigen den wirksamen Stand: feste Zeit = automatisch an (abwählbar), Uhr-Aktivität = fest
     const bbLabel = (x, l) => l + (x.recorded ? ' (Uhr)' : x.auto === true ? ' · am Puls erkannt' : x.auto === false ? ' · nicht erkannt' : x.planned ? ' ' + x.from : '');
     const tog = (k, x, l) => `<button class="ckchip ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`} style="flex:1;min-height:44px"><b class="ell">${bbLabel(x, l)}</b>${x.on ? '<span>ja</span>' : ''}</button>`;
-    const bbRow = `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
-    const bbQ = b.askBaseball ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
+    const bbRow = bbOff() ? '' : `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
+    const bbQ = b.askBaseball && !bbOff() ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
     if (!c) return `<div class="card"><div class="ctitle"><h3>Morgen-Check</h3><span class="aside">10 Sekunden</span></div>
       <div class="ckq"><button class="btn primary" data-a="ckOk">${I.check} Alles gut</button><button class="btn" data-a="ckOpen">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
     const sore = Object.entries(c.sore || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
@@ -541,7 +553,7 @@
     // fertig: kompakte Zeile – nur noch kurz, was eingetragen ist, plus die beiden Baseball-Schalter als kleine Pillen
     const pill = (k, x, l) => `<button class="ckpill ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`}>${bbLabel(x, l)}${x.on ? ' ✓' : ''}</button>`;
     return `<div class="card ckdone"><button class="ckline" data-a="ckOpen"><span class="ckok">${I.check}</span><span class="ell small ink2" style="flex:1">${esc(txt2)}</span><span class="tiny muted">Ändern</span></button>
-      ${bbQ || `<div class="ckpills">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`}</div>`;
+      ${bbQ || (bbOff() ? '' : `<div class="ckpills">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`)}</div>`;
   }
   function ckSheet() {
     const ms = (st.data && st.data.muscles) || []; const c = st.ck;
@@ -742,6 +754,7 @@
       <div class="eyebrow sethead">Darstellung</div>
       <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1;min-height:44px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
       <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel lange gedrückt halten und verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
+      <div class="card flat stack" style="gap:6px"><b>Reiter anordnen</b><div class="small muted">Reihenfolge der unteren Leiste. „Mehr“ bleibt rechts.</div>${tabOrder().map((k, i, a) => `<div class="goalrow"><b>${({ heute: 'Übersicht', verlauf: 'Analyse', schlaf: 'Schlaf' })[k]}</b><div class="stepper"><button data-a="tabMove" data-k="${k}" data-d="-1" aria-label="Nach links" ${i === 0 ? 'disabled' : ''}>←</button><b class="num">${i + 1}</b><button data-a="tabMove" data-k="${k}" data-d="1" aria-label="Nach rechts" ${i === a.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('')}</div>
       <div class="eyebrow sethead">Meine Ziele</div>
       <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
         <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
@@ -750,12 +763,13 @@
         <div class="goalrow"><div><div style="font-weight:600">Schritte pro Tag</div><div class="tiny muted">Ziel für den Wochenschnitt</div></div>
         <div class="stepper"><button data-a="sgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${fmt(s.stepGoal || 7500)}</b><button data-a="sgw" data-d="1" aria-label="Mehr">+</button></div></div></div>
       <div class="eyebrow sethead">Baseball</div>
-      <div class="card stack"><div><div class="lblf">Feste Baseball-Zeiten</div><div class="days7">${DAYS.map((l, i) => `<button data-a="sport" data-k="${i}" aria-pressed="${s.sportDays.includes(i)}">${l}</button>`).join('')}</div>
+      <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Baseball-Tage aktiv</div><div class="tiny muted">${bbOff() ? 'Aus: Formwerk rechnet ohne Baseball. Tage und Zeiten bleiben gespeichert.' : 'Aus, wenn du gerade nicht hingehst.'}</div></div><button class="btn" data-a="bbSwitch" style="min-height:44px;min-width:76px;${bbOff() ? '' : 'background:var(--accent);color:#fff'}">${bbOff() ? 'Aus' : 'An'}</button></div></div>
+      ${bbOff() ? '' : `<div class="card stack"><div><div class="lblf">Feste Baseball-Zeiten</div><div class="days7">${DAYS.map((l, i) => `<button data-a="sport" data-k="${i}" aria-pressed="${s.sportDays.includes(i)}">${l}</button>`).join('')}</div>
         ${s.sportDays.map(d => { const t = (s.sportTimes || {})[d] || { from: '18:00', dur: 120 }; const hrs = []; for (let h = 9; h <= 21; h++) for (const m of ['00', '30']) hrs.push(String(h).padStart(2, '0') + ':' + m);
           return `<div class="sporttime"><b>${DAYS[d]}</b><select class="field" data-ch="sportTime" data-d="${d}" data-f="from" aria-label="Beginn ${DAYS[d]}">${hrs.map(h => `<option ${h === t.from ? 'selected' : ''}>${h}</option>`).join('')}</select>
             <select class="field" data-ch="sportTime" data-d="${d}" data-f="dur" aria-label="Dauer ${DAYS[d]}">${[60, 90, 120, 150, 180, 240].map(m => `<option value="${m}" ${m === t.dur ? 'selected' : ''}>${m % 60 ? Math.floor(m / 60) + ',5' : m / 60} h</option>`).join('')}</select></div>`; }).join('')}
         <div class="tiny muted" style="margin-top:6px">${s.sportDays.length ? 'Diese Zeiten zählen automatisch. Gehst du nicht hin: auf „Heute“ den Schalter „Heute Baseball“ abwählen (oder am Morgen danach „Gestern Baseball“).' : 'Keine festen Zeiten: Wenn du spielst, auf „Heute“ einfach „Heute Baseball“ oder „Gestern Baseball“ antippen.'}</div></div>
-</div>
+`}</div>
       <div class="eyebrow sethead">Verstehen</div>
       <div class="list"><button class="li" data-a="explain"><div class="grow"><b>So rechnet Formwerk</b><div class="small muted">Erholung, Belastung, Muskeln, Empfehlung</div></div><span class="chev">${I.chev}</span></button></div>
       <div class="eyebrow sethead">Verbindung</div>
@@ -880,6 +894,14 @@
     async rideOn() { await rideSet(true); },
     async rideOff() { await rideSet(false); },
     tileReset() { Tiles.reset(); },
+    tabMove(t) { const o = tabOrder(); const i = o.indexOf(t.dataset.k), j = i + +t.dataset.d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; LS.set('taborder', o); render(); },
+    async bbSwitch() {
+      const s = Object.assign({ sportDays: [], sportTimes: {} }, st.data && st.data.settings);
+      if (!bbOff()) { LS.set('bbkeep', { days: s.sportDays, times: s.sportTimes }); LS.set('bbOff', true); await saveSettings({ sportDays: [] }); toast('Baseball aus'); }
+      else { const k = LS.get('bbkeep', null) || { days: [], times: {} }; LS.set('bbOff', false); await saveSettings({ sportDays: k.days || [], sportTimes: k.times || {} }); toast('Baseball an'); }
+    },
+    rhMode(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; C[k] = Object.assign({}, C[k], { mode: t.dataset.v }); LS.set('sleepcfg', C); render(); },
+    rhWake(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; const cur = C[k] && C[k].wake != null ? C[k].wake : (k === 'work' ? 390 : 480); C[k] = Object.assign({}, C[k], { mode: 'wake', wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepcfg', C); render(); },
     theme(t) { try { localStorage.setItem('formwerk_theme', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
     async sgw(t) { const s = Object.assign({ stepGoal: 7500 }, st.data && st.data.settings); await saveSettings({ stepGoal: Math.min(20000, Math.max(3000, (s.stepGoal || 7500) + 500 * t.dataset.d)) }); },
