@@ -227,6 +227,7 @@
   T.lateral = (eq) => ({ k: [ST({ h: [[108, 114], [104, 114]] }), ST({ h: [[160, 56], [156, 56]] })], p: [eqProp(eq)] });
   T.revfly = (eq) => ({ k: [{ hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], h: [[128, 150], [124, 150]] }, { hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], h: [[118, 96], [114, 96]] }], p: [eqProp(eq)] });
   T.curl = (eq) => ({ k: [ST({ h: [[106, 114], [102, 114]] }), ST({ h: [[118, 60], [114, 60]], es: [1, 1] })], p: [eqProp(eq)] });
+  T.curlSeat = (eq) => ({ k: [seat({ h: [[98, 157], [94, 157]] }), seat({ h: [[110, 103], [106, 103]], es: [1, 1] })], p: [{ k: 'seat', x: 92, y: 146 }, eqProp(eq)] });
   T.conccurl = { k: [{ hip: [90, 142], t: 160, f: [[140, 182], [130, 182]], h: [[124, 166], [118, 140]] }, { hip: [90, 142], t: 160, f: [[140, 182], [130, 182]], h: [[120, 106], [118, 140]], es: [1, 1] }], p: [{ k: 'box', x: 58, y: 146, w: 50 }, { k: 'db', h: [0] }] };
   T.inclinecurl = { k: [{ hip: [96, 142], t: 212, f: [[146, 182], [140, 182]], h: [[74, 150], [70, 150]] }, { hip: [96, 142], t: 212, f: [[146, 182], [140, 182]], h: [[96, 86], [92, 86]], es: [1, 1] }], p: [{ k: 'bench', x1: 80, y1: 150, x2: 50, y2: 98 }, { k: 'db', h: [0, 1] }] };
   T.dbohext = { k: [ST({ a: [[184, -35], [184, -35]] }), ST({ a: [[180, 180], [180, 180]] })], p: [{ k: 'db', h: [0] }] };
@@ -365,7 +366,7 @@
     'ring-fly': 'ringfly', 'cable-fly-high': 'cfly1F', 'db-fly': ['fly', 'db'], 'cable-fly': 'cflyF', 'pec-deck': 'pecdeck',
     'db-lateral': ['latF', 'db'], 'lean-lateral': ['latF', 'db1'], 'cable-lateral': 'latF1', 'machine-lateral': ['latF', null], 'cable-y-raise': 'yraiseF',
     'face-pull': 'facepull', 'cable-reverse-fly': 'revflyF', 'ring-face-pull': 'ringface', 'db-reverse-fly': 'revflyBent', 'band-pull-apart': 'pullapartF', 'reverse-pec': 'revpec',
-    'db-curl': ['curl', 'db'], 'hammer-curl': ['curl', 'db'], 'conc-curl': 'conccurl', 'incline-curl': 'inclinecurl', 'cable-curl-high': 'cablecurl', 'cable-curl-rope': 'bayesH', 'ring-curl': 'ringcurl', 'ez-curl': ['curl', 'bb'], 'preacher-machine': 'preacher', 'bayesian-curl': 'bayes',
+    'db-curl': ['curl', 'db'], 'db-curl-seated': ['curlSeat', 'db'], 'hammer-curl-seated': ['curlSeat', 'db'], 'hammer-curl': ['curl', 'db'], 'conc-curl': 'conccurl', 'incline-curl': 'inclinecurl', 'cable-curl-high': 'cablecurl', 'cable-curl-rope': 'bayesH', 'ring-curl': 'ringcurl', 'ez-curl': ['curl', 'bb'], 'preacher-machine': 'preacher', 'bayesian-curl': 'bayes',
     'rope-pushdown': 'pushdown', 'cable-oh-ext': 'ohext', 'db-oh-ext': 'dbohext', 'db-kickback': 'kickback', 'db-skull': 'skull', 'ring-tri-ext': 'ringtri', 'close-bench': ['bench', 'bb'], 'gym-pushdown': 'pushdown',
     'straight-arm-pd': 'straightpd', 'db-pullover': 'pullover',
     'air-squat': 'squat', 'goblet-squat': 'goblet', 'db-front-squat': ['frontsq', 'db'], 'box-pistol': ['pistol', true], 'pistol': ['pistol', false], 'ring-pistol': 'ringpistol', 'shrimp-squat': 'shrimp', 'back-squat': 'backsq', 'front-squat': ['frontsq', 'bb'], 'hack-squat': 'hack', 'leg-press': 'legpress', 'leg-press-single': 'legpress1',
