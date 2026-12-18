@@ -1047,6 +1047,12 @@ html[data-theme="light"] body,html[data-theme="light"] .overlay{background:var(-
 html[data-theme="light"] .sheet{background:var(--bg)}html[data-theme="light"] .trainseg,html[data-theme="light"] #app.navtop,html[data-theme="light"] .navghost{background:var(--bg)}
 html[data-theme="light"] .scrolled .homebar,html[data-theme="light"] .scrolled .topbar{background:rgba(242,244,248,.86)}
 html[data-theme="light"] .panel{background:rgba(255,255,255,.94)}
+/* 4.6.1 (Nutzerwunsch 18.12.): Trainingsleiste tiefer, obere Karten kleiner */
+.panel{padding-bottom:calc(env(safe-area-inset-bottom,0px)*.3 + 6px)}
+.stage{height:150px}.stage .over h2{font-size:19px;line-height:1.12}
+.stage .fig{top:8px;bottom:8px}
+.target b{font-size:min(30px,8vw)}
+.qadj{margin:4px 0 0}.qadj .mini b{font-size:22px}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
