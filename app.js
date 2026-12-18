@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.5.3';
+  const APP_VERSION = '4.5.4';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -2735,7 +2735,7 @@
       const label = { '-1': 'etwas kürzer', '0': '', '1': 'etwas länger' }[X.delta] || '';
       const rrT = it => (it.rr[0] === it.rr[1] ? it.rr[0] : it.rr[0] + '–' + it.rr[1]) + (it.ex.kind === 'hold' || it.ex.kind === 'int' ? ' s' : '');
       const row = it => `${it.adj.map(l => `<div class="adjline">${esc(l)}</div>`).join('')}<div class="exrow2"><div class="top">${thumb(it.ex)}<span class="grow ell" style="font-weight:700">${esc(it.ex.name)}</span><span class="tiny ink2 num">≈ ${it.min} min</span></div>
-          <div class="bot"><span class="tiny ink2">${it.sets} × ${rrT(it)} · Pause ${mmss(it.rest)}</span>${it.slotId ? `<span class="sstep"><button data-a="setDelta" data-id="${esc(it.slotId)}" data-d="-1" aria-label="Einen Satz weniger" ${it.sets <= 1 ? 'disabled' : ''}>−</button><b>${it.sets} ${it.sets === 1 ? 'Satz' : 'Sätze'}</b><button data-a="setDelta" data-id="${esc(it.slotId)}" data-d="1" aria-label="Einen Satz mehr" ${it.sets >= 8 ? 'disabled' : ''}>+</button></span>` : ''}</div></div>`;
+          <div class="bot"><span class="tiny ink2">${it.sets} × ${rrT(it)} · Pause ${mmss(it.rest)}</span></div></div>`;
       return `<div class="stack"><div><div class="eyebrow">${esc(base.name)}</div><h2>Dein Training heute</h2>
           <div class="small muted">${A ? (A.line ? 'Formwerk: ' + esc(A.line) + '.' : 'Formwerk: keine Auffälligkeiten.') + (A.adj.any ? ' Plan für heute angepasst.' : '') + (FW.health && FW.health().failing ? ' Abgleich mit Formwerk hakt – Werte evtl. nicht aktuell.' : '') : FW.configured() ? 'Noch keine Formwerk-Daten für heute – normaler Plan, ohne Anpassung an deine Erholung (weniger zuverlässig).' : 'Normaler Plan.'}</div></div>
         ${conf && !autoM ? `<div class="stack" style="gap:6px"><div class="row between"><div class="eyebrow">Anpassungen – antippen zum Bestätigen</div><button class="btn ghost sm" data-a="accAll">Alle</button></div>${A.all.changes.map(c => `<button class="li accrow" data-a="accTog" data-id="${esc(c.id)}" aria-pressed="${s.acc.has(c.id)}"><span class="accbox">${s.acc.has(c.id) ? I.check : ''}</span><div class="grow small">${esc(c.text)}</div></button>`).join('')}</div>` : ''}
@@ -2748,6 +2748,8 @@
         ${A && A.all.painSlots.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Schmerz heute – du entscheidest je Übung</div>${A.all.painSlots.map(x => `<div class="card flat stack" style="gap:6px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.name)}</b><span class="tiny muted" style="flex:none">${esc(x.lbl)}</span></div><div class="seg">${[['normal', 'Normal'], ['light', 'Leichter'], ['swap', 'Tauschen']].map(([k, l]) => `<button data-a="pmSet" data-id="${esc(x.slotId)}" data-v="${k}" aria-pressed="${((s.pm || {})[x.slotId] || x.def) === k}">${l}</button>`).join('')}</div></div>`).join('')}<div class="tiny muted">Leichter = 1 Satz weniger, −10 % Gewicht · Tauschen = schonende Übung für denselben Muskel · nur für heute</div></div>` : ''}
         ${(conf || X.sug.length) && !autoM ? '<button class="btn ghost sm" data-a="noAsk" style="align-self:flex-start">Nicht mehr nachfragen</button>' : ''}
         <div><div class="eyebrow" style="margin-bottom:8px">Zeit</div><div class="tfrow">${[[3, 'Minimum'], [0, 'Knapp'], [1, 'Normal'], [2, 'Viel']].map(([k, o]) => `<button class="tf" data-a="tfPick" data-k="ti" data-v="${k}" aria-pressed="${ti === k}">${o}</button>`).join('')}</div>${X.min ? '<div class="tiny muted" style="margin-top:6px">Minimum: je Muskel eine Grundübung mit 2 Sätzen, dazu höchstens 2 Isolationsübungen mit 1 Satz Myo-Reps/Dropsatz. Reicht, um Kraft zu halten und weiter etwas aufzubauen.</div>' : ti === 0 ? '<div class="tiny muted" style="margin-top:6px">Knapp: 80/20 – Vorschläge nur bis ≈ 10 Sätze je Muskel pro Woche, das bringt den Großteil des Zuwachses.</div>' : ''}</div>
+        <div class="card navy stack" style="gap:8px"><div class="eyebrow">Übungen und Sätze</div>
+          <div class="planlist" style="gap:0">${X.items.map(row).join('')}</div></div>
         ${(() => { const n = []; if (A && A.adj.removed.length) n.push('Gestrichen: ' + A.adj.removed.map(r => r.ex.name + ' (' + r.why + ')').join(', ')); if (A && A.adj.noUp) n.push('Heute keine Gewichtssteigerung.'); if (X.tp && X.tp.notes.length) n.push(X.tp.notes.join(' · ')); return n.length ? `<div class="tiny muted">${esc(n.join(' · '))}</div>` : ''; })()}
         <button class="btn primary big" data-a="tfGo">Training starten · ≈ ${T.total} min</button></div>`;
     },
