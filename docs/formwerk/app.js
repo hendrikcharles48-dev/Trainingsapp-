@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.0.3';
+  const VERSION = '2.1.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -95,11 +95,62 @@
   }
 
   /* ---------- Ansichten ---------- */
+  /* 2.1 (Nutzerwunsch 18.12.): Kacheln lange gedrückt halten und verschieben, Reihenfolge je Seite in formwerk_tiles */
+  const Tiles = (() => {
+    const page = () => st.tab + (st.sub ? ':' + st.sub : '');
+    const root = () => document.querySelector('#view > .stack') || document.querySelector('#view .stack');
+    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|ringcard|eyebrow|sethead|wnudge)(\s|$)/;
+    const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
+    const keysOf = list => {
+      const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
+      const cnt = {}; base.forEach(([c]) => { cnt[c] = (cnt[c] || 0) + 1; });
+      const seen = {}; return base.map(([c, h]) => { let k = (!c || cnt[c] > 1) ? c + '|' + h : c; seen[k] = (seen[k] || 0) + 1; return seen[k] > 1 ? k + '#' + seen[k] : k; });
+    };
+    function apply() {
+      const r = root(); if (!r) return; const ord = ((LS.get('tiles', {}) || {})[page()]) || []; if (!ord.length) return;
+      const items = movable(r); const keys = keysOf(items); const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 : i; };
+      const idx = items.map((_, i) => i).filter(i => pos(keys[i]) < 1e6); const sorted = idx.slice().sort((a, b) => pos(keys[a]) - pos(keys[b]));
+      if (sorted.every((v, i) => v === idx[i])) return;
+      // Plätze der bekannten Kacheln neu belegen, alles andere bleibt stehen
+      const ph = items.map(() => document.createComment('')); items.forEach((c, i) => c.replaceWith(ph[i]));
+      idx.forEach((slot, n) => ph[slot].replaceWith(items[sorted[n]])); ph.forEach(x => x.parentNode && x.remove());
+    }
+    function save(r) { const ks = keysOf(movable(r)); LS.set('tiles', Object.assign({}, LS.get('tiles', {}), { [page()]: ks })); }
+    let drag = null, timer = 0, sup = 0;
+    const clear = () => { clearTimeout(timer); timer = 0; };
+    function down(e) {
+      if (st.sheet || document.querySelector('#layer .sheet') || (e.button != null && e.button > 0)) return; const r = root(); if (!r) return;
+      let el = e.target; while (el && el.parentNode !== r) el = el.parentNode; if (!el || el.nodeType !== 1 || !movable(r).includes(el)) return;
+      if (e.target.closest('input,textarea,select')) return;
+      const x0 = e.clientX, y0 = e.clientY; clear();
+      timer = setTimeout(() => { timer = 0; start(el, r, x0, y0, e.pointerId); }, 450);
+      const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 9 && !drag) { clear(); off(); } }; const off = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); };
+      addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true);
+    }
+    function start(el, r, x0, y0, pid) {
+      drag = { el, r, y0, top0: el.getBoundingClientRect().top, y: y0 }; el.classList.add('tdrag'); document.body.classList.add('tiledrag');
+      try { el.setPointerCapture && pid != null && el.setPointerCapture(pid); } catch (e) { }
+      drag.raf = requestAnimationFrame(function loop() { if (!drag) return; const h = innerHeight; if (drag.y < 110) scrollBy(0, -12); else if (drag.y > h - 130) scrollBy(0, 12); place(); drag.raf = requestAnimationFrame(loop); });
+    }
+    function place() {
+      if (!drag) return; const { el, r } = drag; const sibs = movable(r).filter(c => c !== el); const cy = drag.y;
+      for (const c of sibs) { const b = c.getBoundingClientRect(); const mid = b.top + b.height / 2; const before = !!(el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+        if (before && cy > mid && cy < b.bottom + 4) { c.after(el); break; } if (!before && cy < mid && cy > b.top - 4) { c.before(el); break; } }
+      el.style.transform = ''; const nowTop = el.getBoundingClientRect().top; el.style.transform = `translateY(${drag.y - drag.y0 + drag.top0 - nowTop}px) scale(1.02)`;
+    }
+    function move(e) { if (!drag) return; drag.y = e.clientY; e.preventDefault(); }
+    function up() { clear(); if (!drag) return; const { el, r } = drag; cancelAnimationFrame(drag.raf); el.style.transform = ''; el.classList.remove('tdrag'); document.body.classList.remove('tiledrag'); drag = null; sup = Date.now(); save(r); }
+    addEventListener('pointerdown', down, true); addEventListener('pointermove', move, { capture: true, passive: false }); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false, capture: true });
+    addEventListener('click', e => { if (Date.now() - sup < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+    addEventListener('contextmenu', e => { if (drag || timer) e.preventDefault(); }, true);
+    return { apply, reset() { LS.set('tiles', {}); render(); } };
+  })();
   function render() {
     renderTabs();
     const v = $('#view');
     if (!st.cfg) v.innerHTML = setupView();
-    else { if (st.sub === 'muskel' && !st.data) st.sub = null; const nav = Nav.before(); v.innerHTML = st.sub === 'muskel' ? muskelView() : st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView(); Nav.after(nav); }
+    else { if (st.sub === 'muskel' && !st.data) st.sub = null; const nav = Nav.before(); v.innerHTML = st.sub === 'muskel' ? muskelView() : st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView(); Tiles.apply(); Nav.after(nav); }
     requestAnimationFrame(animateRing);
   }
   function renderTabs() {
@@ -690,6 +741,7 @@
     return header('Mehr') + `<div class="stack">
       <div class="eyebrow sethead">Darstellung</div>
       <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1;min-height:44px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
+      <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel lange gedrückt halten und verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
       <div class="eyebrow sethead">Meine Ziele</div>
       <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
         <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
@@ -827,6 +879,7 @@
     async sport(t) { const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, st.data && st.data.settings); const k = +t.dataset.k; const sd = s.sportDays.includes(k) ? s.sportDays.filter(x => x !== k) : s.sportDays.concat(k).sort(); await saveSettings({ sportDays: sd }); },
     async rideOn() { await rideSet(true); },
     async rideOff() { await rideSet(false); },
+    tileReset() { Tiles.reset(); },
     theme(t) { try { localStorage.setItem('formwerk_theme', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
     async sgw(t) { const s = Object.assign({ stepGoal: 7500 }, st.data && st.data.settings); await saveSettings({ stepGoal: Math.min(20000, Math.max(3000, (s.stepGoal || 7500) + 500 * t.dataset.d)) }); },
