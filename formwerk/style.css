@@ -412,7 +412,7 @@ button, .card[data-a], .vt { transition: transform .18s cubic-bezier(.32, .72, 0
 .mlist > div { display: flex; align-items: center; gap: 10px; font-size: 14px; } .mlist span { flex: 1; color: var(--ink2); } .mlist b { font-weight: 700; }
 .mstage { display: flex; gap: 12px; align-items: stretch; }
 .mbig { flex: 1.15; background: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--muted); min-width: 0; }
-.mbig .bfig { height: min(60vh, 430px); } .mbig .flip { font-size: 11px; }
+.mbig .bfig { width: 100%; height: auto; max-height: min(60vh, 430px); object-fit: contain; flex: none; } .mbig .flip { font-size: 11px; }
 .mtiles { flex: 1; display: flex; flex-direction: column; gap: 10px; justify-content: center; min-width: 0; }
 .mt { background: var(--cardbg); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .mt span { font-size: 12.5px; color: var(--ink2); } .mt b { font-size: 22px; font-weight: 800; }
