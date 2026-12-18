@@ -1052,6 +1052,8 @@ html[data-theme="light"] .panel{background:rgba(255,255,255,.94)}
 .tnotes .note{font-size:13.5px;font-weight:600;color:var(--muted)}.tnotes .btn{align-self:flex-start}
 .target b{font-size:min(30px,8vw)}
 .qadj{margin:4px 0 0}.qadj .mini b{font-size:22px}
+/* 4.6.6: iPhone meldet für top+bottom-Insets eine zu niedrige Fläche (793 statt 852) → Overlay/Fenster endeten 59 px über dem Rand. Höhe fest aus lvh. */
+.overlay,.scrim,.overlay.leaving,.scrim.leaving{inset:auto;top:0;left:0;right:0;height:100vh;height:100lvh}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
