@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.7.0';
+  const APP_VERSION = '4.8.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -675,7 +675,7 @@
     const cw = FW.coach();
     return `<div class="topbar"><h1>Mehr</h1></div><div class="stack">
       <div class="card list4">${row('muskel', I.user, 'Muskelstatus', 'Erholung je Muskel')}${row('tab', I.timer, 'Timer', 'Pause, Intervall, Stoppuhr', 'data-k="timer"')}${row('trainSeg', I.chart, 'Analyse', 'Kraft, Volumen, Rekorde', 'data-k="fortschritt"')}${cw ? row('coachOpen', I.note, 'Wochenbericht', esc(cw.id)) : ''}${row('trainer', I.user, 'Nachricht an den Trainer', '')}</div>
-      <div class="card list4">${row('settings', I.gear, 'Einstellungen', 'Training, Signale, Anzeige')}${row('backups', I.check, 'Sicherungen', 'Gespeicherte Stände')}${row('formwerkSheet', I.chart, 'Formwerk', FW.configured() ? 'Verbunden' : 'Erholung und Schlaf')}${row('exportData', I.arrow, 'Daten exportieren', 'Backup als Datei')}</div>
+      <div class="card list4">${row('settings', I.gear, 'Einstellungen', 'Training, Signale, Anzeige')}${row('backups', I.check, 'Sicherungen', 'Gespeicherte Stände')}${row('decOpen', I.note, 'Warum geändert?', 'Protokoll der Anpassungen')}${row('formwerkSheet', I.chart, 'Formwerk', FW.configured() ? 'Verbunden' : 'Erholung und Schlaf')}${row('exportData', I.arrow, 'Daten exportieren', 'Backup als Datei')}</div>
       <div class="tiny muted" style="text-align:center;margin-top:6px">Satzwerk ${APP_VERSION} · ${BodyFig.credit}</div></div>`;
   }
 
@@ -1023,6 +1023,14 @@
         if (cand) { usedSlot.add(cand.sl.id); take(cand.ex, 1); out.push({ id: 'sg:' + cand.sl.id + ':+1l', slotId: cand.sl.id, delta: 1, lm: true, text: '+1 Satz ' + cand.ex.name, why: 'Stillstand seit ' + cand.t.n + ' Einheiten (Sicherheit ' + cand.t.confLabel + '), ' + D.MUSCLES[cand.ex.prim[0]] + ' unter Wochenziel' }); }
       }
     } catch (e) { /* Lernmodell darf das Startfenster nie stören */ }
+    // 4.8 Plateau Stufe 2: anderer Wdh.-Bereich als Reiz – einmalig, nur auf Tipp; nie in leichterer Woche, Wiedereinstieg, Minimum, rot
+    try {
+      if (out.length < 4 && !E.weekInfo(p, P()).deload && !day._re && !day._min && !((rd || {}).color === 'red' || (rd || {}).sick)) {
+        for (const sl of slots) { const ex = getEx(sl.ex[loc]); const x = ex && (P().plateau || {})[ex.id]; if (!x || x.stage !== 2 || x.rrDone || (sl.r !== 'main' && sl.r !== 'sec')) continue;
+          const cur = sl.custRR || E.prescription(sl, ex, P(), p).rr; const nr = E.plateauRR(sl.r, cur);
+          out.push({ id: 'pl:' + sl.id, slotId: sl.id, rr: nr, exId: ex.id, from: cur, text: ex.name + ': ' + nr.join('–') + ' Wdh.', why: 'Kein neuer Bestwert seit mehreren Einheiten – anderer Wdh.-Bereich als frischer Reiz' }); break; }
+      }
+    } catch (e) { }
     return out;
   }
   // Alles fürs Startfenster: Tagesanpassung → bestätigte Vorschläge → eigene Satz-Änderungen → Zeit (kürzer/länger)
@@ -1063,13 +1071,13 @@
       const ds = st.workouts.filter(w => durOk(w.dur)).slice(-5).map(w => w.dur / 60).sort((a, b) => a - b); const budget = Math.max(45, Math.round(ds.length >= 2 ? ds[Math.floor(ds.length / 2)] + 5 : 75));
       let t = trainTime(slotItems(day, loc)).total * 60; const per = sl => { const ex = getEx(sl.ex[loc]); const pr = E.prescription(sl, ex, P(), p); return setWorkSec(ex, pr.rr) + pr.rest; };
       let must = true; // der Muskel, dem am meisten fehlt (unter der Hälfte des Wochenziels), kommt immer dran – auch wenn es etwas länger dauert
-      for (const x of sug.slice().sort((a, b) => ((b.ssAuto ? 1 : 0) - (a.ssAuto ? 1 : 0)) || ((a.r ?? 1) - (b.r ?? 1)))) { let c = 0;
+      for (const x of sug.slice().sort((a, b) => ((b.ssAuto ? 1 : 0) - (a.ssAuto ? 1 : 0)) || ((a.r ?? 1) - (b.r ?? 1)))) { let c = 0; if (x.rr) continue; // 4.8: Plateau-Vorschlag nie vorgewählt (immer bestätigen)
         if (x.add) { const ex = getEx(x.add.exId); c = ex ? 3 * (setWorkSec(ex, ex.rr || [10, 15]) + E.defaultRest('iso')) : 0; } else if (x.tech) c = 60; else if (x.slotId) { const sl = day.slots.find(q => q.id === x.slotId); c = sl && getEx(sl.ex[loc]) ? x.delta * per(sl) : 0; }
         const top = must && x.r != null && x.r < 0.5 && (x.delta > 0 || !!x.add); if (top) must = false;
         if (top || c <= 0 || t + c <= budget * 60) { autoOn.add(x.id); t += Math.max(0, c); } else x.why += ' · nicht vorgewählt: passt nicht in deine übliche Zeit (≈ ' + budget + ' min)'; } }
     const sgOn = id => (s.sg && id in s.sg ? s.sg[id] : autoOn.has(id) || (adjMode() === 'auto' && /^tq:/.test(id)));
     const clampS = n => Math.max(1, Math.min(8, n)); const find = id => day.slots.find(q => q.id === id);
-    for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], rest: E.defaultRest(ex.role === 'k' ? 'core' : 'iso'), ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
+    for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], rest: E.defaultRest(ex.role === 'k' ? 'core' : 'iso'), ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.rr) { sl.custRR = x.rr; continue; } if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
     for (const [id, dl] of Object.entries(s.dm || {})) { const sl = find(id); if (sl) sl.sets = clampS(sl.sets + dl); }
     const delta = tfDelta({ ti: tiOf(s) });
     // 3.42 (Nutzerwunsch 10.12.: Trainingsmethoden nutzen): Zeit knapp streicht sonst ganze Isolationsübungen → Vorschlag: bleibt mit 1 Satz als Dropsatz/Myo-Reps
@@ -1426,6 +1434,64 @@
       if (before && next) { const b = E.sessionBest(ex, before.entry, before.bw || bw), n = E.sessionBest(ex, next.entry, next.bw || bw); if (b > 0 && n > 0) { r.after = { perf: Math.round((n / b - 1) * 1000) / 10, date: next.date }; ch = true; continue; } }
       if (age(r.date) > 28) { r.after = { none: true }; ch = true; } }
     if (ch) Store.saveProfile();
+  }
+  /* 4.8 (Auftrag 18.12.): Entscheidungsprotokoll. profile.decLog (nur anhängen, ≤ 300): {t, date, rule, area, old, neu, why, data, expect, result, exs}.
+     Jede automatische oder bestätigte Änderung (Deload, Volumen/Experiment, Gewichtssteigerung, gelernte Pause, Plan-Lücke, Tag B, Plateau) steht mit Grund drin.
+     decLogFill: nach ≥ 14 Tagen result = Leistungsänderung der betroffenen Übungen (beste Satzleistung danach gegen davor, %), nach 42 Tagen ohne Daten {none}. Nur Anzeige. */
+  function decLog(rule, area, old, neu, why, opt) {
+    const p = P(); if (!p) return; opt = opt || {};
+    const log = p.decLog = Array.isArray(p.decLog) ? p.decLog : [];
+    log.push({ t: Date.now(), date: E.todayISO(), rule, area, old: old == null ? '' : String(old), neu: neu == null ? '' : String(neu), why: why || '', data: opt.data || null, expect: opt.expect || '', result: null, exs: opt.exs || [] });
+    if (log.length > 300) log.splice(0, log.length - 300);
+    Store.saveProfile();
+  }
+  function decMainIds(muscle) { const p = plan(); const out = new Set(); if (!p) return []; for (const d of p.days) for (const sl of d.slots) { if (sl.r !== 'main' && sl.r !== 'sec') continue; for (const l of p.locs || []) { const ex = sl.ex[l] && getEx(sl.ex[l]); if (ex && (!muscle || ex.prim.includes(muscle))) out.add(ex.id); } } return [...out]; }
+  function decLogFill() {
+    const p = P(); if (!p || !Array.isArray(p.decLog)) return; const today = E.todayISO(); let ch = false; const bw = E.bodyweight(p);
+    const age = d => Math.round((new Date(today + 'T12:00:00') - new Date(d + 'T12:00:00')) / 864e5);
+    for (const r of p.decLog) { if (r.result || age(r.date) < 14) continue;
+      const ps = []; for (const id of r.exs || []) { const ex = getEx(id); if (!ex) continue; const h = histOf(id); const before = h.filter(x => x.date <= r.date).pop(); const aft = h.filter(x => x.date > r.date && age(x.date) >= 0);
+        if (!before || !aft.length) continue; const b = E.sessionBest(ex, before.entry, before.bw || bw), n = Math.max(...aft.map(x => E.sessionBest(ex, x.entry, x.bw || bw))); if (b > 0 && n > 0) ps.push((n / b - 1) * 100); }
+      if (ps.length) { r.result = { perf: Math.round(ps.reduce((t, x) => t + x, 0) / ps.length * 10) / 10, n: ps.length }; ch = true; }
+      else if (age(r.date) > 42) { r.result = { none: true }; ch = true; } }
+    if (ch) Store.saveProfile();
+  }
+  function decChecks() { // Deload-Ende erkennen (läuft über das Datum aus) und protokollieren
+    const p = plan(), pr = P(); if (!p || !pr) return; const t = E.todayISO();
+    if (p.deloadUntil && p.deloadUntil <= t && pr.decDlEnd !== p.deloadUntil) { pr.decDlEnd = p.deloadUntil; decLog('deload-ende', 'Deload', 'Deload-Woche', 'normal', 'Leichte Woche ist um – die Wochen zählen neu', { exs: decMainIds(), expect: 'Leistung steigt wieder' }); }
+  }
+  /* 4.8: Plateau-Leiter (profile.plateau[exId] = {stage, since, rrDone?, hide?}) – nur Grund-/Ergänzungsübungen, nach jedem gespeicherten Training.
+     Stufe 1: Hinweis in der Übung · 2: Startfenster-Vorschlag „Wdh.-Bereich wechseln“ (einmalig, bestätigen) · 3: Karte „Variante tauschen?“ */
+  function plateauUpdate(a) {
+    const pr = P(); if (!pr || !a) return; const t = E.todayISO(); const bw = E.bodyweight(pr); const PL = pr.plateau = pr.plateau || {}; let ch = false;
+    const skip0 = !!((a.adj && a.adj.noUp) || a.exercises.some(e => e.presc && e.presc.deload));
+    const c28 = E.todayISO(new Date(Date.now() - 28 * 864e5));
+    for (const e of a.exercises) {
+      const ex = getEx(e.exId); if (!ex || ex.role !== 'c' || ex.kind === 'hold' || ex.kind === 'int' || !e.sets.some(x => x.done)) continue;
+      const h = histOf(e.exId); const cur = PL[e.exId] || null;
+      const nx = E.plateauStep(cur, { stalled: E.stalled(ex, h, bw), sessions28: h.filter(x => x.date >= c28).length, sessionsSince: cur ? h.filter(x => x.date > cur.since).length : 0, skip: skip0 || !!(e.presc && e.presc.noUp), today: t });
+      if (nx && (!cur || nx.stage !== cur.stage)) { PL[e.exId] = Object.assign({}, cur && nx.stage > 0 ? { rrDone: cur.rrDone } : {}, nx); ch = true;
+        if (nx.stage > 0) decLog('plateau', 'Stillstand ' + ex.name, 'Stufe ' + (cur ? cur.stage : 0), 'Stufe ' + nx.stage, ['', 'Hinweis zu Pause und Reserve', 'Wdh.-Bereich wechseln vorgeschlagen', 'Andere Variante vorgeschlagen'][nx.stage], { exs: [e.exId], expect: 'Neuer Bestwert in den nächsten Einheiten' }); } }
+    if (ch) Store.saveProfile();
+  }
+  function plHint(exId) {
+    const x = ((P() && P().plateau) || {})[exId]; if (!x || x.stage !== 1) return '';
+    const h = histOf(exId).slice(-3); const rirs = h.flatMap(q => (q.entry.sets || []).map(s => s.rir).filter(v => v != null)); const avg = rirs.length ? rirs.reduce((t, v) => t + v, 0) / rirs.length : null;
+    return `<div class="adjline">Kein neuer Bestwert seit einigen Einheiten: ${avg != null && avg >= 3 ? 'geh näher ans Limit (1–2 Wdh. Reserve).' : 'nimm die volle Pause zwischen den Sätzen.'}</div>`;
+  }
+  function plateauCard() {
+    const p = plan(); const pr = P(); if (!p || st.active || !pr.plateau) return ''; const loc = st.homeLoc || defLoc(); const t = E.todayISO();
+    for (let di = 0; di < p.days.length; di++) for (let si = 0; si < p.days[di].slots.length; si++) { const sl = p.days[di].slots[si]; const id = sl.ex[loc]; const x = id && pr.plateau[id]; if (!x || x.stage !== 3 || (x.hide && x.hide > t) || (sl.r !== 'main' && sl.r !== 'sec')) continue; const ex = getEx(id); if (!ex) continue;
+      return `<div class="card stack" style="gap:10px"><b>${esc(ex.name)}: Variante tauschen?</b><div class="small muted">Seit ein paar Wochen kein neuer Bestwert, auch mit anderem Wdh.-Bereich. Eine ähnliche Übung setzt einen frischen Reiz.</div><div class="row" style="gap:8px"><button class="btn primary sm grow" data-a="slotSheet" data-d="${di}" data-s="${si}">Varianten ansehen</button><button class="btn ghost sm" data-a="plHide" data-id="${id}">Später</button></div></div>`; }
+    return '';
+  }
+  // 4.8: Arzt-Hinweis nur bei „stark“ an derselben Stelle an ≥ 3 Tagen in Folge (nur Tage + Stellen, lokal im Profil, 14 Tage)
+  function physioHint() {
+    const pr = P(); const rd = FW.readyData && FW.readyData(); if (!pr || !rd || rd.prev) return ''; const t = E.todayISO();
+    const log = pr.painLog = pr.painLog || {}; const now = (rd.pain || []).filter(x => +x.lvl >= 2).map(x => x.label).filter(Boolean);
+    if (JSON.stringify(log[t] || []) !== JSON.stringify(now)) { if (now.length) log[t] = now; else delete log[t]; for (const k of Object.keys(log)) if (k < E.todayISO(new Date(Date.now() - 14 * 864e5))) delete log[k]; Store.saveProfile(); }
+    for (const lbl of now) { const d = n => E.todayISO(new Date(Date.now() - n * 864e5)); if ([1, 2].every(n => (log[d(n)] || []).includes(lbl))) return `<div class="small muted" style="padding:2px 4px">${esc(lbl)}: seit 3 Tagen starker Schmerz. Wenn es nicht besser wird, lass es ärztlich ansehen.</div>`; }
+    return '';
   }
   let _lm = null;
   function learnModel() {
@@ -1933,7 +1999,7 @@
       else rows += `<tr><td class="setno">${i + 1}</td>${pv}${isHold ? `<td class="muted num">${fmt(rec.sec)}</td>` : `${showW ? `<td class="muted num">${fmt(rec.w)}</td>` : ''}<td class="muted num">${fmt(rec.reps)}</td>`}<td class="muted small">${rirLabel(rec.rir, ex)}</td><td></td></tr>`;
     }
     const isBB = ex.eq.includes('bb') && ex.kind === 'load';
-    return `${(entry.adj || []).map(l => `<div class="adjline">${esc(l)}</div>`).join('')}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
+    return `${(entry.adj || []).map(l => `<div class="adjline">${esc(l)}</div>`).join('')}${plHint(entry.exId)}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
       ${target}
       ${(() => { const L = ssLabels(st.active.exercises)[idx]; if (!L) return ''; const partners = st.active.exercises.filter((x, k) => k !== idx && x.ss === entry.ss).map(x => getEx(x.exId).name); return `<div class="sschip">⇄ Supersatz ${L} · mit ${esc(partners.join(', '))}<span class="tiny muted"> – nach jedem Satz direkt weiter</span></div>`; })()}
       ${bandRow(entry, idx, ex)}
@@ -2040,7 +2106,8 @@
       if (drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25)) next = cur + 30;
       else if (real != null && real >= plan + 30 && drop <= 1) next = Math.round((real - base) / 15) * 15;
       next = Math.max(0, Math.min(E.restMax(P()) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
-      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = { s: next, d: E.todayISO() }; out.push(ex.name + ' ' + mmss(base + next)); }
+      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = { s: next, d: E.todayISO() }; out.push(ex.name + ' ' + mmss(base + next));
+        decLog('pause', 'Pause ' + ex.name, mmss(base + cur), mmss(base + next), drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25) ? 'Wdh. brachen von ' + r0 + ' auf ' + rl + ' ein' : 'Du pausierst regelmäßig länger – ohne Verlust', { exs: [e.exId], expect: 'Wdh. bleiben in allen Sätzen stabil' }); }
     }
     return out;
   }
@@ -2255,11 +2322,12 @@
         const prev = histOf(e.exId).map(h => E.sessionBest(ex, h.entry, h.bw || bw));
         if (prev.length && e.best > Math.max(...prev) * 1.005) prs.push(e.exId);
       }
+      try { for (const e of exs) { const ex = getEx(e.exId); if (!ex || ex.kind !== 'load') continue; const h = histOf(e.exId); const last = h[h.length - 1]; if (!last) continue; const wmax = en => Math.max(0, ...(en.sets || []).map(x => x.w || 0)); const w0 = wmax(last.entry), w1 = wmax(e); if (w0 > 0 && w1 > w0 && (a.exercises.find(x => x.exId === e.exId) || {}).presc && !(a.exercises.find(x => x.exId === e.exId).presc.deload)) decLog('steigerung', 'Gewicht ' + ex.name, fmt(w0) + ' kg', fmt(w1) + ' kg', adjMode() === 'confirm' ? 'Alle Sätze an der Obergrenze – von dir bestätigt' : 'Alle Sätze an der Obergrenze – automatisch', { exs: [e.exId], expect: 'Wdh. fallen nur kurz ab, dann wieder oben' }); } } catch (er) { }
       const vol = exs.reduce((t, e) => { const ex = getEx(e.exId); return t + e.sets.reduce((u, s) => u + (ex && ex.kind === 'load' ? (s.w || 0) * (s.reps || 0) : ex && ex.kind === 'bw' ? (bw * (ex.bwf || 0) + (s.w || 0)) * (s.reps || 0) : 0), 0); }, 0);
       const pl = a.exercises.filter(e => !e.extra && e.presc && e.presc.sets > 0).map(e => [e.exId, e.presc.sets, e.sets.filter(x => x.done).length]); // 3.42: geplant/gemacht je Übung (Volumen-Lernen)
       const w = { pl, id: a.id, planId: a.planId || undefined, ts: Date.now(), date: E.todayISO(new Date(a.start)), name: a.name, dayId: a.dayId || null, loc: a.loc, dur: Math.round(((endTs || Date.now()) - a.start) / 1000), bw, exercises: exs, prs, vol: Math.round(vol) };
       if (exs.length) {
-        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training'); autoFreq();
+        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training'); autoFreq(); try { plateauUpdate(a); } catch (er) { }
         try { const pr = P(); pr.prog = pr.prog || {}; const bw0 = E.bodyweight(pr); for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; const pg = E.progProfile(ex, E.historyFor(e.exId, st.workouts), e.rr || ex.rr, bw0); pr.prog[e.exId] = { speed: pg.speed, rate: pg.rate, ok: pg.ok, fail: pg.fail, n: pg.n, d: w.date }; } Store.saveProfile(); } catch (err) { }
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
         if (a.dayIdx != null && plan() && (!a.planId || a.planId === plan().id)) { const di = a.dayId ? plan().days.findIndex(d => d.id === a.dayId) : a.dayIdx; plan().next = ((di >= 0 ? di : a.dayIdx) + 1) % plan().days.length; Store.saveProfile(); }
@@ -2635,6 +2703,13 @@
         <div class="card flat stack" style="gap:8px"><b>Feste Einheit</b><div class="small muted">Diese Einheit steht immer auf der Startseite und wird jeden Tag angepasst (Muskelkater, Schmerz, Vorschläge).</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px"><button class="chip ${!p.fixedDay ? 'on' : ''}" data-a="fixDay" data-id="" aria-pressed="${!p.fixedDay}">Abwechselnd</button>${p.days.map(d => `<button class="chip ${p.fixedDay === d.id ? 'on' : ''}" data-a="fixDay" data-id="${d.id}" aria-pressed="${p.fixedDay === d.id}">${esc(d.name)}</button>`).join('')}</div></div>
         <div class="tiny muted">${p.fixedDay ? 'Andere Einheiten kannst du hier trotzdem jederzeit für heute wählen.' : 'Abwechselnd: nach dem Training ist der Tag danach dran – Tage ohne Grundübung kommen nicht von selbst.'}</div></div>`;
+    },
+    decLog() {
+      const L = ((P() && P().decLog) || []).slice(-30).reverse();
+      const res = r => !r ? 'Ergebnis in 14 Tagen' : r.none ? 'Keine Daten dazu' : 'Leistung danach ' + (r.perf > 0 ? '+' : r.perf < 0 ? '−' : '') + Math.abs(r.perf).toString().replace('.', ',') + ' %';
+      return `<div class="stack"><div><div class="eyebrow">Protokoll</div><h2>Warum hat Satzwerk das geändert?</h2></div>
+        ${L.length ? L.map(x => `<div class="card flat stack" style="gap:3px;padding:12px 14px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.area)}</b><span class="tiny muted">${dateDE(x.date, { day: 'numeric', month: 'short' })}</span></div><div class="small">${esc(x.old)}${x.old && x.neu ? ' → ' : ''}${esc(x.neu)}</div>${x.why ? `<div class="small ink2">${esc(x.why)}</div>` : ''}<div class="tiny muted">${esc(res(x.result))}</div></div>`).join('') : '<div class="small muted">Noch nichts geändert. Hier erscheint jede Anpassung mit Grund und späterem Ergebnis.</div>'}
+        <button class="btn" data-a="closeSheet">Schließen</button></div>`;
     },
     guard(s) {
       return `<div class="stack"><div><div class="eyebrow">Trainingslogik</div><h2>Passt nicht ganz</h2><div class="small muted">Das widerspricht den Regeln, nach denen Satzwerk plant:</div></div>
@@ -3052,6 +3127,7 @@
     chartPick(t) { st.chartEx = t.dataset.id; render(); },
     tfPick(t) { st.sheet[t.dataset.k] = +t.dataset.v; renderSheet(); },
     tfGo() { const s = st.sheet; const X = startCalc(s); closeSheet(); try { recLogAdd(X, s); } catch (e) { }
+      try { for (const x of X.sug.filter(q => q.rr && X.sgOn(q.id))) { const sl = plan().days[s.d].slots.find(q => q.id === x.slotId); const pr = P(); if (!sl) continue; Backup.snapshot('vor-plateau'); sl.custRR = x.rr; pr.plateau[x.exId].rrDone = true; touchPlan(); decLog('plateau-rr', 'Wdh.-Bereich ' + (getEx(x.exId) || {}).name, x.from.join('–'), x.rr.join('–'), x.why, { exs: [x.exId], expect: 'Neuer Bestwert in den nächsten Einheiten' }); } } catch (e) { }
       startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items }); },
     setDelta(t) { const s = st.sheet; s.dm = Object.assign({}, s.dm); s.dm[t.dataset.id] = (s.dm[t.dataset.id] || 0) + +t.dataset.d; renderSheet(); },
     sgTog(t) { const s = st.sheet; const id = t.dataset.id; const cur = startCalc(s).sgOn(id); s.sg = Object.assign({}, s.sg, { [id]: !cur }); renderSheet(); },
@@ -3105,7 +3181,7 @@
     bkLater() { st.bkLater = true; render(); },
     recompYes() { const p = P(); p.answers.goal = 'recomp'; plan().goal = 'recomp'; p.seen = Object.assign({}, p.seen, { recomp: true }); Store.saveProfile(true); render(); toast('Ziel: Fett weg & Muskeln aufbauen'); },
     recompNo() { P().seen = Object.assign({}, P().seen, { recomp: true }); Store.saveProfile(); render(); },
-    dlYes() { plan().deloadUntil = E.todayISO(new Date(Date.now() + 7 * 864e5)); P().dlAsk = E.todayISO(); Store.saveProfile(true); render(); toast('Deload-Woche läuft bis ' + dateDE(plan().deloadUntil)); },
+    dlYes() { decLog('deload-start', 'Deload', 'Normale Woche', 'Deload-Woche (−40 % Sätze)', st.dlWhy || 'Auf deinen Wunsch', { exs: decMainIds(), expect: 'Leistung steigt danach wieder' }); plan().deloadUntil = E.todayISO(new Date(Date.now() + 7 * 864e5)); P().dlAsk = E.todayISO(); Store.saveProfile(true); render(); toast('Deload-Woche läuft bis ' + dateDE(plan().deloadUntil)); },
     dlNo() { P().dlAsk = E.todayISO(); Store.saveProfile(); render(); },
     mesoLen(t) { const p = plan(); p.meso = Object.assign({ start: E.todayISO() }, p.meso, { len: +t.dataset.n }); Store.saveProfile(); render(); },
     async backups() {
@@ -3183,6 +3259,7 @@
     volWhy(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); if (pl && pl.learn && pl.learn.last) pl.learn.last.seen = true; if (pl && pl.id !== P().planId) activatePlan(pl.id); Store.saveProfile(); st.tab = 'plan'; st.planDay = (plan().days[nextDayIdx()] || plan().days[0] || {}).id || null; render(); setTimeout(() => { const c = $('#volCard'); if (c) c.scrollIntoView({ behavior: 'smooth' }); }, 60); },
     volAccept(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const L = pl && pl.learn; const pd = L && L.pending; if (!pd || pd.no) return;
       Backup.snapshot('vor-volumen'); L.last = { wk: pd.wk, ch: pd.ch, undo: clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 }), seen: true, rep: pd.rep, plan: pd.plan };
+      try { const oT = E.volTargets(P(), pl), oE = L.exp || {}; for (const m in pd.T) { const isNew = pd.exp && pd.exp[m] && !oE[m], isEnd = oE[m] && !(pd.exp || {})[m]; if (pd.T[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', pd.T[m] + ' Sätze', (pd.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
       pl.days = pd.days; Object.assign(L, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now(), exp: pd.exp, ref: pd.ref, expEnd: pd.expEnd }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
@@ -3227,6 +3304,7 @@
     gapShow() { st.tab = 'plan'; render(); },
     tagbShow() { openSheet({ type: 'tagb' }); },
     guardYes() { const g = st.guardGo; st.guardGo = null; st.sheet = st.guardPrev || null; st.guardPrev = null; st.guardOk = true; try { if (g) g(); } finally { st.guardOk = false; } if (st.sheet && st.sheet.type === 'guard') st.sheet = null; renderSheet(); },
+    guardUndo() { if (!st.guardUndo) return; try { plan().days = JSON.parse(st.guardUndo); } catch (e) { return; } st.guardUndo = null; touchPlan(); Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Rückgängig gemacht'); },
     guardNo() { st.guardGo = null; st.sheet = st.guardPrev || null; st.guardPrev = null; renderSheet(); },
     tagbNo() { const t = tagbInfo(); const pr = P(); pr.tagbNo = pr.tagbNo || {}; if (t) pr.tagbNo[t.p.id + '@' + t.loc] = E.todayISO(new Date(Date.now() + 30 * 864e5)); Store.saveProfile(); tagbInfo.k = null; closeSheet(); render(); },
     tagbApply() {
@@ -3237,7 +3315,7 @@
       keep.forEach(sl => { delete sl.ex[loc]; if (sl.why) delete sl.why[loc]; if (sl.locked) delete sl.locked[loc]; });
       b.slots = JSON.parse(JSON.stringify(t.r.slots)).concat(keep);
       pr.tagbNo = pr.tagbNo || {}; pr.tagbNo[t.p.id + '@' + loc] = E.todayISO(new Date(Date.now() + 365 * 864e5)); tagbInfo.k = null;
-      touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(b.name + ' ist neu – viel Spaß', 9000, { a: 'tagbUndo', l: 'Rückgängig' });
+      decLog('tag-b', 'Tag B übernommen', '', b.name || 'Tag B', 'Ergänzt Tag A, damit jeder Muskel sein Wochenziel erreicht', { exs: decMainIds() }); touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(b.name + ' ist neu – viel Spaß', 9000, { a: 'tagbUndo', l: 'Rückgängig' });
     },
     tagbUndo() {
       const pr = P(); const u = pr.tagbUndo; if (!u) return; const p = (pr.plans || []).find(x => x.id === u.planId); const d = p && p.days.find(x => x.id === u.dayId); if (!d) return;
@@ -3247,12 +3325,14 @@
     gapOk() { const ga = P().gapAuto; if (ga) { ga.seen = true; Store.saveProfile(); render(); } },
     gapUndo() { const ga = P().gapAuto; if (!ga) return; let n = 0; for (const a of ga.added || []) { const pl = (P().plans || []).find(x => x.id === a.planId) || plan(); const d = pl && pl.days.find(x => x.id === a.dayId); if (!d) continue; const i = d.slots.findIndex(x => x.id === a.slotId); if (i >= 0) { d.slots.splice(i, 1); n++; } } ga.seen = true; ga.undone = true; touchPlan(); Store.saveProfile(true); render(); toast(n + (n === 1 ? ' Übung' : ' Übungen') + ' wieder entfernt'); },
     gapHide(t) { P().gapNo = Object.assign({}, P().gapNo, { [t.dataset.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) }); Store.saveProfile(); render(); toast('Vorschlag für 14 Tage ausgeblendet'); },
+    plHide(t) { const x = P().plateau[t.dataset.id]; if (x) { x.hide = E.todayISO(new Date(Date.now() + 14 * 864e5)); Store.saveProfile(); render(); } },
+    decOpen() { openSheet({ type: 'decLog' }); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
     slotMove(t) { const s = st.sheet; const d = plan().days[s.d]; const j = s.s + +t.dataset.dir; if (j < 0 || j >= d.slots.length) return; [d.slots[s.s], d.slots[j]] = [d.slots[j], d.slots[s.s]]; s.s = j; touchPlan(); Store.saveProfile(); renderSheet(); render(); },
     slotDel() { st.sheet.confirm = true; renderSheet(); },
     slotDelYes() { const s = st.sheet; plan().days[s.d].slots.splice(s.s, 1); touchPlan(); Store.saveProfile(); closeSheet(); render(); },
-    deloadToggle() { const p = plan(); const on = E.weekInfo(p, P()).deload; if (on) { p.forceDeload = false; p.deloadUntil = null; p.meso.start = E.todayISO(); P().dlAsk = E.todayISO(); } else p.forceDeload = true; Store.saveProfile(); closeSheet(); render(); toast(!on ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Deload beendet – neuer Zyklus startet mit Woche 1'); },
+    deloadToggle() { const p = plan(); const on = E.weekInfo(p, P()).deload; if (on) { p.forceDeload = false; p.deloadUntil = null; p.meso.start = E.todayISO(); P().dlAsk = E.todayISO(); decLog('deload-ende', 'Deload', 'Deload-Woche', 'normal', 'Von dir beendet', { exs: decMainIds() }); } else { p.forceDeload = true; decLog('deload-start', 'Deload', 'Normale Woche', 'Deload-Woche (−40 % Sätze)', 'Von dir gestartet', { exs: decMainIds(), expect: 'Leistung steigt danach wieder' }); } Store.saveProfile(); closeSheet(); render(); toast(!on ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Deload beendet – neuer Zyklus startet mit Woche 1'); },
     rebuildAsk() { openSheet({ type: 'rebuild' }); },
     betterOpen() { openSheet({ type: 'better' }); },
     betterPick(t) { const p = plan(); const loc = p.place || st.planLoc || defLoc(); const sl = p.days[+t.dataset.d].slots[+t.dataset.s]; const ex = getEx(t.dataset.id); if (!sl || !ex) return;
@@ -3589,7 +3669,7 @@
     let g = []; try { g = E.planGaps(plan(), P_, loc, 2).filter(x => x.have < x.target * 0.4); } catch (e) { g = []; } if (!g.length) return;
     try { Backup.snapshot('vor-luecke'); } catch (e) { }
     const added = g.map(x => addToPlan(x.day, x.exId, x.sets, true)).filter(Boolean);
-    P_.gapAuto = { date: E.todayISO(), added, seen: false }; Store.saveProfile(true); render();
+    P_.gapAuto = { date: E.todayISO(), added, seen: false }; for (const x of added) decLog('luecke-auto', 'Plan ergänzt', '', x.name + ' (' + x.day + ')', 'Muskel unter 40 % des Wochenziels', { exs: [x.exId], expect: 'Wochenvolumen erreicht das Ziel' }); Store.saveProfile(true); render();
   }
   function gapAutoCard() {
     const ga = P().gapAuto; if (!ga || ga.seen || !(ga.added || []).length || st.active) return '';
@@ -3606,7 +3686,7 @@
     const g = (p.answers || {}).goal;
     if (!(p.seen || {}).recomp && ['muscle', 'fit', 'health'].includes(g)) out += `<div class="card stack" style="gap:10px"><b>Neues Ziel: Fett weg & Muskeln aufbauen</b><div class="small muted">Für die Zeit, in der du Körperfett verlierst: gleiche Übungen, etwas weniger Zusatzvolumen, Fokus darauf, die Kraft zu halten. Dein Plan bleibt, wie er ist.</div><div class="row"><button class="btn primary grow" data-a="recompYes">Umstellen</button><button class="btn grow" data-a="recompNo">Nein danke</button></div></div>`;
     out += gapAutoCard() + (tagbInfo() ? tagbCard() : gapHome());
-    out += sportHint();
+    out += sportHint() + physioHint() + plateauCard();
     if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Leichtere Woche empfohlen</b><ul class="difflist">${(st.dlList || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="small muted">Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich danach meist stärker zurück.</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
     else if (st.dlLow) out += `<div class="small muted" style="padding:2px 4px">Kein Deload nötig – zu wenig Belastung, eher mehr Reiz.</div>`;
     const since = p.lastExport || ''; const nNew = st.workouts.filter(w => w.date > since).length;
@@ -3780,9 +3860,15 @@
   /* ================= Start ================= */
   // 3.68: Wächter um die Aktionen legen (Plan: Sätze/Pause/Wdh., Löschen, Hinzufügen, Tauschen, Reihenfolge · Training: Reihenfolge, Zusatzsatz, Übung vorziehen)
   function wrapGuards() {
-    const W = (name, check) => { const f = A[name]; if (!f || f._g) return; const g = (t, e) => { if (st.guardOk) return f(t, e); let m = []; try { m = check(t) || []; } catch (x) { m = []; } guard(m, () => f(t, e)); }; g._g = true; A[name] = g; };
+    // 4.8: großes Fenster nur bei Beschwerden und Satzdeckel; alles andere läuft sofort, mit einer Zeile (4 s) und – wo möglich – „Rückgängig“
+    const HARD = /Beschwerden eingetragen|in dieser Einheit –|Sätze pro Woche \(Ziel|Sätze heute –|„nicht trainieren“/;
+    const first = m => m.split(/(?<=[.!?])\s/)[0];
+    const W = (name, check, undo) => { const f = A[name]; if (!f || f._g) return; const g = (t, e) => { if (st.guardOk) return f(t, e); let m = []; try { m = check(t) || []; } catch (x) { m = []; } m = [...new Set(m)];
+      const hard = m.filter(x => HARD.test(x)), soft = m.filter(x => !HARD.test(x));
+      const run = () => { const snap = undo && soft.length ? JSON.stringify(plan().days) : null; const r = f(t, e); if (soft.length) { st.guardUndo = snap; toast(first(soft[0]), 4000, snap ? { a: 'guardUndo', l: 'Rückgängig' } : undefined); } return r; };
+      if (hard.length) guard(hard, run); else run(); }; g._g = true; A[name] = g; };
     const slotOf = () => { const s = st.sheet; return s && s.d != null && plan().days[s.d] ? plan().days[s.d].slots[s.s] : null; };
-    const ss0 = A.slotStep; A.slotStep = (t, e) => { const r = ss0(t, e); const sl = slotOf(); if (st.guardOk && sl && t.dataset.k === 'rest' && (sl.rest || 0) > E.restMax(P())) { sl.restOk = true; Store.saveProfile(); } return r; };
+    const ss0 = A.slotStep; A.slotStep = (t, e) => { const r = ss0(t, e); const sl = slotOf(); if (sl && t.dataset.k === 'rest' && (sl.rest || 0) > E.restMax(P())) { sl.restOk = true; Store.saveProfile(); } return r; };
     W('slotStep', t => {
       const s = st.sheet, sl = slotOf(); if (!sl) return []; const k = t.dataset.k, d = +t.dataset.d; const loc = st.planLoc || defLoc(); const ex = getEx(sl.ex[loc]); const role = E.slotRole(sl, ex) || sl.r;
       if (k === 'sets') return guardPlan((c) => { const x = c.days[s.d].slots[s.s]; x.sets = Math.max(1, Math.min(10, (x.sets || 3) + d)); }, s.d);
@@ -3790,9 +3876,9 @@
       const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i];
       const out = []; if (rr[0] < 3 && d < 0) out.push('Unter 3 Wiederholungen trainierst du vor allem Maximalkraft – für Muskelaufbau ist 5–30 sinnvoll.'); if (rr[1] > 30 && d > 0) out.push('Über 30 Wiederholungen werden die Sätze sehr lang und ermüden mehr als nötig.'); if (role === 'main' && rr[1] > 20 && d > 0) out.push('Grundübung über 20 Wiederholungen – da begrenzt eher die Puste als der Muskel.'); return out;
     });
-    W('slotDelYes', () => { const s = st.sheet; return guardPlan(c => { c.days[s.d].slots.splice(s.s, 1); }, s.d); });
-    W('addToPlanDo', t => { const di = +t.dataset.d, id = t.dataset.id; const ex = getEx(id); const loc = st.planLoc || defLoc(); return guardPlan(c => { c.days[di].slots.push({ id: 'g', p: [ex.pat], r: 'iso', sets: 3, ex: { [loc]: id } }); }, di).concat(guardEx(ex)); });
-    W('slotSwap', t => { const s = st.sheet, sl = slotOf(); if (!sl) return []; const loc = st.planLoc || defLoc(); const ex = getEx(t.dataset.id); return guardEx(ex, sl.r).concat(guardPlan(c => { c.days[s.d].slots[s.s].ex[loc] = t.dataset.id; }, s.d)); });
+    W('slotDelYes', () => { const s = st.sheet; return guardPlan(c => { c.days[s.d].slots.splice(s.s, 1); }, s.d); }, true);
+    W('addToPlanDo', t => { const di = +t.dataset.d, id = t.dataset.id; const ex = getEx(id); const loc = st.planLoc || defLoc(); return guardPlan(c => { c.days[di].slots.push({ id: 'g', p: [ex.pat], r: 'iso', sets: 3, ex: { [loc]: id } }); }, di).concat(guardEx(ex)); }, true);
+    W('slotSwap', t => { const s = st.sheet, sl = slotOf(); if (!sl) return []; const loc = st.planLoc || defLoc(); const ex = getEx(t.dataset.id); return guardEx(ex, sl.r).concat(guardPlan(c => { c.days[s.d].slots[s.s].ex[loc] = t.dataset.id; }, s.d)); }, true);
     W('slotMove', () => (st.guardMv ? [] : (st.guardMv = true, ['Die Reihenfolge im Training legt Satzwerk selbst fest: erst die schweren Übungen (priorisierte Muskeln zuerst), dann die kleinen (priorisierte zuerst), dann Rumpf. Die Reihenfolge hier wirkt nur innerhalb dieser Gruppen.'])));
     const heavy = en => { const ex = getEx(en.exId); return !!(ex && ex.role === 'c'); };
     W('exMove', t => { const a = st.active; const i = +t.dataset.i, j = i + +t.dataset.dir; if (j < 0 || j >= a.exercises.length) return []; const me = a.exercises[i], other = a.exercises[j];
@@ -3811,6 +3897,7 @@
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
     normalizePlans(); try { autoFreq(); } catch (e) { }
+    try { decChecks(); decLogFill(); } catch (e) { }
     try { applyTheme(); } catch (e) { }
     { const hl = ((st.profile || {}).settings || {}).homeLoc; if (hl && locs().includes(hl)) st.homeLoc = hl; if (locs().length > 1 && !st.active) switchLoc(curLoc()); st.planLoc = curLoc(); } // zuletzt gewählter Ort bleibt, mit seinem Plan
     // Pausen bei Isolationsübungen 75 → 90 s (nur unveränderte empfohlene Pläne)
