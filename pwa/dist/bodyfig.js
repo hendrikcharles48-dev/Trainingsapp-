@@ -68,7 +68,7 @@
     exercise(ex, o) {
       if (!ex) return '';
       // 4.2: eigene Aufnahme je Übung (Figur in Haltung mit Gerät); animiert nur auf Wunsch (o.anim), sonst Standbild
-      if (this.EXI && this.EXI.has(ex.id)) return `<div class="fig exfig"><img src="ex/${ex.id}${o && o.anim ? '' : '-s'}.webp" alt="${(ex.name || '').replace(/"/g, '')}" decoding="async"${o && o.anim ? '' : ' loading="lazy"'} draggable="false"></div>`;
+      if (this.EXI && this.EXI.has(ex.id)) return `<div class="fig exfig"><img src="ex/${ex.id}${o && o.anim ? '' : '-s'}.webp" alt="${(ex.name || '').replace(/"/g, '')}" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;var u=this.src.split('?')[0];this.src=u+'?r='+Date.now()}"${o && o.anim ? '' : ' loading="lazy"'} draggable="false"></div>`;
       const prim = ex.prim || [], sec = ex.sec || [];
       const BACK = ['lats', 'upperback', 'lowback', 'rdelt', 'triceps', 'hams', 'glutes', 'calves'], UP = ['chest', 'lats', 'upperback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms', 'abs', 'obliques', 'lowback'];
       const m = {}; for (const k of sec) m[k] = 0.4; for (const k of prim) m[k] = 'on';
