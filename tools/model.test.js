@@ -17,5 +17,13 @@ const pl = M.exerciseTrend(mk([60,60,60,60,60,60,60,60],7)); ok(pl.status==='pla
 const tx = M.toText(r, {}, {}, '2026-01-01'); ok(/Trainings: 6/.test(tx) && /zu wenig Daten/.test(tx), 'Text');
 const rs = M.recStats([{acc:true,after:{perf:2}},{acc:true,after:{perf:4}},{acc:true,after:{perf:0}},{acc:false,after:{perf:-1}},{acc:false,after:{perf:1}},{acc:false,after:{perf:0}},{acc:false}]); ok(rs.enough && rs.yes.mean===2 && rs.no.mean===0 && rs.all===7 && rs.acc===3, 'recStats'); ok(!M.recStats([]).enough, 'recStats leer');
 ok(r.periods && r.periods.length === 3 && r.periods[0].weeks === 4, 'Zeiträume'); ok(/letzte 4 Wochen/.test(M.toText(r, {}, {}, '2026-01-01')), 'Zeiträume im Text');
+// 4.9: Supplement-Vergleich erst ab 56 Tagen und je 6 Trainingstagen
+{ const gx = x => window.EXDB.byId[x]; const list = [{ id: 'a' }];
+  const mkw = n => { const w = []; for (let i = 0; i < n; i++) w.push({ date: day(i * 3), exercises: [{ exId: 'bench', sets: [{ w: 60 + (i % 3), reps: 8, rir: 2 }] }] }); return w; };
+  const mkl = n => { const l = {}; for (let i = 0; i < n; i++) l[day(i * 3)] = i % 2 ? ['a'] : []; return l; };
+  const w = mkw(30);
+  const early = M.suppEffect(w, { list, log: mkl(30) }, E, gx, 80, day(40)); ok(early && !early.enough, 'vor 56 Tagen kein Vergleich');
+  const late = M.suppEffect(w, { list, log: mkl(30) }, E, gx, 80, day(100)); ok(late && late.enough && late.note === 'Trend, nicht belastbar', 'nach 56 Tagen mit je ≥ 6 Tagen');
+  const few = M.suppEffect(mkw(8), { list, log: mkl(8) }, E, gx, 80, day(100)); ok(few && !few.enough, 'unter 6 Tage je Seite kein Vergleich'); }
 console.log(bad ? bad + ' Fehler' : 'model: Alles ok');
 process.exit(bad ? 1 : 0);

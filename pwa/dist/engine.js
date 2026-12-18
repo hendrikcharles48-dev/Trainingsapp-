@@ -1362,6 +1362,17 @@
   }
   // 4.8: Wdh.-Bereich wechseln (Grund 6–10 ↔ 5–8, Ergänzung 8–12 ↔ 10–15)
   function plateauRR(role, cur) { return role === 'main' ? (cur[1] >= 10 ? [5, 8] : [6, 10]) : (cur[1] <= 12 ? [10, 15] : [8, 12]); }
+  /* 4.9: Körpergewicht-Trend in %/Woche über die letzten 28 Tage (Regressionsgerade, ≥ 4 Einträge über ≥ 21 Tage) – sonst null. bwLog = [{d, kg}] */
+  function bwTrendPct(bwLog, today) {
+    const from = isoAdd(today, -28); const a = (bwLog || []).filter(x => x && x.d >= from && x.d <= today && x.kg > 0).sort((p, q) => (p.d < q.d ? -1 : 1));
+    if (a.length < 4) return null; const t0 = new Date(a[0].d + 'T12:00:00').getTime(); const xs = a.map(x => (new Date(x.d + 'T12:00:00').getTime() - t0) / 864e5);
+    if (xs[xs.length - 1] < 21) return null;
+    const n = a.length, mx = xs.reduce((p, q) => p + q, 0) / n, my = a.reduce((p, q) => p + q.kg, 0) / n;
+    let sxy = 0, sxx = 0; a.forEach((x, i) => { sxy += (xs[i] - mx) * (x.kg - my); sxx += (xs[i] - mx) ** 2; });
+    return sxx ? Math.round(sxy / sxx * 7 / my * 1000) / 10 : null;
+  }
+  // Hinweis „Gewicht sinkt schnell und Kraft fällt“: Trend < −0,5 %/Woche UND ≥ 2 Grundübungen fallend/stillstehend
+  function cutWarn(bwLog, weak, today) { const r = bwTrendPct(bwLog, today || todayISO()); return r != null && r < -0.5 && (weak || 0) >= 2 ? { pct: r } : null; }
   function clampReps(r, hi) { return Math.max(1, Math.min(Math.floor(r + 0.35), hi + 6)); }
   function pct(x) { return (x > 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' %'; }
   function warmups(w, opts, short) {
@@ -1539,7 +1550,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, restMax, deloadCheck, plateauStep, plateauRR, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
