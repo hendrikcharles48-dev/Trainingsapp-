@@ -13,4 +13,6 @@ for (const f of ['exercises.js', 'howto.js', 'engine.js', 'figures.js', 'formwer
 for (const f of ['sw.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png']) fs.copyFileSync(path.join(__dirname, f), path.join(out, f));
 fs.mkdirSync(path.join(out, 'body'), { recursive: true });
 for (const f of fs.readdirSync(path.join(root, 'body'))) fs.copyFileSync(path.join(root, 'body', f), path.join(out, 'body', f));
+// 4.2: Übungsbilder (3D-Figur in Haltung mit Gerät, animiertes WebP + Standbild), werden beim Ansehen zwischengespeichert
+if (fs.existsSync(path.join(root, 'ex'))) { fs.mkdirSync(path.join(out, 'ex'), { recursive: true }); for (const f of fs.readdirSync(path.join(root, 'ex'))) fs.copyFileSync(path.join(root, 'ex', f), path.join(out, 'ex', f)); }
 console.log('PWA gebaut in', out);

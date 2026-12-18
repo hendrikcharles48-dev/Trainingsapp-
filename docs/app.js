@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.0.2';
+  const APP_VERSION = '4.0.3';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1294,7 +1294,8 @@
       ${st.libTab === 'own' ? `<div class="row" style="gap:10px"><div class="grow small muted">Antippen zum Ansehen, Bearbeiten oder Löschen.</div><button class="btn sm" data-a="customEx">${I.plus} Neue eigene Übung</button></div>` : ''}
       ${st.libTab === 'fav' ? `<div class="card lime" style="padding:14px 16px"><b>Deine Lieblingsübungen</b><div class="small" style="opacity:.75">Mit ★ markierte Übungen gelten als „kann ich und vertrage ich“: Der Plan wählt sie bevorzugt, wenn die Ausrüstung da ist, sie an eine passende Stelle passen und höchstens 2 Stufen über deinem Level liegen. Maximal 2× pro Woche. Aufbau, Sätze und Volumen bestimmt weiter der Algorithmus.</div></div>` : ''}
       <label class="search">${I.search}<input id="libq" data-in="libQ" type="search" placeholder="Übungen suchen …" value="${esc(st.libQ)}" aria-label="Übungen suchen"></label>
-      <div class="chips">${chip('lvl', 'Schwierigkeit', F.lvl && LVL[F.lvl - 1][1])}${chip('group', 'Muskelgruppe', F.group)}${chip('pat', 'Kategorie', F.pat && D.PATTERNS[F.pat])}${chip('eq', 'Ausrüstung', F.eq && D.EQUIP[F.eq])}<button class="chip ${st.libAvail ? 'on' : ''}" data-a="libAvailT">Meine Geräte</button></div>
+      <div class="chips gchips"><button class="gchip ${F.group ? '' : 'on'}" data-a="libGrp" data-g="">Alle</button>${Object.keys(D.GROUPS).map(g => `<button class="gchip ${F.group === g ? 'on' : ''}" data-a="libGrp" data-g="${g}">${g}</button>`).join('')}</div>
+      <div class="chips">${chip('lvl', 'Schwierigkeit', F.lvl && LVL[F.lvl - 1][1])}${chip('pat', 'Kategorie', F.pat && D.PATTERNS[F.pat])}${chip('eq', 'Ausrüstung', F.eq && D.EQUIP[F.eq])}<button class="chip ${st.libAvail ? 'on' : ''}" data-a="libAvailT">Meine Geräte</button></div>
       <div class="stack" id="libRes">${libResults()}</div>
     </div>`;
   }
@@ -1438,6 +1439,7 @@
     const cw = FW.coach();
     return `${cw ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="coachOpen"><div class="grow" style="min-width:0"><div class="eyebrow">Wochenbericht · ${esc(cw.id)}</div><b class="ell" style="display:block">${esc(cw.title)}</b></div><span class="chev">${I.chev}</span></button>` : ''}<div class="kpis"><div class="kpi"><b>${total}</b><span>Trainings gesamt</span></div><div class="kpi"><b>${w7.length}</b><span>Letzte 7 Tage</span></div><div class="kpi"><b>${weeksStreak()}</b><span>Wochen am Stück</span></div></div>
       ${anaTop()}
+      ${(() => { const T = g => pri.includes(g) ? 14 : 10; const rows = ['Brust', 'Beine', 'Rücken', 'Schultern'].filter(g => g in gs).map(g => [g, Math.round(Math.min(1, gs[g] / T(g)) * 100)]); if (!rows.length || !window.BodyFig) return ''; const all = {}; (BodyFig.ORDER || []).forEach(k => all[k] = 'on'); return `<div class="section"><div class="head"><h3>Muskelgruppen</h3><span class="small muted">Wochenziel</span></div><div class="card mgcard"><div class="mgfig">${BodyFig.img({ view: 'front', m: all, small: true, alt: 'Muskelgruppen' })}</div><div class="mglist">${rows.map(([g, v]) => `<div class="mgrow"><i></i><span>${g}</span><b>${v} %</b></div>`).join('')}</div></div></div>`; })()}
       <div class="section"><div class="head"><h3>Progression</h3></div>
         <div class="chips">${exWithHist.slice().sort((x, y) => (x === st.chartEx ? -1 : y === st.chartEx ? 1 : 0)).slice(0, 14).map(id => `<button class="chip ${id === st.chartEx ? 'on' : ''}" data-a="chartPick" data-id="${id}">${esc(getEx(id).name)}</button>`).join('')}</div>
         <div class="card stack" style="gap:6px">${exChart(st.chartEx)}</div></div>
@@ -2852,6 +2854,7 @@
     filterPick(t) { const k = st.sheet.k; const v = t.dataset.v; st.libF = Object.assign({}, st.libF, { [k]: v === '' ? null : (k === 'lvl' ? +v : v) }); closeSheet(); render(); },
     libAvailT() { st.libAvail = !st.libAvail; render(); },
     libReset() { st.libF = {}; render(); },
+    libGrp(t) { st.libF = Object.assign({}, st.libF, { group: t.dataset.g || null }); render(); },
     manualRest() { const ci = curIndex(); const e = ci >= 0 ? st.active.exercises[ci] : null; const sec = e ? e.presc.rest : 90; st.rest = { end: Date.now() + sec * 1000, total: sec, len: sec, label: '' }; renderRest(); },
     doneCur() { const ci = curIndex(); if (ci >= 0) A.doneSet({ dataset: { i: ci } }); },
     noteOpen(t) { openSheet({ type: 'note', i: +t.dataset.i }); setTimeout(() => { const n = $('#noteText'); if (n) n.focus(); }, 80); },
