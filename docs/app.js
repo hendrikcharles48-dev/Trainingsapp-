@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.0.1';
+  const APP_VERSION = '4.0.2';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -430,7 +430,8 @@
   }
   const isFav = id => ((P() && P().favs) || []).includes(id);
   const favMark = id => isFav(id) ? '<span style="color:var(--lime)">★</span> ' : '';
-  const figSVG = (ex, o) => ex ? window.FIG.svg(ex, o) : '';
+  // 4.0.2 (Nutzerwunsch 18.12.): keine animierten Figuren mehr – 3D-Figur mit den trainierten Muskeln (Geräte-Posen folgen, sobald sie gerendert sind)
+  const figSVG = (ex, o) => ex ? (window.BodyFig ? BodyFig.exercise(ex, o) : window.FIG.svg(ex, o)) : '';
   const thumb = ex => `<div class="thumb">${figSVG(ex)}</div>`;
   // Hinweis, wenn eine Isolationsübung vor einer Grundübung für denselben Muskel steht
   // Diese Woche Mo–So: heute in Navy, Baseball als feste Termine, erledigte Trainings mit Haken
@@ -615,8 +616,8 @@
     return `<div class="ring4" style="width:${s}px;height:${s}px"><svg viewBox="0 0 ${s} ${s}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset=".6" stop-color="#2FA6FF"/><stop offset="1" stop-color="${o.end || '#34D6F2'}"/></linearGradient></defs><circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="var(--ringbg)" stroke-width="${sw}"/><circle class="arc" cx="${h}" cy="${h}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}" transform="rotate(-90 ${h} ${h})"/></svg><div class="rin"><b class="num">${o.txt != null ? o.txt : Math.round(val || 0)}</b>${o.label ? `<span>${o.label}</span>` : ''}${o.sub ? `<i>${o.sub}</i>` : ''}</div></div>`;
   }
   // Erholung je Muskel: Formwerk (Restermüdung je Gruppe), sonst Satzwerks eigene Schätzung aus den letzten Trainings
-  const REG = { Oberkörper: ['chest', 'lats', 'upperback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms'], Beine: ['quads', 'hams', 'glutes', 'calves'], Rumpf: ['abs', 'obliques', 'lowback'] };
-  const MUSLV = [['on', 'Gut erholt', '75–100 %'], ['mid', 'Leicht ermüdet', '45–74 %'], ['low', 'Stark ermüdet', '< 45 %']];
+  const REG = { Oberkörper: ['chest', 'lats', 'upperback', 'fdelt', 'sdelt', 'rdelt', 'abs', 'obliques', 'lowback'], Arme: ['biceps', 'triceps', 'forearms'], Beine: ['quads', 'hams', 'glutes', 'calves'] };
+  const MUSLV = [['on', 'Gut erholt', 'trainieren'], ['mid', 'Teilweise erholt', 'mit Vorsicht'], ['low', 'Stark ermüdet', 'nicht trainieren']];
   // 4.0.1: Erholung JE MUSKEL aus den Sätzen der letzten 14 Tage (Haupt- voll, Mitbeteiligte halb, Reserve gewichtet, Abklingen je Muskel – `BodyFig.fatigue`);
   // Formwerk liefert Gruppen (Muskelkater, Schmerz, Baseball) und gewinnt, wenn es deutlich mehr Ermüdung meldet (`BodyFig.perMuscle`).
   // Stand wird als satzwerk.musFat {t, f} abgelegt – Formwerk liest ihn nur (gleiche Adresse), damit auch dort jeder Muskel eigene Farbe hat.
@@ -1387,17 +1388,26 @@
   }
   // 4.0: Analyse oben wie in der Vorlage – Trainingsvolumen je Woche (8 Wochen, kg) und Verteilung Push/Pull/Beine (Sätze, 4 Wochen)
   const kwOf = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - n + 3); const f = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - f) / 864e5 - 3 + ((f.getUTCDay() + 6) % 7)) / 7); };
+  // Glatte Linie durch Punkte [[x,y],…] (Catmull-Rom → Bézier) für alle Liniendiagramme
+  function smoothD(pts) {
+    if (!pts.length) return ''; let d = 'M' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ' ' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ' ' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1) + ' ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+    }
+    return d;
+  }
   function anaTop() {
     const sow = E.startOfWeek().getTime(); const wk = [];
     for (let i = 7; i >= 0; i--) { const a = new Date(sow - i * 7 * 864e5), b = new Date(sow - (i - 1) * 7 * 864e5); const ai = E.todayISO(a), bi = E.todayISO(b); wk.push({ kw: kwOf(a), v: st.workouts.filter(w => w.date >= ai && w.date < bi).reduce((t, w) => t + (w.vol || w.exercises.reduce((u, e) => u + e.sets.reduce((q, x) => q + (+x.w || 0) * (+x.reps || 0), 0), 0)), 0) }); }
     const last4 = wk.slice(4).reduce((t, x) => t + x.v, 0), prev4 = wk.slice(0, 4).reduce((t, x) => t + x.v, 0);
     const dl = prev4 > 0 ? Math.round((last4 / prev4 - 1) * 100) : null;
     const W = 320, H = 96, mx = Math.max(1, ...wk.map(x => x.v)); const X = i => 18 + i * (W - 36) / 7, Y = v => H - 8 - v / mx * (H - 20);
-    const d = wk.map((x, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x.v).toFixed(1)).join(' ');
+    const d = smoothD(wk.map((x, i) => [X(i), Y(x.v)]));
     const vol = `<div class="card anacard"><div class="row between"><b class="ctitle">Trainingsvolumen</b><span class="tiny muted">4 Wochen</span></div>
       <div class="anabig"><b class="num">${fmt(Math.round(last4))}<span> kg</span></b>${dl != null ? `<em class="${dl >= 0 ? 'up' : 'down'}">${dl >= 0 ? '▲ +' : '▼ '}${dl} %</em>` : ''}</div>
-      <svg class="achart" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F7BFF" stop-opacity=".45"/><stop offset="1" stop-color="#2F7BFF" stop-opacity="0"/></linearGradient></defs>
-      <path d="${d} L${X(7)} ${H - 8} L${X(0)} ${H - 8} Z" fill="url(#avg)"/><path d="${d}" fill="none" stroke="#3B8BFF" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+      <svg class="achart" viewBox="0 0 ${W} ${H + 16}" aria-hidden="true"><defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F7BFF" stop-opacity=".45"/><stop offset="1" stop-color="#2F7BFF" stop-opacity="0"/></linearGradient></defs>
+      <path d="${d} L${X(7)} ${H - 8} L${X(0)} ${H - 8} Z" fill="url(#avg)"/><path d="${d}" fill="none" stroke="#3B8BFF" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(7)}" cy="${Y(wk[7].v)}" r="4.5" fill="#3B8BFF" stroke="#06101F" stroke-width="2"/>
       ${wk.map((x, i) => i % 2 ? `<text x="${X(i)}" y="${H + 12}" text-anchor="middle">KW ${x.kw}</text>` : '').join('')}</svg></div>`;
     const PU = ['hpush', 'vpush', 'dip', 'fly', 'side', 'triceps'], PL = ['vpull', 'hpull', 'rear', 'biceps', 'latiso'], LG = ['squat', 'lunge', 'hinge', 'glute', 'hamcurl', 'quadiso', 'calf'];
     const cut = E.todayISO(new Date(Date.now() - 28 * 864e5)); const c = [0, 0, 0];
@@ -1461,13 +1471,13 @@
     const X = x => pl + ((new Date(x).getTime() - t0) / Math.max(1, t1 - t0)) * (W - pl - pr);
     const Y = y => pt + (1 - (y - min) / (max - min || 1)) * (H - pt - pb);
     let grid = ''; for (let v = min; v <= max + 1e-9; v += step) grid += `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${pl - 6}" y="${Y(v) + 4}" text-anchor="end">${fmt(v, step < 1 ? 1 : 0)}</text>`;
-    const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' ');
+    const d = smoothD(pts.map(p => [X(p.x), Y(p.y)]));
     const area = d + ` L${X(pts[pts.length - 1].x).toFixed(1)} ${H - pb} L${X(pts[0].x).toFixed(1)} ${H - pb} Z`;
     const lp = pts[pts.length - 1];
     const xl = `<text x="${pl}" y="${H - 6}">${dateDE(pts[0].x, { day: 'numeric', month: 'short' })}</text><text x="${W - pr}" y="${H - 6}" text-anchor="end">${dateDE(lp.x, { day: 'numeric', month: 'short' })}</text>`;
     const hits = pts.map((p, i) => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="14" fill="transparent" data-a="chartTip" data-t="${esc(dateDE(p.x) + ': ' + fmt(p.y, 1) + ' ' + unit)}"/>`).join('');
     const chg = pts.length > 1 ? (lp.y / pts[0].y - 1) : 0;
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf">${grid}<path class="ar" d="${area}"/><path class="ln" d="${d}"/>${pts.map((p, i) => `<circle class="pt" cx="${X(p.x)}" cy="${Y(p.y)}" r="${i === pts.length - 1 ? 5.5 : 3.5}"/>`).join('')}${xl}${hits}</svg>
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf"><defs><linearGradient id="lcg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2F7BFF" stop-opacity=".4"/><stop offset="1" stop-color="#2F7BFF" stop-opacity="0"/></linearGradient></defs>${grid}<path class="ar" d="${area}"/><path class="ln" d="${d}"/><circle class="pt" cx="${X(lp.x)}" cy="${Y(lp.y)}" r="5"/>${xl}${hits}</svg>
       <div class="row between" style="margin-top:6px"><span class="tip" id="chartTip">Punkt antippen für Details</span><span class="small ${chg >= 0 ? '' : 'muted'}"><b class="num" style="font-size:18px">${fmt(lp.y, 1)} ${unit}</b> · ${chg >= 0 ? '+' : '−'}${fmt(Math.abs(chg * 100), 0)} % seit Start</span></div>`;
   }
   function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r || 1))); const n = r / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; }
@@ -1839,12 +1849,11 @@
       const n = done.length + 1;
       const main = isHold ? `${fmt(rec.sec)} s${unitNote}` : (showW ? (kind === 'bw' ? (rec.w ? '+' + fmt(rec.w) + ' kg · ' : 'Körpergewicht · ') : fmt(rec.w) + ' kg · ') : '') + `${fmt(rec.reps)} Wdh.${unitNote}`;
       wupHtml = rec.warmup && rec.warmup.length && !done.length ? `<div class="wup"><span>Aufwärmen</span>${rec.warmup.map(w => `<b>${fmt(w.w)} kg × ${w.reps}</b>`).join('')}<i>zählt nicht als Satz · kurze Pause</i></div>` : '';
-      // 4.0.1 (Vorlage 1:1): drei Kacheln Gewicht · Wdh. · RIR, darunter Satz-Balken; −/+ wie bisher über qAdj
-      const tile = (f, l, v, u) => { const t = typeof v === 'string' ? esc(v) : fmt(v ?? 0); return `<div class="qt"><b class="num${t.length >= 5 ? ' l5' : t.length === 4 ? ' l4' : ''}">${t}${u ? `<small>${u}</small>` : ''}</b><span>${l}</span>${f ? `<div class="qtb"><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div>` : ''}</div>`; };
-      const tiles = kind === 'int' ? '' : `<div class="qadj qt3">${isHold ? tile('sec', 'Sekunden', nextS, 's') : (showW ? tile('w', kind === 'bw' ? 'Zusatz' : 'Gewicht', nextW, 'kg') : '') + tile('reps', 'Wdh.', nextR)}${kind === 'hold' ? tile('', 'Reserve', rirLabel(rec.rir, ex)) : settings().rpe ? tile('', 'RPE', fmt(Math.max(5, 10 - rec.rir), 1)) : tile('', 'RIR', rec.rir >= 5 ? '5+' : String(rec.rir ?? '–'))}</div>`;
-      target = `<div class="target"><div class="row between"><span class="eyebrow">Empfehlung</span><span class="small ell" style="font-weight:800;opacity:.75">${main}</span></div>
-        ${tiles}
-        <div class="sbar4"><i style="width:${Math.round(done.length / Math.max(1, planned) * 100)}%"></i><span class="num">Satz ${n} / ${planned}</span></div>
+      target = `<div class="target"><div class="row between"><span class="eyebrow">Satz ${n} von ${planned} · Empfehlung</span><span class="small" style="font-weight:800;opacity:.65">Reserve ${rirLabel(rec.rir, ex)}</span></div><b>${main}</b>
+        ${(() => { // Werte ohne Tastatur anpassen (große Plus/Minus-Knöpfe)
+          const cell = (f, l, v) => `<div><small>${l}</small><div class="mini"><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${fmt(v ?? 0)}</b><button data-a="qAdj" data-i="${idx}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
+          if (kind === 'int') return '';
+          return `<div class="qadj">${isHold ? cell('sec', 'Sekunden', nextS) : (showW ? cell('w', kind === 'bw' ? 'Zusatz kg' : 'kg', nextW) : '') + cell('reps', 'Wdh.', nextR)}</div>`; })()}
         ${recordLine(ex, S, nextW, nextR)}
         <div class="note">Ziel ${rrText(presc.rr, ex)}${unitNote}${prevSets[done.length] ? ' · Letztes Mal: ' + shortSet(ex, prevSets[done.length]) : ''}</div>
         ${rec.upPending ? `<button class="btn sm upbtn" data-a="upOk" data-i="${idx}">Alle Sätze oben geschafft – auf ${fmt(rec.upPending.to)} kg steigern?</button>` : ''}

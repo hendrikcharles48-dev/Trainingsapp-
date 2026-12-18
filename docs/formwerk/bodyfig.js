@@ -2,7 +2,7 @@
    Bilder in body/: <ansicht>-off.webp (alles graphit), -on.webp (alles blau), -id.png (Muskelkarte: Grauwert = Gruppen-Nummer).
    3D-Modell: Z-Anatomy (CC BY-SA 4.0), gerendert mit Blender. Gleiche Datei in formwerk/bodyfig.js.
    Nutzung: BodyFig.img({view:'front', m:{chest:'on', quads:'mid', lats:'low', biceps:0.5}, cls:'…'}) → <img>-HTML.
-   Zustände: 'on' blau (erholt/aktiv), 'mid' hellblau (leicht ermüdet), 'low' violett (stark ermüdet), Zahl 0–1 = Blau-Anteil. */
+   Zustände: 'on' blau (gut erholt, trainierbar), 'mid' gelb (teilweise erholt), 'low' rot (nicht trainieren), Zahl 0–1 = Blau-Anteil. */
 (function () {
   const ORDER = ['chest', 'lats', 'upperback', 'lowback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms', 'quads', 'hams', 'glutes', 'calves', 'abs', 'obliques', 'traps', 'glutemed', 'adductors', 'hipflex'];
   const SUB = { traps: 'upperback', glutemed: 'glutes' };
@@ -11,16 +11,17 @@
   const RANK = v => v === 'low' ? 4 : v === 'mid' ? 3 : v === 'on' || v === true ? 2 : typeof v === 'number' ? 1 + v : 0;
   const pick = (m, k) => { if (m[k] != null) return m[k]; if (SUB[k]) return m[SUB[k]]; if (DERIV[k]) { let b = null; for (const x of DERIV[k]) if (m[x] != null && RANK(m[x]) > RANK(b)) b = m[x]; return typeof b === 'number' ? b * 0.6 : b; } return null; };
   const B = { base: 'body/', data: {}, wait: {}, cache: {}, busy: {} };
-  function load(view) {
-    if (B.data[view]) return Promise.resolve(B.data[view]);
-    if (B.wait[view]) return B.wait[view];
+  function load(view, sm) {
+    const dk = view + (sm ? 's' : '');
+    if (B.data[dk]) return Promise.resolve(B.data[dk]);
+    if (B.wait[dk]) return B.wait[dk];
     const get = n => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = B.base + view + '-' + n; });
-    return (B.wait[view] = Promise.all([get('off.webp'), get('on.webp'), get('id.png')]).then(([off, on, id]) => {
-      const w = off.naturalWidth, h = off.naturalHeight; const c = document.createElement('canvas'); c.width = w; c.height = h;
+    return (B.wait[dk] = Promise.all([get('off.webp'), get('on.webp'), get('id.png')]).then(([off, on, id]) => {
+      const sc = sm ? 0.5 : 1; const w = Math.round(off.naturalWidth * sc), h = Math.round(off.naturalHeight * sc); const c = document.createElement('canvas'); c.width = w; c.height = h;
       const x = c.getContext('2d', { willReadFrequently: true });
-      const px = im => { x.clearRect(0, 0, w, h); x.drawImage(im, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; };
-      const d = { w, h, off: px(off), on: px(on), id: px(id) }; B.data[view] = d; return d;
-    }).catch(() => { B.wait[view] = null; return null; }));
+      const px = (im, nearest) => { x.clearRect(0, 0, w, h); x.imageSmoothingEnabled = !nearest; x.drawImage(im, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; };
+      const d = { w, h, off: px(off), on: px(on), id: px(id, true) }; B.data[dk] = d; return d;
+    }).catch(() => { B.wait[dk] = null; return null; }));
   }
   const lvl = v => v === 'on' || v === true ? [1, 0] : v === 'mid' ? [1, 1] : v === 'low' ? [1, 2] : typeof v === 'number' ? [Math.max(0, Math.min(1, v)), 0] : [0, 0];
   function compose(d, m) {
@@ -36,17 +37,17 @@
     for (let i = 0; i < n; i++) {
       const j = i * 4, a = wt[i];
       let r = on[j], g = on[j + 1], b = on[j + 2];
-      if (kd[i] === 1) { r = r * 0.3; g = Math.min(255, g * 1.45 + 20); b = Math.min(255, b * 1.2 + 30); }
-      else if (kd[i] === 2) { const bb = b; r = bb * 0.66; g = g * 0.42; b = bb * 0.96; }
+      if (kd[i] === 1) { const bb = b, gg = g; r = Math.min(255, bb * 1.0); g = Math.min(255, bb * 0.76); b = gg * 0.1; } // gelb: teilweise erholt
+      else if (kd[i] === 2) { const bb = b, gg = g; r = Math.min(255, bb * 0.96); g = gg * 0.2; b = gg * 0.24; } // rot: nicht trainieren
       o[j] = off[j] + (r - off[j]) * a; o[j + 1] = off[j + 1] + (g - off[j + 1]) * a; o[j + 2] = off[j + 2] + (b - off[j + 2]) * a; o[j + 3] = Math.max(off[j + 3], on[j + 3] * a);
     }
     return out;
   }
   function key(view, m) { return view + ':' + ORDER.concat(Object.keys(m).filter(k => !ORDER.includes(k))).map(k => m[k] == null ? '' : m[k]).join(','); }
   function fill(k) { const u = B.cache[k]; if (!u) return; document.querySelectorAll('img[data-bfk="' + k + '"]').forEach(im => { if (im.src !== u) im.src = u; }); }
-  function make(view, m, k) {
+  function make(view, m, k, sm) {
     if (B.cache[k] || B.busy[k]) return; B.busy[k] = true;
-    load(view).then(d => {
+    load(view, sm).then(d => {
       if (!d) { B.busy[k] = false; return; }
       const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; c.getContext('2d').putImageData(compose(d, m), 0, 0);
       const done = u => { B.cache[k] = u; B.busy[k] = false; fill(k); };
@@ -58,11 +59,20 @@
   window.BodyFig = {
     ORDER, set base(v) { B.base = v; }, get base() { return B.base; },
     img(o) {
-      o = o || {}; const view = o.view === 'back' ? 'back' : 'front'; const m = o.m || {}; const k = key(view, m);
-      make(view, m, k);
+      o = o || {}; const view = o.view === 'back' ? 'back' : 'front'; const m = o.m || {}; const sm = !!o.small; const k = key(view, m) + (sm ? '~s' : '');
+      make(view, m, k, sm);
       return `<img class="bfig ${o.cls || ''}" alt="${o.alt || ''}" draggable="false" data-bfk="${k}" src="${B.cache[k] || B.base + view + '-off.webp'}">`;
     },
     preload() { load('front'); load('back'); },
+    // Übungsfigur: 3D-Figur mit den trainierten Muskeln (Haupt blau, Hilfsmuskeln halb), Ansicht und Ausschnitt je nach Muskeln
+    exercise(ex, o) {
+      if (!ex) return ''; const prim = ex.prim || [], sec = ex.sec || [];
+      const BACK = ['lats', 'upperback', 'lowback', 'rdelt', 'triceps', 'hams', 'glutes', 'calves'], UP = ['chest', 'lats', 'upperback', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps', 'forearms', 'abs', 'obliques', 'lowback'];
+      const m = {}; for (const k of sec) m[k] = 0.4; for (const k of prim) m[k] = 'on';
+      const back = prim.filter(k => BACK.includes(k)).length * 2 > prim.length; const up = prim.filter(k => UP.includes(k)).length; const lo = prim.length - up;
+      const reg = up && lo ? 'all' : lo ? 'low' : 'up';
+      return `<div class="fig fig3d ${reg}">${this.img({ view: back ? 'back' : 'front', m, small: true, alt: ex.name || '' })}</div>`;
+    },
     credit: '3D-Modell: Z-Anatomy (CC BY-SA 4.0)',
     /* Erholung JE MUSKEL (Satzwerk 4.0.1, gleiche Rechnung wie der Formwerk-Worker `muscleFatigue`):
        Reiz je Satz = Anstrengung(Reserve) × (1 Hauptmuskel | 0,5 mitbeteiligt), Ermüdung = Σ Reiz · e^(−h/τ), 5 harte Sätze = 100 %. */
