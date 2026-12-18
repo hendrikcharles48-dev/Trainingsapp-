@@ -25,6 +25,7 @@ jobs:
           node tools/engine.test.js
           node tools/model.test.js
           node tools/sw-push.test.js
+          node tools/sim.test.js
           node formwerk-worker/test/model.test.js
           node formwerk-worker/test/sync.test.js
           node kochwerk/test.js

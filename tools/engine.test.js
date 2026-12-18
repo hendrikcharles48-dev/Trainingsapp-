@@ -345,5 +345,16 @@ t('Plateau: Wdh.-Bereich wechselt hin und zurück', () => {
   assert.deepEqual(E.plateauRR('sec', [8, 12]), [10, 15]); assert.deepEqual(E.plateauRR('sec', [10, 15]), [8, 12]);
 });
 
+
+// ---------- 4.9: Gewicht sinkt schnell + Kraft fällt ----------
+t('Gewichtstrend und Defizit-Hinweis', () => {
+  const T = E.todayISO(); const log = (k, per) => Array.from({ length: 8 }, (_, i) => ({ d: E.todayISO(new Date(Date.now() - (28 - i * 4) * 864e5)), kg: 90 - i * per * k }));
+  const fast = log(1, 0.5); // ≈ −0,5 kg je 4 Tage ≈ −0,97 %/Woche
+  assert.ok(E.bwTrendPct(fast, T) < -0.5, 'Trend ' + E.bwTrendPct(fast, T));
+  assert.equal(E.cutWarn(fast, 2, T) !== null, true); assert.equal(E.cutWarn(fast, 1, T), null, 'nur 1 Grundübung schwach');
+  assert.equal(E.cutWarn(log(1, 0.1), 3, T), null, 'langsam (−0,2 %/Woche) ist gewollt');
+  assert.equal(E.bwTrendPct(fast.slice(-3), T), null, 'zu wenig Einträge');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

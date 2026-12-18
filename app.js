@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.8.0';
+  const APP_VERSION = '4.9.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1493,11 +1493,19 @@
     for (const lbl of now) { const d = n => E.todayISO(new Date(Date.now() - n * 864e5)); if ([1, 2].every(n => (log[d(n)] || []).includes(lbl))) return `<div class="small muted" style="padding:2px 4px">${esc(lbl)}: seit 3 Tagen starker Schmerz. Wenn es nicht besser wird, lass es ärztlich ansehen.</div>`; }
     return '';
   }
+  // 4.9: Gewicht sinkt schnell und Kraft fällt → Defizit evtl. zu groß (nur vorhandene Daten, keine neuen Eingaben)
+  function cutHint() {
+    const p = plan(), pr = P(); if (!p || !pr || st.active || !(pr.bwLog || []).length) return '';
+    const ids = new Set(); for (const d of p.days) for (const sl of d.slots) if (sl.r === 'main' || sl.r === 'sec') for (const l of p.locs || []) if (sl.ex[l]) ids.add(sl.ex[l]);
+    const bw = E.bodyweight(pr); const weak = [...ids].map(getEx).filter(ex => ex && (E.falling(ex, histOf(ex.id), bw) || E.stalled(ex, histOf(ex.id), bw))).length;
+    const w = E.cutWarn(pr.bwLog, weak, E.todayISO()); if (!w) return '';
+    return `<div class="small muted" style="padding:2px 4px">Dein Gewicht sinkt schnell (${fmt(Math.abs(w.pct), 1)} % pro Woche) und die Kraft fällt. Das Defizit ist evtl. zu groß – etwas mehr essen.</div>`;
+  }
   let _lm = null;
   function learnModel() {
     if (!window.MODEL || !P()) return null;
     const key = Store.wv + '|' + E.todayISO();
-    if (!_lm || _lm.k !== key) { try { recLogFill(); const r = window.MODEL.build(allW(), { E, getEx, bw: E.bodyweight(P()), today: E.todayISO() }); r.rec = window.MODEL.recStats(P().recLog); try { r.supp = window.MODEL.suppEffect(allW(), JSON.parse(localStorage.getItem('formwerk_supp') || 'null'), E, getEx, E.bodyweight(P())); } catch (e) { } _lm = { k: key, r }; } catch (e) { _lm = { k: key, r: null }; } }
+    if (!_lm || _lm.k !== key) { try { recLogFill(); const r = window.MODEL.build(allW(), { E, getEx, bw: E.bodyweight(P()), today: E.todayISO() }); r.rec = window.MODEL.recStats(P().recLog); try { r.supp = window.MODEL.suppEffect(allW(), JSON.parse(localStorage.getItem('formwerk_supp') || 'null'), E, getEx, E.bodyweight(P()), E.todayISO()); } catch (e) { } _lm = { k: key, r }; } catch (e) { _lm = { k: key, r: null }; } }
     return _lm.r;
   }
   function learnCard() {
@@ -1506,7 +1514,7 @@
     const rows = Object.keys(r.exercises).map(id => ({ id, t: r.exercises[id] })).filter(x => x.t.status !== 'zuwenig' && x.t.status !== 'stabil').sort((a, b) => b.t.conf - a.t.conf).slice(0, 5);
     const head = '<div class="section"><div class="head"><h3>Was Satzwerk über dich lernt</h3></div>';
     if (!r.enough) return head + '<div class="card"><div class="small muted">Noch zu wenig Daten (' + r.sessions + ' Trainings, ' + r.activeWeeks + ' Wochen). Ab 8 Trainings in 4 Wochen erscheinen hier Trends.</div></div></div>';
-    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + (r.periods ? '<div class="small muted" style="margin-top:8px">Einheiten pro Woche: ' + r.periods.map(q => q.weeks + ' Wo. ' + fmt(q.perWeek, 1)).join(' · ') + '</div>' : '') + (r.rec && r.rec.enough ? '<div class="small" style="margin-top:8px">Nach deinen Vorschlägen (' + r.rec.acc + ' von ' + r.rec.all + ' angenommen): nächste Einheit angenommen Ø ' + fmt(r.rec.yes.mean, 1) + ' %, abgelehnt Ø ' + fmt(r.rec.no.mean, 1) + ' %.</div>' : '') + (r.supp ? '<div class="small" style="margin-top:8px">Supplemente: ' + (r.supp.enough ? 'an Tagen mit allen Supplementen Leistung ' + (r.supp.diffPct >= 0 ? '+' : '') + fmt(r.supp.diffPct, 1) + ' % (' + r.supp.yes + ' vs. ' + r.supp.no + ' Tage, nur Zusammenhang).' : 'seit ' + r.supp.since + ' ' + r.supp.yes + ' Tage vollständig, ' + r.supp.no + ' nicht – noch zu wenig für einen Vergleich.') + '</div>' : '') + '<div class="small muted" style="margin-top:8px">Bei Stillstand schlägt das Startfenster höchstens +1 Satz vor. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
+    return head + '<div class="card">' + (rows.length ? rows.map(x => { const ex = getEx(x.id); return '<div class="row" style="gap:10px;padding:6px 0"><div class="grow ell" style="font-weight:700">' + esc(ex ? ex.name : x.id) + '</div><div class="small muted">' + nm[x.t.status] + ' · Sicherheit ' + x.t.confLabel + '</div></div>' + (x.t.causes && x.t.causes.length ? '<div class="small muted" style="padding:0 0 6px">Mögliche Gründe: ' + x.t.causes.join(', ') + '</div>' : ''); }).join('') : '<div class="small muted">Alles stabil, keine Auffälligkeiten.</div>') + (r.periods ? '<div class="small muted" style="margin-top:8px">Einheiten pro Woche: ' + r.periods.map(q => q.weeks + ' Wo. ' + fmt(q.perWeek, 1)).join(' · ') + '</div>' : '') + (r.rec && r.rec.enough ? '<div class="small" style="margin-top:8px">Nach deinen Vorschlägen (' + r.rec.acc + ' von ' + r.rec.all + ' angenommen): nächste Einheit angenommen Ø ' + fmt(r.rec.yes.mean, 1) + ' %, abgelehnt Ø ' + fmt(r.rec.no.mean, 1) + ' %.</div>' : '') + (r.supp ? '<div class="small" style="margin-top:8px">Supplemente: ' + (r.supp.enough ? 'an Tagen mit allen Supplementen Leistung ' + (r.supp.diffPct >= 0 ? '+' : '') + fmt(r.supp.diffPct, 1) + ' % (' + r.supp.yes + ' vs. ' + r.supp.no + ' Tage) – Trend, nicht belastbar.' : 'seit ' + r.supp.since + ' ' + r.supp.yes + ' Tage vollständig, ' + r.supp.no + ' nicht – Vergleich erst ab 56 Tagen und je 6 Trainingstagen.') + '</div>' : '') + '<div class="small muted" style="margin-top:8px">Bei Stillstand schlägt das Startfenster höchstens +1 Satz vor. Kein medizinischer Befund.</div><button class="btn ghost sm" style="margin-top:8px" data-a="lmCopy">Analyse für Claude kopieren</button></div></div>';
   }
   // 4.0: Analyse oben wie in der Vorlage – Trainingsvolumen je Woche (8 Wochen, kg) und Verteilung Push/Pull/Beine (Sätze, 4 Wochen)
   const kwOf = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = (t.getUTCDay() + 6) % 7; t.setUTCDate(t.getUTCDate() - n + 3); const f = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - f) / 864e5 - 3 + ((f.getUTCDay() + 6) % 7)) / 7); };
@@ -3686,7 +3694,7 @@
     const g = (p.answers || {}).goal;
     if (!(p.seen || {}).recomp && ['muscle', 'fit', 'health'].includes(g)) out += `<div class="card stack" style="gap:10px"><b>Neues Ziel: Fett weg & Muskeln aufbauen</b><div class="small muted">Für die Zeit, in der du Körperfett verlierst: gleiche Übungen, etwas weniger Zusatzvolumen, Fokus darauf, die Kraft zu halten. Dein Plan bleibt, wie er ist.</div><div class="row"><button class="btn primary grow" data-a="recompYes">Umstellen</button><button class="btn grow" data-a="recompNo">Nein danke</button></div></div>`;
     out += gapAutoCard() + (tagbInfo() ? tagbCard() : gapHome());
-    out += sportHint() + physioHint() + plateauCard();
+    out += sportHint() + physioHint() + cutHint() + plateauCard();
     if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Leichtere Woche empfohlen</b><ul class="difflist">${(st.dlList || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="small muted">Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich danach meist stärker zurück.</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
     else if (st.dlLow) out += `<div class="small muted" style="padding:2px 4px">Kein Deload nötig – zu wenig Belastung, eher mehr Reiz.</div>`;
     const since = p.lastExport || ''; const nNew = st.workouts.filter(w => w.date > since).length;
