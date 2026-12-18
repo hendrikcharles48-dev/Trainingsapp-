@@ -1348,6 +1348,20 @@
     if (need && net) why.push('9 harte Wochen am Stück');
     return { need, load, P, why, low: !load && P > 0 };
   }
+  /* 4.8: Plateau-Leiter je Übung. cur = {stage, since} oder null; in = {stalled, sessions28, sessionsSince, skip, today}.
+     Stufe 1 = Stillstand bei regelmäßigem Training (Hinweis Pause/Reserve) · 2 = weitere 3 Einheiten ohne Bestwert (Wdh.-Bereich wechseln) · 3 = weitere 3 (Variante tauschen).
+     Springt nur mit neuen Einheiten vor, nie zurück außer durch einen neuen Bestwert (Stufe 0). skip (Deload, Wiedereinstieg, rot) ändert nichts. */
+  function plateauStep(cur, i) {
+    if (i.skip) return cur || null;
+    const st0 = cur ? cur.stage : 0;
+    if (!i.stalled) return st0 > 0 ? { stage: 0, since: i.today } : (cur || null);
+    if ((i.sessions28 || 0) < 3) return cur || null;
+    if (st0 === 0) return { stage: 1, since: i.today };
+    if (st0 < 3 && (i.sessionsSince || 0) >= 3) return Object.assign({}, cur, { stage: st0 + 1, since: i.today });
+    return cur;
+  }
+  // 4.8: Wdh.-Bereich wechseln (Grund 6–10 ↔ 5–8, Ergänzung 8–12 ↔ 10–15)
+  function plateauRR(role, cur) { return role === 'main' ? (cur[1] >= 10 ? [5, 8] : [6, 10]) : (cur[1] <= 12 ? [10, 15] : [8, 12]); }
   function clampReps(r, hi) { return Math.max(1, Math.min(Math.floor(r + 0.35), hi + 6)); }
   function pct(x) { return (x > 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' %'; }
   function warmups(w, opts, short) {
@@ -1525,7 +1539,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, restMax, deloadCheck, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, restMax, deloadCheck, plateauStep, plateauRR, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

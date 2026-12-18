@@ -327,5 +327,23 @@ t('Pausen-Deckel einstellbar (3:30 / 4:00)', () => {
 });
 t('KH-Seitheben 10–20 Wdh.', () => { assert.deepEqual(D.byId['db-lateral'].rr, [10, 20]); assert.deepEqual(D.byId['db-lateral-seated'].rr, [10, 20]); });
 
+
+// ---------- 4.8: Plateau-Leiter ----------
+t('Plateau-Leiter: Stufen nur mit neuen Einheiten, Bestwert → 0, skip ändert nichts', () => {
+  const T = '2026-12-18'; let c = null;
+  c = E.plateauStep(c, { stalled: true, sessions28: 2, today: T }); assert.equal(c, null, 'zu wenig Training');
+  c = E.plateauStep(c, { stalled: true, sessions28: 4, today: T }); assert.equal(c.stage, 1);
+  assert.equal(E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 2, today: T }).stage, 1, 'erst nach 3 neuen Einheiten');
+  c = E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 3, today: T }); assert.equal(c.stage, 2);
+  assert.equal(E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 3, skip: true, today: T }).stage, 2, 'skip');
+  c = E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 3, today: T }); assert.equal(c.stage, 3);
+  assert.equal(E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 9, today: T }).stage, 3, 'nicht über 3');
+  assert.equal(E.plateauStep(c, { stalled: false, sessions28: 4, today: T }).stage, 0, 'neuer Bestwert → 0');
+});
+t('Plateau: Wdh.-Bereich wechselt hin und zurück', () => {
+  assert.deepEqual(E.plateauRR('main', [6, 10]), [5, 8]); assert.deepEqual(E.plateauRR('main', [5, 8]), [6, 10]);
+  assert.deepEqual(E.plateauRR('sec', [8, 12]), [10, 15]); assert.deepEqual(E.plateauRR('sec', [10, 15]), [8, 12]);
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
