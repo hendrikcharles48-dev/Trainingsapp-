@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.6.9';
+  const APP_VERSION = '4.7.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -414,7 +414,7 @@
   function slotItems(day, loc, prof = P(), pl = plan()) {
     const p = pl; const ra = (prof && prof.restAdj) || {};
     return day.slots.filter(s => s.ex[loc]).map(sl => { const ex = getEx(sl.ex[loc]); if (!ex) return null; const pr = E.prescription(sl, ex, prof, p);
-      return { slot: sl, slotId: sl.id, ex, sets: pr.sets, rr: pr.rr, rest: pr.rest + ((ra[ex.id] || {}).s || 0), role: pr.role, adj: sl._adj || [] }; }).filter(Boolean);
+      return { slot: sl, slotId: sl.id, ex, sets: pr.sets, rr: pr.rr, rest: capRest(pr.rest + ((ra[ex.id] || {}).s || 0), sl), role: pr.role, adj: sl._adj || [] }; }).filter(Boolean);
   }
   function estMinutes(day, loc, prof, pl) { return trainTime(slotItems(day, loc, prof, pl)).total; }
   function dateDE(iso, opts) { const d = new Date(iso.length <= 10 ? iso + 'T12:00:00' : iso); return d.toLocaleDateString('de-DE', opts || { weekday: 'short', day: 'numeric', month: 'short' }); }
@@ -1081,7 +1081,7 @@
         if (sgOn(x.id)) { sl.keep1 = true; sl.tech = tech; } } }
     const tp = delta ? E.timePlan(day, loc, delta, P(), p) : null; const ra = (P().restAdj || {});
     const items = tp ? tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
-        return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: (it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), role: it.role, adj: it.slot ? (it.slot._adj || []) : [] }; })
+        return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: capRest((it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), it.slot), role: it.role, adj: it.slot ? (it.slot._adj || []) : [] }; })
       : slotItems(day, loc);
     // 3.37.1: Extra-Übungen aus „Zeit: Viel“ nie an einer Stelle mit starkem Schmerz (gefunden von tools/sanity.js)
     { const rdy = A && A.rd; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
@@ -1139,7 +1139,7 @@
     const rec = recovery();
     const hero = !st.active && placeMismatch() ? noPlanCard() : st.active ? `<div class="card navy nextcard"><div class="nexttop"><div class="grow stack" style="gap:6px;min-width:0"><div class="eyebrow">Training läuft · ${durTxt((Date.now() - st.active.start) / 1000)}</div><h2 class="xl clamp2">${esc(st.active.name)}</h2><div class="small ink2">${st.active.exercises.reduce((t, e) => t + e.sets.filter(s => s.done).length, 0)} Sätze erledigt</div></div><div class="figtile hero">${figSVG(getEx((st.active.exercises[st.active.cur || 0] || {}).exId), { anim: 2.8 })}</div></div>
         <button class="btn primary big" data-a="resume">${I.play} Weiter trainieren</button></div>`
-      : `<div class="card navy nextcard cmp"><div class="nexttop"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow ell">${st.homeDay != null ? 'Ausgewählt' : 'Nächste Einheit'} · Woche ${wi.w}/${wi.len}${wi.deload ? ' · Deload' : ''}</div><h2 class="lg clamp2">${esc(day.name)}</h2><div class="small ink2 ell">${esc(dayFocus(day, loc))}</div><div class="nmeta num ell">${slots.length} Übungen · ${setsPlan} Sätze · ${estMinutes(day, loc)} min</div></div><div class="figtile hero sm">${figSVG(hx, { anim: 2.8 })}</div></div>
+      : `<div class="card navy nextcard cmp"><div class="nexttop"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow ell">${st.homeDay != null ? 'Ausgewählt' : 'Nächste Einheit'} · Woche ${wi.w}${wi.deload ? ' · Deload' : ''}</div><h2 class="lg clamp2">${esc(day.name)}</h2><div class="small ink2 ell">${esc(dayFocus(day, loc))}</div><div class="nmeta num ell">${slots.length} Übungen · ${setsPlan} Sätze · ${estMinutes(day, loc)} min</div></div><div class="figtile hero sm">${figSVG(hx, { anim: 2.8 })}</div></div>
         ${locs().length > 1 ? `<div class="seg onlight sm">${['home', 'gym'].map(l => `<button data-a="homeLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}
         ${fwBox(di, loc)}
         <button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button>
@@ -1297,8 +1297,8 @@
       <div class="card navy stack" style="gap:12px">
         ${p.place ? locSeg() : ''}
         <div style="min-width:0"><div class="eyebrow">Aktiver Plan${p.place ? ' · ' + LOCN[p.place] : ''}</div><h2 class="ell" style="margin-top:2px">${esc(p.name || p.splitName)}</h2><div class="small ink2 ell">${esc(sub)}</div></div>
-        <button class="cychead" data-a="cycleSheet"><span class="grow ell">Woche ${wi.w} von ${wi.len} · ${wi.label}</span><span class="small" style="color:var(--accent)">Zyklus ›</span></button>
-        <div class="cycbar">${Array.from({ length: wi.len }, (_, k) => `<div class="${k + 1 === wi.w ? 'cur' : k + 1 < wi.w ? 'past' : ''}"><i></i><span>${k + 1 === wi.len ? 'Deload' : 'W' + (k + 1)}</span></div>`).join('')}</div>
+        <button class="cychead" data-a="cycleSheet"><span class="grow ell">Woche ${wi.w} · ${wi.label}</span><span class="small" style="color:var(--accent)">Zyklus ›</span></button>
+        <div class="cycbar">${wi.deload ? '<div class="cur"><i></i><span>Deload</span></div>' : Array.from({ length: wi.cyc }, (_, k) => `<div class="${k + 1 === wi.wave ? 'cur' : k + 1 < wi.wave ? 'past' : ''}"><i></i><span>${'W' + (k + 1)}</span></div>`).join('')}</div>
         ${lastCi ? `<div class="tiny ink2">Letzter Check-in: ${ciTxt[lastCi.result] || ''}</div>` : ''}
       </div>
       ${weekList(p)}
@@ -1737,7 +1737,7 @@
   function newEntry(exId, slot) {
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
-    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.REST_MAX && !(slot && slot.restOk)) presc.rest = E.REST_MAX; // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
+    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.restMax(P()) && !(slot && slot.restOk)) presc.rest = E.restMax(P()); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
@@ -2039,7 +2039,7 @@
       let next = cur;
       if (drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25)) next = cur + 30;
       else if (real != null && real >= plan + 30 && drop <= 1) next = Math.round((real - base) / 15) * 15;
-      next = Math.max(0, Math.min(E.REST_MAX - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
+      next = Math.max(0, Math.min(E.restMax(P()) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
       if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = { s: next, d: E.todayISO() }; out.push(ex.name + ' ' + mmss(base + next)); }
     }
     return out;
@@ -2129,7 +2129,7 @@
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
     const oldT = E.volTargets(pr, pl);
     const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals() });
-    L.T = r.T; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n;
+    L.T = r.T; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; // 4.7: Experimente (+1 Satz) und Ergebnis
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
     let ch;
     if (opts.full) ch = E.balancePlan(pl, pr);
@@ -2177,8 +2177,8 @@
   // Modus „bestätigen“: Änderungen an einer Kopie rechnen und vormerken – erst ein Tipp übernimmt sie
   function stagePlan(pl, rep, wk) {
     const cp = clone(pl); const ch = learnPlan(cp); const L = pl.learn;
-    if (!ch.length) { Object.assign(L, { T: cp.learn.T, why: cp.learn.why, rir: cp.learn.rir, notes: cp.learn.notes, t: Date.now(), n: cp.learn.n }); delete L.pending; return; }
-    L.pending = { rep: rep || null, wk, ch, days: cp.days, T: cp.learn.T, why: cp.learn.why, rir: cp.learn.rir, notes: cp.learn.notes, plan: pl.name || pl.splitName };
+    if (!ch.length) { Object.assign(L, { T: cp.learn.T, why: cp.learn.why, rir: cp.learn.rir, notes: cp.learn.notes, t: Date.now(), n: cp.learn.n, exp: cp.learn.exp, ref: cp.learn.ref, expEnd: cp.learn.expEnd }); delete L.pending; return; }
+    L.pending = { rep: rep || null, wk, ch, days: cp.days, T: cp.learn.T, why: cp.learn.why, rir: cp.learn.rir, notes: cp.learn.notes, exp: cp.learn.exp, ref: cp.learn.ref, expEnd: cp.learn.expEnd, plan: pl.name || pl.splitName };
   }
   function volPendingHTML(pl) {
     const pd = pl.learn.pending;
@@ -2610,9 +2610,9 @@
     cycleSheet() {
       const p = plan(); const wi = E.weekInfo(p, P()); const c = (P().checkins || []).slice(-1)[0];
       const txt = { deload: 'Deload diese Woche', less: 'Weniger Volumen diese Woche', more: 'Mehr Volumen diese Woche', same: 'Volumen wie geplant' };
-      return `<div class="stack"><div><div class="eyebrow">Zyklus</div><h2>Woche ${wi.w} von ${wi.len} · ${wi.label}</h2></div>
-        <div class="small ink2">Erst locker, dann Aufbau, zuletzt am härtesten; in Woche ${wi.len} Deload mit halben Sätzen und mehr Reserve. Gezählt werden nur Wochen, in denen du trainiert hast.</div>
-        <div><div class="lbl">Deload alle … Wochen</div><div class="seg">${[4, 5, 6, 8].map(n => `<button data-a="mesoLen" data-n="${n}" aria-pressed="${wi.len === n}">${n}</button>`).join('')}</div></div>
+      return `<div class="stack"><div><div class="eyebrow">Zyklus</div><h2>Woche ${wi.w} · ${wi.label}</h2></div>
+        <div class="small ink2">Eine leichtere Woche kommt nur, wenn du sie brauchst (Belastung + Ermüdungszeichen). ‚Deload jetzt‘ geht immer. Gezählt werden nur Wochen, in denen du trainiert hast.</div>
+        <div><div class="lbl">Wellenlänge (Wochen)</div><div class="seg">${[4, 5, 6, 8].map(n => `<button data-a="mesoLen" data-n="${n}" aria-pressed="${wi.len === n}">${n}</button>`).join('')}</div></div>
         <button class="btn" data-a="deloadToggle">${wi.deload ? 'Deload beenden' : 'Deload jetzt starten'}</button>
         <div class="card stack" style="gap:8px"><div class="eyebrow">Wochen-Check-in</div><div class="small ink2">${c ? 'Letzter Check-in (' + dateDE(c.week, { day: 'numeric', month: 'short' }) + '): ' + (txt[c.result] || '') : '7 kurze Fragen; danach passe ich das Volumen der Woche an.'}</div><button class="btn primary" data-a="ciOpen">Check-in ausfüllen</button></div></div>`;
     },
@@ -2833,7 +2833,7 @@
         ${head('Muskeln nicht trainieren')}<div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(E.volTargets(P(), null)).concat([...E.skipMuscles(P())]).filter((m, i, a) => a.indexOf(m) === i && D.MUSCLES[m]).map(m => `<button class="chip ${E.skipMuscles(P()).has(m) ? 'on' : ''}" data-a="skipM" data-k="${m}" aria-pressed="${E.skipMuscles(P()).has(m)}">${esc(D.MUSCLES[m])}</button>`).join('')}</div><div class="tiny muted">Markierte Muskeln bekommen kein Ziel, keine Vorschläge und zählen im Wochenbericht nicht.</div>
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
         ${head('Anzeige')}<div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div><div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="tiny muted">Auf Übersicht, Plan und Analyse eine Kachel lange gedrückt halten und verschieben.</div><button class="btn ghost sm" data-a="tileReset">Anordnung zurücksetzen</button></div>
-        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
+        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Längste Pause</b><div class="seg">${[[210, '3:30'], [240, '4:00']].map(([v, l]) => `<button data-a="restMaxSet" data-v="${v}" aria-pressed="${E.restMax(P()) === v}">${l}</button>`).join('')}</div><div class="tiny muted">Längere Pausen bringen mehr Wiederholungen, kosten aber Zeit. Bei Einbruch wird stattdessen leichter gemacht.</div></div><div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort beim Trainer (' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 8 Sätze (Schwerpunkte 10) – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
         <div class="card flat stack" style="gap:8px"><b>Mini-Einheit</b><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Zusätzlich jeden 2. Tag</div><div class="small muted">Liegestütze + Curls zu Hause, ca. 5–7 Min, 2 Wdh. Reserve. Zählt zum Wochenvolumen, der Plan bleibt.</div></div><input type="checkbox" data-a="miniToggle" ${(se.mini || {}).on ? 'checked' : ''} style="width:22px;height:22px"></label></div>${(se.mini || {}).on ? `<div class="tiny muted">Die Sätze legt Satzwerk fest (2–3 je Muskel, nach Wochenziel und Erholung).</div>${FW.configured() ? '<div class="tiny muted">Erinnerung: Einstellungen → Signale → Tages-Erinnerung.</div>' : ''}` : ''}</div>
         ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
@@ -3183,7 +3183,7 @@
     volWhy(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); if (pl && pl.learn && pl.learn.last) pl.learn.last.seen = true; if (pl && pl.id !== P().planId) activatePlan(pl.id); Store.saveProfile(); st.tab = 'plan'; st.planDay = (plan().days[nextDayIdx()] || plan().days[0] || {}).id || null; render(); setTimeout(() => { const c = $('#volCard'); if (c) c.scrollIntoView({ behavior: 'smooth' }); }, 60); },
     volAccept(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const L = pl && pl.learn; const pd = L && L.pending; if (!pd || pd.no) return;
       Backup.snapshot('vor-volumen'); L.last = { wk: pd.wk, ch: pd.ch, undo: clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 }), seen: true, rep: pd.rep, plan: pd.plan };
-      pl.days = pd.days; Object.assign(L, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now() }); delete L.pending; if (!pl.custom) pl.edited = true;
+      pl.days = pd.days; Object.assign(L, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now(), exp: pd.exp, ref: pd.ref, expEnd: pd.expEnd }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
     async planCopy() {
@@ -3204,6 +3204,7 @@
     },
     tileReset() { Tiles.reset(); toast('Anordnung zurückgesetzt'); },
     themeSet(t) { const se = P().settings = settings(); se.theme = t.dataset.v; Store.saveProfile(); applyTheme(); renderSheet(); render(); },
+    restMaxSet(t) { const se = P().settings = settings(); if (+t.dataset.v === 240) se.restMax = 240; else delete se.restMax; Store.saveProfile(); renderSheet(); render(); },
     effortSet(t) { const se = P().settings = settings(); if (t.dataset.v === 'eff') se.effort = 'eff'; else delete se.effort; Store.saveProfile(); renderSheet(); render(); },
     weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
     weekN(t) { const pr = P(); const was = pr.weekN && pr.weekN.wk === E.todayISO(E.startOfWeek()) && pr.weekN.lite; pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now(), lite: was || undefined }; Store.saveProfile(); renderSheet(); render(); },
@@ -3534,26 +3535,25 @@
     const fs = FW.signals(); if (n >= 5 || (fs && fs.deload && fs.deload.count >= 2)) return;
     p.deloadUntil = null; p.meso.start = t; Store.saveProfile(); render(); toast('Leichtere Woche beendet: bei wenig Training bremst sie nur. Du trainierst wieder normal.', 7000);
   }
+  function capRest(r, slot) { return slot && slot.restOk ? r : Math.min(r, E.restMax(P())); } // 4.7: Pause nie über dem Deckel (außer bewusst länger gewählt)
   function deloadNeeded() {
-    const p = plan(); if (!p || E.weekInfo(p, P()).deload) return false;
+    const p = plan(); st.dlWhy = null; st.dlList = null; st.dlLow = false; if (!p || E.weekInfo(p, P()).deload) return false;
     if (E.restedLately(p)) return false; // 3.39: Erholung hat schon stattgefunden (trainingsfreie Woche)
     const asked = P().dlAsk; if (asked && (Date.now() - new Date(asked + 'T12:00:00').getTime()) / 864e5 < 21) return false;
+    // 4.7: Deload nur bei Bedarf – Belastung + Ermüdungszeichen (Entscheidung als reine Funktion E.deloadCheck)
     const ids = new Set(); for (const d of p.days) for (const sl of d.slots) if (sl.r === 'main' || sl.r === 'sec') for (const l of p.locs || []) if (sl.ex[l]) ids.add(sl.ex[l]);
-    let falling = 0;
-    for (const id of ids) {
-      const ex = getEx(id); if (!ex || ex.kind === 'hold' || ex.kind === 'int') continue;
-      const h = histOf(id).slice(-3); if (h.length < 3) continue;
-      const b = h.map(x => E.sessionBest(ex, x.entry, x.bw || E.bodyweight(P())));
-      if (b[1] < b[0] * 0.97 && b[2] < b[1] * 0.97) falling++;
-    }
-    // Formwerk-Signale (HRV, Ruhepuls, Erholung, Muskelkater/Schmerz) zählen mit: 2 Formwerk-Zeichen oder 1 + fallende Leistung
-    const fs = FW.signals(); const fc = fs && fs.deload ? fs.deload.count : 0;
-    // 3.24: eine Übung 3 Einheiten ohne neuen Bestwert → leichtere Woche (−40 %)
-    const st3 = [...ids].map(getEx).filter(ex => ex && E.stalled(ex, histOf(ex.id), E.bodyweight(P())));
-    st.dlWhy = st3.length ? 'Kein neuer Bestwert seit 3 Einheiten: ' + st3.slice(0, 3).map(x => x.name).join(', ') + '.' : null;
-    // 3.64: Stillstand/fallende Leistung allein zählt nur bei echter Belastung (≥ 5 Einheiten in 21 Tagen) – bei 1 Einheit pro Woche fehlt eher Reiz als Erholung
-    const cut21 = E.todayISO(new Date(Date.now() - 21 * 864e5)); const load = st.workouts.filter(w => w.date >= cut21).length >= 5; st.dlLow = !load && (st3.length > 0 || falling >= 2);
-    return (load && (st3.length > 0 || falling >= 2)) || fc >= 2 || (load && falling >= 1 && fc >= 1);
+    const bw = E.bodyweight(P()); const exs = [...ids].map(getEx).filter(ex => ex && ex.kind !== 'hold' && ex.kind !== 'int');
+    const cut28 = E.todayISO(new Date(Date.now() - 28 * 864e5)), cut14 = E.todayISO(new Date(Date.now() - 14 * 864e5));
+    const w28 = st.workouts.filter(w => w.date >= cut28);
+    const eff = Object.values(E.weeklyMuscleSets(w28, cut28)).reduce((t, x) => t + x, 0);
+    let r0 = 0, rt = 0; for (const w of st.workouts.filter(w => w.date >= cut14)) for (const e of w.exercises || []) { if (!ids.has(e.exId)) continue; for (const s0 of e.sets || []) { if (s0.done === false) continue; rt++; if (s0.rir === 0) r0++; } }
+    let pl = 0, pd = 0; for (const w of st.workouts.slice(-3)) if (Array.isArray(w.pl)) for (const x of w.pl) { pl += x[1] || 0; pd += Math.min(x[1] || 0, x[2] || 0); }
+    const fs = FW.signals();
+    const res = E.deloadCheck({ w: E.weekInfo(p, P()).w, sessions28: w28.length, effSets28: eff,
+      stalledN: exs.filter(ex => E.stalled(ex, histOf(ex.id), bw)).length, fallingN: exs.filter(ex => E.falling(ex, histOf(ex.id), bw)).length,
+      fwCount: fs && fs.deload ? fs.deload.count : 0, r0Sets: r0, r0Total: rt, plRatio: st.workouts.length >= 3 && pl >= 10 ? pd / pl : null });
+    st.dlWhy = res.why.length ? res.why.join(' · ') + '.' : null; st.dlList = res.why; st.dlLow = res.low;
+    return res.need;
   }
   // Baseball & Co.: vor/an Spieltagen keine schweren Bein- oder Überkopf-Grundübungen
   function heavyDay(d, loc) { return d.slots.some(sl => sl.r === 'main' && (getEx(sl.ex[loc]) || {}).pat && ['squat', 'hinge', 'lunge', 'vpush'].includes(getEx(sl.ex[loc]).pat)); }
@@ -3607,7 +3607,8 @@
     if (!(p.seen || {}).recomp && ['muscle', 'fit', 'health'].includes(g)) out += `<div class="card stack" style="gap:10px"><b>Neues Ziel: Fett weg & Muskeln aufbauen</b><div class="small muted">Für die Zeit, in der du Körperfett verlierst: gleiche Übungen, etwas weniger Zusatzvolumen, Fokus darauf, die Kraft zu halten. Dein Plan bleibt, wie er ist.</div><div class="row"><button class="btn primary grow" data-a="recompYes">Umstellen</button><button class="btn grow" data-a="recompNo">Nein danke</button></div></div>`;
     out += gapAutoCard() + (tagbInfo() ? tagbCard() : gapHome());
     out += sportHint();
-    if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Deload-Woche empfohlen</b><div class="small muted">${(() => { const fs = FW.signals(); const r = fs && fs.deload ? fs.deload.reasons : []; return (st.dlWhy ? esc(st.dlWhy) + ' ' : r.length ? 'Formwerk: ' + esc(r.join(' · ')) + '. ' : 'Bei mehreren Grundübungen ist deine Leistung zweimal hintereinander gesunken. ') + 'Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich meist stärker zurück.'; })()}</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
+    if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Leichtere Woche empfohlen</b><ul class="difflist">${(st.dlList || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="small muted">Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich danach meist stärker zurück.</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
+    else if (st.dlLow) out += `<div class="small muted" style="padding:2px 4px">Kein Deload nötig – zu wenig Belastung, eher mehr Reiz.</div>`;
     const since = p.lastExport || ''; const nNew = st.workouts.filter(w => w.date > since).length;
     const days = since ? (Date.now() - new Date(since + 'T12:00:00').getTime()) / 864e5 : 999;
     const cs = Cloud.state(), cOn = !!Cloud.cfg();
@@ -3781,11 +3782,11 @@
   function wrapGuards() {
     const W = (name, check) => { const f = A[name]; if (!f || f._g) return; const g = (t, e) => { if (st.guardOk) return f(t, e); let m = []; try { m = check(t) || []; } catch (x) { m = []; } guard(m, () => f(t, e)); }; g._g = true; A[name] = g; };
     const slotOf = () => { const s = st.sheet; return s && s.d != null && plan().days[s.d] ? plan().days[s.d].slots[s.s] : null; };
-    const ss0 = A.slotStep; A.slotStep = (t, e) => { const r = ss0(t, e); const sl = slotOf(); if (st.guardOk && sl && t.dataset.k === 'rest' && (sl.rest || 0) > E.REST_MAX) { sl.restOk = true; Store.saveProfile(); } return r; };
+    const ss0 = A.slotStep; A.slotStep = (t, e) => { const r = ss0(t, e); const sl = slotOf(); if (st.guardOk && sl && t.dataset.k === 'rest' && (sl.rest || 0) > E.restMax(P())) { sl.restOk = true; Store.saveProfile(); } return r; };
     W('slotStep', t => {
       const s = st.sheet, sl = slotOf(); if (!sl) return []; const k = t.dataset.k, d = +t.dataset.d; const loc = st.planLoc || defLoc(); const ex = getEx(sl.ex[loc]); const role = E.slotRole(sl, ex) || sl.r;
       if (k === 'sets') return guardPlan((c) => { const x = c.days[s.d].slots[s.s]; x.sets = Math.max(1, Math.min(10, (x.sets || 3) + d)); }, s.d);
-      if (k === 'rest') { const r = (sl.rest || 90) + d; const out = []; if (d > 0 && r > E.REST_MAX && !sl.restOk) out.push('Mehr als ' + mmss(E.REST_MAX) + ' Pause – das zieht das Training in die Länge. Bei Einbruch macht Satzwerk die späteren Sätze lieber etwas leichter.'); if (d < 0 && role === 'main' && r < 150) out.push('Grundübung mit weniger als 2:30 Pause – die Folgesätze verlieren deutlich Wiederholungen.'); return out; }
+      if (k === 'rest') { const r = (sl.rest || 90) + d; const out = []; if (d > 0 && r > E.restMax(P()) && !sl.restOk) out.push('Mehr als ' + mmss(E.restMax(P())) + ' Pause – das zieht das Training in die Länge. Bei Einbruch macht Satzwerk die späteren Sätze lieber etwas leichter.'); if (d < 0 && role === 'main' && r < 150) out.push('Grundübung mit weniger als 2:30 Pause – die Folgesätze verlieren deutlich Wiederholungen.'); return out; }
       const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i];
       const out = []; if (rr[0] < 3 && d < 0) out.push('Unter 3 Wiederholungen trainierst du vor allem Maximalkraft – für Muskelaufbau ist 5–30 sinnvoll.'); if (rr[1] > 30 && d > 0) out.push('Über 30 Wiederholungen werden die Sätze sehr lang und ermüden mehr als nötig.'); if (role === 'main' && rr[1] > 20 && d > 0) out.push('Grundübung über 20 Wiederholungen – da begrenzt eher die Puste als der Muskel.'); return out;
     });
