@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.0.1';
+  const VERSION = '2.0.2';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -59,6 +59,7 @@
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
     chev: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>'
@@ -118,9 +119,7 @@
     return `<div class="stand ${cls}"><i></i><span class="ell">${up ? 'Uhr synchronisiert ' + up + ' · ' : ''}Stand ${lf ? clock(lf) : '–'}${lf && Date.now() - lf > 20 * 3600e3 ? ' (' + ago(lf) + ')' : ''}</span></div>`;
   }
   function header(title) {
-    const dt = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-    return `<div class="head"><div class="grow"><div class="eyebrow ell">${dt}</div><h1>${title}</h1>${standLine()}</div>
-      <button class="iconbtn ${st.loading ? 'busy' : ''}" id="refreshBtn" data-a="refresh" aria-label="Aktualisieren">${I.refresh}</button></div>`;
+    return `<div class="head brandhead">${brandBar()}</div><div class="ptitle"><h1>${title}</h1>${standLine()}</div>`;
   }
   function banners() {
     const d = st.data; let h = '';
@@ -142,8 +141,8 @@
   /* ----- Design 2.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage, Navigation wie auf dem iPhone) ----- */
   const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lgF" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1E5BFF"/><stop offset=".6" stop-color="#2FA6FF"/><stop offset="1" stop-color="#3DE0B0"/></linearGradient></defs><path fill="url(#lgF)" d="M4 20c0-9 6-15 17-16-1 10-6 16-15 16.5 3-4 6-7 9.5-10-4 2.2-7.6 5.4-11.5 9.5z"/></svg>';
   const FG = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
-  const REG = { Oberkörper: ['brust', 'ruecken', 'schultern', 'bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'], Rumpf: ['rumpf'] };
-  const LVS = [['on', 'Gut erholt'], ['mid', 'Leicht ermüdet'], ['low', 'Stark ermüdet']];
+  const REG = { Oberkörper: ['brust', 'ruecken', 'schultern', 'rumpf'], Arme: ['bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'] };
+  const LVS = [['on', 'Gut erholt', 'trainieren'], ['mid', 'Teilweise erholt', 'mit Vorsicht'], ['low', 'Stark ermüdet', 'nicht trainieren']];
   const lvOf = g => g.pain >= 2 || g.status === 'tired' ? 'low' : g.status === 'partial' || g.pain === 1 || g.sore >= 2 ? 'mid' : 'on';
   function musInfo(d) {
     const ms = d.muscles || []; const rec = {}, lv = {}; for (const g of ms) { rec[g.k] = Math.max(0, Math.min(100, Math.round(100 - (g.pct || 0)))); lv[g.k] = lvOf(g); }
@@ -174,7 +173,7 @@
     return `<div class="vt4">
       ${t(I.moon, 'c-sleep', 'Schlaf', sl.has ? hm(sl.total) : '–', sl.has ? 'h' : '', sl.has && sl.ofAvg ? `<em class="${sl.ofAvg >= 100 ? 'up' : 'down'}">${sl.ofAvg} % vom Ø</em>` : '', spark(h.map(x => x.sleep), '#2F8BFF'), 'tab" data-k="schlaf')}
       ${t(I.heart, 'c-hrv', 'HRV', fmt(v.hrv), v.hrv != null ? 'ms' : '', hp && hp.deltaPct != null ? dl(hp.deltaPct, '%') : '', spark(h.map(x => x.hrv), '#34DFA0'), 'why')}
-      ${t(I.flame, 'c-load', 'Belastung', L.score == null ? '–' : L.score, '/ 100', '', spark(h.map(x => x.load), '#FFB547'), 'tab" data-k="verlauf')}
+      ${t(I.flame, 'c-load', 'Belastung', L.score == null ? '–' : L.score, '/ 100', '', `<div class="pbar"><i style="width:${Math.max(3, Math.min(100, L.score || 0))}%"></i></div>`, 'tab" data-k="verlauf')}
       ${t(I.pulse, 'c-rhr', 'Ruhepuls', fmt(v.rhr), v.rhr != null ? 'bpm' : '', rp && rp.delta != null ? dl(rp.delta, 'bpm', true) : '', spark(h.map(x => x.rhr), '#9B6BFF'), 'why')}</div>`;
   }
   function muscleCard2(d) {
@@ -310,7 +309,7 @@
     const good = c.good && c.good.length && c.level !== 'rest' && c.level !== 'done' ? c.good.slice(0, 4) : [];
     const avoid = c.avoid && c.avoid.length && c.level !== 'rest' && c.level !== 'done' ? c.avoid : [];
     const notes = (c.notes || []).slice(0, 2);
-    return `<div class="card navy rec compact"><div class="title">${esc(c.title)}</div><p>${esc(c.text)}</p>
+    return `<div class="card navy rec compact"><div class="rrow"><i class="ric">${I.bulb}</i><div class="grow"><b>Deine Tagesempfehlung</b><span>${esc(c.title)}</span></div></div><p>${esc(c.text)}</p>
       ${good.length ? `<div class="pills"><span class="pl">Gut</span>${good.map(g => `<span class="pill">${esc(g)}</span>`).join('')}</div>` : ''}
       ${avoid.length ? `<div class="pills"><span class="pl">Schonen</span>${avoid.map(g => `<span class="pill dim">${esc(g)}</span>`).join('')}</div>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
@@ -333,7 +332,17 @@
   function sleepView() {
     const d = st.data;
     if (!d) return header('Schlaf') + banners() + '<div class="card"><p class="ink2" style="margin:0">Noch keine Daten.</p></div>';
-    return header('Schlaf') + `<div class="stack">${banners()}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
+    return header('Schlaf') + `<div class="stack">${banners()}${sleepHero(d)}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
+  }
+  // Schlafdetails wie Vorlage: Ring mit Mond, Gesamtschlaf, Schlafwert und Tiefschlaf, ruhige Rückmeldung
+  function sleepHero(d) {
+    const s = d.sleep || {}; if (!s.has) return '';
+    const need = (s.need || 8 * 3600); const C = 2 * Math.PI * 100; const f = Math.max(0.02, Math.min(1, s.total / need));
+    const good = s.ofAvg != null ? s.ofAvg >= 100 : !s.short;
+    return `<div class="card shero"><div class="sring"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset="1" stop-color="#22C3F3"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="14"/><circle cx="116" cy="116" r="100" fill="none" stroke="url(#rgS)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" transform="rotate(-90 116 116)"/></svg>
+      <div class="center"><i>${I.moon}</i><b class="num">${Math.floor(Math.round(s.total / 60) / 60)}<small>h</small> ${Math.round(s.total / 60) % 60}<small>min</small></b><span>Gesamtschlaf</span></div></div>
+      <div class="smet"><div><span>Schlafwert</span><b class="num">${s.score != null ? s.score : '–'}</b></div><div><span>Tiefschlaf</span><b class="num">${s.deep != null ? hm(s.deep) + ' h' : '–'}</b></div></div>
+      <div class="smsg ${good ? 'ok' : ''}"><i>${good ? I.check : I.info}</i><span>${good ? 'Dein Schlaf war erholsam. Du bist gut regeneriert.' : 'Dein Schlaf war kürzer als sonst. Heute lieber früher ins Bett.'}</span></div></div>`;
   }
   function sleepLine(d) {
     const h = document.createElement('div'); h.innerHTML = sleepPlan(d);
@@ -560,7 +569,8 @@
     const avg = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const recCol = x => COL[x.color] || COL.none;
     return header('Analyse') + `<div class="stack">${banners()}${seg}
-      ${chartCard('rec', 'Erholung', h, { key: 'rec', type: 'bar', max: 100, color: recCol, unit: '%', aside: avg('rec') != null ? 'Ø ' + fmt(avg('rec')) + ' %' : '' })}
+      ${chartCard('rec', 'Erholungstrend', h, { key: 'rec', type: 'line', max: 100, unit: '%', aside: avg('rec') != null ? 'Ø ' + fmt(avg('rec')) + ' %' : '' })}
+      ${muscleCard2(d)}
       ${chartCard('hrv', 'HRV', h, { key: 'hrv', type: 'line', unit: 'ms', avg: avg('hrv'), aside: avg('hrv') != null ? 'Ø ' + fmt(avg('hrv')) + ' ms' : '' })}
       ${chartCard('rhr', 'Ruhepuls', h, { key: 'rhr', type: 'line', unit: 'bpm', avg: avg('rhr'), aside: avg('rhr') != null ? 'Ø ' + fmt(avg('rhr'), 1) + ' bpm' : '' })}
       ${chartCard('sleep', 'Schlaf', h, { key: 'sleep', type: 'bar', unit: 'h', fmtv: v => hm(v * 3600) + ' h', avg: avg('sleep'), aside: avg('sleep') != null ? 'Ø ' + hm(avg('sleep') * 3600) + ' h' : '' })}
@@ -612,36 +622,57 @@
       ${line(sp.hrv, 'HRV', sp.hrv && sp.hrv.cut != null ? fmt(sp.hrv.cut) + ' ms' : '–')}
       <div class="tiny muted" style="margin-top:6px">Vergleicht deine Satzleistung nach Nächten unter und über deinem üblichen Wert. Ein Zusammenhang, kein Beweis und kein medizinischer Befund.</div></div>`;
   }
+  // Glatte Linie (Catmull-Rom → Bézier), Lücken (null) trennen Abschnitte
+  function smoothSegs(pts) {
+    const segs = []; let cur = [];
+    for (const p of pts.concat([null])) { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } }
+    return segs.map(sg => {
+      let d = 'M' + sg[0][0].toFixed(1) + ' ' + sg[0][1].toFixed(1);
+      for (let i = 0; i < sg.length - 1; i++) {
+        const p0 = sg[i - 1] || sg[i], p1 = sg[i], p2 = sg[i + 1], p3 = sg[i + 2] || p2;
+        d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ' ' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ' ' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1) + ' ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+      }
+      return { d, x0: sg[0][0], x1: sg[sg.length - 1][0] };
+    });
+  }
+  const CH_COL = { rec: '#2DD4BF', hrv: '#34DFA0', rhr: '#9B6BFF', kg: '#2F8BFF', sleep: '#2F7BFF', load: '#FFB547' };
   function chartCard(id, title, h, o) {
-    const W = 300, H = 120, n = h.length;
+    const W = 320, H = 130, n = h.length; const col = o.line || CH_COL[id] || '#2F7BFF';
     const vals = h.map(x => x[o.key]);
     const have = vals.filter(v => v != null);
     if (!have.length) return `<div class="card"><div class="ctitle"><h3>${title}</h3></div><p class="muted small" style="margin:0">Keine Werte im Zeitraum.</p></div>`;
     let lo = o.type === 'bar' ? 0 : Math.min(...have), hi = o.max || Math.max(...have);
-    if (o.type === 'line') { const pad = Math.max(2, (hi - lo) * 0.25); lo -= pad; hi += pad; }
+    if (o.type === 'line' && !o.max) { const pad = Math.max(2, (hi - lo) * 0.25); lo -= pad; hi += pad; }
+    if (o.type === 'line' && o.max) lo = 0;
     if (hi <= lo) hi = lo + 1;
     const y = v => H - (v - lo) / (hi - lo) * H;
-    const step = W / n, bw = Math.max(1.5, step * (n > 60 ? 0.7 : 0.62));
-    let body = '';
-    if (o.avg != null) body += `<line x1="0" x2="${W}" y1="${y(o.avg).toFixed(1)}" y2="${y(o.avg).toFixed(1)}" stroke="var(--line)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`;
+    const step = W / n, bw = Math.max(1.5, step * (n > 60 ? 0.7 : 0.55));
+    // Hilfslinien + Werte rechts (wie Vorlage)
+    const lv = o.max ? [0, .25, .5, .75, 1].map(f => lo + (hi - lo) * f) : [lo, (lo + hi) / 2, hi];
+    const yfmt = v => (o.key === 'kg' || o.key === 'sleep') ? fmt(v, o.key === 'kg' ? 0 : 0) : fmt(v, 0);
+    let body = `<defs><linearGradient id="ga-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>
+      <linearGradient id="gb-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o.key === 'sleep' ? '#7A6BFF' : '#3D8BFF'}"/><stop offset="1" stop-color="${o.key === 'sleep' ? '#2F5BFF' : '#1B4FD8'}"/></linearGradient></defs>`;
+    body += lv.map(v => `<line x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="rgba(120,160,255,.10)" stroke-width="1"/>`).join('');
     if (o.type === 'bar') {
-      body += h.map((x, i) => x[o.key] == null ? '' : `<rect x="${(i * step + (step - bw) / 2).toFixed(1)}" y="${y(x[o.key]).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, H - y(x[o.key])).toFixed(1)}" rx="${Math.min(3, bw / 2).toFixed(1)}" fill="${o.color ? o.color(x) : 'var(--accent)'}" opacity="${st.sel[id] == null || st.sel[id] === i ? 1 : .45}"/>`).join('');
+      body += h.map((x, i) => x[o.key] == null ? '' : `<rect x="${(i * step + (step - bw) / 2).toFixed(1)}" y="${y(x[o.key]).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, H - y(x[o.key])).toFixed(1)}" rx="${Math.min(4, bw / 2).toFixed(1)}" fill="${o.color ? o.color(x) : 'url(#gb-' + id + ')'}" opacity="${st.sel[id] == null || st.sel[id] === i ? 1 : .45}"/>`).join('');
     } else {
       const pts = h.map((x, i) => x[o.key] == null ? null : [(i * step + step / 2), y(x[o.key])]);
-      let dpath = ''; let pen = false;
-      for (const p of pts) { if (!p) { pen = false; continue; } dpath += (pen ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); pen = true; }
-      body += `<path d="${dpath}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-      if (n <= 31) body += pts.map((p, i) => p ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${st.sel[id] === i ? 4.5 : 2.6}" fill="${st.sel[id] === i ? 'var(--highlight)' : 'var(--accent)'}"/>` : '').join('');
+      for (const sg of smoothSegs(pts)) body += `<path d="${sg.d}L${sg.x1.toFixed(1)} ${H}L${sg.x0.toFixed(1)} ${H}Z" fill="url(#ga-${id})"/><path d="${sg.d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const lastI = pts.map((p, i) => p ? i : -1).filter(i => i >= 0).pop();
+      const sel = st.sel[id];
+      if (sel != null && pts[sel]) body += `<line x1="${pts[sel][0].toFixed(1)}" x2="${pts[sel][0].toFixed(1)}" y1="0" y2="${H}" stroke="rgba(160,190,255,.3)"/><circle cx="${pts[sel][0].toFixed(1)}" cy="${pts[sel][1].toFixed(1)}" r="5" fill="#fff" stroke="${col}" stroke-width="2.5"/>`;
+      else if (lastI != null && lastI >= 0) body += `<circle cx="${pts[lastI][0].toFixed(1)}" cy="${pts[lastI][1].toFixed(1)}" r="4.5" fill="${col}" stroke="#06101F" stroke-width="2"/>`;
     }
-    if (o.marks) body += h.map((x, i) => x[o.marks] ? `<circle cx="${(i * step + step / 2).toFixed(1)}" cy="${H + 8}" r="2.6" fill="var(--highlight)"/>` : '').join('');
-    if (st.sel[id] != null && o.type === 'line' && h[st.sel[id]]) body += `<line x1="${(st.sel[id] * step + step / 2).toFixed(1)}" x2="${(st.sel[id] * step + step / 2).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;
+    if (o.marks) body += h.map((x, i) => x[o.marks] ? `<circle cx="${(i * step + step / 2).toFixed(1)}" cy="${H + 9}" r="2.8" fill="var(--highlight)"/>` : '').join('');
     const si = st.sel[id]; const sx = si != null ? h[si] : null;
-    const fv = v => v == null ? 'kein Wert' : o.fmtv ? o.fmtv(v) : fmt(v, o.key === 'rhr' ? 0 : 0) + (o.unit ? ' ' + o.unit : '');
+    const fv = v => v == null ? 'kein Wert' : o.fmtv ? o.fmtv(v) : fmt(v, 0) + (o.unit ? ' ' + o.unit : '');
     const selTxt = sx ? `${dShort(sx.date)}: <b>${fv(sx[o.key])}</b>${o.marks && sx.strength ? ' · Kraft ' + sx.sets + ' Sätze' : ''}` : '&nbsp;';
     const lbl = i => n <= 7 ? DAYS[wd(h[i].date)] : dShort(h[i].date).slice(3);
     const axis = n <= 7 ? h.map((_, i) => `<span>${lbl(i)}</span>`).join('') : `<span>${lbl(0)}</span><span>${lbl(Math.floor(n / 2))}</span><span>${lbl(n - 1)}</span>`;
+    const VH = H + (o.marks ? 18 : 0);
+    const yl = lv.map(v => `<span style="top:${(y(v) / VH * 100).toFixed(1)}%">${o.key === 'sleep' ? hm(v * 3600).split(':')[0] : yfmt(v)}</span>`).join('');
     return `<div class="card"><div class="ctitle"><h3>${title}</h3><span class="aside">${o.aside || ''}</span></div>
-      <div class="chart" data-a="chartSel" data-id="${id}" data-n="${n}"><svg viewBox="0 0 ${W} ${H + (o.marks ? 12 : 0)}" preserveAspectRatio="none" style="height:${o.marks ? 144 : 132}px">${body}</svg>
+      <div class="chart" data-a="chartSel" data-id="${id}" data-n="${n}" data-mr="34"><div class="plot"><svg viewBox="0 0 ${W} ${VH}">${body}</svg><div class="yl">${yl}</div></div>
       <div class="axis">${axis}</div><div class="sel">${selTxt}</div></div></div>`;
   }
 
@@ -790,7 +821,7 @@
     range(t) { st.range = +t.dataset.n; st.sel = {}; LS.set('range', st.range); render(); },
     chartSel(t, e) {
       const r = t.getBoundingClientRect(); const n = +t.dataset.n; const id = t.dataset.id;
-      const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
+      const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / Math.max(1, r.width - (+t.dataset.mr || 0)) * n)));
       st.sel[id] = st.sel[id] === i ? null : i; const top = window.scrollY; render(); window.scrollTo(0, top);
     },
     async sport(t) { const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, st.data && st.data.settings); const k = +t.dataset.k; const sd = s.sportDays.includes(k) ? s.sportDays.filter(x => x !== k) : s.sportDays.concat(k).sort(); await saveSettings({ sportDays: sd }); },
