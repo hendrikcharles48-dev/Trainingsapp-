@@ -106,11 +106,13 @@ function runAll(max) {
           if (!hold && !sl.custRR && (pr2.rr[0] < 3 || pr2.rr[1] > 30 || pr2.rr[0] > pr2.rr[1])) bad('Wiss.: Wiederholungsbereich unplausibel', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 20) bad('Wiss.: Grundübung mit zu hohen Wdh. (über 20)', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (role === 'main' && !(pr2.rir >= 1)) bad('Wiss.: Grundübung bis zum Versagen vorgegeben', ctx + tag, e.name + ' Reserve ' + pr2.rir);
+          if (pr2.deload && !plan().forceDeload && !plan().deloadUntil) bad('Wiss.: Deload-Woche ohne Auslöser (nur bei Bedarf, 4.7)', ctx + tag, e.name); // 4.7
           if (pr2.deload && !(pr2.rir >= 3)) bad('Wiss.: Leichtere Woche ohne Reserve 3', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);
           if (!inSS && role === 'main' && it.rest < 150) bad('Wiss.: Pause bei Grundübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && role === 'sec' && it.rest < 90) bad('Wiss.: Pause bei Ergänzungsübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && e.role === 'c' && !hold && it.rest < 120) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
+          if (!inSS && !sl.restOk && it.rest > E.restMax(P())) bad('Wiss.: Pause über dem eingestellten Deckel', ctx + tag, e.name + ' ' + it.rest + ' s'); // 4.7
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }

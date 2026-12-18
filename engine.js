@@ -176,9 +176,11 @@
   // Standard-Pause je Rolle (Sekunden): Grundübung 2,5 min, Ergänzung 2 min, Isolation 1,5 min
   const REST_MAX = 210; // 3.67 (Nutzerwunsch 17.12.): Pause höchstens 3:30 – längere Pausen ziehen das Training zu sehr, lieber mehr Volumen
   function prioMuscles(profile) { const out = new Set(); for (const g of ((profile && profile.answers) || {}).priority || []) for (const m of (DB.GROUPS[g] || [])) out.add(m); return out; }
-  function defaultRest(role, goal) {
+  // 4.7 (Nutzerwunsch): längste Pause einstellbar (3:30 Standard oder 4:00) – profile.settings.restMax
+  function restMax(profile) { const v = profile && profile.settings && profile.settings.restMax; return v === 240 ? 240 : REST_MAX; }
+  function defaultRest(role, goal, max) {
     // 3.15 (Nutzerwunsch: 2 min war zu kurz, Kraftverlust): längere Pausen = mehr Wdh. in den Folgesätzen = mehr Reiz
-    return role === 'main' ? (goal === 'strength' ? REST_MAX : goal === 'fit' ? 150 : 210) : role === 'sec' ? 165 : role === 'skill' ? 150 : role === 'cond' ? 20 : role === 'core' ? 90 : 120;
+    return role === 'main' ? (goal === 'strength' ? (max || REST_MAX) : goal === 'fit' ? 150 : 210) : role === 'sec' ? 165 : role === 'skill' ? 150 : role === 'cond' ? 20 : role === 'core' ? 90 : 120;
   }
   function goalRanges(goal) {
     goal = baseGoal(goal);
@@ -597,14 +599,22 @@
       const b = sessionBest(ex, e, w.bw); if (!(b > 0)) continue;
       (series[e.exId] = series[e.exId] || []).push({ d: w.date, b });
     }
-    const tr = {}, trN = {};
-    for (const id in series) {
-      const a = series[id]; if (a.length < 2) continue; const ex = exOf(id);
-      const days = (new Date(a[a.length - 1].d) - new Date(a[0].d)) / 864e5; if (days < 5) continue;
-      const h = Math.ceil(a.length / 2); const m1 = a.slice(0, h).reduce((t, x) => t + x.b, 0) / h, m2 = a.slice(-h).reduce((t, x) => t + x.b, 0) / h;
-      const pct = (m2 - m1) / m1 * 100 / Math.max(1, days * (a.length > 2 ? 0.5 : 1) / 7);
-      for (const m of ex.prim) if (VOL_T[m]) { tr[m] = (tr[m] || 0) + pct * a.length; trN[m] = (trN[m] || 0) + a.length; }
-    }
+    const trendOf = from => { // Leistungstrend je Muskel (%/Woche) aus den Einheiten ab `from`
+      const tr = {}, trN = {};
+      for (const id in series) {
+        const a = series[id].filter(x => !from || x.d >= from); if (a.length < 2) continue; const ex = exOf(id);
+        const days = (new Date(a[a.length - 1].d) - new Date(a[0].d)) / 864e5; if (days < 5) continue;
+        const h = Math.ceil(a.length / 2); const m1 = a.slice(0, h).reduce((t, x) => t + x.b, 0) / h, m2 = a.slice(-h).reduce((t, x) => t + x.b, 0) / h;
+        const pct = (m2 - m1) / m1 * 100 / Math.max(1, days * (a.length > 2 ? 0.5 : 1) / 7);
+        for (const m of ex.prim) if (VOL_T[m]) { tr[m] = (tr[m] || 0) + pct * a.length; trN[m] = (trN[m] || 0) + a.length; }
+      }
+      return { tr, trN };
+    };
+    const { tr, trN } = trendOf(null);
+    // 4.7: Reserve eingehalten? Anteil der Sätze je Muskel mit Reserve ≤ 3 (fehlende Angabe zählt als ok)
+    const rirOk = {}, rirN = {};
+    for (const w of recent) for (const e of w.exercises || []) { const ex = exOf(e.exId); if (!ex) continue; for (const s0 of e.sets || []) { if (s0.done === false) continue; for (const m of ex.prim) { rirN[m] = (rirN[m] || 0) + 1; if (!(s0.rir >= 4)) rirOk[m] = (rirOk[m] || 0) + 1; } } }
+    const today = todayISO();
     const ck = (profile.checkins || []).filter(c => c.week >= todayISO(new Date(Date.now() - 14 * 864e5))).slice(-1)[0] || null;
     const rec7 = fw && fw.rec7 != null ? fw.rec7 : null, rec28 = fw && fw.rec28 != null ? fw.rec28 : null;
     const poor = (rec7 != null && rec7 < 45) || !!(ck && ck.score >= 2.5);
@@ -615,6 +625,7 @@
     // 3.24 (Auftrag 19.11.): +1, wenn 2 Wochen in Folge gute Erholung UND Leistung steigt · −1, wenn Erholung oft gelb/rot · Grenzen 10–20
     const wk = (fw && fw.weeks) || null; const goodBoth = !!(wk && wk.length >= 2 && wk[0].good && wk[1].good); const oftenBad = !!(wk && wk[0] && wk[0].bad >= 4);
     const T = {}, why = {}; let downs = 0; const lo10 = 10, hi20 = 20;
+    const exp = JSON.parse(JSON.stringify(L.exp || {})), ref = Object.assign({}, L.ref || {}), expEnd = Object.assign({}, L.expEnd || {}); let nExp = Object.keys(exp).length;
     // 3.42 (Nutzerwunsch 10.12.: „schaffe ich alles → mehr, schaffe ich nicht alles oder Muskelkater → weniger“): geplante gegen gemachte Sätze der letzten 3 Einheiten (workout.pl)
     const cP = {}, cD = {}; for (const w of recent.filter(w => Array.isArray(w.pl)).slice(-3)) for (const [id, ps, ds] of w.pl) { const ex = exOf(id); if (!ex || !(ps > 0)) continue; for (const m of ex.prim) { cP[m] = (cP[m] || 0) + ps; cD[m] = (cD[m] || 0) + Math.min(ps, ds || 0); } }
     const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
@@ -624,20 +635,32 @@
       const cur = T0[m]; const t = trN[m] >= 2 ? tr[m] / trN[m] : null;
       if (t != null && t <= -1) downs++;
       const tt = t == null ? '' : (t >= 0 ? 'Kraft +' : 'Kraft −') + Math.abs(Math.round(t * 10) / 10).toString().replace('.', ',') + ' %/Woche';
-      let d = 0, txt;
+      let d = 0, txt, startExp = false;
       const c = comp(m), so = soreOf(m);
       if (oftenBad) { d = -1; txt = 'Erholung oft gelb/rot → 1 Satz weniger'; }
       else if (c != null && c < 0.75) { d = -1; txt = 'Geplante Sätze oft nicht geschafft (' + Math.round(c * 100) + ' %) → 1 Satz weniger'; }
       else if (so != null && so >= 3) { d = -1; txt = 'Nach dem Training meist starker Muskelkater → 1 Satz weniger'; }
       else if (so != null && so >= 2) txt = 'Noch spürbarer Muskelkater – Ziel bleibt';
       else if (c != null && c < 0.9) txt = 'Noch nicht alle Sätze geschafft – Ziel bleibt';
-      else if (goodBoth && t != null && t >= 1) { d = 1; txt = '2 Wochen gut erholt und stärker → 1 Satz mehr'; }
-      else if (c != null && c >= 1 && t != null && t >= 0 && (rec7 == null || rec7 >= 55)) { d = 1; txt = 'Alle Sätze geschafft, wenig Muskelkater, Leistung hält → 1 Satz mehr'; }
+      else if (exp[m]) { // 4.7: laufendes Experiment „+1 Satz“ – nach ≥ 21 Tagen und ≥ 3 Einheiten nachkontrollieren
+        const x = exp[m]; const days = (new Date(today) - new Date(x.start)) / 864e5;
+        const n3 = new Set(recent.filter(w => w.date >= x.start && (w.exercises || []).some(e => { const ex = exOf(e.exId); return ex && ex.prim.includes(m); })).map(w => w.date)).size;
+        if (cur !== x.to) { delete exp[m]; nExp--; txt = 'Ziel wurde geändert – Experiment beendet'; }
+        else if (days < 21 || n3 < 3) txt = 'Test läuft: ' + x.to + ' Sätze seit ' + Math.round(days) + ' Tagen – Ergebnis nach 3 Wochen';
+        else {
+          const tn = trendOf(x.start).tr[m] != null ? trendOf(x.start).tr[m] / Math.max(1, trendOf(x.start).trN[m]) : null;
+          if (tn != null && tn > x.base + 0.5) { ref[m] = x.to; delete exp[m]; nExp--; expEnd[m] = today; txt = '+1 Satz wirkt – Ziel bleibt bei ' + x.to; }
+          else { d = x.from - cur; delete exp[m]; nExp--; expEnd[m] = today; txt = '+1 Satz brachte nichts → zurück auf ' + x.from; }
+        }
+      }
+      else if (t != null && t >= 1) txt = 'Fortschritt – Volumen bleibt';
       else if (t == null) txt = 'Noch zu wenig Daten – Ziel bleibt';
-      else if (!goodBoth) txt = 'Erholung noch nicht 2 Wochen gut – Ziel bleibt';
-      else txt = 'Leistung steigt noch nicht – Ziel bleibt';
+      else if (t > -1 && (goodBoth || (rec7 != null && rec7 >= 55)) && c != null && c >= 0.9 && trN[m] >= 3 && (rirN[m] > 0 ? rirOk[m] / rirN[m] >= 0.7 : true) && nExp < 2 && !(expEnd[m] && (new Date(today) - new Date(expEnd[m])) / 864e5 < 21)) { d = 1; txt = 'Stillstand bei guter Erholung → Test: 1 Satz mehr für 3 Wochen'; startExp = true; }
+      else if (t > -1 && !goodBoth && !(rec7 != null && rec7 >= 55)) txt = 'Erholung noch nicht gut genug für mehr – Ziel bleibt';
+      else txt = 'Leistung fällt oder Voraussetzung fehlt – Ziel bleibt';
       const capE = effortOf(profile) === 'eff' ? (prioM.has(m) ? 12 : 10) : hi20; if (d > 0 && cur >= capE) { d = 0; txt = '80/20 erreicht (' + capE + ' Sätze) – mehr bringt kaum noch etwas'; }
       let nv = Math.max(lo10, Math.min(capE, cur + d));
+      if (startExp) { if (nv > cur) { exp[m] = { from: cur, to: nv, start: today, base: Math.round(t * 100) / 100 }; nExp++; } }
       if (cur < lo10) txt += ' · Untergrenze ' + lo10 + ' Sätze';
       T[m] = nv; why[m] = [tt, txt].filter(Boolean).join(' · ');
     }
@@ -647,7 +670,7 @@
     if (rec7 != null) notes.push('Erholung 7 Tage ' + rec7 + ' %' + (rec28 != null ? ', 28 Tage ' + rec28 + ' %' : ''));
     if (ck) notes.push('Wochen-Check-in: ' + (ck.score >= 2.5 ? 'erschöpft' : ck.score <= -2 ? 'fit' : 'normal'));
     if (rir !== rirWas) notes.push(rir > rirWas ? 'Reserve +1 Wdh. (mehr Puffer zum Erholen)' : 'Reserve wieder normal');
-    return { T, why, rir, rirWas, notes, def, n: recent.length };
+    return { T, why, rir, rirWas, notes, def, n: recent.length, exp, ref, expEnd };
   }
 
   function fillDay(day, loc, profile, ab, used, di) {
@@ -936,13 +959,15 @@
       const diff = Math.floor(((date || new Date()) - start) / (7 * 864e5));
       return ((diff % len) + len) % len + 1;
     }
-    const s = todayISO(startOfWeek(new Date(plan.meso.start + 'T12:00:00'))), cur = todayISO(startOfWeek(date || new Date()));
+    // 4.7: nach einer leichteren Woche (deloadUntil vorbei) zählen die Wochen wieder von dort
+    const st0 = plan.deloadUntil && plan.deloadUntil > plan.meso.start && plan.deloadUntil <= todayISO(date) ? plan.deloadUntil : plan.meso.start;
+    const s = todayISO(startOfWeek(new Date(st0 + 'T12:00:00'))), cur = todayISO(startOfWeek(date || new Date()));
     // 3.39 (Nutzerwunsch 07.12.): eine ganze Woche ohne Training (Schmerz, krank, Urlaub) ist schon die Erholung – danach beginnt der Zyklus wieder bei Woche 1,
     // statt nach dem Ausfall gleich eine leichtere Woche zu verlangen
     const trained = new Set(); for (const w of ws) if (w.date >= s && w.date < cur) trained.add(todayISO(startOfWeek(new Date(w.date + 'T12:00:00'))));
     let streak = 0, started = false;
     for (let d = new Date(s + 'T12:00:00'); todayISO(d) < cur; d.setDate(d.getDate() + 7)) { if (trained.has(todayISO(d))) { streak++; started = true; } else if (started) streak = 0; }
-    return streak % len + 1;
+    return streak + 1; // 4.7: Wochen am Stück seit der letzten Erholung (kein fester Deload mehr, siehe weekInfo)
   }
   // Nach ≥ 14 Tagen ohne Training beginnt der Zyklus neu (Einstiegswoche statt plötzlichem Deload)
   function mesoBreak(plan) {
@@ -964,11 +989,15 @@
   function weekInfo(plan, profile) {
     const autoDl = plan && plan.deloadUntil && todayISO() < plan.deloadUntil && (!plan.deloadFrom || todayISO() >= plan.deloadFrom);
     const len = (plan && plan.meso && plan.meso.len) || 5;
-    const w = plan && (plan.forceDeload || autoDl) ? len : mesoWeek(plan);
-    const deload = w === len;
-    const phase = phaseOf(w, len);
+    // 4.7 (Nutzerwunsch 18.12., Reviewer: Deload nur bei Bedarf): keine Kalender-Deloads mehr. Leichtere Woche nur, wenn sie
+    // ausgelöst wurde (deloadNeeded in app.js: echte Belastung + Ermüdungszeichen, oder Sicherheitsnetz nach vielen Wochen).
+    // Ohne Deload laufen die Phasen als Welle weiter (Einstieg → Aufbau → Peak → Einstieg …), w zählt die Wochen am Stück.
+    const deload = !!(plan && (plan.forceDeload || autoDl));
+    const w = mesoWeek(plan);
+    const cyc = Math.max(2, len - 1), wave = ((w - 1) % cyc) + 1;
+    const phase = phaseOf(wave, len);
     const label = deload ? 'Deload-Woche' : ['Einstieg', 'Aufbau', 'Aufbau', 'Peak'][phase];
-    return { w, len, deload, label, phase, rirShift: 0 };
+    return { w, len, deload, label, phase, wave, cyc, rirShift: 0 };
   }
   function adaptNow(profile) { const ad = profile && profile.adapt; if (!ad) return null; const t = todayISO(); return t >= ad.from && t < ad.until ? ad : null; }
   /* Reserve (RIR) pro Mesozyklus-Woche. Hypertrophie-Studien (z. B. Refalo 2023, Robinson 2024):
@@ -1008,7 +1037,7 @@
     if (ex.kind === 'load' && ex.role === 'i' && slot && slot.rr) rr = [Math.max(slot.rr[0], ex.rr ? ex.rr[0] : 0), Math.max(slot.rr[1], ex.rr ? ex.rr[1] : 0)];
     if (slot && slot.custRR) rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
-    let rest = slot && slot.rest != null ? slot.rest : defaultRest(role, g0);
+    let rest = slot && slot.rest != null ? slot.rest : defaultRest(role, g0, restMax(profile));
     if (mis && rest < defaultRest('sec', g0)) rest = defaultRest('sec', g0);
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.min(3, rir + lr); // gelernt: mehr Reserve, wenn die Erholung nicht reicht
@@ -1302,6 +1331,23 @@
     const b = hist.map(h => sessionBest(ex, h.entry, h.bw || bw)); const last3 = b.slice(-3), before = b.slice(0, -3);
     return Math.max(...last3) <= Math.max(...before) * 1.005;
   }
+  /* 4.7 (Auftrag 18.12.): Deload nur bei Bedarf – reine Entscheidung, app.js liefert die Daten.
+     in: { w (Wochen am Stück), sessions28, effSets28 (effektive Sätze aller Muskeln, 28 Tage), stalledN, fallingN, fwCount, r0Sets, r0Total, plRatio (geschafft/geplant der letzten 3 Einheiten oder null) }
+     Belastung = ≥ 7 Einheiten in 28 Tagen UND effektive Sätze/Woche (Summe aller Muskeln) ≥ 40. Zeichen geben Punkte (P). */
+  function deloadCheck(i) {
+    const why = []; let P = 0;
+    const load = (i.sessions28 || 0) >= 7 && (i.effSets28 || 0) / 4 >= 40;
+    if ((i.stalledN || 0) >= 2) { P += 1; why.push('Kein neuer Bestwert seit 3 Einheiten bei ' + i.stalledN + ' Übungen'); }
+    if ((i.fallingN || 0) >= 1) { P += 1; why.push('Leistung fällt seit 3 Einheiten'); }
+    if ((i.fwCount || 0) >= 1) { P += i.fwCount >= 2 ? 2 : 1; why.push('Formwerk meldet Ermüdung'); }
+    if ((i.r0Total || 0) >= 10 && (i.r0Sets || 0) / i.r0Total >= 0.4) { P += 1; why.push('Oft bis ans Limit trainiert (' + Math.round(i.r0Sets / i.r0Total * 100) + ' % ohne Reserve)'); }
+    if (i.plRatio != null && i.plRatio < 0.85) { P += 1; why.push('Geplante Sätze zuletzt nicht geschafft (' + Math.round(i.plRatio * 100) + ' %)'); }
+    const w = i.w || 1;
+    const net = w >= 9; // Sicherheitsnetz: viele harte Wochen am Stück
+    const need = !!(load && ((w >= 5 && P >= 2) || (w >= 4 && P >= 3) || net));
+    if (need && net) why.push('9 harte Wochen am Stück');
+    return { need, load, P, why, low: !load && P > 0 };
+  }
   function clampReps(r, hi) { return Math.max(1, Math.min(Math.floor(r + 0.35), hi + 6)); }
   function pct(x) { return (x > 0 ? '+' : '−') + Math.abs(Math.round(x * 100)) + ' %'; }
   function warmups(w, opts, short) {
@@ -1426,7 +1472,8 @@
       if (w.date < since) continue;
       for (const e of w.exercises || []) {
         const ex = EX[e.exId] || e.custom; if (!ex) continue;
-        const n = (e.sets || []).filter(s => s.done !== false).length; if (!n) continue;
+        // 4.7: effektive Sätze – Reserve 5+ zählt nicht, Reserve 4 halb, sonst voll (fehlende Angabe = voll)
+        const n = (e.sets || []).filter(s => s.done !== false).reduce((t, s) => t + (s.rir >= 5 ? 0 : s.rir === 4 ? 0.5 : 1), 0); if (!n) continue;
         const tx = e.tech ? 0.5 : 0; // 3.28: Dropsatz/Myo-Reps im letzten Satz zählt 1,5
         for (const m of ex.prim) res[m] += n + tx;
         for (const m of ex.sec || []) res[m] += (n + tx) * 0.5;
@@ -1478,7 +1525,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, restMax, deloadCheck, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

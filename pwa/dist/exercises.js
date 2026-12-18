@@ -109,7 +109,7 @@
   X('pec-deck', 'Butterfly (Maschine)', 'fly', 'i', 'load', ['mach'], ['chest'], [], { lvl: 1, std: 0.6, rr: [10, 15], d: 'Arme vor dem Körper zusammenführen.', c: ['Langsam öffnen'] });
 
   /* ---------- Schultern ---------- */
-  X('db-lateral', 'Seitheben (Kurzhantel)', 'side', 'i', 'load', ['db'], ['sdelt'], [], { lvl: 1, std: 0.09, rr: [12, 20], d: 'Hantel(n) seitlich bis Schulterhöhe heben. Geht auch einarmig mit einer Hantel.', c: ['Kilo pro Hantel', 'Ellbogen führt', 'Kein Schwung'] });
+  X('db-lateral', 'Seitheben (Kurzhantel)', 'side', 'i', 'load', ['db'], ['sdelt'], [], { lvl: 1, std: 0.09, rr: [10, 20], d: 'Hantel(n) seitlich bis Schulterhöhe heben. Geht auch einarmig mit einer Hantel.', c: ['Kilo pro Hantel', 'Ellbogen führt', 'Kein Schwung'] });
   X('lean-lateral', 'Seitheben angelehnt', 'side', 'i', 'load', ['db'], ['sdelt'], [], { lvl: 2, std: 0.08, uni: true, rr: [10, 20], d: 'An Stange oder Türrahmen festhalten und seitlich weglehnen, dann einarmig Seitheben. Mehr Spannung unten.', c: ['Kilo pro Hand'] });
   X('cable-lateral', 'Seitheben am Kabel', 'side', 'i', 'load', ['gcable'], ['sdelt'], [], { lvl: 1, std: 0.07, uni: true, rr: [12, 20], d: 'Kabel unten, Griff vor oder hinter dem Körper seitlich hochführen.', c: ['Kilo pro Arm'] });
   X('machine-lateral', 'Seitheben (Maschine)', 'side', 'i', 'load', ['mach'], ['sdelt'], [], { lvl: 1, std: 0.25, rr: [12, 20], d: 'Arme seitlich gegen die Polster heben.', c: [] });
@@ -274,7 +274,7 @@
   X('incline-db-fly', 'Schrägbank-Flys (KH)', 'fly', 'i', 'load', ['db', 'bench'], ['chest'], ['fdelt'], { lvl: 2, std: 0.12, rr: [10, 15], d: 'Auf der Schrägbank mit leicht gebeugten Armen die Hanteln weit absenken und im Bogen zusammenführen.', c: ['Kilo pro Hantel', 'Arme bleiben leicht gebeugt'], inj: ['shoulder'] });
   X('cable-fly-low', 'Cable-Fly von unten', 'fly', 'i', 'load', ['gcable'], ['chest'], ['fdelt'], { lvl: 1, std: 0.1, rr: [12, 15], d: 'Kabel unten, Griffe im Bogen nach vorn oben vor die Brust führen – betont die obere Brust.', c: ['Kilo pro Seite', 'Oben kurz zusammendrücken'] });
   // Seitliche Schulter
-  X('db-lateral-seated', 'Seitheben sitzend (KH)', 'side', 'i', 'load', ['db', 'bench'], ['sdelt'], [], { lvl: 1, std: 0.08, rr: [12, 20], d: 'Aufrecht sitzend die Hanteln seitlich bis Schulterhöhe heben – im Sitzen fällt Schwung weg.', c: ['Kilo pro Hantel', 'Ellbogen führt'] });
+  X('db-lateral-seated', 'Seitheben sitzend (KH)', 'side', 'i', 'load', ['db', 'bench'], ['sdelt'], [], { lvl: 1, std: 0.08, rr: [10, 20], d: 'Aufrecht sitzend die Hanteln seitlich bis Schulterhöhe heben – im Sitzen fällt Schwung weg.', c: ['Kilo pro Hantel', 'Ellbogen führt'] });
   X('db-upright-row', 'Aufrechtes Rudern (KH, breit)', 'side', 'i', 'load', ['db'], ['sdelt'], ['upperback', 'fdelt'], { lvl: 2, std: 0.15, rr: [10, 15], d: 'Kurzhanteln vor dem Körper, Ellbogen seitlich bis knapp unter Schulterhöhe ziehen.', c: ['Kilo pro Hantel', 'Ellbogen nicht über die Schulter'], inj: ['shoulder'] });
   // Hintere Schulter
   X('db-rear-row', 'Rudern für hintere Schulter (KH)', 'rear', 'i', 'load', ['db', 'bench'], ['rdelt', 'upperback'], [], { lvl: 1, std: 0.2, rr: [12, 15], d: 'Bauch auf der Schrägbank, Kurzhanteln mit weit abgespreizten Ellbogen nach oben ziehen.', c: ['Kilo pro Hantel', 'Ellbogen ca. 70° vom Körper'] });
