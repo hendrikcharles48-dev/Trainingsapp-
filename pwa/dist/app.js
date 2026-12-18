@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.2.0';
+  const APP_VERSION = '4.3.0';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -545,7 +545,9 @@
     if (!m.due) return `<div class="card flat row" style="align-items:center"><div class="grow"><b>Mini-Einheit</b><div class="small muted">${esc(m.why)}${m.next > E.todayISO() ? ' · nächste: ' + esc(dayName(m.next)) : ''}</div></div><button class="btn sm" data-a="miniForce">Trotzdem jetzt</button></div>`;
     const wk = Object.keys(m.wk).filter(k => m.wk[k][1] > 0).map(k => (k === 'chest' ? 'Brust ' : k === 'sdelt' ? 'Seitheben ' : 'Bizeps ') + Math.round(m.wk[k][0]) + '/' + m.wk[k][1]).join(' · ');
     const mg = miniGym(), auto = mg && gymTomorrowAuto() && !(P().mini || {}).gym;
-    return `<div class="card stack minicard"><div class="row" style="align-items:center"><div class="grow"><div class="eyebrow">Mini heute · ca. ${m.minutes} Min</div></div><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
+    const names = [...new Set(m.items.map(i => i.m === 'chest' ? 'Brust' : i.m === 'sdelt' ? 'Seitheben' : 'Bizeps'))].join(' · ');
+    if (!st.miniOpen) return `<button class="card flat minismall" data-a="miniToggle" aria-expanded="false"><div class="grow" style="min-width:0;text-align:left"><b>Mini heute · ca. ${m.minutes} Min</b><div class="small muted ell">${esc(names)}</div></div><span class="chev down">${I.chev}</span></button>`;
+    return `<div class="card stack minicard"><div class="row" style="align-items:center"><button class="minihead grow" data-a="miniToggle" aria-expanded="true"><span class="eyebrow">Mini heute · ca. ${m.minutes} Min</span><span class="chev up">${I.chev}</span></button><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
       <div class="mlist">${m.items.map(i => `<div class="mrow"><div class="grow" style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="tiny muted clamp2">${esc(i.why)}</div></div><div class="mval num"><b>${i.sets} × ${i.reps}</b><span>${i.kind === 'load' && i.w > 0 ? fmt(i.w, 1) + ' kg · ' : ''}Reserve ${i.rir || 2}</span></div></div>`).join('')}</div>
       <div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Pause 2–5 min, wie es passt · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>
       <button class="btn primary big" data-a="miniDone">Alles geschafft</button></div>`;
@@ -740,6 +742,59 @@
   }
 
   /* ================= Rendering ================= */
+
+  /* 4.3 (Nutzerwunsch 18.12.): Kacheln selbst anordnen – eine Kachel lange gedrückt halten, dann verschieben.
+     Reihenfolge je Seite in settings.tileOrder[seite] (Liste von Schlüsseln); unbekannte/neue Kacheln bleiben an ihrem Platz. */
+  const Tiles = (() => {
+    const page = () => st.tab + (st.tab === 'fortschritt' ? ':' + (st.progSeg || '') : '');
+    const root = () => { const a = $('#app'); return a && [...a.children].find(c => c.classList.contains('stack')); };
+    const FIX = /(^|\s)(chips|seg|toptabs|topbar|trainseg|homebar|hello|empty)(\s|$)/;
+    const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
+    const keysOf = list => {
+      const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
+      const cnt = {}; base.forEach(([c]) => { cnt[c] = (cnt[c] || 0) + 1; });
+      const seen = {}; return base.map(([c, h]) => { let k = (!c || cnt[c] > 1) ? c + '|' + h : c; seen[k] = (seen[k] || 0) + 1; return seen[k] > 1 ? k + '#' + seen[k] : k; });
+    };
+    function apply() {
+      const r = root(); if (!r) return; const ord = ((settings().tileOrder || {})[page()]) || []; if (!ord.length) return;
+      const items = movable(r); const keys = keysOf(items); const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 : i; };
+      const idx = items.map((_, i) => i).filter(i => pos(keys[i]) < 1e6); const sorted = idx.slice().sort((a, b) => pos(keys[a]) - pos(keys[b]));
+      if (sorted.every((v, i) => v === idx[i])) return;
+      // Plätze der bekannten Kacheln neu belegen, alles andere bleibt stehen
+      const ph = items.map(() => document.createComment('')); items.forEach((c, i) => c.replaceWith(ph[i]));
+      idx.forEach((slot, n) => ph[slot].replaceWith(items[sorted[n]])); ph.forEach(x => x.parentNode && x.remove());
+    }
+    function save(r) { const ks = keysOf(movable(r)); const se = P().settings = settings(); se.tileOrder = Object.assign({}, se.tileOrder, { [page()]: ks }); Store.saveProfile(); }
+    let drag = null, timer = 0, sup = 0;
+    const clear = () => { clearTimeout(timer); timer = 0; };
+    function down(e) {
+      if (st.ov || st.sheet || (e.button != null && e.button > 0)) return; const r = root(); if (!r) return;
+      let el = e.target; while (el && el.parentNode !== r) el = el.parentNode; if (!el || el.nodeType !== 1 || !movable(r).includes(el)) return;
+      if (e.target.closest('input,textarea,select')) return;
+      const x0 = e.clientX, y0 = e.clientY; clear();
+      timer = setTimeout(() => { timer = 0; start(el, r, x0, y0, e.pointerId); }, 450);
+      const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 9 && !drag) { clear(); off(); } }; const off = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); };
+      addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true);
+    }
+    function start(el, r, x0, y0, pid) {
+      drag = { el, r, y0, top0: el.getBoundingClientRect().top, y: y0 }; el.classList.add('tdrag'); document.body.classList.add('tiledrag');
+      try { el.setPointerCapture && pid != null && el.setPointerCapture(pid); } catch (e) { }
+      drag.raf = requestAnimationFrame(function loop() { if (!drag) return; const h = innerHeight; if (drag.y < 110) scrollBy(0, -12); else if (drag.y > h - 130) scrollBy(0, 12); place(); drag.raf = requestAnimationFrame(loop); });
+    }
+    function place() {
+      if (!drag) return; const { el, r } = drag; const sibs = movable(r).filter(c => c !== el); const cy = drag.y;
+      for (const c of sibs) { const b = c.getBoundingClientRect(); const mid = b.top + b.height / 2; const before = !!(el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+        if (before && cy > mid && cy < b.bottom + 4) { c.after(el); break; } if (!before && cy < mid && cy > b.top - 4) { c.before(el); break; } }
+      el.style.transform = ''; const nowTop = el.getBoundingClientRect().top; el.style.transform = `translateY(${drag.y - drag.y0 + drag.top0 - nowTop}px) scale(1.02)`;
+    }
+    function move(e) { if (!drag) return; drag.y = e.clientY; e.preventDefault(); }
+    function up() { clear(); if (!drag) return; const { el, r } = drag; cancelAnimationFrame(drag.raf); el.style.transform = ''; el.classList.remove('tdrag'); document.body.classList.remove('tiledrag'); drag = null; sup = Date.now(); save(r); }
+    addEventListener('pointerdown', down, true); addEventListener('pointermove', move, { capture: true, passive: false }); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false, capture: true });
+    addEventListener('click', e => { if (Date.now() - sup < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+    addEventListener('contextmenu', e => { if (drag || timer) e.preventDefault(); }, true);
+    return { apply, reset() { const se = P().settings = settings(); se.tileOrder = {}; Store.saveProfile(); render(); } };
+  })();
   function render() {
     document.documentElement.dataset.font = 'inter'; // eine Schrift (Inter); alte Schriftwahl wird ignoriert
     const app = $('#app');
@@ -749,7 +804,7 @@
     if (!P() || !P().plan) { app.innerHTML = welcomeView(); renderTabs(false); renderLayer(); return; }
     const v = { heute: homeView, plan: planView, uebungen: libView, fortschritt: progView, timer: timerView, mehr: moreView, muskel: muskelView }[st.tab] || homeView;
     const nav = Nav.before();
-    app.innerHTML = v();
+    app.innerHTML = v(); Tiles.apply();
     renderTabs(true); renderLayer(); Nav.after(nav);
   }
   function renderTabs(show) {
@@ -2772,7 +2827,7 @@
         ${head('Anpassungen')}<div class="seg">${[['confirm', 'Bestätigen'], ['auto', 'Vollautomatisch']].map(([k, n]) => `<button data-a="adjModeSet" data-k="${k}" aria-pressed="${adjMode() === k}">${n}</button>`).join('')}</div>
         ${head('Muskeln nicht trainieren')}<div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(E.volTargets(P(), null)).concat([...E.skipMuscles(P())]).filter((m, i, a) => a.indexOf(m) === i && D.MUSCLES[m]).map(m => `<button class="chip ${E.skipMuscles(P()).has(m) ? 'on' : ''}" data-a="skipM" data-k="${m}" aria-pressed="${E.skipMuscles(P()).has(m)}">${esc(D.MUSCLES[m])}</button>`).join('')}</div><div class="tiny muted">Markierte Muskeln bekommen kein Ziel, keine Vorschläge und zählen im Wochenbericht nicht.</div>
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
-        ${head('Anzeige')}<div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
+        ${head('Anzeige')}<div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div><div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="tiny muted">Auf Übersicht, Plan und Analyse eine Kachel lange gedrückt halten und verschieben.</div><button class="btn ghost sm" data-a="tileReset">Anordnung zurücksetzen</button></div>
         ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort beim Trainer (' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 8 Sätze (Schwerpunkte 10) – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
         <div class="card flat stack" style="gap:8px"><b>Mini-Einheit</b><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Zusätzlich jeden 2. Tag</div><div class="small muted">Liegestütze + Curls zu Hause, ca. 5–7 Min, 2 Wdh. Reserve. Zählt zum Wochenvolumen, der Plan bleibt.</div></div><input type="checkbox" data-a="miniToggle" ${(se.mini || {}).on ? 'checked' : ''} style="width:22px;height:22px"></label></div>${(se.mini || {}).on ? `<div class="tiny muted">Die Sätze legt Satzwerk fest (2–3 je Muskel, nach Wochenziel und Erholung).</div>${FW.configured() ? '<div class="tiny muted">Erinnerung: Einstellungen → Signale → Tages-Erinnerung.</div>' : ''}` : ''}</div>
@@ -2854,6 +2909,7 @@
     filterPick(t) { const k = st.sheet.k; const v = t.dataset.v; st.libF = Object.assign({}, st.libF, { [k]: v === '' ? null : (k === 'lvl' ? +v : v) }); closeSheet(); render(); },
     libAvailT() { st.libAvail = !st.libAvail; render(); },
     libReset() { st.libF = {}; render(); },
+    miniToggle() { st.miniOpen = !st.miniOpen; render(); },
     libGrp(t) { st.libF = Object.assign({}, st.libF, { group: t.dataset.g || null }); render(); },
     manualRest() { const ci = curIndex(); const e = ci >= 0 ? st.active.exercises[ci] : null; const sec = e ? e.presc.rest : 90; st.rest = { end: Date.now() + sec * 1000, total: sec, len: sec, label: '' }; renderRest(); },
     doneCur() { const ci = curIndex(); if (ci >= 0) A.doneSet({ dataset: { i: ci } }); },
@@ -3124,6 +3180,7 @@
       pl.days = pd.days; Object.assign(L, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now() }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
+    tileReset() { Tiles.reset(); toast('Anordnung zurückgesetzt'); },
     themeSet(t) { const se = P().settings = settings(); se.theme = t.dataset.v; Store.saveProfile(); applyTheme(); renderSheet(); render(); },
     effortSet(t) { const se = P().settings = settings(); if (t.dataset.v === 'eff') se.effort = 'eff'; else delete se.effort; Store.saveProfile(); renderSheet(); render(); },
     weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
