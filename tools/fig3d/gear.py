@@ -34,13 +34,21 @@ LP_PLATE = (0.34, 0.32, 0.04)                                 # Breite, Höhe (e
 LP_RAIL_X = (-0.67, 0.49)
 LP_FOOTREST_X = 0.29                                          # Ruhefuß links auf fester Raste
 
-# ---- Hohes Rudern (gym80 High Row, Plattenmaschine, brustgestützt)
-HR_PIV = np.array([0.0, 0.40, 1.85])                          # Drehpunkt oben auf der Mittelsäule (hinter dem Sitz)
-HR_R = 0.84                                                   # Abstand Drehpunkt → Handgriff (starrer Balken)
-HR_H0 = np.array([0.0, 0.16, 0.58])                           # Beckenpunkt nominal
-HR_LEAN = math.radians(14)                                    # Oberkörper leicht nach vorn auf das Brustpolster
+# ---- Hohes Rudern (gym80 4340 Pure Kraft High Row Dual, nach Fotos des Nutzers): Mittelsäule hinter dem Rücken, EIN langer Rundbalken
+#      dreht um den Punkt oben auf der Säule, Griffe hängen vorn unter dem Balken, hinteres Balkenende per Gurt am Hebel mit EINER Scheibe
+HR_PIV = np.array([0.0, 0.32, 1.66])                          # Drehpunkt oben auf der Mittelsäule
+HR_R = 0.62                                                   # Drehpunkt → Griffe (entlang des Balkens), starr
+HR_L1, HR_L0 = 0.76, 0.46                                     # Balken vorn / hinten vom Drehpunkt
+HR_HOOK = 0.20                                               # Griff hängt so tief unter dem Balken
+HR_H0 = np.array([0.0, 0.13, 0.58])                           # Beckenpunkt nominal (Figur wird ans Polster angepasst)
+HR_LEAN = math.radians(4)
 HR_SEAT_TOP = 0.47
-HR_GRIPX = 0.25
+HR_GRIPX = 0.16
+HR_LP = np.array([0.0, 0.95, 0.62])                           # Drehpunkt des Hebels (unten hinten)
+HR_LE = np.array([0.0, 0.50, 0.88])                           # Hebelende mit Scheibe
+HR_PAD_Y = -0.04                                              # Polsterfläche (senkrecht) vor der Brust
+HR_PAD_N = np.array([0.0, 1.0, 0.0])
+HR_PADC = np.array([0.0, HR_PAD_Y, 0.98])
 
 def nrm(v): v = np.asarray(v, float); return v / (np.linalg.norm(v) + 1e-12)
 def basis(ax_y, hint=(0, 0, 1)):
@@ -263,37 +271,33 @@ class Gear:
 
     # ---------------------------------------------------------------- Hohes Rudern
     def highrow(s, psi, hands):
-        """Plattenmaschine: Säulen + Drehpunkt fest; Balken dreht um HR_PIV (psi in der Ebene Y/Z), Griffe am Balkenende (hands = [links, rechts])."""
+        """Rahmen/Säule/Polster fest; Balken dreht um HR_PIV (psi in Y/Z-Ebene, −180° = waagerecht nach vorn); hands = [links, rechts] Griffpunkte."""
         X = np.array([1.0, 0, 0]); piv = HR_PIV
-        d = np.array([0, math.cos(psi), math.sin(psi)]); Bm = np.stack([X, np.cross(X, d), d], 1)      # lokal z = Balkenrichtung
+        d = np.array([0, math.cos(psi), math.sin(psi)]); nd = np.array([0, -math.sin(psi), math.cos(psi)])     # nd = „unter dem Balken“
+        # Rahmen
+        s.cyl(np.array([0, piv[1], 0.20]), piv - np.array([0, 0, 0.0]), 0.05, 'frame', 'column', 20)
+        s.cyl(np.array([0, -0.45, 0.20]), np.array([0, 0.95, 0.20]), 0.045, 'frame', 'base', 20)
+        s.cyl(np.array([0, 0.95, 0.20]), HR_LP, 0.04, 'frame', 'base', 16)
+        s.cyl(np.array([0, -0.45, 0.20]), np.array([0, -0.45, 0.96]), 0.038, 'frame', 'front', 16)
+        s.cyl(np.array([0, -0.45, 0.96]), np.array([0, -0.10, 0.96]), 0.032, 'frame', 'front', 16)
+        for y in (0.95, -0.45):
+            s.box(np.array([0, y, 0.025]), (0.78, 0.07, 0.05), None, 'frame', 'base', 0.006)
+            for sd in (-1, 1): s.box(np.array([sd * 0.3, y, 0.052]), (0.07, 0.05, 0.006), None, 'acc', 'none', 0.0, rec=False)
+        # Sitz + Polster
+        s.box(np.array([0, 0.11, HR_SEAT_TOP - 0.04]), (0.30, 0.30, 0.08), None, 'pad', 'seat', 0.02)
+        s.cyl(np.array([0, 0.11, 0.20]), np.array([0, 0.11, HR_SEAT_TOP - 0.08]), 0.03, 'chrome', 'seatframe', 12)
+        s.box(HR_PADC + HR_PAD_N * -0.045, (0.22, 0.09, 0.32), None, 'pad', 'chestpad', 0.02)
+        # Drehpunkt + Balken (starr, feste Länge)
+        s.cyl(piv - X * 0.07, piv + X * 0.07, 0.065, 'chrome', 'column', 20)
+        s.cyl(piv - d * HR_L0, piv + d * HR_L1, 0.05, 'steel', 'beam', 20)
+        for e, sd in ((piv - d * HR_L0, -1), (piv + d * HR_L1, 1)): s.cyl(e, e + d * sd * 0.01, 0.052, 'acc', 'none', 20, rec=False)
         for sd in (-1, 1):
-            s.box(np.array([sd * 0.13, piv[1], piv[2] / 2]), (0.075, 0.10, piv[2]), None, 'frame', 'column', 0.008)
-        s.box(np.array([0, piv[1], piv[2] - 0.02]), (0.40, 0.14, 0.12), None, 'frame', 'column', 0.01)
-        s.cyl(np.array([-0.2, piv[1], piv[2]]), np.array([0.2, piv[1], piv[2]]), 0.045, 'chrome', 'column', 20)
-        L1, L0 = HR_R - 0.10, 0.34                                                                      # vorn / hinten (konstant)
-        up = -np.cross(X, d); up = up if up[2] > 0 else -up; OFF = 0.30                                 # Bügel über Kopfhöhe (feste Maße), je ein Arm links/rechts
-        s.cyl(np.array([-0.30, piv[1], piv[2]]), np.array([0.30, piv[1], piv[2]]), 0.045, 'chrome', 'column', 20)
-        L1, L0 = HR_R, 0.34
-        for sd in (-1, 1):
-            x = np.array([sd * HR_GRIPX, 0, 0]); h = hands[0] if sd > 0 else hands[1]
-            pb = piv + x; fr_ = pb + d * (L1 - 0.09)
-            s.box(pb + d * (L1 - 0.09 - L0) / 2 + up * OFF, (0.07, 0.07, L1 - 0.09 + L0), Bm, 'frame', 'beam', 0.008)
-            s.box(pb + up * OFF / 2, (0.07, 0.07, OFF), np.stack([X, d, up], 1), 'frame', 'beam', 0.008)
-            s.box(fr_ + up * OFF / 2, (0.07, 0.07, OFF), np.stack([X, d, up], 1), 'frame', 'beam', 0.008)
-            s.grip_handle(h, d, 0.13, 0.019); s.cyl(fr_, h - d * 0.065, 0.014, 'chrome', 'beam', 10)
-            a = pb - d * L0 + up * OFF; lev = np.array([sd * 0.22, piv[1] + 0.06, 0.52])
-            s.cyl(a, lev, 0.014, 'rubber', 'none', 8, rec=False)                                         # Gurt (dehnt sich)
-            s.box(np.array([sd * 0.22, piv[1] + 0.18, 0.46]), (0.07, 0.34, 0.06), None, 'frame', 'lever', 0.006)
-            c = np.array([sd * 0.22, piv[1] + 0.34, 0.46]); s.cyl(c - X * 0.02, c + X * sd * 0.18, 0.016, 'chrome', 'lever', 12)
-            for k in range(2): s.cyl(c + X * sd * (0.05 + 0.045 * k), c + X * sd * (0.05 + 0.045 * k + 0.04), 0.225, 'plate', 'lever', 40)
-        s.box(np.array([0, 0.19, HR_SEAT_TOP - 0.045]), (0.34, 0.40, 0.09), None, 'pad', 'seat', 0.02)
-        s.box(np.array([0, 0.19, 0.25]), (0.09, 0.09, 0.40), None, 'frame', 'seatframe', 0.006)
-        s.box(np.array([0, -0.62, 0.62]), (0.10, 0.10, 1.24), None, 'frame', 'front', 0.008)
-        s.box(np.array([0, -0.39, 0.97]), (0.09, 0.46, 0.09), None, 'frame', 'front', 0.006)
-        R_ = np.stack([X, HR_PAD_N, np.cross(X, HR_PAD_N)], 1)                                          # Brustpolster: lokal y = Normale
-        s.box(HR_PADC + HR_PAD_N * -0.045, (0.30, 0.09, 0.40), np.stack([X, HR_PAD_N, np.cross(X, HR_PAD_N)], 1), 'pad', 'chestpad', 0.02)
-        s.box(np.array([0.0, -0.10, 0.03]), (0.8, 1.55, 0.06), None, 'frame', 'base', 0.01)
-        for sd in (-1, 1): s.box(np.array([sd * 0.37, -0.80, 0.065]), (0.06, 0.4, 0.012), None, 'acc', 'none', 0.0, rec=False)
-
-HR_PAD_N = np.array([0, math.cos(HR_LEAN), math.sin(HR_LEAN)])     # Polsternormale (zeigt zur Person)
-HR_PADC = np.array([0.0, -0.11, 0.97])                              # Polsterfläche (Person wird daran angepasst)
+            h = hands[0] if sd > 0 else hands[1]; top = piv + d * HR_R + X * sd * HR_GRIPX
+            s.cyl(top, h - nd * 0.0 + nd * 0.0, 0.011, 'chrome', 'beam', 10)                    # Haken unter dem Balken
+            s.grip_handle(h, d, 0.12, 0.018)
+        # Gurt (dehnt sich) vom hinteren Balkenende zum festen Hebel mit einer Scheibe; Hebel dreht nie (feste Maße im Bild)
+        rear = piv - d * HR_L0; q = HR_LP + (HR_LE - HR_LP) * 0.62
+        s.cyl(rear, q, 0.016, 'rubber', 'none', 8, rec=False)
+        s.cyl(HR_LP, HR_LE + (HR_LE - HR_LP) * 0.18, 0.035, 'frame', 'lever', 16)
+        s.cyl(HR_LE - X * 0.03, HR_LE + X * 0.16, 0.016, 'chrome', 'lever', 12)
+        s.cyl(HR_LE + X * 0.07, HR_LE + X * 0.11, 0.225, 'plate', 'lever', 40); s.cyl(HR_LE + X * 0.11, HR_LE + X * 0.114, 0.07, 'acc', 'none', 24, rec=False)

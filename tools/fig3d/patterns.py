@@ -159,17 +159,17 @@ def p_dblat(t, C, cal):
 
 # ======================================================================================================== Hohes Rudern (Maschine)
 def p_highrow(t, C, cal):
-    s = ease(t); d = cal['d']
-    H = HR_H0 + np.array([0, d[0], d[1]])
-    P = C.torso(H, HR_LEAN, HR_LEAN, HR_LEAN + 0.03, HR_LEAN + 0.25)
+    s = ease(t); d_ = cal['d']
+    H = HR_H0 + np.array([0, d_[0], d_[1]])
+    P = C.torso(H, HR_LEAN, HR_LEAN, HR_LEAN + 0.02, HR_LEAN + 0.12)
     for S in 'LR':
-        sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.26, -0.36, 0.129]), 'pole': np.array([sx * 0.2, -1.0, 0.5]), 'foot': FOOT, 'toe': TOE}
-    psi = lerp(math.atan2(-0.47, -0.70), math.atan2(-0.67, -0.50), s)
-    dd = np.array([0, math.cos(psi), math.sin(psi)]); hc = HR_PIV + dd * HR_R
+        sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.2, -0.36, 0.069]), 'pole': np.array([sx * 0.15, -1.0, 0.4]), 'foot': FOOT, 'toe': TOE}
+    psi = math.radians(lerp(-180, -154, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
+    dd = np.array([0, math.cos(psi), math.sin(psi)]); nd = np.array([0, -math.sin(psi), math.cos(psi)])
     hands = []; gr_ = []
     for S in 'LR':
-        sx = SX[S]; g = hc + np.array([sx * HR_GRIPX, 0, 0]); hands.append(g); gr_.append((S, g, dd, 0.019))
-        P['arm' + S] = {'fist': True, 'grip': g, 'hdir': nrm(np.array([0, -dd[2], dd[1]]) * -1 + np.array([0, 0.0, 0])), 'hz': np.array([sx, 0, 0.0]), 'pole': np.array([sx * 0.6, 0.7, 0.1])}
+        sx = SX[S]; g = HR_PIV + dd * HR_R + nd * HR_HOOK + np.array([sx * HR_GRIPX, 0, 0]); hands.append(g); gr_.append((S, g, dd, 0.018))
+        P['arm' + S] = {'fist': True, 'grip': g, 'hdir': -nd, 'hz': np.array([sx, 0, 0.0]), 'pole': np.array([sx * 0.35, 0.7, -0.8])}
     def gear(G): G.highrow(psi, hands)
     return dict(P=P, gear=gear, grips=gr_,
                 contacts=[dict(mask='chest', p0=HR_PADC, n=HR_PAD_N), dict(mask='pelvis', p0=np.array([0, 0, HR_SEAT_TOP]), n=UP)],
