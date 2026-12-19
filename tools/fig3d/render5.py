@@ -112,7 +112,7 @@ for eid in IDS:
         Pt = body.verts()
         e, info = CK.check_frame(K, body, M, Pt, G, fr, ref)
         if e: errs[k] = e
-        if 'check-only' not in flags:
+        if 'check-only' not in flags and '--check-only' not in flags:
             tag = '_alt' if 'alt' in flags else ''; tag += kv.get('tag', '')
             sc.render.filepath = f'{OUT}/png/{eid}{tag}_{k}.png'; bpy.ops.render.render(write_still=True)
     G.clear()
