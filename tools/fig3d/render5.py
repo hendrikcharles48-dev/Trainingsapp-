@@ -69,13 +69,15 @@ def calibrate(fn):
         for nm, mk, p0, n, how in fr.get('measure', []):
             v = ((Pt[body.mask[mk]] - p0) @ n); cal['m'][nm] = float(v.max() if how == 'max' else v.min())
     G.clear(); return cal
-def frame_bounds(frs):
+BOXTAGS = ('pad', 'sled', 'seatframe', 'footrest', 'plate')
+def frame_bounds(frs, tags=None):
     pts = []
     for fr in frs:
         M = K.solve(fr['P'])
         for b in K.order: pts.append(M[b][:3, 3]); pts.append(M[b][:3, 3] + M[b][:3, 1] * K.L[b])
         GD.clear(); fr['gear'](GD)
         for pr in GD.prims:
+            if tags and pr[-1] not in tags: continue
             if pr[0] == 'cyl': pts += [pr[1] + 0, pr[2] + 0]; r = pr[3]; pts += [pr[1] + np.array([r, r, r]), pr[1] - np.array([r, r, r]), pr[2] + np.array([r, r, r]), pr[2] - np.array([r, r, r])]
             elif pr[0] == 'box':
                 for sx in (-1, 1):
@@ -90,7 +92,9 @@ def aim(view, lo, hi, azd=38):
     else: look = np.array([math.cos(az) if FLIP else -math.cos(az), math.sin(az), 0.0])   # FLIP (Standard, wie v4 `sx > 0`): Kamera bei −X/−Y, Person schaut im Bild nach rechts; --noflip: von +X, schaut nach links
     right = nrm(np.cross(look, [0, 0, 1])); up = np.cross(right, look)
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) - ctr
-    ext = max(np.abs(corners @ right).max() * 2, np.abs(corners @ up).max() * 2) * 1.04
+    ex_, ey_ = np.abs(corners @ right).max() * 2 * 1.04, np.abs(corners @ up).max() * 2 * 1.04; ext = max(ex_, ey_)
+    if 'box' in kv:      # Zuschnitt auf Person + Schlitten + Fußplatte: Bild folgt dem Seitenverhältnis der Hüllbox, Gerät außerhalb wird abgeschnitten
+        sc.render.resolution_x = int(RES * ex_ / ext); sc.render.resolution_y = int(RES * ey_ / ext)
     camo.data.ortho_scale = ext; camo.location = ctr - look * 8; camo.rotation_euler = mathutils.Vector(look.tolist()).to_track_quat('-Z', 'Y').to_euler()
     set_lights(math.atan2(camo.location.y, camo.location.x) + math.pi / 2, ctr.tolist())
 report = {}
@@ -100,7 +104,7 @@ for eid in IDS:
     view = kv.get('view') or frs[0].get('view', 'side')
     if 'alt' in flags: view = 'side' if frs[0].get('view') == 'front' else 'front'
     set_on(frs[0].get('on', []))
-    lo, hi = frame_bounds(frs); aim(view, lo, hi, float(kv['az']) if 'az' in kv else frs[0].get('az', 38))
+    lo, hi = frame_bounds(frs, BOXTAGS if 'box' in kv else None); aim(view, lo, hi, float(kv['az']) if 'az' in kv else frs[0].get('az', 38))
     ref = None; errs = {}
     for k, fr in enumerate(frs):
         if ONLY and k not in ONLY: continue
