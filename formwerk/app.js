@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.8';
+  const VERSION = '2.3.9';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -445,7 +445,11 @@
     if (avg != null && miss >= 20) tips.push(`Dir fehlen im Schnitt etwa ${r5(miss)} min pro Nacht (Schnitt ${hm(avg * 60)} h, Ziel ${hm(need * 60)} h).`);
     if (bed.length >= 5) { const mean = bed.reduce((t, x) => t + x, 0) / bed.length; const sd = Math.sqrt(bed.reduce((t, x) => t + (x - mean) ** 2, 0) / bed.length); if (sd >= 45) tips.push(`Deine Einschlafzeit schwankt um etwa ±${r5(sd)} min – ungefähr gleiche Zeiten machen das Einschlafen leichter.`); }
     const dayN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][mDay];
-    return `<div class="card" id="sleepPlan"><div class="ctitle"><h3>Schlaf-Plan</h3><span class="aside">für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})</span></div>
+    // 2.3.9 (Nutzerwunsch 19.12.): Kachel standardmäßig klein (Titel + Bettzeit in einer Zeile), Tipp klappt auf (`st.mo.sp`)
+    const when = `für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})`; const spOpen = !!(st.mo && st.mo.sp);
+    if (!spOpen) return `<div class="card" id="sleepPlan" style="padding:0"><button class="fhead" data-a="moFold" data-k="sp" aria-expanded="false" style="min-height:64px;padding:12px 16px">
+      <div style="flex:1;min-width:0"><div class="tiny muted">Schlaf-Plan · ${when}</div><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="small muted">${mode === 'wake' ? 'Einschlafen' : 'Ins Bett gegen'}</span><b class="bigval num" style="font-size:24px">${main}</b>${win ? `<span class="small" style="color:var(--accent)">${esc(win)}</span>` : ''}</div></div><i class="fchev">${I.chev}</i></button></div>`;
+    return `<div class="card" id="sleepPlan"><button class="fhead" data-a="moFold" data-k="sp" aria-expanded="true" style="padding:0;min-height:44px;margin-bottom:8px"><b style="font-size:17px">Schlaf-Plan</b><span class="aside tiny muted">${when}</span><i class="fchev up">${I.chev}</i></button>
       <div class="ckpills" style="margin-bottom:12px"><button class="ckpill ${mode === 'wake' ? 'on' : ''}" data-a="spMode" data-v="wake" style="flex:1;min-height:44px">Aufstehen</button><button class="ckpill ${mode === 'free' ? 'on' : ''}" data-a="spMode" data-v="free" style="flex:1;min-height:44px">Ausschlafen</button></div>
       ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : cfg.mode === 'wake' && cfg.wake != null ? 'dein Rhythmus (' + (work ? 'Werktage' : 'Wochenende') + ')' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
       <div><div class="tiny muted">${mode === 'wake' ? 'Einschlaf-Fenster' : 'Ins Bett gegen'}</div><div class="bigval num" style="font-size:${main.length > 6 ? 34 : 44}px">${main}</div>${win ? `<div class="small" style="color:var(--accent);margin-top:2px">${esc(win)}</div>` : ''}</div>
