@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.5';
+  const VERSION = '2.3.6';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -541,7 +541,8 @@
   const bbOff = () => !!LS.get('bbOff', false);
   function checkCard(d) {
     const b = d.body || {};
-    const c = b.checkin && !b.checkin.partial ? b.checkin : null;   // nur Baseball angetippt = Check noch offen const ms = d.muscles || [];
+    const c = b.checkin && !b.checkin.partial ? b.checkin : null;   // nur Baseball angetippt = Check noch offen
+    const ms = d.muscles || [];
     const bb = b.baseball || { today: {}, yesterday: {} };
     // Schalter zeigen den wirksamen Stand: feste Zeit = automatisch an (abwählbar), Uhr-Aktivität = fest
     const bbLabel = (x, l) => l + (x.recorded ? ' (Uhr)' : x.auto === true ? ' · am Puls erkannt' : x.auto === false ? ' · nicht erkannt' : x.planned ? ' ' + x.from : '');
