@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.2';
+  const VERSION = '2.3.3';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -99,7 +99,7 @@
   const Tiles = (() => {
     const page = () => st.tab + (st.sub ? ':' + st.sub : '');
     const root = () => document.querySelector('#view > .stack') || document.querySelector('#view .stack');
-    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|ringcard|eyebrow|sethead|wnudge)(\s|$)/;
+    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|ringcard|eyebrow|sethead|wnudge|cktop)(\s|$)/;
     const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
     const keysOf = list => {
       const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
@@ -297,7 +297,7 @@
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
     const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
     // 2.3.1: Tagesabfrage ganz oben, solange sie heute noch offen ist (danach kompakte Zeile an alter Stelle)
-    const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC : '';
+    const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC.replace('<div class="card">', '<div class="card cktop">') : '';   // 2.3.3: offen = fest oben, eigene Kachel-Anordnung verschiebt sie nicht
     return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${eve ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
