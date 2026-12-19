@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.2.0';
+  const VERSION = '2.3.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -386,7 +386,7 @@
   function sleepView() {
     const d = st.data;
     if (!d) return header('Schlaf') + banners() + '<div class="card"><p class="ink2" style="margin:0">Noch keine Daten.</p></div>';
-    return header('Schlaf') + `<div class="stack">${banners()}${sleepHero(d)}${sleepPlan(d)}${rhythmCard()}${suppCard()}${sleepCard(d)}</div>`;
+    return header('Schlaf') + `<div class="stack">${banners()}${sleepHero(d)}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
   }
   // Schlafdetails wie Vorlage: Ring mit Mond, Gesamtschlaf, Schlafwert und Tiefschlaf, ruhige Rückmeldung
   function sleepHero(d) {
@@ -409,7 +409,9 @@
     const row = (k, l, def) => { const c = Object.assign({ mode: 'auto' }, C[k]); const w = c.wake != null ? c.wake : def; const hh = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
       return `<div class="stack" style="gap:8px"><div class="lblf">${l}</div><div class="ckpills">${[['auto', 'Auto'], ['wake', 'Wecker'], ['free', 'Ausschlafen']].map(([v, n]) => `<button class="ckpill ${c.mode === v ? 'on' : ''}" data-a="rhMode" data-t="${k}" data-v="${v}" style="flex:1;min-height:44px;font-size:13px;padding:0 6px">${n}</button>`).join('')}</div>
         ${c.mode === 'wake' ? `<div class="goalrow"><div><div style="font-weight:600">Aufstehen um</div></div><div class="stepper"><button data-a="rhWake" data-t="${k}" data-d="-15" aria-label="Früher">−</button><b class="num">${hh(w)}</b><button data-a="rhWake" data-t="${k}" data-d="15" aria-label="Später">+</button></div></div>` : `<div class="tiny muted">${c.mode === 'free' ? 'Ohne Wecker: Bettzeit wie sonst, Aufwachen von selbst.' : 'Aufstehzeit aus deinen letzten Nächten.'}</div>`}</div>`; };
-    return `<div class="card stack" id="sleepRhythm"><div class="ctitle"><h3>Mein Rhythmus</h3><span class="aside">gilt jede Woche</span></div>${row('work', 'Werktage (Mo–Fr)', 390)}${row('we', 'Wochenende (Sa–So)', 480)}<div class="tiny muted">Der Schlaf-Plan oben richtet sich nach dem nächsten Morgen. Dort kannst du einzelne Tage abweichend setzen.</div></div>`;
+    const body = `<div class="stack" style="gap:12px;padding-top:10px">${row('work', 'Werktage (Mo–Fr)', 390)}${row('we', 'Wochenende (Sa–So)', 480)}<div class="tiny muted">Der Schlaf-Plan darüber richtet sich nach dem nächsten Morgen. Dort kannst du einzelne Tage abweichend setzen.</div></div>`;
+    const open = !!(st.mo && st.mo.rh);
+    return `<div class="rhfold" id="sleepRhythm" style="margin-top:14px;border-top:1px solid var(--line);padding-top:4px"><button class="fhead" data-a="moFold" data-k="rh" aria-expanded="${open}"><b>Mein Rhythmus</b><span class="aside">gilt jede Woche</span><i class="fchev${open ? ' up' : ''}">${I.chev}</i></button>${open ? body : ''}</div>`;
   }
   function sleepPlan(d) {
     // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
@@ -447,7 +449,7 @@
       ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : cfg.mode === 'wake' && cfg.wake != null ? 'dein Rhythmus (' + (work ? 'Werktage' : 'Wochenende') + ')' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
       <div><div class="tiny muted">${mode === 'wake' ? 'Einschlaf-Fenster' : 'Ins Bett gegen'}</div><div class="bigval num" style="font-size:${main.length > 6 ? 34 : 44}px">${main}</div>${win ? `<div class="small" style="color:var(--accent);margin-top:2px">${esc(win)}</div>` : ''}</div>
       <p class="small ink2" style="margin:10px 0 0">${esc(sub)}</p>
-      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}</div>`;
+      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}${rhythmCard()}</div>`;
   }
   /* 1.20 (Nutzerwunsch 17.12.): Supplemente – eigene Liste, täglich abhaken, Einhaltung der letzten 7 Tage. Nur lokal (formwerk_supp), nie im Worker/Repo. */
   const SUPP_PRE = [['Kreatin', '5 g'], ['Vitamin D', ''], ['Omega-3', ''], ['Magnesium', ''], ['Eiweiß-Shake', '']];
@@ -747,22 +749,25 @@
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', light ? '#F2F4F8' : '#090B0F'));
   }
   try { applyTheme(); if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (themeOf() === 'auto') applyTheme(); }); } catch (e) { }
+  const fold = (k, title, sub, inner) => { const o = !!(st.mo && st.mo[k]); return `<div class="folder${o ? ' open' : ''}"><button class="fhead" data-a="moFold" data-k="${k}" aria-expanded="${o}"><b>${title}</b><span class="small muted ell">${sub}</span><i class="fchev${o ? ' up' : ''}">${I.chev}</i></button>${o ? `<div class="fbody stack">${inner}</div>` : ''}</div>`; };
   function moreView() {
     const d = st.data; const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, d && d.settings);
     const status = d && d.status;
     return header('Mehr') + `<div class="stack">
-      <div class="eyebrow sethead">Darstellung</div>
+      ${fold('dar', 'Anzeige', 'Design, Kacheln, Reiter', `
       <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1;min-height:44px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
       <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel lange gedrückt halten und verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
       <div class="card flat stack" style="gap:6px"><b>Reiter anordnen</b><div class="small muted">Reihenfolge der unteren Leiste. „Mehr“ bleibt rechts.</div>${tabOrder().map((k, i, a) => `<div class="goalrow"><b>${({ heute: 'Übersicht', verlauf: 'Analyse', schlaf: 'Schlaf' })[k]}</b><div class="stepper"><button data-a="tabMove" data-k="${k}" data-d="-1" aria-label="Nach links" ${i === 0 ? 'disabled' : ''}>←</button><b class="num">${i + 1}</b><button data-a="tabMove" data-k="${k}" data-d="1" aria-label="Nach rechts" ${i === a.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('')}</div>
-      <div class="eyebrow sethead">Meine Ziele</div>
+      `)}
+      ${fold('zie', 'Meine Ziele', 'Kraft, Rolle, Schritte', `
       <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
         <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
         <div class="goalrow"><div><div style="font-weight:600">Rolle pro Woche</div><div class="tiny muted">30–45 min locker, jeden zweiten Tag</div></div>
         <div class="stepper"><button data-a="rgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.rideGoal || 3}</b><button data-a="rgw" data-d="1" aria-label="Mehr">+</button></div></div>
         <div class="goalrow"><div><div style="font-weight:600">Schritte pro Tag</div><div class="tiny muted">Ziel für den Wochenschnitt</div></div>
         <div class="stepper"><button data-a="sgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${fmt(s.stepGoal || 7500)}</b><button data-a="sgw" data-d="1" aria-label="Mehr">+</button></div></div></div>
-      <div class="eyebrow sethead">Baseball</div>
+      `)}
+      ${fold('bas', 'Baseball', 'Tage und Zeiten', `
       <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Baseball-Tage aktiv</div><div class="tiny muted">${bbOff() ? 'Aus: Formwerk rechnet ohne Baseball. Tage und Zeiten bleiben gespeichert.' : 'Aus, wenn du gerade nicht hingehst.'}</div></div><button class="btn" data-a="bbSwitch" style="min-height:44px;min-width:76px;${bbOff() ? '' : 'background:var(--accent);color:#fff'}">${bbOff() ? 'Aus' : 'An'}</button></div></div>
       ${bbOff() ? '' : `<div class="card stack"><div><div class="lblf">Feste Baseball-Zeiten</div><div class="days7">${DAYS.map((l, i) => `<button data-a="sport" data-k="${i}" aria-pressed="${s.sportDays.includes(i)}">${l}</button>`).join('')}</div>
         ${s.sportDays.map(d => { const t = (s.sportTimes || {})[d] || { from: '18:00', dur: 120 }; const hrs = []; for (let h = 9; h <= 21; h++) for (const m of ['00', '30']) hrs.push(String(h).padStart(2, '0') + ':' + m);
@@ -770,9 +775,11 @@
             <select class="field" data-ch="sportTime" data-d="${d}" data-f="dur" aria-label="Dauer ${DAYS[d]}">${[60, 90, 120, 150, 180, 240].map(m => `<option value="${m}" ${m === t.dur ? 'selected' : ''}>${m % 60 ? Math.floor(m / 60) + ',5' : m / 60} h</option>`).join('')}</select></div>`; }).join('')}
         <div class="tiny muted" style="margin-top:6px">${s.sportDays.length ? 'Diese Zeiten zählen automatisch. Gehst du nicht hin: auf „Heute“ den Schalter „Heute Baseball“ abwählen (oder am Morgen danach „Gestern Baseball“).' : 'Keine festen Zeiten: Wenn du spielst, auf „Heute“ einfach „Heute Baseball“ oder „Gestern Baseball“ antippen.'}</div></div>
 `}</div>
-      <div class="eyebrow sethead">Verstehen</div>
+      `)}
+      ${fold('ver', 'So rechnet Formwerk', 'Erklärung', `
       <div class="list"><button class="li" data-a="explain"><div class="grow"><b>So rechnet Formwerk</b><div class="small muted">Erholung, Belastung, Muskeln, Empfehlung</div></div><span class="chev">${I.chev}</span></button></div>
-      <div class="eyebrow sethead">Verbindung</div>
+      `)}
+      ${fold('con', 'Verbindung & Daten', 'Worker, Garmin, Passwort', `
       <div class="list">
         <div class="li"><div class="grow"><b>Worker</b><div class="small muted ell">${esc(base().replace(/^https:\/\//, ''))}</div></div></div>
         <div class="li"><div class="grow"><b>Garmin</b><div class="small muted">${status ? (status.lastFetch ? 'Zuletzt abgerufen ' + ago(status.lastFetch) : 'Noch nie abgerufen') + (status.firstDate ? ' · Daten ab ' + dShort(status.firstDate) : '') : '–'}</div>${status && status.error ? `<div class="small c-red">${esc(status.error)}</div>` : ''}</div></div>
@@ -780,8 +787,10 @@
         <button class="li" data-a="openTest"><div class="grow"><b>Rohdaten-Testseite</b><div class="small muted">Zeigt, was Garmin wirklich liefert</div></div><span class="chev">${I.chev}</span></button>
         <button class="li" data-a="setupEdit"><div class="grow"><b>Adresse oder Passwort ändern</b></div><span class="chev">${I.chev}</span></button>
       </div>
-      <div class="eyebrow sethead">App</div>
+      `)}
+      ${fold('app', 'App', 'Fehlerprotokoll', `
       <div class="list"><button class="li" data-a="errCopy"><div class="grow"><b>Fehlerprotokoll</b><div class="small muted">${ErrLog.list().length ? ErrLog.list().length + ' Einträge – antippen zum Kopieren' : 'Keine Fehler protokolliert'}</div></div></button><button class="li" data-a="forget"><div class="grow"><b class="c-red">Auf diesem Gerät abmelden</b><div class="small muted">Löscht nur Formwerks Zugang und Zwischenspeicher hier</div></div></button></div>
+      `)}
       <p class="tiny muted" style="text-align:center;margin:8px 0 0">Formwerk ${VERSION} · Anzeige ${innerWidth}×${innerHeight}/${screen.height}${status ? ' · Worker ' + esc(status.worker || '') : ''}<br>Trainingshilfe – keine medizinischen Aussagen.</p></div>`;
   }
 
@@ -876,7 +885,7 @@
     closeSheet,
     insAll() { st.insAll = !st.insAll; render(); },
     spMode(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; S[m] = Object.assign({}, S[m], { mode: t.dataset.v }); for (const k of Object.keys(S)) if (k < dLocal(-7)) delete S[k]; LS.set('sleepset', S); render(); },
-    spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
+    spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
     suppEdit() { openSheet(suppSheet()); },
     suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
       const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); suppSync(); render(); },
@@ -894,6 +903,7 @@
     async rideOn() { await rideSet(true); },
     async rideOff() { await rideSet(false); },
     tileReset() { Tiles.reset(); },
+    moFold(t) { st.mo = st.mo || {}; st.mo[t.dataset.k] = !st.mo[t.dataset.k]; render(); },
     tabMove(t) { const o = tabOrder(); const i = o.indexOf(t.dataset.k), j = i + +t.dataset.d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; LS.set('taborder', o); render(); },
     async bbSwitch() {
       const s = Object.assign({ sportDays: [], sportTimes: {} }, st.data && st.data.settings);
