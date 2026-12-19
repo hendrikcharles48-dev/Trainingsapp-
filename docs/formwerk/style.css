@@ -484,3 +484,14 @@ html[data-theme="light"] #layer .sheet, html[data-theme="light"] #view.navtop, h
 .tdrag{position:relative;z-index:30;background:#101b36!important;box-shadow:0 18px 40px rgba(0,0,0,.6),0 0 0 1.5px rgba(47,123,255,.8)!important;transition:none!important}
 body.tiledrag{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}body.tiledrag #view{touch-action:none}
 #view .stack>*{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#view .stack input,#view .stack textarea{-webkit-user-select:text;user-select:text}
+
+/* 2.3: Ordner in Mehr und aufklappbarer Rhythmus */
+.folder { background: var(--cardbg, var(--card)); border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+.fhead { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 0 16px; background: none; border: 0; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.fhead b { flex: 0 0 auto; font-weight: 700; }
+.fhead .ell, .fhead .aside { flex: 1; min-width: 0; text-align: right; }
+.fchev { flex: 0 0 auto; display: inline-flex; width: 18px; color: var(--muted); transition: transform .2s ease; transform: rotate(90deg); }
+.fchev.up { transform: rotate(-90deg); }
+.fbody { padding: 0 12px 14px; gap: 12px; }
+.rhfold .fhead { padding: 0; }
+@media (prefers-reduced-motion: reduce) { .fchev { transition: none; } }
