@@ -10,6 +10,7 @@ args = [a for a in sys.argv[sys.argv.index('--') + 1:]] if '--' in sys.argv else
 flags = {a for a in args if a.startswith('--') and '=' not in a}; kv = dict(a[2:].split('=') for a in args if a.startswith('--') and '=' in a)
 pos = [a for a in args if not a.startswith('--')]
 BLEND, OUT = pos[0], pos[1]; IDS = pos[2:] or list(PT.PAT)
+FLIP = 'noflip' not in flags
 N = int(kv.get('n', 11)); RES = int(kv.get('res', 360)); SAMPLES = int(kv.get('samples', 16)); ONLY = [int(v) for v in kv.get('only', '').split(',') if v]
 WS = os.environ.get('FIGWS', os.getcwd()); os.makedirs(OUT + '/png', exist_ok=True)
 cfg = json.load(open(os.path.join(HERE, 'legacy/rp.json')))
@@ -86,7 +87,7 @@ def aim(view, lo, hi, azd=38):
     ctr = (lo + hi) / 2; az = math.radians(azd)
     if view == 'front': look = np.array([0.0, 1.0, 0.0])
     elif view == 'back': look = np.array([0.0, -1.0, 0.0])
-    else: look = np.array([-math.cos(az), math.sin(az), 0.0])           # von +X seitlich-vorn (Person schaut nach −Y, also nach links im Bild)
+    else: look = np.array([math.cos(az) if FLIP else -math.cos(az), math.sin(az), 0.0])   # FLIP (Standard, wie v4 `sx > 0`): Kamera bei −X/−Y, Person schaut im Bild nach rechts; --noflip: von +X, schaut nach links
     right = nrm(np.cross(look, [0, 0, 1])); up = np.cross(right, look)
     corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) - ctr
     ext = max(np.abs(corners @ right).max() * 2, np.abs(corners @ up).max() * 2) * 1.04
@@ -99,7 +100,7 @@ for eid in IDS:
     view = kv.get('view') or frs[0].get('view', 'side')
     if 'alt' in flags: view = 'side' if frs[0].get('view') == 'front' else 'front'
     set_on(frs[0].get('on', []))
-    lo, hi = frame_bounds(frs); aim(view, lo, hi, frs[0].get('az', 38))
+    lo, hi = frame_bounds(frs); aim(view, lo, hi, float(kv['az']) if 'az' in kv else frs[0].get('az', 38))
     ref = None; errs = {}
     for k, fr in enumerate(frs):
         if ONLY and k not in ONLY: continue
@@ -112,7 +113,7 @@ for eid in IDS:
         e, info = CK.check_frame(K, body, M, Pt, G, fr, ref)
         if e: errs[k] = e
         if 'check-only' not in flags:
-            tag = '_alt' if 'alt' in flags else ''
+            tag = '_alt' if 'alt' in flags else ''; tag += kv.get('tag', '')
             sc.render.filepath = f'{OUT}/png/{eid}{tag}_{k}.png'; bpy.ops.render.render(write_still=True)
     G.clear()
     report[eid] = {'view': view, 'cal': {'d': cal['d'].round(4).tolist(), 'm': cal['m']}, 'errors': {str(k): v for k, v in errs.items()}}

@@ -187,21 +187,36 @@ class Gear:
         s.box(((x0 + x1) / 2, y, z + 0.05), (x1 - x0, 0.12, 0.10), None, 'frame', 'none', 0.01, rec=False)
     def cable(s, a, b):
         s.cyl(a, b, CABLE_R, 'cable', 'none', 6, rec=False)
-    def tower(s, y, x=0.0, h=2.2, face=-1, tag='tower', stack_side=+1):
+    def tower(s, y, x=0.0, h=2.2, face=-1, tag='tower', stack_side=+1, lift=None, up=6, n=15):
         """Kabelturm: zwei Säulen, Gewichtsblock dahinter (stack_side: +1 = hinten, +Y), Umlenkrollen oben/unten.
-        face: −1 = Turm steht vor der Person (−Y) und ist ihr zugewandt."""
+        face: −1 = Turm steht vor der Person (−Y) und ist ihr zugewandt.
+        lift (m) != None: Block mit n Platten (Teilung 0,085 m); die obersten `up` Platten sind gesteckt (Stift sichtbar) und heben sich um `lift`
+        (= Weg des Griffs entlang des Seils, 1:1), die unteren bleiben liegen. Rückgabe: (y des Blocks, Oberkante der obersten Platte)."""
         for sd in (-1, 1):
             s.box((x + sd * 0.15, y, h / 2), (0.07, 0.09, h), None, 'frame', tag)
         s.box((x, y, h - 0.03), (0.37, 0.10, 0.06), None, 'frame', tag)
         s.box((x, y, 0.03), (0.50, 0.55, 0.06), None, 'frame', tag)
         for sd in (-1, 1): s.box((x + sd * 0.2, y + stack_side * 0.25, 0.013), (0.06, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False)
-        ys = y + stack_side * (0.065 + STACK_D / 2)
-        for k in range(int((STACK_H - 0.1) / 0.052)):
-            z = 0.2 + k * 0.052
-            s.box((x, ys, z), (STACK_W, STACK_D, 0.046), None, 'steel' if k % 5 else 'frame', tag, 0.003)
-        s.cyl((x - 0.03, ys, 0.2), (x - 0.03, ys, STACK_H + 0.1), 0.007, 'chrome', 'none', 8, rec=False)   # Führungsstange
-        s.cyl((x + 0.03, ys, 0.2), (x + 0.03, ys, STACK_H + 0.1), 0.007, 'chrome', 'none', 8, rec=False)
-        s.box((x, ys, STACK_H + 0.14), (STACK_W + 0.04, STACK_D + 0.02, 0.05), None, 'frame', 'none', 0.003, rec=False)
+        ys = y + stack_side * (0.065 + STACK_D / 2); top_z = STACK_H
+        if lift is None:
+            for k in range(int((STACK_H - 0.1) / 0.052)):
+                z = 0.2 + k * 0.052
+                s.box((x, ys, z), (STACK_W, STACK_D, 0.046), None, 'steel' if k % 5 else 'frame', tag, 0.003)
+            zr = STACK_H + 0.1
+        else:
+            P_ = 0.085
+            for k in range(n):
+                dz = lift if k >= n - up else 0.0; z = 0.17 + k * P_ + dz
+                s.box((x, ys, z), (STACK_W - 0.04, STACK_D - 0.03, 0.07), None, 'steel' if k % 5 else 'frame', tag, 0.004)
+                if k == n - up:                                     # Wahlstift steckt in der ersten gehobenen Platte, ragt zum Betrachter (+X)
+                    s.cyl((x - 0.05, ys, z), (x + STACK_W / 2 + 0.09, ys, z), 0.011, 'acc', 'none', 12, rec=False)
+                    s.cyl((x + STACK_W / 2 + 0.09, ys, z), (x + STACK_W / 2 + 0.09, ys, z - 0.025), 0.013, 'acc', 'none', 12, rec=False)
+            top_z = 0.17 + (n - 1) * P_ + lift + 0.035; zr = 0.17 + (n - 1) * P_ + 0.40 + 0.2
+            s.cyl((x, ys, top_z), (x, ys, top_z + 0.03), 0.02, 'steel', 'none', 12, rec=False)           # Seilaufnahme auf der obersten Platte
+        s.cyl((x - 0.03, ys, 0.2), (x - 0.03, ys, zr), 0.007, 'chrome', 'none', 8, rec=False)   # Führungsstange
+        s.cyl((x + 0.03, ys, 0.2), (x + 0.03, ys, zr), 0.007, 'chrome', 'none', 8, rec=False)
+        s.box((x, ys, zr + 0.04), (STACK_W + 0.04, STACK_D + 0.02, 0.05), None, 'frame', 'none', 0.003, rec=False)
+        return ys, top_z
     def pulley(s, c, face_y, r=0.05, axis=(1, 0, 0)):
         c = np.asarray(c, float); u = nrm(axis)
         s.cyl(c - u * 0.025, c + u * 0.025, r, 'steel', 'pulley', 24); s.cyl(c - u * 0.032, c + u * 0.032, 0.012, 'acc', 'none', 10, rec=False)
@@ -295,9 +310,20 @@ class Gear:
             h = hands[0] if sd > 0 else hands[1]; top = piv + d * HR_R + X * sd * HR_GRIPX
             s.cyl(top, h - nd * 0.0 + nd * 0.0, 0.011, 'chrome', 'beam', 10)                    # Haken unter dem Balken
             s.grip_handle(h, d, 0.12, 0.018)
-        # Gurt (dehnt sich) vom hinteren Balkenende zum festen Hebel mit einer Scheibe; Hebel dreht nie (feste Maße im Bild)
-        rear = piv - d * HR_L0; q = HR_LP + (HR_LE - HR_LP) * 0.62
+        # Gurt gespannt vom hinteren Balkenende zum Hebel: der Hebel dreht um seinen Drehpunkt HR_LP, bis der Gurt wieder seine Ruhelänge hat
+        # (Länge bleibt gleich), Scheibe + Gegengewicht bewegen sich mit.
+        rear = piv - d * HR_L0
+        def lever(phi):
+            c, sn = math.cos(phi), math.sin(phi); v = HR_LE - HR_LP; return HR_LP + np.array([0, v[1] * c - v[2] * sn, v[1] * sn + v[2] * c])
+        L0 = np.linalg.norm((piv + np.array([0, HR_L0, 0])) - (HR_LP + (HR_LE - HR_LP) * 0.62))      # Ruhelänge des Gurts (Balken waagerecht)
+        def gap(phi): le = lever(phi); return np.linalg.norm(rear - (HR_LP + (le - HR_LP) * 0.62)) - L0
+        cand = []
+        for k in range(-180, 181):                                 # Nullstelle mit kleinstem |φ| (stetig ab φ = 0)
+            a, b = k * 0.005, (k + 1) * 0.005; ga, gb = gap(a), gap(b)
+            if ga == 0 or ga * gb < 0: cand.append(a - ga * (b - a) / (gb - ga) if gb != ga else a)
+        phi = min(cand, key=abs) if cand else min((k * 0.005 for k in range(-180, 181)), key=lambda p: abs(gap(p)))   # kein Treffer: Gurt darf sich ein paar cm dehnen
+        LE = lever(phi); q = HR_LP + (LE - HR_LP) * 0.62
         s.cyl(rear, q, 0.016, 'rubber', 'none', 8, rec=False)
-        s.cyl(HR_LP, HR_LE + (HR_LE - HR_LP) * 0.18, 0.035, 'frame', 'lever', 16)
-        s.cyl(HR_LE - X * 0.03, HR_LE + X * 0.16, 0.016, 'chrome', 'lever', 12)
-        s.cyl(HR_LE + X * 0.07, HR_LE + X * 0.11, 0.225, 'plate', 'lever', 40); s.cyl(HR_LE + X * 0.11, HR_LE + X * 0.114, 0.07, 'acc', 'none', 24, rec=False)
+        s.cyl(HR_LP, LE + (LE - HR_LP) * 0.18, 0.035, 'frame', 'lever', 16)
+        s.cyl(LE - X * 0.03, LE + X * 0.16, 0.016, 'chrome', 'lever', 12)
+        s.cyl(LE + X * 0.07, LE + X * 0.11, 0.225, 'plate', 'lever', 40); s.cyl(LE + X * 0.11, LE + X * 0.114, 0.07, 'acc', 'none', 24, rec=False)
