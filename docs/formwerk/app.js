@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.0';
+  const VERSION = '2.3.1';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -296,7 +296,9 @@
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
     const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
-    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${eve ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
+    // 2.3.1: Tagesabfrage ganz oben, solange sie heute noch offen ist (danach kompakte Zeile an alter Stelle)
+    const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC : '';
+    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${eve ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -538,7 +540,7 @@
   const PAIN5 = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
   const bbOff = () => !!LS.get('bbOff', false);
   function checkCard(d) {
-    const b = d.body; if (!b) return '';
+    const b = d.body || {};
     const c = b.checkin; const ms = d.muscles || [];
     const bb = b.baseball || { today: {}, yesterday: {} };
     // Schalter zeigen den wirksamen Stand: feste Zeit = automatisch an (abwählbar), Uhr-Aktivität = fest
