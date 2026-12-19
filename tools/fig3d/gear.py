@@ -335,11 +335,11 @@ class Gear:
             s.cyl(hc + X * sd * 0.62, hc + X * sd * 0.645, 0.032, 'chrome', 'none', 16, rec=False)
         # ---- fest: Schienen, Streben, Boden
         for sd in (-1, 1):
-            x = sd * HK_RAILX; R0 = L0 - BL * 0.28; a = R0 + D * -0.38; b = R0 + D * 1.30
-            s.box((a + b) / 2 + X * x, (0.045, 1.68, 0.045), Rm, 'steel', 'rail', 0.004)
-            top = R0 + D * 1.15; foot = np.array([0, top[1] + 0.55, 0.03]); dv = foot - top; ln = np.linalg.norm(dv)
+            x = sd * HK_RAILX; R0 = L0 - BL * 0.28; a = R0 + D * -0.38; b = R0 + D * 1.24
+            s.box((a + b) / 2 + X * x, (0.045, 1.62, 0.045), Rm, 'steel', 'rail', 0.004)
+            top = R0 + D * 1.05; foot = np.array([0, top[1] + 0.38, 0.03]); dv = foot - top; ln = np.linalg.norm(dv)
             s.box(top + dv / 2 + X * x, (0.05, ln, 0.05), basis(dv, (1, 0, 0)), 'frame', 'rail', 0.004)
-            fr_y = HK_ANK[1] - 0.45; bk_y = foot[1] + 0.08
+            fr_y = HK_ANK[1] - 0.40; bk_y = foot[1] + 0.08
             s.box(np.array([x, (fr_y + bk_y) / 2, 0.03]), (0.06, bk_y - fr_y, 0.05), None, 'frame', 'base', 0.006)
             s.box(a + X * x - np.array([0, 0, 0.02]), (0.05, 0.05, 0.10), None, 'frame', 'rail', 0.004)
         s.box(np.array([0, fr_y, 0.03]), (2 * HK_RAILX + 0.12, 0.07, 0.05), None, 'frame', 'base', 0.006)
@@ -348,10 +348,10 @@ class Gear:
             s.box(np.array([sd * (HK_RAILX + 0.04), fr_y, 0.015]), (0.06, 0.09, 0.012), None, 'acc', 'none', 0.0, rec=False)
             s.box(np.array([sd * (HK_RAILX + 0.04), bk_y, 0.015]), (0.06, 0.09, 0.012), None, 'acc', 'none', 0.0, rec=False)
         # Fußplatte (fest) mit Stützen
-        c = HK_ANK + T * 0.12 - N * (0.069 + 0.025)
-        s.box(c, (0.66, 0.70, 0.05), Rp, 'steel', 'footrest', 0.006)
+        c = HK_ANK + T * 0.10 - N * (0.069 + 0.025)
+        s.box(c, (0.62, 0.62, 0.05), Rp, 'steel', 'footrest', 0.006)
         for sd in (-1, 1):
-            for k in (-0.16, 0.38):
+            for k in (-0.14, 0.32):
                 q = HK_ANK + T * k - N * (0.069 + 0.04); zu = float(q[2]); s.box(np.array([sd * 0.27, q[1], (zu + 0.03) / 2]), (0.06, 0.06, zu - 0.03), None, 'frame', 'base', 0.004)
         
     # ---------------------------------------------------------------- Hohes Rudern
