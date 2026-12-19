@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.4';
+  const VERSION = '2.3.5';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -123,8 +123,8 @@
       let el = e.target; while (el && el.parentNode !== r) el = el.parentNode; if (!el || el.nodeType !== 1 || !movable(r).includes(el)) return;
       if (e.target.closest('input,textarea,select')) return;
       const x0 = e.clientX, y0 = e.clientY; clear();
-      timer = setTimeout(() => { timer = 0; start(el, r, x0, y0, e.pointerId); }, 450);
-      const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 9 && !drag) { clear(); off(); } }; const off = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); };
+      timer = setTimeout(() => { timer = 0; start(el, r, x0, y0, e.pointerId); }, 2000);
+      const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 12 && !drag) { clear(); off(); } }; const off = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); };
       addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true);
     }
     function start(el, r, x0, y0, pid) {
@@ -758,7 +758,7 @@
     return header('Mehr') + `<div class="stack">
       ${fold('dar', 'Anzeige', 'Design, Kacheln, Reiter', `
       <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1;min-height:44px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
-      <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel lange gedrückt halten und verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
+      <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel 2 Sekunden gedrückt halten, dann verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
       <div class="card flat stack" style="gap:6px"><b>Reiter anordnen</b><div class="small muted">Reihenfolge der unteren Leiste. „Mehr“ bleibt rechts.</div>${tabOrder().map((k, i, a) => `<div class="goalrow"><b>${({ heute: 'Übersicht', verlauf: 'Analyse', schlaf: 'Schlaf' })[k]}</b><div class="stepper"><button data-a="tabMove" data-k="${k}" data-d="-1" aria-label="Nach links" ${i === 0 ? 'disabled' : ''}>←</button><b class="num">${i + 1}</b><button data-a="tabMove" data-k="${k}" data-d="1" aria-label="Nach rechts" ${i === a.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('')}</div>
       `)}
       ${fold('zie', 'Meine Ziele', 'Kraft, Rolle, Schritte', `
