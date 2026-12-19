@@ -91,7 +91,7 @@ def p_legpress(t, C, cal):
                 measure=[], on=['quads', 'glutes'], view='side', plant=[('legR', ank, 0.04)])
 
 # ======================================================================================================== Trizepsdrücken am Kabel
-def p_pushdown(t, C, cal):
+def p_pushdown(t, C, cal, _z0=None):
     s = ease(t)
     P = C.torso(C.PEL0 + np.array([0, -0.01, 0]), 0.06, 0.1, 0.12, 0.08)
     C.legs_flat(P, pole={S: FW for S in 'LR'})
@@ -105,13 +105,18 @@ def p_pushdown(t, C, cal):
     gl = C.grip_of(sh['L'] + P['armL']['uarm'] * C.LU + P['armL']['farm'] * C.LF, P['armL']['hdir']); gr = C.grip_of(sh['R'] + P['armR']['uarm'] * C.LU + P['armR']['farm'] * C.LF, P['armR']['hdir'])
     ctr = (gl + gr) / 2; bar_c = ctr + np.array([0, 0, 0.0])
     TY = -0.62; pul = np.array([0, TY + 0.30 * 0 - 0.0, 2.12])
+    if _z0 is None: _z0 = p_pushdown(0.0, C, cal, _z0=0.0)['bar_z']
+    lift = max(0.0, _z0 - float(bar_c[2]))            # Hub des Gewichtsblocks = Weg der Stange nach unten (Seil läuft über feste Rollen, Länge bleibt gleich)
     def gear(G):
-        G.tower(TY, 0.0, 2.2, stack_side=-1)
-        G.box((0, (TY + pul[1]) / 2 + 0.0, 2.12), (0.12, abs(pul[1] - TY) + 0.12, 0.10), None, 'frame', 'tower')
+        ys, top_z = G.tower(TY, 0.0, 2.2, stack_side=-1, lift=lift, up=6)
+        G.box((0, (TY + ys) / 2, 2.12), (0.12, abs(ys - TY) + 0.18, 0.10), None, 'frame', 'tower')
         G.pulley(pul - np.array([0, 0, 0.07]), 0)
+        p2 = np.array([0, ys + 0.05, 2.05]); G.pulley(p2, 0)                       # zweite Rolle über dem Block; Seil läuft an ihrer Außenkante nach unten
         G.straight_bar(bar_c, X, 0.50)
-        G.cable(pul - np.array([0, 0, 0.12]), bar_c + np.array([0, 0, 0.05]))
-    return dict(P=P, gear=gear, grips=[('L', gl, X, 0.0145), ('R', gr, X, 0.0145)], contacts=[], measure=[], on=['triceps'], view='side', fixed_uarm=True)
+        G.cable(pul - np.array([0, 0, 0.12]), bar_c + np.array([0, 0, 0.05]))     # Stange → erste Rolle
+        G.cable(np.array([0, TY, 2.10]), np.array([0, ys + 0.05, 2.10]))            # über die Rollen oben entlang
+        G.cable(np.array([0, ys, 2.10]), np.array([0, ys, top_z + 0.03]))          # zur obersten Platte
+    return dict(P=P, gear=gear, grips=[('L', gl, X, 0.0145), ('R', gr, X, 0.0145)], contacts=[], measure=[], on=['triceps'], view='side', fixed_uarm=True, bar_z=float(bar_c[2]))
 
 # ======================================================================================================== Curls
 def _curl(t, C, cal, neutral, name):

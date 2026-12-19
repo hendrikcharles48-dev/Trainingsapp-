@@ -13,24 +13,24 @@ mkdir -p $WS/r3d $WS/r3dw && cp tools/fig3d/legacy/groups.json $WS/r3dw/
 ```
 `base.blend` entsteht beim ersten Lauf von selbst (Import der FBX-Dateien).
 
-## Version 5 (im Aufbau, Stand 19.12.): echtes Skelett + Geräte + Muster + 3D-Prüfung
-Ablauf (im Werkstatt-Ordner `FIGWS`, dort `za/`, `r3d/`, `r3dw/groups.json`; einmal `rig.py`, dann beliebig oft rendern):
+## Version 5 (Stand 19.12.): echtes Skelett + Geräte + Muster + 3D-Prüfung, Optik = v4
+Ziel: nur die BEWEGUNG ist neu (Faust am Griff, Ellbogen fest, Maschinen nach Fotos), das Bild sieht aus wie die v4-Bilder (Farben, Licht, Kamera, Zuschnitt, Bildzahl, Alpha).
+Ablauf (Werkstatt-Ordner `FIGWS` mit `za/`, `r3d/base.blend`, `r3dw/groups.json`; einmal `rig.py`, dann beliebig oft rendern):
 ```bash
 export FIGWS=$WS; cd $WS; cp tools/fig3d/legacy/rp.json cfg.json
-python3 tools/fig3d/rig.py cfg.json $WS/rigged.blend        # ≈ 8 min; beim allerersten Lauf entsteht base.blend, dann rig.py ein zweites Mal starten
-python3 tools/fig3d/render5.py rigged.blend out5 <ids…> --n=11 --samples=20 --res=420   # PNG + 3D-Prüfung (check.json); --check-only prüft nur
-python3 tools/fig3d/post5.py out5/png out5 <ids…>           # → out5/<id>.webp (300 px, hin+zurück, Halt 700 ms, 85 ms) + <id>-s.webp (176 px)
-python3 tools/fig3d/compare.py out5/png vergleich.png <repo> <ids…>   # Zeile je Übung: alt | neu Anfang/Mitte/Ende
+python3 tools/fig3d/rig.py cfg.json $WS/rigged.blend                      # ≈ 8 min (erst base.blend, dann ein zweiter Lauf)
+python3 tools/fig3d/render5.py rigged.blend out7 <ids…> --n=12 --samples=16 --res=360   # PNG + 3D-Prüfung; Blick wie v4 (Person schaut nach rechts, Kamera 38°; --noflip = andere Seite, --az=… Winkel)
+python3 tools/fig3d/post_v4.py out7/png out7/web --n=12 <ids…>             # v4-Farbgrading (lut_v4.json), Zuschnitt, 22 Bilder (12 hin + zurück), 85 ms, Endpunkte 700 ms, -s.webp 176 px, Alpha bleibt
+python3 tools/fig3d/stylecheck.py <altes.webp> out7/web/<id>.webp          # Prüftor a (siehe unten)
 ```
+- **Farben (`lut_v4.json`, `fit_lut.py`, `post_v4.py`)**: Die Nachbearbeitung der v4-Bilder (`legacy/post.py`) brauchte `lutm.json` + `post2.py`, beide nur im alten Scratchpad. Neu zurückgerechnet: `legacy/pose5.py` rendert die v4-Übung ROH (`node legacy/export2.js 11 ex11.json`, cfg = `legacy/rp.json` mit `exjson/ids_list/outdir`, `FIGWS` gesetzt → 23 Bilder), `fit_lut.py lut_v4.json <roh> <ex/bench.webp aus 00b3f73> bench <roh> <db-lateral.webp> db-lateral` passt je Kanal eine monotone Kurve an (`b` für blaue Muskeln wb≈1, `g` für Graphit wb≈0; gleiche Mischformel wie `grade()`). Prüfung an der zweiten Übung (nur mit bench angepasst): mittlere Abweichung Figur-Pixel 3,7/255 (Rest = WebP-Rauschen); mit beiden angepasst bench 4,0 / db-lateral 3,7.
+- **Kamera/Licht/Material**: `render5.py` nutzt dieselben Werte wie `legacy/pose5.py` (Licht aus `rp.json`, Welt, Ortho-Kamera, Material `off`/`on`). Blickrichtung nur über die Kamera (`FLIP`), nie durch Spiegeln des Bildes. Alpha immer RGBA (kein Kasten).
+- **Prüftore vor dem Ausliefern**: (a) `stylecheck.py` (Bildzahl+Zeiten, Seitenverhältnis ±10 %, Alpha-Anteil ±10 %, Mittel/Streuung je Kanal ±8, Figurhöhe ±5 %); (b) `render5.py` ohne `FEHLER` (3D-Prüfung); (c) App-Ansicht: `docs/` kopieren, nur die neuen `ex/*.webp` (+ alte v4 als Gegenstück) hineinlegen, `FIGWS`-unabhängig mit Playwright (390 px, 3×, `reducedMotion: 'reduce'`, `serviceWorkers: 'block'`, Beispieldaten aus `tools/make-fixture.js` als `satzwerk.*`-Schlüssel) Übungsliste (Suche `#libq`) und Info-Fenster (`.exrow` antippen) je alt/neu fotografieren und ansehen.
+- **Gewichtsblock bewegt sich (Kabelübungen)**: `gear.tower(…, lift=Hub, up=6, n=15)` – 15 Platten, die oberen 6 sind gesteckt (Wahlstift sichtbar) und heben sich um den Weg des Griffs (1:1, `p_pushdown`: Hub = Stangenweg nach unten), die unteren bleiben; Seil läuft über zwei feste Rollen (Länge bleibt gleich). Gleiches für andere Kabelübungen: `tower(lift=…)` mit dem Weg des Griffs aufrufen. High Row: Der Hebel mit Scheibe dreht um seinen Drehpunkt mit (`gear.highrow`, Gurt bleibt gespannt; wo die Geometrie es nicht erlaubt, dehnt er sich um wenige cm).
 - `rig.py` – Skelett (Becken, Wirbelsäule 2-teilig, Hals, Kopf, Schlüsselbeine, Arme, Hände, Beine, Füße), Gewichte über Voxel-Hülle + automatische Gewichte.
-- `posekit.py` – Haltung über Ziele/Richtungen (Zwei-Knochen-IK, Knochenlängen fest). `solve` rechnet ohne Blender, `apply` setzt die Pose. `grip`+`hdir` = Handgelenk-Ziel aus Griffpunkt; `fist` verkleinert die offene Hand.
-- `gear.py` – Geräte mit festen Maßen (Konstanten oben): Langhantel, Kurzhantel, Bank, Rack, Ringe, Kabelturm (Stange/Griff), Beinpresse einbeinig (Schiene, Plattform, Sitz, Rückenlehne, feste Raste), High-Row-Maschine (Mittelsäule, Drehpunkt, starre Bügel, Gurt zum Hebel mit Scheibe, Brustpolster), `fist()` = Faust (Finger-Hülse + Knöchel + Daumen um den Griff). Jedes Teil merkt sich eine Hüllform für die Prüfung.
-- `patterns.py` – Bewegungsmuster `f(t, C, cal)`: Hände greifen am Griffpunkt, Füße am Boden/der Platte, Ellbogen/Knie nur anatomisch, Curl/Pushdown mit festem Oberarm. `cal` = Kalibrierung des Körpers an Polster/Sitz (Beckenverschiebung, aus dem Netz gemessen).
-- `check3d.py` – je Bild: Gelenkgrenzen, Knochenlängen, Boden, Eindringen des Körpernetzes in Geräte (> 2,5 cm = Fehler), Hand am Griff (≤ 1,2 cm), Auflagen, Oberarm-Drift (≤ 22°). Bild mit Fehler nicht ausliefern, Muster ändern.
-- Stand 19.12. abends: `machine-high-row` nach Fotos der gym80 4340 neu gebaut (Mittelsäule hinter dem Rücken, ein Rundbalken um den Drehpunkt, Griffe hängen darunter, Gurt zum Hebel mit einer Scheibe, senkrechtes Brustpolster; 3D-Prüfung ohne Fehler). `leg-press-single`: v4 bleibt; der v5-Entwurf (`gear.legpress`, `p_legpress`) ist nur eine generische Beinpresse für später. `hammer-curl`, `gym-pushdown` vom Nutzer als kleines Upgrade akzeptiert, unverändert.
-- Früherer Stand: fertig und geprüft: `machine-high-row`, `leg-press-single`, `gym-pushdown`, `hammer-curl` (db-curl ebenso im Code). Vorhanden, aber nicht freigegeben/nicht verwendet: `bench`, `cable-lateral`, `db-lateral` (Nutzer: v4 bleibt).
-- Offen: Ringübungen (ring-pistol, ring-tri-ext, ring-pullup, ring-dip, ring-row, ring-pushup) – Ringe/Gurte fehlen noch in `gear.py` (`ring`, `ceiling_beam` sind vorbereitet), Muster mit Körper-Pivot am Fuß (Winkel-Suche über Armabstand) noch nicht geschrieben.
-- Bekannt: Farbtabelle `lutm.json` der alten Bilder (Nachbearbeitung) liegt nicht im Repo → Helligkeit stimmt ohne sie ungefähr überein (Mittelwerte alt/neu ähnlich). Faust = Näherung (Hülle um den Griff, keine einzelnen Fingerknochen). Zusammenbau läuft nur bei `ex/` nach Abnahme.
+- `posekit.py` – Haltung über Ziele/Richtungen (Zwei-Knochen-IK). `gear.py` – Geräte mit festen Maßen. `patterns.py` – Bewegungsmuster `f(t, C, cal)`. `check3d.py` – 3D-Prüfung (Gelenke, Knochenlängen, Boden, Eindringen in Geräte, Hand am Griff ≤ 1,2 cm, Oberarm-Drift ≤ 22°).
+- Offen: Ringübungen (ring-*), `leg-press-single` bleibt v4. Seitenverhältnis/Alpha-Anteil weichen bei Hammer-Curl und Hohem Rudern ab, weil sich Pose bzw. Maschine bewusst ändern (siehe Bericht); `bench`, `db-lateral` u. a. bleiben v4. Faust = Näherung.
+- Alte Bilder aus Git: `git show 00b3f73:ex/<id>.webp` (Stand vor v5).
 
 ## Version 4 (`legacy/`, aktuell in der App)
 - `legacy/export2.js` → Posen aus `figures.js` als JSON, `legacy/pose5.py <cfg>` rendert (eigene Verformung ohne Skelett),

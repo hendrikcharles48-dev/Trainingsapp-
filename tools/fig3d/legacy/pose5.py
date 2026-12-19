@@ -1,17 +1,17 @@
 # Aufruf: python3 render.py <cfg.json>
 import bpy, sys, json, math, mathutils, os, re
 cfg = json.load(open(sys.argv[1]))
-Z = '/tmp/claude-0/s/195161051944/scratchpad/za/Resources/Models/FBX/'
-if not os.path.exists('/tmp/claude-0/s/195161051944/scratchpad/r3d/base.blend'):
+WSD = os.environ.get('FIGWS', os.getcwd()); Z = WSD + '/za/Resources/Models/FBX/'
+if not os.path.exists(WSD + '/r3d/base.blend'):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=Z + 'MuscularSystem100.fbx')
     for o in bpy.data.objects: o['src'] = 'mus'
     before = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=Z + 'Regions of human body100.fbx')
     for o in set(bpy.data.objects) - before: o['src'] = 'reg'
-    bpy.ops.wm.save_as_mainfile(filepath='/tmp/claude-0/s/195161051944/scratchpad/r3d/base.blend')
+    bpy.ops.wm.save_as_mainfile(filepath=WSD + '/r3d/base.blend')
 else:
-    bpy.ops.wm.open_mainfile(filepath='/tmp/claude-0/s/195161051944/scratchpad/r3d/base.blend')
+    bpy.ops.wm.open_mainfile(filepath=WSD + '/r3d/base.blend')
 sc = bpy.context.scene
 HIDE = re.compile(cfg.get('hide', r'fascia|bursa|septum|sheath|retinacul|Cross Section|tendinous|aponeuros'), re.I)
 REG = re.compile(cfg.get('reg', r'^$'), re.I)
@@ -132,7 +132,7 @@ if D:
 # ================= Pose + Geräte =================
 import numpy as np, math, time
 EX = json.load(open(cfg['exjson'])); IDS_ = cfg['ids_list']; OUT = cfg['outdir']; os.makedirs(OUT, exist_ok=True)
-GR = json.load(open('r3dw/groups.json')); GRX = {k: re.compile(v, re.I) for k, v in GR.items()}
+GR = json.load(open(WSD + '/r3dw/groups.json')); GRX = {k: re.compile(v, re.I) for k, v in GR.items()}
 objs = [o for o in bpy.data.objects if o.type == 'MESH' and not o.hide_render]
 cnt = [len(o.data.vertices) for o in objs]; off = np.cumsum([0] + cnt)
 W0 = np.zeros((off[-1], 3)); MI = []
