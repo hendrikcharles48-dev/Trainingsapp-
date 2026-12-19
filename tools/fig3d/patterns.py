@@ -201,4 +201,55 @@ def p_cablelat(t, C, cal):
         G.prims.append(('cyl', PUL, g, 0.012, 'cable'))
     return dict(P=P, gear=gear, grips=[('L', g)], contacts=[], measure=[], on=['sdelt'], view='front')
 
-PAT = {'bench': p_bench, 'leg-press-single': p_legpress, 'gym-pushdown': p_pushdown, 'db-curl': p_dbcurl, 'hammer-curl': p_hammer, 'db-lateral': p_dblat, 'machine-high-row': p_highrow, 'cable-lateral': p_cablelat}
+# ======================================================================================================== Hackenschmidt-Kniebeuge
+HK_LEAN = -HK_A      # Lean-Winkel: nach hinten
+_HK = {}
+def _hk_solve(C, d):
+    """Schlittenweg u für oben (Knie 12° gebeugt) und unten (Knie 110°); Beinlängen fest, Füße fest."""
+    key = tuple(np.round(d, 5))
+    if key in _HK: return _HK[key]
+    a = HK_LEAN; P0 = C.torso(HK_L0, a, a, a + 0.03, a + math.radians(14)); M0 = C.K.solve(P0)
+    off = {S: M0['thigh' + S][:3, 3] - HK_L0 for S in 'LR'}
+    l1, l2 = C.L['thighL'], C.L['shinL']; A = HK_ANK + np.array([HK_ANKX, 0, 0])
+    hip = lambda u: HK_L0 + HK_D * u + np.array([0, d[0], d[1]]) + off['L']
+    def knee(u):
+        h = hip(u); E, T2, v = C.K.ik(h, A, l1, l2, np.array([0.3, -1.0, 0.0])); return h, E
+    dt = math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(math.radians(12)))
+    lo, hi = 0.0, 1.2
+    for _ in range(60):
+        m = (lo + hi) / 2
+        if np.linalg.norm(A - hip(m)) < dt: lo = m
+        else: hi = m
+    ut = lo
+    db = math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(math.radians(110)))       # unten: Knie 110° gebeugt, Oberschenkel nähert sich der Brust
+    lo, hi = -0.6, ut
+    for _ in range(60):
+        m = (lo + hi) / 2
+        if np.linalg.norm(A - hip(m)) > db: hi = m
+        else: lo = m
+    ub = lo
+    _HK[key] = (ut, ub); return ut, ub
+
+def p_hack(t, C, cal):
+    s = ease(t); d = cal['d']; ut, ub = _hk_solve(C, d)
+    u = lerp(ut, ub, s)
+    H = HK_L0 + HK_D * u + np.array([0, d[0], d[1]])
+    a = HK_LEAN
+    P = C.torso(H, a, a, a + 0.03, a + math.radians(14))
+    yaw = math.radians(8); rest = []; plant = []
+    for S in 'LR':
+        sx = SX[S]; Ty = nrm(HK_T * math.cos(yaw) + X * sx * math.sin(yaw)); fd = nrm(0.93 * Ty - 0.37 * HK_N)
+        A = HK_ANK + np.array([sx * HK_ANKX, 0, 0])
+        P['leg' + S] = {'ankle': A, 'pole': nrm(Ty * 1.0 + np.array([0, 0, 0.0])), 'foot': (fd, HK_N), 'toe': (Ty, HK_N)}
+        plant.append(('leg' + S, A, 0.02))
+    rest.append(dict(mask='foot', p0=HK_ANK - HK_N * 0.069, n=HK_N, tol=0.03))
+    grips = []
+    for S in 'LR':
+        sx = SX[S]; g = HK_L0 + HK_D * (u + HK_GRIP[0]) + HK_BL * HK_GRIP[1] + X * sx * HK_GRIP[2]
+        P['arm' + S] = {'fist': True, 'grip': g, 'hdir': nrm(HK_D * 0.6 - HK_BL * 0.3 - X * sx * 0.2), 'hz': nrm(X * sx * 0.6 + HK_D * 0.2 - HK_BL * 0.3), 'pole': nrm(HK_BL * 1.0 - HK_D * 0.7 + X * sx * 0.2)}
+        grips.append((S, g, hk_gax(sx), 0.0175))
+    def gear(G): G.hack(u)
+    S0 = HK_L0 + HK_D * u - HK_BL * 0.09
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=S0, n=HK_BL)], rest=rest, plant=plant, measure=[], on=['quads', 'glutes'], view='side', u=float(u), elbows=True)
+
+PAT = {'hack-squat': p_hack, 'bench': p_bench, 'leg-press-single': p_legpress, 'gym-pushdown': p_pushdown, 'db-curl': p_dbcurl, 'hammer-curl': p_hammer, 'db-lateral': p_dblat, 'machine-high-row': p_highrow, 'cable-lateral': p_cablelat}

@@ -50,7 +50,24 @@ HR_PAD_Y = -0.04                                              # Polsterfläche (
 HR_PAD_N = np.array([0.0, 1.0, 0.0])
 HR_PADC = np.array([0.0, HR_PAD_Y, 0.98])
 
+# ---- Hackenschmidt-Kniebeuge (Plattenmaschine): Schlitten gleitet auf zwei Schienen ≈ 60°, Fußplatte fest (35° nach vorn ansteigend)
+HK_A = math.radians(30)                                      # Neigung von der Senkrechten (Schiene 60° zum Boden)
+HK_D = np.array([0, math.sin(HK_A), math.cos(HK_A)])          # Schienen-/Rückenrichtung (nach hinten-oben)
+HK_BL = np.array([0, -math.cos(HK_A), math.sin(HK_A)])        # Polsternormale (zeigt zur Person: vorn-oben)
+HK_ALPHA = math.radians(35)
+HK_T = np.array([0, -math.cos(HK_ALPHA), math.sin(HK_ALPHA)])  # Fußplatte: Richtung zu den Zehen
+HK_N = np.array([0, math.sin(HK_ALPHA), math.cos(HK_ALPHA)])   # Fußplatte: Normale
+HK_ANK = np.array([0.0, -0.30, 0.45])                         # Knöchelmitte (x = ±HK_ANKX)
+HK_ANKX = 0.18
+HK_L0 = HK_ANK + np.array([0, 0.447, 0.107])                    # Becken-Bezugspunkt (Schlitten u = 0)
+HK_RAILX = 0.34
+HK_GRIP = (0.66, 0.26, 0.24)                                   # Griffpunkt neben dem Kopf, relativ zum Becken: entlang D, entlang Polsternormale, x
+
+
 def nrm(v): v = np.asarray(v, float); return v / (np.linalg.norm(v) + 1e-12)
+def hk_gax(sd):
+    """Griffachse (Faust): nach vorn zum Gesicht, leicht nach innen."""
+    return nrm(HK_BL * 0.75 + np.array([-sd * 0.35, 0, 0]) + HK_D * 0.2)
 def basis(ax_y, hint=(0, 0, 1)):
     """Rotationsmatrix (Spalten x,y,z) mit y = ax_y."""
     y = nrm(ax_y); h = np.asarray(hint, float)
@@ -284,6 +301,59 @@ class Gear:
         for sd in (-1, 1):
             hb = LP_S0 + np.array([sd * 0.26, -0.05, 0.06]); s.cyl(hb, hb + np.array([0, -0.20, 0.06]), 0.014, 'chrome', 'none', 10, rec=False)
 
+    # ---------------------------------------------------------------- Hackenschmidt-Kniebeuge
+    def hack(s, u):
+        """Rahmen, Schienen, Fußplatte fest; Schlitten (Rückenpolster, Schulterpolster, Griffe, Hörner mit Scheiben) gleitet um u (m) entlang der Schiene."""
+        D, BL, T, N = HK_D, HK_BL, HK_T, HK_N; X = np.array([1.0, 0, 0]); L0 = HK_L0
+        Rm = np.stack([X, D, BL], 1); Rp = np.stack([X, T, N], 1)
+        S0 = L0 + D * u - BL * 0.09                                 # Polsteroberfläche in Beckenhöhe
+        # ---- Schlitten
+        s.box(S0 + D * 0.325 - BL * 0.045, (0.40, 0.95, 0.09), Rm, 'pad', 'pad', 0.02)
+        s.box(S0 + D * 0.30 - BL * 0.105, (0.34, 1.00, 0.03), Rm, 'frame', 'seatframe', 0.004)
+        for sd in (-1, 1):
+            s.box(S0 + D * 0.30 - BL * 0.105 + X * sd * 0.26, (0.05, 1.00, 0.03), Rm, 'frame', 'seatframe', 0.004)
+            s.box(S0 + D * 0.30 - BL * 0.105 + X * sd * 0.287, (0.004, 0.90, 0.012), Rm, 'acc', 'none', 0.0, rec=False)
+            s.box(S0 + D * 0.66 + BL * 0.145 + X * sd * 0.17, (0.11, 0.09, 0.20), Rm, 'pad', 'pad', 0.02)            # Schulterpolster
+            s.box(S0 + D * 0.69 + BL * 0.01 + X * sd * 0.17, (0.07, 0.07, 0.04), Rm, 'frame', 'seatframe', 0.004)    # Halter zum Rückenpolster
+        for dd in (0.05, 0.62):
+            s.box(S0 + D * dd - BL * 0.13, (2 * HK_RAILX + 0.08, 0.06, 0.05), Rm, 'frame', 'sled', 0.006)           # Querträger
+            for sd in (-1, 1):
+                s.box(S0 + D * dd - BL * 0.19 + X * sd * HK_RAILX, (0.08, 0.22, 0.08), Rm, 'steel', 'sled', 0.008)   # Läufer um die Schiene
+        # Griffe: Stangen neben dem Kopf (leicht nach vorn-innen geneigt), Streben zum Rahmen am oberen Schlittenende
+        for sd in (-1, 1):
+            gp = L0 + D * (u + HK_GRIP[0]) + BL * HK_GRIP[1] + X * sd * HK_GRIP[2]; ax = hk_gax(sd)
+            s.cyl(gp - ax * 0.075, gp + ax * 0.075, 0.0175, 'chrome', 'none', 14, rec=False)
+            q = gp - ax * 0.075; q2 = S0 + D * 0.80 - BL * 0.105 + X * sd * 0.26; s.cyl(q, q2, 0.013, 'steel', 'none', 10, rec=False)
+        # Hörner mit Scheiben (am Schlitten, seitlich hinten unten)
+        hc = S0 - D * 0.10 - BL * 0.19
+        for sd in (-1, 1):
+            s.cyl(hc + X * sd * 0.30, hc + X * sd * 0.64, 0.022, 'chrome', 'plate', 16)
+            for k in range(3):
+                xa = 0.43 + 0.042 * k; s.cyl(hc + X * sd * xa, hc + X * sd * (xa + 0.036), PLATE_R, 'plate', 'plate', 40)
+            s.cyl(hc + X * sd * (0.43 + 0.042 * 2 + 0.036), hc + X * sd * (0.43 + 0.042 * 2 + 0.040), 0.06, 'acc', 'none', 40, rec=False)
+            s.tor(hc + X * sd * (0.43 + 0.042 * 2 + 0.037), 0.19, 0.007, X, 'acc', 'none', rec=False)
+            s.cyl(hc + X * sd * 0.62, hc + X * sd * 0.645, 0.032, 'chrome', 'none', 16, rec=False)
+        # ---- fest: Schienen, Streben, Boden
+        for sd in (-1, 1):
+            x = sd * HK_RAILX; R0 = L0 - BL * 0.28; a = R0 + D * -0.38; b = R0 + D * 1.30
+            s.box((a + b) / 2 + X * x, (0.045, 1.68, 0.045), Rm, 'steel', 'rail', 0.004)
+            top = R0 + D * 1.15; foot = np.array([0, top[1] + 0.55, 0.03]); dv = foot - top; ln = np.linalg.norm(dv)
+            s.box(top + dv / 2 + X * x, (0.05, ln, 0.05), basis(dv, (1, 0, 0)), 'frame', 'rail', 0.004)
+            fr_y = HK_ANK[1] - 0.45; bk_y = foot[1] + 0.08
+            s.box(np.array([x, (fr_y + bk_y) / 2, 0.03]), (0.06, bk_y - fr_y, 0.05), None, 'frame', 'base', 0.006)
+            s.box(a + X * x - np.array([0, 0, 0.02]), (0.05, 0.05, 0.10), None, 'frame', 'rail', 0.004)
+        s.box(np.array([0, fr_y, 0.03]), (2 * HK_RAILX + 0.12, 0.07, 0.05), None, 'frame', 'base', 0.006)
+        s.box(np.array([0, bk_y, 0.03]), (2 * HK_RAILX + 0.12, 0.07, 0.05), None, 'frame', 'base', 0.006)
+        for sd in (-1, 1):
+            s.box(np.array([sd * (HK_RAILX + 0.04), fr_y, 0.015]), (0.06, 0.09, 0.012), None, 'acc', 'none', 0.0, rec=False)
+            s.box(np.array([sd * (HK_RAILX + 0.04), bk_y, 0.015]), (0.06, 0.09, 0.012), None, 'acc', 'none', 0.0, rec=False)
+        # Fußplatte (fest) mit Stützen
+        c = HK_ANK + T * 0.12 - N * (0.069 + 0.025)
+        s.box(c, (0.66, 0.70, 0.05), Rp, 'steel', 'footrest', 0.006)
+        for sd in (-1, 1):
+            for k in (-0.16, 0.38):
+                q = HK_ANK + T * k - N * (0.069 + 0.04); zu = float(q[2]); s.box(np.array([sd * 0.27, q[1], (zu + 0.03) / 2]), (0.06, 0.06, zu - 0.03), None, 'frame', 'base', 0.004)
+        
     # ---------------------------------------------------------------- Hohes Rudern
     def highrow(s, psi, hands):
         """Rahmen/Säule/Polster fest; Balken dreht um HR_PIV (psi in Y/Z-Ebene, −180° = waagerecht nach vorn); hands = [links, rechts] Griffpunkte."""

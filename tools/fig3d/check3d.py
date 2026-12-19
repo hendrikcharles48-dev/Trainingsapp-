@@ -95,6 +95,15 @@ def check_frame(K, body, M, Pt, g, fr, ref=None):
     for c in fr.get('contacts', []):
         m = body.mask[c['mask']]; e = float(((Pt[m] - c['p0']) @ c['n']).min()); info['contact_' + c['mask']] = e
         if abs(e) > TOL_CONTACT: err.append(f"Auflage {c['mask']}: {e * 100:+.1f} cm")
+    if fr.get('elbows') and fr.get('contacts'):     # Ellbogen unter der Hand, am/vor dem Körper (nicht hinter dem Polster)
+        c0 = fr['contacts'][0]
+        for S in 'LR':
+            E = K.world(M, 'uarm' + S); wr = K.world(M, 'farm' + S); info['elb' + S] = (float(wr[2] - E[2]), float((E - c0['p0']) @ c0['n']))
+            if float((wr - E) @ M['chest'][:3, 1]) < 0.03: err.append(f'Ellbogen {S} nicht unterhalb der Hand (Körperachse)')
+            if (E - c0['p0']) @ c0['n'] < 0.05: err.append(f'Ellbogen {S} hinter dem Körper')
+    for c in fr.get('rest', []):     # Auflagen, die NICHT in die Kalibrierung einfließen (z. B. Füße auf der Platte)
+        m = body.mask[c['mask']]; e = float(((Pt[m] - c['p0']) @ c['n']).min()); info['rest_' + c['mask']] = e
+        if abs(e) > c.get('tol', TOL_CONTACT): err.append(f"Auflage {c['mask']}: {e * 100:+.1f} cm")
     for lab, tgt, tol in fr.get('plant', []):
         a = K.world(M, 'shin' + lab[-1]); d = np.linalg.norm(a - tgt)
         if d > 0.02: err.append(f'Fuß {lab} {d * 100:.1f} cm neben dem Ziel')
