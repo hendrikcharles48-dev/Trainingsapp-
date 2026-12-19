@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.6';
+  const VERSION = '2.3.7';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -324,7 +324,7 @@
       : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Readiness'}</div>`;
     const status = r.building ? `<div class="rstat"><b>Basis wird aufgebaut</b><span>${r.baseNights || 0} von 5 Nächten</span></div>`
       : score == null ? `<div class="rstat"><b>${d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Warte auf die Nacht'}</b><span>${d.sleep && d.sleep.reason === 'notWorn' ? 'Erholung wird geschätzt' : 'Nach dem Aufwachen synchronisieren'}</span></div>`
-      : `<div class="rstat c-${col}"><b><i class="bg-${col}"></i>${COLTXT[col]}</b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></div>`;
+      : `<button class="rstat rtap c-${col}" data-a="why" aria-label="Warum heute ${({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '')}?"><b><i class="bg-${col}"></i>${COLTXT[col]}<em class="rchev">›</em></b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></button>`;
     const hp = (r.parts || []).find(p => p.k === 'hrv');
     const hrvDelta = hp ? hp.deltaPct : null;
     const rp = (r.parts || []).find(p => p.k === 'rhr');
@@ -335,10 +335,9 @@
     void hrvDelta; void rhrDelta; void sl;
     return `<div class="card ringcard hero2"><div class="rtop">
       <div class="rside"><h1 class="hi">${hi}${nm ? ',<br>' + esc(nm) + '!' : '!'}</h1>${say ? `<p class="say">${say}</p>` : ''}${status}</div>
-      <div class="ring"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset=".55" stop-color="#2FB8F5"/><stop offset="1" stop-color="#3DE0A6"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
+      <div class="ring" data-a="why"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset=".55" stop-color="#2FB8F5"/><stop offset="1" stop-color="#3DE0A6"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
         <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="url(#rgF)" stroke-width="16" stroke-linecap="round" ${r.estimated ? 'opacity=".55"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
         <div class="center">${center}</div></div></div>
-      <button class="why" data-a="why"><span>${score == null ? 'So entsteht der Wert' : 'Warum heute ' + ({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '') + '?'}</span>${I.chev || '›'}</button>
     </div>`;
   }
   // Nacht ohne Messung: klar sagen und die eigene Schlafangabe abfragen (fließt in die geschätzte Erholung ein)

@@ -308,6 +308,10 @@ h1 { font-size: 32px; letter-spacing: -.03em; }
 .rstat b i { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
 .rstat span { font-size: 12px; color: var(--muted); }
 .rstat.c-green b, .rstat.c-yellow b, .rstat.c-red b { color: inherit; }
+.rstat.rtap { background: none; border: 0; padding: 0 0 8px; margin: 0; text-align: left; font: inherit; cursor: pointer; min-height: 44px; justify-content: center; -webkit-tap-highlight-color: transparent; }
+.rstat .rchev { font-style: normal; font-weight: 600; opacity: .7; margin-left: 2px; }
+.rstat.rtap.c-green { color: var(--green); } .rstat.rtap.c-yellow { color: var(--yellow); } .rstat.rtap.c-red { color: var(--red); }
+.ring[data-a] { cursor: pointer; }
 .rside .vitals { display: flex; flex-direction: column; gap: 0; margin: 0; }
 .rside .vitals > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l v" "d v"; align-items: center; column-gap: 8px; background: none; border-radius: 0; padding: 6px 0; border-top: 1px solid var(--line); text-align: left; }
 .rside .vitals span { grid-area: l; font-size: 10.5px; letter-spacing: .08em; }

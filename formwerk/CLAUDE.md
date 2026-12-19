@@ -124,3 +124,4 @@ Empfehlung (Baseball-Zeiten einstellbar, 2× Kraft/Woche). Keine medizinischen A
 - 2.3.4: Ringe, Gewichts-Zeile, Tagesabfrage (`cktop`) und Mehr-Ordner verschiebbar; `Tiles.apply` verliert keine unbekannten Kacheln mehr.
 - 2.3.5: Kachel erst nach 2 s gedrückt halten verschiebbar (Nutzerwunsch 19.12.).
 - 2.3.6: Fehler aus 2.3.2 behoben (`const ms` stand im Kommentar → ausgefüllter Check mit Muskelkater stürzte ab); ausgefüllt = kompakte Zeile `ckdone`.
+- 2.3.7 (Nutzerwunsch 19.12.): Knopf „Warum heute …?“ entfernt – Tipp auf die farbige Statuszeile (`.rstat.rtap` mit ›) oder den Ring öffnet die Erklärung (`why`).
