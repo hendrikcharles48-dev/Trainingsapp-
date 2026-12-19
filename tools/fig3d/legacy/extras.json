@@ -1,0 +1,6 @@
+{"machine-chest":[{"k":"hgrip"}],
+ "lat-pulldown":[{"k":"wbar"},{"k":"tpad","x":112,"y":131}],
+ "hack-squat":[{"k":"floorplate"}],
+ "seated-leg-curl":[{"k":"legroller"}],
+ "reverse-pec":[{"k":"hgrip"}],
+ "machine-high-row":[{"k":"hgrip"}]}
