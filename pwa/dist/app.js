@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.9.4';
+  const APP_VERSION = '4.9.5';
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -748,7 +748,7 @@
   const Tiles = (() => {
     const page = () => st.tab + (st.tab === 'fortschritt' ? ':' + (st.progSeg || '') : '');
     const root = () => { const a = $('#app'); return a && [...a.children].find(c => c.classList.contains('stack')); };
-    const FIX = /(^|\s)(chips|seg|toptabs|topbar|trainseg|homebar|hello|empty)(\s|$)/;
+    const FIX = /(^|\s)(chips|seg|toptabs|topbar|trainseg|homebar|empty)(\s|$)/; // 4.9.5: alles andere verschiebbar (auch Begrüßung)
     const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
     const keysOf = list => {
       const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
@@ -761,8 +761,8 @@
       const idx = items.map((_, i) => i).filter(i => pos(keys[i]) < 1e6); const sorted = idx.slice().sort((a, b) => pos(keys[a]) - pos(keys[b]));
       if (sorted.every((v, i) => v === idx[i])) return;
       // Plätze der bekannten Kacheln neu belegen, alles andere bleibt stehen
-      const ph = items.map(() => document.createComment('')); items.forEach((c, i) => c.replaceWith(ph[i]));
-      idx.forEach((slot, n) => ph[slot].replaceWith(items[sorted[n]])); ph.forEach(x => x.parentNode && x.remove());
+      const ph = idx.map(() => document.createComment('')); idx.forEach((slot, n) => items[slot].replaceWith(ph[n]));
+      idx.forEach((slot, n) => ph[n].replaceWith(items[sorted[n]])); // nur bekannte Kacheln umstellen, unbekannte bleiben (vorher verschwanden sie)
     }
     function save(r) { const ks = keysOf(movable(r)); const se = P().settings = settings(); se.tileOrder = Object.assign({}, se.tileOrder, { [page()]: ks }); Store.saveProfile(); }
     let drag = null, timer = 0, sup = 0;
@@ -1155,8 +1155,8 @@
     const M4 = musRec(); const hr = new Date().getHours(); const hi = hr < 11 ? 'Guten Morgen' : hr < 18 ? 'Guten Tag' : 'Guten Abend';
     const hiSub = st.active ? 'Dein Training läuft.' : M4.score >= 80 ? 'Bereit für dein nächstes Training?' : M4.score >= 60 ? 'Heute lieber etwas lockerer.' : 'Dein Körper braucht noch Erholung.';
     return `<div class="homebar compact">${brandBar()}</div>
-    <div class="hello"><div class="grow" style="min-width:0"><h1>${hi}${name ? ',<br>' + esc(name) + '!' : '!'}</h1><p>${hiSub}</p><div class="tiny muted">${dateTxt}</div></div>${ring(M4.score, { size: 116, sw: 9, label: 'Trainingsbereit', sub: M4.est ? 'geschätzt' : '' })}</div>
     <div class="stack">
+    <div class="hello"><div class="grow" style="min-width:0"><h1>${hi}${name ? ',<br>' + esc(name) + '!' : '!'}</h1><p>${hiSub}</p><div class="tiny muted">${dateTxt}</div></div>${ring(M4.score, { size: 116, sw: 9, label: 'Trainingsbereit', sub: M4.est ? 'geschätzt' : '' })}</div>
       ${miniTop() ? miniCard() : ''}
       ${!st.active && coachUnseen() ? coachCard() : ''}
       ${hero}

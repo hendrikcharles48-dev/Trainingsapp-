@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.3';
+  const VERSION = '2.3.4';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -99,10 +99,10 @@
   const Tiles = (() => {
     const page = () => st.tab + (st.sub ? ':' + st.sub : '');
     const root = () => document.querySelector('#view > .stack') || document.querySelector('#view .stack');
-    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|ringcard|eyebrow|sethead|wnudge|cktop)(\s|$)/;
+    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|eyebrow|sethead)(\s|$)/; // 2.3.4: Ringe, Gewicht, Tagesabfrage verschiebbar
     const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
     const keysOf = list => {
-      const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
+      const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3,.fhead b'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
       const cnt = {}; base.forEach(([c]) => { cnt[c] = (cnt[c] || 0) + 1; });
       const seen = {}; return base.map(([c, h]) => { let k = (!c || cnt[c] > 1) ? c + '|' + h : c; seen[k] = (seen[k] || 0) + 1; return seen[k] > 1 ? k + '#' + seen[k] : k; });
     };
@@ -112,8 +112,8 @@
       const idx = items.map((_, i) => i).filter(i => pos(keys[i]) < 1e6); const sorted = idx.slice().sort((a, b) => pos(keys[a]) - pos(keys[b]));
       if (sorted.every((v, i) => v === idx[i])) return;
       // Plätze der bekannten Kacheln neu belegen, alles andere bleibt stehen
-      const ph = items.map(() => document.createComment('')); items.forEach((c, i) => c.replaceWith(ph[i]));
-      idx.forEach((slot, n) => ph[slot].replaceWith(items[sorted[n]])); ph.forEach(x => x.parentNode && x.remove());
+      const ph = idx.map(() => document.createComment('')); idx.forEach((slot, n) => items[slot].replaceWith(ph[n]));
+      idx.forEach((slot, n) => ph[n].replaceWith(items[sorted[n]])); // nur bekannte Kacheln umstellen, unbekannte bleiben (vorher verschwanden sie)
     }
     function save(r) { const ks = keysOf(movable(r)); LS.set('tiles', Object.assign({}, LS.get('tiles', {}), { [page()]: ks })); }
     let drag = null, timer = 0, sup = 0;
