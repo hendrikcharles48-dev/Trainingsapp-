@@ -1,0 +1,121 @@
+# Satzwerk-Figuren 5: Rendern der Übungsbilder mit echtem Skelett, Geräten (gear.py), Bewegungsmustern (patterns.py) und 3D-Prüfung (check3d.py).
+# Aufruf (Werkstatt-Ordner = FIGWS):  python3 render5.py <rigged.blend> <ausgabe-ordner> [ids …] [--n 11] [--res 360] [--samples 16] [--alt] [--check-only]
+#   Ausgabe: <ordner>/png/<id>_<k>.png (k = 0 … n−1, ein Weg) + <ordner>/check.json; Zusammenbau zu WebP: post5.py
+import bpy, sys, os, json, math, re, time
+import numpy as np, mathutils
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+from posekit import Kit, nrm
+import gear as GRM, patterns as PT, check3d as CK
+args = [a for a in sys.argv[sys.argv.index('--') + 1:]] if '--' in sys.argv else sys.argv[1:]
+flags = {a for a in args if a.startswith('--') and '=' not in a}; kv = dict(a[2:].split('=') for a in args if a.startswith('--') and '=' in a)
+pos = [a for a in args if not a.startswith('--')]
+BLEND, OUT = pos[0], pos[1]; IDS = pos[2:] or list(PT.PAT)
+N = int(kv.get('n', 11)); RES = int(kv.get('res', 360)); SAMPLES = int(kv.get('samples', 16)); ONLY = [int(v) for v in kv.get('only', '').split(',') if v]
+WS = os.environ.get('FIGWS', os.getcwd()); os.makedirs(OUT + '/png', exist_ok=True)
+cfg = json.load(open(os.path.join(HERE, 'legacy/rp.json')))
+GROUPS = {k: re.compile(v, re.I) for k, v in json.load(open(os.path.join(HERE, 'legacy/groups.json'))).items()}
+bpy.ops.wm.open_mainfile(filepath=BLEND)
+sc = bpy.context.scene; rig = bpy.data.objects['rig']; K = Kit(rig); C = PT.Ctx(K)
+MAT = {m.name: m for m in bpy.data.materials}
+for o in bpy.data.objects:
+    if o.type == 'MESH':
+        for m in list(o.modifiers):
+            if m.type in ('SMOOTH', 'LAPLACIANSMOOTH'): m.show_render = m.show_viewport = False if os.environ.get('NOSMOOTH') else True
+def _make_on():
+    m = MAT['off'].copy(); m.name = 'on'; nt = m.node_tree; b = nt.nodes['Principled BSDF']; Cc = cfg['col']; rim = cfg['rim']['on']
+    b.inputs['Base Color'].default_value = (*Cc['on'], 1); b.inputs['Roughness'].default_value = cfg.get('rOn', 0.35); b.inputs['Emission Strength'].default_value = rim[1]
+    for n in nt.nodes:
+        if n.bl_idname == 'ShaderNodeMix': n.inputs['B'].default_value = (*rim[0], 1)
+        if n.bl_idname == 'ShaderNodeLayerWeight': n.inputs['Blend'].default_value = rim[2]
+        if n.bl_idname == 'ShaderNodeMath' and n.operation == 'POWER': n.inputs[1].default_value = rim[3]
+    MAT['on'] = m
+if 'on' not in MAT: _make_on()
+mus = [o for o in bpy.data.objects if o.type == 'MESH' and o.get('src') == 'mus' and not o.hide_render]
+def set_on(groups):
+    rx = [GROUPS[g] for g in groups if g in GROUPS]
+    for o in mus:
+        o.data.materials.clear(); o.data.materials.append(MAT['on'] if any(r.search(o.name) for r in rx) else MAT['off'])
+# ---- Szene: Welt, Kamera, Licht (wie legacy/pose5.py)
+for o in [o for o in bpy.data.objects if o.type in ('CAMERA', 'LIGHT')]: bpy.data.objects.remove(o)
+cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; camo = bpy.data.objects.new('cam', cam); sc.collection.objects.link(camo); sc.camera = camo
+LIGHTS = []
+def set_lights(phi, tgt):
+    for o in LIGHTS: bpy.data.objects.remove(o, do_unlink=True)
+    LIGHTS.clear(); c, s_ = math.cos(phi), math.sin(phi)
+    for nm, kd, loc, e, col, sz in cfg['lights']:
+        lx, ly = loc[0] * c - loc[1] * s_, loc[0] * s_ + loc[1] * c
+        L = bpy.data.lights.new(nm, kd); L.energy = e; L.color = col
+        if kd == 'AREA': L.size = sz
+        o = bpy.data.objects.new(nm, L); sc.collection.objects.link(o); o.location = (lx + tgt[0], ly + tgt[1], loc[2] + tgt[2] - 0.95)
+        o.rotation_euler = (mathutils.Vector(tgt) - mathutils.Vector(o.location)).to_track_quat('-Z', 'Y').to_euler(); LIGHTS.append(o)
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+w.node_tree.nodes['Background'].inputs[0].default_value = (0.01, 0.012, 0.02, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1
+sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
+sc.render.film_transparent = True; sc.render.resolution_x = RES; sc.render.resolution_y = RES; sc.render.resolution_percentage = 100
+sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
+body = CK.Body(os.path.join(WS, 'bodycache.npz')); G = GRM.Gear(); GD = GRM.Gear(real=False)
+
+def calibrate(fn):
+    """Körper an Auflagen anpassen (Rücken/Sitz/Brust): Beckenverschiebung d (y,z) und gemessene Werte m, 3 Durchläufe."""
+    cal = {'d': np.zeros(2), 'm': {}}
+    fr = fn(0.0, C, cal)
+    if not fr.get('contacts') and not fr.get('measure'): return cal
+    for _ in range(3):
+        fr = fn(0.0, C, cal); K.reset(); K.pose(fr['P']); G.clear(); fr['gear'](G); Pt = body.verts()
+        if fr.get('contacts'):
+            Nn = np.array([[c['n'][1], c['n'][2]] for c in fr['contacts']]); e = np.array([float(((Pt[body.mask[c['mask']]] - c['p0']) @ c['n']).min()) for c in fr['contacts']])
+            dlt = np.linalg.lstsq(Nn, -e, rcond=None)[0]; cal['d'] = cal['d'] + dlt
+        for nm, mk, p0, n, how in fr.get('measure', []):
+            v = ((Pt[body.mask[mk]] - p0) @ n); cal['m'][nm] = float(v.max() if how == 'max' else v.min())
+    G.clear(); return cal
+def frame_bounds(frs):
+    pts = []
+    for fr in frs:
+        M = K.solve(fr['P'])
+        for b in K.order: pts.append(M[b][:3, 3]); pts.append(M[b][:3, 3] + M[b][:3, 1] * K.L[b])
+        GD.clear(); fr['gear'](GD)
+        for pr in GD.prims:
+            if pr[0] == 'cyl': pts += [pr[1] + 0, pr[2] + 0]; r = pr[3]; pts += [pr[1] + np.array([r, r, r]), pr[1] - np.array([r, r, r]), pr[2] + np.array([r, r, r]), pr[2] - np.array([r, r, r])]
+            elif pr[0] == 'box':
+                for sx in (-1, 1):
+                    for sy in (-1, 1):
+                        for sz in (-1, 1): pts.append(pr[1] + pr[2] @ (pr[3] * np.array([sx, sy, sz])))
+    pts = np.array(pts); body_pad = 0.10
+    return pts.min(0) - body_pad, pts.max(0) + body_pad
+def aim(view, lo, hi, azd=38):
+    ctr = (lo + hi) / 2; az = math.radians(azd)
+    if view == 'front': look = np.array([0.0, 1.0, 0.0])
+    elif view == 'back': look = np.array([0.0, -1.0, 0.0])
+    else: look = np.array([-math.cos(az), math.sin(az), 0.0])           # von +X seitlich-vorn (Person schaut nach −Y, also nach links im Bild)
+    right = nrm(np.cross(look, [0, 0, 1])); up = np.cross(right, look)
+    corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]) - ctr
+    ext = max(np.abs(corners @ right).max() * 2, np.abs(corners @ up).max() * 2) * 1.04
+    camo.data.ortho_scale = ext; camo.location = ctr - look * 8; camo.rotation_euler = mathutils.Vector(look.tolist()).to_track_quat('-Z', 'Y').to_euler()
+    set_lights(math.atan2(camo.location.y, camo.location.x) + math.pi / 2, ctr.tolist())
+report = {}
+for eid in IDS:
+    fn = PT.PAT[eid]; t0 = time.time()
+    cal = calibrate(fn); frs = [fn(k / (N - 1), C, cal) for k in range(N)]
+    view = kv.get('view') or frs[0].get('view', 'side')
+    if 'alt' in flags: view = 'side' if frs[0].get('view') == 'front' else 'front'
+    set_on(frs[0].get('on', []))
+    lo, hi = frame_bounds(frs); aim(view, lo, hi, frs[0].get('az', 38))
+    ref = None; errs = {}
+    for k, fr in enumerate(frs):
+        if ONLY and k not in ONLY: continue
+        K.reset(); M = K.pose(fr['P'])
+        if ref is None: ref = {S: M['uarm' + S][:3, 1].copy() for S in 'LR'}
+        G.clear(); fr['gear'](G)
+        for S, pt, ax, rr in fr.get('grips', []) if False else [(x[0], x[1], x[2], x[3]) for x in fr.get('grips', []) if len(x) > 3]:
+            a_ = fr['P']['arm' + S]; G.fist(pt, ax, rr, a_.get('hdir', M['hand' + S][:3, 1]), a_.get('hz', M['hand' + S][:3, 2]))
+        Pt = body.verts()
+        e, info = CK.check_frame(K, body, M, Pt, G, fr, ref)
+        if e: errs[k] = e
+        if 'check-only' not in flags:
+            tag = '_alt' if 'alt' in flags else ''
+            sc.render.filepath = f'{OUT}/png/{eid}{tag}_{k}.png'; bpy.ops.render.render(write_still=True)
+    G.clear()
+    report[eid] = {'view': view, 'cal': {'d': cal['d'].round(4).tolist(), 'm': cal['m']}, 'errors': {str(k): v for k, v in errs.items()}}
+    print('OK' if not errs else 'FEHLER', eid, '%.0fs' % (time.time() - t0), cal['d'].round(3).tolist(), cal['m'], flush=True)
+    for k, v in errs.items(): print('   Bild', k, '; '.join(v), flush=True)
+p = OUT + '/check.json'; old = json.load(open(p)) if os.path.exists(p) else {}; old.update(report); json.dump(old, open(p, 'w'), indent=1, ensure_ascii=False)

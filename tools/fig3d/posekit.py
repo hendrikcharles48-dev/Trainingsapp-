@@ -25,8 +25,14 @@ class Kit:
         D = np.asarray(T, float) - A; d = np.linalg.norm(D); d = min(max(d, abs(l1 - l2) + 1e-4), (l1 + l2) * 0.9995); u = nrm(D)
         v = orth(pole, u); ca = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d); sa = math.sqrt(max(0.0, 1 - ca * ca))
         E = A + l1 * (ca * u + sa * v); T2 = A + u * d; return E, T2, v
+    GR = 0.05   # Handgelenk → Griffpunkt (Mitte der Faust) entlang der Hand
     def pose(s, P):
-        """P: {'pelvis': (kopf, richtung, z), 'spine': (richtung, z), 'chest': …, 'neck': …, 'head': …,
+        M = s.solve(P); s.apply(M); return M
+    def apply(s, M):
+        for b in s.order:
+            s.rig.pose.bones[b].matrix = mathutils.Matrix(M[b].tolist()); bpy.context.view_layer.update()
+    def solve(s, P):
+        """Rein rechnerisch (ohne Blender): P: {'pelvis': (kopf, richtung, z), 'spine': (richtung, z), 'chest': …, 'neck': …, 'head': …,
               'armL': {'hand': ziel, 'pole': richtung, 'hz': handrücken, 'clav': (richtung,z)?}, 'legL': {'ankle': ziel, 'pole': richtung, 'foot': (richtung, z)}}"""
         M = {}
         ph, pd, pz = P['pelvis']; M['pelvis'] = s.frame(pd, pz, np.asarray(ph, float))
@@ -43,6 +49,8 @@ class Kit:
             else:
                 rel = np.linalg.inv(s.rest['chest']) @ s.rest['clav' + S]; R = M['chest'] @ rel; cd, cz = R[:3, 1], R[:3, 2]
             M['clav' + S] = s.frame(cd, cz, ch); sh = ch + nrm(cd) * s.L['clav' + S]
+            if 'grip' in a:   # Griffpunkt + Handrichtung → Handgelenk-Ziel
+                a = dict(a); a['hand'] = np.asarray(a['grip'], float) - nrm(a['hdir']) * s.GR
             if 'hand' in a:
                 E, T, v = s.ik(sh, a['hand'], s.L['uarm' + S], s.L['farm' + S], a.get('pole', (0, 1, -0.3)))
                 d1, d2 = nrm(E - sh), nrm(T - E)
@@ -50,8 +58,13 @@ class Kit:
                 d1 = nrm(a.get('uarm', (0, 0, -1))); E = sh + d1 * s.L['uarm' + S]; d2 = nrm(a.get('farm', d1)); T = E + d2 * s.L['farm' + S]
                 v = a.get('pole', (0, 1, 0))
             # Ellbogen-Außenseite: bei gestrecktem Arm Pol direkt nehmen
-            M['uarm' + S] = s.frame(d1, orth(v, d1), sh); M['farm' + S] = s.frame(d2, orth(v, d2), E)
-            hd = nrm(a.get('hdir', d2)); M['hand' + S] = s.frame(hd, orth(a.get('hz', v), hd), T)
+            hd = nrm(a.get('hdir', d2)); hz = np.asarray(a.get('hz', v), float)
+            # Unterarm-Drehung: Hälfte der Handdrehung (a['roll'], Standard 0,4) liegt schon im Unterarm, sonst verdrillt das Netz am Handgelenk
+            fz = nrm(orth(v, d2) * (1 - a.get('roll', 0.4)) + orth(hz, d2) * a.get('roll', 0.4)) if 'hz' in a else v
+            M['uarm' + S] = s.frame(d1, orth(v, d1), sh); M['farm' + S] = s.frame(d2, orth(fz, d2), E)
+            M['hand' + S] = s.frame(hd, orth(hz, hd), T)
+            if a.get('fist'):   # Faust: offene Hand kleiner (Länge 60 %, Breite/Dicke 80 %), die Finger zeichnet gear.fist
+                M['hand' + S][:3, 0] *= 0.8; M['hand' + S][:3, 1] *= 0.6; M['hand' + S][:3, 2] *= 0.8
             g = P.get('leg' + S, {})
             hh = child_head('pelvis', 'thigh' + S)
             if 'ankle' in g:
@@ -64,8 +77,6 @@ class Kit:
             fd, fz = g.get('foot', ((0, -1, -0.35), (0, 0, 1)))
             M['foot' + S] = s.frame(fd, fz, A2); ball = A2 + nrm(fd) * s.L['foot' + S]
             td, tz = g.get('toe', ((0, -1, 0), (0, 0, 1))); M['toe' + S] = s.frame(td, tz, ball)
-        for b in s.order:
-            s.rig.pose.bones[b].matrix = mathutils.Matrix(M[b].tolist()); bpy.context.view_layer.update()
         return M
     def world(s, M, b, at='tail'):
         return M[b][:3, 3] + (M[b][:3, 1] * s.L[b] if at == 'tail' else 0)
