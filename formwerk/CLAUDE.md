@@ -123,3 +123,4 @@ Empfehlung (Baseball-Zeiten einstellbar, 2× Kraft/Woche). Keine medizinischen A
 - 2.3.1–2.3.3 (Nutzerwunsch 19.12.: Tagesabfrage nicht zu sehen): offener Morgen-Check steht ganz oben auf Übersicht (`ckTop`), auch ohne `d.body`; nur-Baseball-Eintrag (`checkin.partial`) zählt nicht als erledigt; offene Karte hat Klasse `cktop` (in `FIX`), damit eine eigene Kachel-Anordnung (`formwerk_tiles`) sie nicht nach unten schiebt. Ausgefüllt gilt wieder die eigene Reihenfolge.
 - 2.3.4: Ringe, Gewichts-Zeile, Tagesabfrage (`cktop`) und Mehr-Ordner verschiebbar; `Tiles.apply` verliert keine unbekannten Kacheln mehr.
 - 2.3.5: Kachel erst nach 2 s gedrückt halten verschiebbar (Nutzerwunsch 19.12.).
+- 2.3.6: Fehler aus 2.3.2 behoben (`const ms` stand im Kommentar → ausgefüllter Check mit Muskelkater stürzte ab); ausgefüllt = kompakte Zeile `ckdone`.
