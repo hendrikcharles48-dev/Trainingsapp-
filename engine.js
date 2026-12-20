@@ -410,7 +410,9 @@
     const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
     const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
-    const t = {}; for (const m in VOL_T) t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(10, Math.min(20, L[m])) : pr.has(m) ? (isCut(profile) ? 14 : 16) : 12;
+    // 4.11 (Nutzerwunsch 20.12.: „in den optimalen Bereich“): Untergrenze im Modus Maximal = normal 12, Priorität 16 – gelernte Werte bewegen sich nur noch darüber (bis 20).
+    // Belege (nur Abstracts/Vorabdrucke gelesen): Schoenfeld 2017 (≥ 10 Sätze/Woche > 5–9), Baz-Valle 2022 (12–20 für Trainierte), Pelland 2024/Remmert 2025 (Wachstum steigt weiter, flacher; ≈ 11 anteilige Sätze je Einheit).
+    const t = {}; for (const m in VOL_T) { const fl = pr.has(m) ? 16 : 12; t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(fl, Math.min(20, L[m])) : fl; }
     // 3.43 (Remmert/Pelland 2025: je Einheit bis ≈ 11 anteilige Sätze je Muskel wirksam) → bei 1×/Woche 8, Schwerpunkt 10 (vorher 6/8)
     const eff = effortOf(profile, day) === 'eff';
     if (eff && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 12 : 10);
@@ -557,7 +559,9 @@
       if (!under) break;
       const direct = [];
       const full = m2 => m2 !== under && T[m2] != null && week[m2] + 1 > T[m2]; // anderer Hauptmuskel schon am Ziel (z. B. Muskelkater-Deckel)
-      plan.days.forEach((d, di) => d.slots.forEach(sl => { if (hit(sl, under) === 1 && sl.sets < (sl.r === 'iso' || sl.r === 'core' ? 4 : 5) && sl.r !== 'skill' && perDay[di][under] < 8 && !(learned && exAt(sl).prim.some(full))) direct.push({ sl, d }); }));
+      // 4.11: Tagesdeckel (opts.maxDay Sätze, ≈ 2 h mit deinen Pausen) – mehr Volumen nur, solange die Einheit nicht zu lang wird
+      const dSets = d => d.slots.reduce((a, y) => a + (exAt(y) ? y.sets : 0), 0); const roomD = (d, k) => opts.maxDay == null || dSets(d) + k <= opts.maxDay;
+      plan.days.forEach((d, di) => d.slots.forEach(sl => { if (hit(sl, under) === 1 && roomD(d, 1) && sl.sets < (sl.r === 'iso' || sl.r === 'core' ? 4 : 5) && sl.r !== 'skill' && perDay[di][under] < 8 && !(learned && exAt(sl).prim.some(full))) direct.push({ sl, d }); }));
       direct.sort((a, b) => a.sl.sets - b.sl.sets);
       if (direct.length && week[under] >= T[under] - 6) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; }
       // neue Übung
@@ -576,7 +580,7 @@
         }
         return best && best.y;
       };
-      const cands = plan.days.map((d, di) => ({ d, di, sp: d.slots.length >= MAX_EX ? spare(d) : null })).filter(x => want.includes(x.d.focus) && (x.d.slots.length < MAX_EX || x.sp) && !x.d.slots.some(sl => sl.p && sl.p.includes(pat)) && perDay[x.di][under] < 6).sort((a, b) => (a.sp ? 1 : 0) - (b.sp ? 1 : 0) || a.d.slots.length - b.d.slots.length);
+      const cands = plan.days.map((d, di) => ({ d, di, sp: d.slots.length >= MAX_EX ? spare(d) : null })).filter(x => want.includes(x.d.focus) && roomD(x.d, 3) && (x.d.slots.length < MAX_EX || x.sp) && !x.d.slots.some(sl => sl.p && sl.p.includes(pat)) && perDay[x.di][under] < 6).sort((a, b) => (a.sp ? 1 : 0) - (b.sp ? 1 : 0) || a.d.slots.length - b.d.slots.length);
       if (opts.maxNew != null && added >= opts.maxNew) { if (direct.length) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; } T[under] = 0; continue; }
       if (!cands.length) { if (direct.length) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; } T[under] = 0; continue; }
       const d = cands[0].d;
@@ -649,13 +653,14 @@
     const planned = planVolume(plan, profile, plan.place || undefined).week;
     // 3.24 (Auftrag 19.11.): +1, wenn 2 Wochen in Folge gute Erholung UND Leistung steigt · −1, wenn Erholung oft gelb/rot · Grenzen 10–20
     const wk = (fw && fw.weeks) || null; const goodBoth = !!(wk && wk.length >= 2 && wk[0].good && wk[1].good); const oftenBad = !!(wk && wk[0] && wk[0].bad >= 4);
-    const T = {}, why = {}; let downs = 0; const lo10 = 10, hi20 = 20;
+    const T = {}, why = {}; let downs = 0; const hi20 = 20; const effM = effortOf(profile) === 'eff';
     const exp = JSON.parse(JSON.stringify(L.exp || {})), ref = Object.assign({}, L.ref || {}), expEnd = Object.assign({}, L.expEnd || {}); let nExp = Object.keys(exp).length;
     // 3.42 (Nutzerwunsch 10.12.: „schaffe ich alles → mehr, schaffe ich nicht alles oder Muskelkater → weniger“): geplante gegen gemachte Sätze der letzten 3 Einheiten (workout.pl)
     const cP = {}, cD = {}; for (const w of recent.filter(w => Array.isArray(w.pl)).slice(-3)) for (const [id, ps, ds] of w.pl) { const ex = exOf(id); if (!ex || !(ps > 0)) continue; for (const m of ex.prim) { cP[m] = (cP[m] || 0) + ps; cD[m] = (cD[m] || 0) + Math.min(ps, ds || 0); } }
     const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
     const skipM = skipMuscles(profile); const prioM = prioMuscles(profile);
-    const order = Object.keys(VOL_T).sort((a, b) => prioM.has(b) - prioM.has(a)); // 4.10: priorisierte Muskeln bekommen die Test-Plätze zuerst
+    const order = Object.keys(VOL_T).sort((a, b) => prioM.has(b) - prioM.has(a));
+    const flo = m => effM ? 10 : prioM.has(m) ? 16 : 12; // 4.11: Lernen bleibt im optimalen Bereich (normal 12–20, Priorität 16–20) // 4.10: priorisierte Muskeln bekommen die Test-Plätze zuerst
     for (const m of order) {
       if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
       const cur = T0[m]; const t = trN[m] >= 2 ? tr[m] / trN[m] : null;
@@ -685,9 +690,10 @@
       else if (t > -1 && !goodBoth && !(rec7 != null && rec7 >= 55)) txt = 'Erholung noch nicht gut genug für mehr – Ziel bleibt';
       else txt = 'Leistung fällt oder Voraussetzung fehlt – Ziel bleibt';
       const capE = effortOf(profile) === 'eff' ? (prioM.has(m) ? 12 : 10) : hi20; if (d > 0 && cur >= capE) { d = 0; txt = '80/20 erreicht (' + capE + ' Sätze) – mehr bringt kaum noch etwas'; }
-      let nv = Math.max(lo10, Math.min(capE, cur + d));
+      if (d < 0 && cur <= flo(m)) txt += ' – bleibt im optimalen Bereich, Erholung regelt die Tagesanpassung';
+      let nv = Math.max(flo(m), Math.min(capE, cur + d));
       if (startExp) { if (nv > cur) { exp[m] = { from: cur, to: nv, start: today, base: Math.round(t * 100) / 100 }; nExp++; } }
-      if (cur < lo10) txt += ' · Untergrenze ' + lo10 + ' Sätze';
+      if (cur < flo(m)) txt += ' · Untergrenze ' + flo(m) + ' Sätze';
       T[m] = nv; why[m] = [tt, txt].filter(Boolean).join(' · ');
     }
     let rir = L.rir || 0; const rirWas = rir;

@@ -113,14 +113,14 @@ t('Leichtere Woche: −40 % Sätze, Reserve 3; Start erst ab deloadFrom', () => 
   p.deloadFrom = daysAgo(-3); assert.equal(E.prescription(p.days[0].slots[0], ex, profile(), p).deload, false);
 });
 t('Sätze je Muskel: +1 bei 2 guten Wochen und steigender Leistung, −1 bei oft gelb/rot, Grenzen 10–20', () => {
-  const p = mkPlan(); p.learn = { T: { chest: 12, lats: 20, upperback: 10 } };
+  const p = mkPlan(); p.learn = { T: { chest: 13, lats: 20, upperback: 12 } };
   const ws = [0, 7, 14, 21].map((k, i) => ({ date: daysAgo(k + 1), loc: 'gym', bw: 80, exercises: [{ exId: 'bench', sets: [{ w: 60 + (3 - i) * 2.5, reps: 8, rir: 1 }] }, { exId: 'lat-pulldown', sets: [{ w: 50 + (3 - i) * 2.5, reps: 10, rir: 1 }] }] })).reverse();
   const good = { weeks: [{ good: true, bad: 0 }, { good: true, bad: 1 }] };
   const r = E.learnVolume(p, profile(), { workouts: ws, fw: good });
-  assert.equal(r.T.chest, 12, '4.7: Fortschritt → Volumen bleibt'); assert.equal(r.T.lats, 20, 'Deckel 20'); assert.ok(!r.exp.chest, 'kein Experiment bei Fortschritt');
+  assert.equal(r.T.chest, 13, '4.7: Fortschritt → Volumen bleibt'); assert.equal(r.T.lats, 20, 'Deckel 20'); assert.ok(!r.exp.chest, 'kein Experiment bei Fortschritt');
   const bad = E.learnVolume(p, profile(), { workouts: ws, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } });
-  assert.equal(bad.T.chest, 11); assert.equal(bad.T.upperback, 10, 'Untergrenze 10');
-  const none = E.learnVolume(p, profile(), { workouts: ws, fw: null }); assert.equal(none.T.chest, 12);
+  assert.equal(bad.T.chest, 12); assert.equal(bad.T.upperback, 12, '4.11: Untergrenze 12 (optimaler Bereich)');
+  const none = E.learnVolume(p, profile(), { workouts: ws, fw: null }); assert.equal(none.T.chest, 13);
 });
 
 // ---------- 3.27: Steigerungstempo je Übung ----------
@@ -151,8 +151,9 @@ t('Dropsatz/Myo-Reps zählt im Wochenvolumen 1,5 Sätze (3.28)', () => {
 t('Ziele je Muskel 10–20, abgerutschte Werte erholen sich, Waden weglassbar (3.31)', () => {
   const plan = { learn: { T: { chest: 4, biceps: 2, triceps: 25, calves: 10 } } };
   const T = E.volTargets({ answers: {}, settings: { effort: 'max' } }, plan);
-  assert.equal(T.chest, 10); assert.equal(T.biceps, 10); assert.equal(T.triceps, 20); assert.equal(T.calves, 0, 'Waden Standard aus');
-  const T2 = E.volTargets({ answers: {}, settings: { skipM: [], effort: 'max' } }, plan); assert.equal(T2.calves, 10, 'Waden wieder an');
+  assert.equal(T.chest, 12, '4.11: Untergrenze 12'); assert.equal(T.biceps, 12); assert.equal(T.triceps, 20);
+  assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, plan).chest, 16, '4.11: Priorität je Muskel → 16'); assert.equal(T.calves, 0, 'Waden Standard aus');
+  const T2 = E.volTargets({ answers: {}, settings: { skipM: [], effort: 'max' } }, plan); assert.equal(T2.calves, 12, 'Waden wieder an');
   const T3 = E.volTargets({ answers: {}, settings: { skipM: ['abs'] } }, plan); assert.equal(T3.abs, 0);
 });
 t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => {
@@ -197,13 +198,13 @@ t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Musk
   const wk = E.todayISO(E.startOfWeek());
   assert.equal(E.freqOf({ settings: { freq: 2 }, weekN: { wk, n: 1 } }), 1, 'Antwort dieser Woche zuerst');
   assert.equal(E.freqOf({ settings: { freq: 2 }, weekN: { wk: '2000-01-03', n: 1 } }), 2, 'alte Antwort zählt nicht');
-  const p = mkPlan(); p.learn = { T: { chest: 12 } };
+  const p = mkPlan(); p.learn = { T: { chest: 14 } };
   const mk = (ds) => [0, 7, 14].map((k, i) => ({ date: daysAgo(k + 1), loc: 'gym', bw: 80, pl: [['bench', 4, ds]], exercises: [{ exId: 'bench', sets: Array.from({ length: ds }, () => ({ w: 60 + (2 - i) * 2.5, reps: 8, rir: 1 })) }] })).reverse();
   const fw = { rec7: 70, weeks: [{ good: false, bad: 1 }, { good: true, bad: 0 }], sore: { brust: 1 }, soreN: { brust: 3 } };
-  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw }).T.chest, 12, '4.7: alles geschafft + Fortschritt → bleibt');
-  assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw }).T.chest, 11, 'nur die Hälfte → −1');
-  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 3.2 } }) }).T.chest, 11, 'starker Muskelkater → −1');
-  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 12, 'spürbarer Muskelkater → bleibt');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw }).T.chest, 14, '4.7: alles geschafft + Fortschritt → bleibt');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw }).T.chest, 13, 'nur die Hälfte → −1');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 3.2 } }) }).T.chest, 13, 'starker Muskelkater → −1');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 14, 'spürbarer Muskelkater → bleibt');
 });
 
 t('Lernen nach Einheiten (4.10): 1×/Woche, Stillstand → Test +1 Satz; Ergebnis nach 3 Einheiten statt 3 Wochen', () => {
@@ -327,12 +328,12 @@ t('Effektive Sätze: Reserve 5 zählt nicht, Reserve 4 halb', () => {
   assert.equal(E.weeklyMuscleSets(mk([undefined, 2]), since).chest, 2, 'fehlende Reserve = voll');
 });
 t('Volumen-Experiment: Stillstand → +1 Satz; ohne Wirkung → zurück; mit Wirkung → bleibt', () => {
-  const p = mkPlan(); p.learn = { T: { chest: 12 } };
+  const p = mkPlan(); p.learn = { T: { chest: 14 } };
   const mk = (ds, dw) => ds.map((k, i) => ({ date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 3, 3]], exercises: [{ exId: 'bench', sets: [{ w: 60 + (dw ? dw[i] : 0), reps: 8, rir: 1 }, { w: 60, reps: 8, rir: 2 }, { w: 60, reps: 8, rir: 2 }] }] }));
   const flat = mk([28, 21, 14, 7, 1]); const good = { rec7: 70, weeks: [{ good: true, bad: 0 }, { good: true, bad: 0 }] };
   const r = E.learnVolume(p, profile(), { workouts: flat, fw: good });
-  assert.equal(r.T.chest, 13, 'Stillstand + gute Erholung → +1'); assert.ok(r.exp.chest && r.exp.chest.from === 12 && r.exp.chest.to === 13);
-  assert.equal(E.learnVolume(p, profile(), { workouts: flat, fw: { rec7: 40, weeks: [{ good: false, bad: 1 }, { good: true, bad: 0 }] } }).T.chest, 12, 'schlechte Erholung → kein Experiment');
+  assert.equal(r.T.chest, 15, 'Stillstand + gute Erholung → +1'); assert.ok(r.exp.chest && r.exp.chest.from === 14 && r.exp.chest.to === 15);
+  assert.equal(E.learnVolume(p, profile(), { workouts: flat, fw: { rec7: 40, weeks: [{ good: false, bad: 1 }, { good: true, bad: 0 }] } }).T.chest, 14, 'schlechte Erholung → kein Experiment');
   // Nachkontrolle: Experiment vor 25 Tagen gestartet
   const p2 = mkPlan(); p2.learn = { T: { chest: 13 }, exp: { chest: { from: 12, to: 13, start: daysAgo(25), base: 0 } } };
   const none = E.learnVolume(p2, profile(), { workouts: flat, fw: good }); assert.equal(none.T.chest, 12, 'ohne Wirkung zurück'); assert.match(none.why.chest, /zurück auf 12/); assert.ok(!none.exp.chest);

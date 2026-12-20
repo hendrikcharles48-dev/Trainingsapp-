@@ -1812,6 +1812,8 @@
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
     const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.restMax(P()) && !(slot && slot.restOk)) presc.rest = E.restMax(P()); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
+    // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
+    if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
@@ -2007,7 +2009,7 @@
       else rows += `<tr><td class="setno">${i + 1}</td>${pv}${isHold ? `<td class="muted num">${fmt(rec.sec)}</td>` : `${showW ? `<td class="muted num">${fmt(rec.w)}</td>` : ''}<td class="muted num">${fmt(rec.reps)}</td>`}<td class="muted small">${rirLabel(rec.rir, ex)}</td><td></td></tr>`;
     }
     const isBB = ex.eq.includes('bb') && ex.kind === 'load';
-    return `${(entry.adj || []).map(l => `<div class="adjline">${esc(l)}</div>`).join('')}${plHint(entry.exId)}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
+    return `${(entry.adj || []).map(l => `<div class="adjline">${esc(l)}</div>`).join('')}${presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}${plHint(entry.exId)}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
       ${target}
       ${(() => { const L = ssLabels(st.active.exercises)[idx]; if (!L) return ''; const partners = st.active.exercises.filter((x, k) => k !== idx && x.ss === entry.ss).map(x => getEx(x.exId).name); return `<div class="sschip">⇄ Supersatz ${L} · mit ${esc(partners.join(', '))}<span class="tiny muted"> – nach jedem Satz direkt weiter</span></div>`; })()}
       ${bandRow(entry, idx, ex)}
@@ -2209,7 +2211,16 @@
       return Object.assign({}, d, { slots }); });
     return out;
   }
+  // 4.11: Lernen rechnet am Ort, an dem dieser Plan wirklich läuft (vorher fiel ein Plan für Studio + Zuhause ohne „place“ auf Zuhause zurück, obwohl im Studio trainiert wird)
+  function learnLoc(pl) {
+    if (pl.place) return pl.place; const by = (P() && P().planBy) || {}; const ls = Object.keys(by).filter(l => by[l] === pl.id); if (ls.length === 1) return ls[0];
+    const w = st.workouts.slice().reverse().find(w => (pl.locs || []).includes(w.loc) && (!ls.length || ls.includes(w.loc))); return w ? w.loc : (ls[0] || defLoc());
+  }
   function learnPlan(pl, opts) {
+    if (!pl.place) { pl.place = learnLoc(pl); try { return learnPlanAt(pl, opts); } finally { delete pl.place; } }
+    return learnPlanAt(pl, opts);
+  }
+  function learnPlanAt(pl, opts) {
     opts = opts || {}; const pr = P(); const L = pl.learn = pl.learn || { auto: true };
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
@@ -2226,7 +2237,7 @@
       if (!autoDays.length) ch = [];
       else {
         if (autoDays.length < pl.days.length) { const other = E.planVolume(Object.assign({}, pl, { days: pl.days.filter(d => d.noAuto) }), pr, pl.place || undefined).week; for (const m in Ts) Ts[m] = Math.max(0, Ts[m] - other[m]); }
-        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1 });
+        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1, maxDay: 30 }); // 4.11: höchstens 30 Sätze je Einheit (≈ 2 h)
         ch = growOnly(pl, undo.days, new Set(Object.keys(r.T).filter(m => r.T[m] < oldT[m])));
       }
     }
@@ -3677,6 +3688,28 @@
     const fs = FW.signals(); if (n >= 5 || (fs && fs.deload && fs.deload.count >= 2)) return;
     p.deloadUntil = null; p.meso.start = t; Store.saveProfile(); render(); toast('Leichtere Woche beendet: bei wenig Training bremst sie nur. Du trainierst wieder normal.', 7000);
   }
+  /* 4.11 (Nutzerwunsch 20.12.: „optimal trainieren“): leichtere Woche nur bei echter Belastung (Regel 4.7: ≥ 7 Einheiten in 28 Tagen) – läuft eine automatische
+     oder vorgeschlagene ohne diese Belastung (nicht von dir über „Deload jetzt“ gestartet = forceDeload), endet sie beim Start. */
+  function dlLoadCheck() {
+    const pr = P(); const p = plan(); if (!pr || !p || st.active || p.forceDeload) return; const t = E.todayISO();
+    if (!p.deloadUntil || p.deloadUntil <= t) return;
+    const d28 = E.todayISO(new Date(Date.now() - 28 * 864e5)); const n = st.workouts.filter(w => w.date >= d28 && (w.exercises || []).length).length; if (n >= 7) return;
+    p.deloadUntil = null; p.meso.start = t; pr.dlAsk = t;
+    decLog('deload-ende', 'Deload', 'Leichtere Woche', 'normal', n + ' Einheiten in 28 Tagen – zu wenig Belastung für eine leichtere Woche (nötig ≥ 7)', { exs: decMainIds() });
+    Store.saveProfile(); render(); toast('Leichtere Woche beendet: bei ' + n + ' Einheiten in 4 Wochen bremst sie nur. Ab jetzt wieder volles Volumen.', 7000);
+  }
+  /* 4.11: einmalig den ersten Aufbauschritt Richtung optimales Volumen sofort (sonst erst nächste Woche). Schrittweise wie das Wochen-Lernen:
+     je Muskel höchstens 2 Sätze mehr als jetzt, höchstens 1 neue Übung (Gewöhnung / weniger Muskelkater) – jede weitere Woche der nächste Schritt. */
+  function ramp411() {
+    const pr = P(); if (!pr || pr.ramp411 || st.active) return; const pl = plan(); if (!pl || !(pl.days || []).length) return;
+    if (E.weekInfo(pl, pr).deload) return; const L = pl.learn = pl.learn || { auto: true }; if (L.auto === false) { pr.ramp411 = { date: E.todayISO(), skip: 'aus' }; Store.saveProfile(); return; }
+    const wk = E.todayISO(E.startOfWeek()); pr.ramp411 = { date: E.todayISO() };
+    Backup.snapshot('vor-volumen-4.11');
+    const prev = L.last && !L.last.seen && L.last.wk === wk ? clone(L.last) : null;
+    if (adjMode() === 'auto') { const ch = applyLearn(pl, wk); if (ch.length && prev && L.last) { L.last.ch = prev.ch.concat(L.last.ch); L.last.undo = prev.undo; } }
+    else stagePlan(pl, null, wk);
+    L.wk = wk; Store.saveProfile(true); render();
+  }
   function capRest(r, slot) { return slot && slot.restOk ? r : Math.min(r, E.restMax(P())); } // 4.7: Pause nie über dem Deckel (außer bewusst länger gewählt)
   function deloadNeeded() {
     const p = plan(); st.dlWhy = null; st.dlList = null; st.dlLow = false; if (!p || E.weekInfo(p, P()).deload) return false;
@@ -4005,7 +4038,9 @@
     if (((st.profile && st.profile.plans) || []).some(pl => pl.meso && !pl.mesoV)) { Backup.snapshot('vor-zyklus'); for (const pl of st.profile.plans) if (pl.meso && !pl.mesoV) { if (pl.meso.len !== 6) { pl.meso.lenOld = pl.meso.len; pl.meso.len = 6; } pl.mesoV = 2; } Store.saveProfile(true); }
     setTimeout(() => { try { gapAutoRun(); } catch (e) { } }, 5200);
     setTimeout(() => { try { dlFix(); } catch (e) { } }, 4000);
+    setTimeout(() => { try { dlLoadCheck(); } catch (e) { } }, 3500);
     setTimeout(() => { try { planTune410(); } catch (e) { } }, 6000);
+    setTimeout(() => { try { ramp411(); } catch (e) { console.warn('ramp411', e); } }, 7000);
     setTimeout(() => { try { if (adjMode() === 'auto' && !st.active && P() && deloadNeeded()) { A.dlYes(); toast('Leichtere Woche gestartet (−40 % Sätze)' + (st.dlWhy ? ': ' + st.dlWhy : ''), 5000); } } catch (e) { } }, 4500);
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
