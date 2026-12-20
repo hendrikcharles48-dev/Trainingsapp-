@@ -1,0 +1,57 @@
+// Backup-Selbsttest (Phase 2): echte App im Browser, erfundene Daten (tools/make-fixture.js).
+// 1) Gerät hat nur einen Teil der Trainings → Sicherung „Zusammenführen“ → alle Trainings da, nichts doppelt.
+// 2) „Alles ersetzen“ → Trainings genau wie in der Sicherung. Vorher legt die App eine Sicherung „vor-import“ an.
+// Nutzung: node tools/backup.test.js [Ordner mit index.html, Standard pwa/dist]
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
+const { execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+const root = path.resolve(process.argv[2] || 'pwa/dist');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const srv = http.createServer((q, r) => {
+  let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root)) { r.writeHead(403); return r.end(); }
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+  if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
+});
+const full = JSON.parse(execFileSync('node', [path.join(__dirname, 'make-fixture.js')]).toString());
+const tmp = path.join(os.tmpdir(), 'satzwerk-backup-test.json'); fs.writeFileSync(tmp, JSON.stringify(full));
+let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FEHLER', m); } else console.log('ok', m); };
+async function run(b, base, part, mode) {
+  const ctx = await b.newContext({ serviceWorkers: 'block' }); const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await ctx.addInitScript(([p, w]) => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', 1);
+    localStorage.setItem('satzwerk.profile', JSON.stringify(p)); localStorage.setItem('satzwerk.workouts', JSON.stringify(w));
+    localStorage.setItem('satzwerk.meta', JSON.stringify({ schema: 2 })); localStorage.setItem('satzwerk.cloudState', JSON.stringify({ off: true, wOff: true })); }, [full.profile, part]);
+  await pg.goto(base + '/', { waitUntil: 'load' }); await pg.waitForTimeout(600);
+  await pg.evaluate(() => { const b = document.querySelector('[data-a="settings"]'); if (b) b.click(); });
+  await pg.waitForTimeout(400);
+  const inp = await pg.$('input[data-in="importFile"]');
+  if (!inp) { await pg.evaluate(() => { const t = [...document.querySelectorAll('[data-a="tab"]')].find(x => /fortschritt|prog/i.test(x.dataset.k || x.textContent)); if (t) t.click(); }); await pg.waitForTimeout(300); await pg.evaluate(() => { const b = document.querySelector('[data-a="settings"]'); if (b) b.click(); }); await pg.waitForTimeout(400); }
+  const inp2 = await pg.$('input[data-in="importFile"]'); if (!inp2) { await ctx.close(); return { err: 'Import-Feld nicht gefunden' }; }
+  await inp2.setInputFiles(tmp); await pg.waitForSelector('[data-a="impMerge"]', { timeout: 4000 });
+  if (mode === 'merge') await pg.click('[data-a="impMerge"]');
+  else { await pg.click('[data-a="impReplace"]'); await pg.waitForSelector('[data-a="impReplaceYes"]'); await pg.click('[data-a="impReplaceYes"]'); }
+  await pg.waitForTimeout(800);
+  const res = await pg.evaluate(async () => {
+    const w = JSON.parse(localStorage.getItem('satzwerk.workouts') || '[]'); const keys = Object.keys(localStorage).filter(k => !k.startsWith('satzwerk.'));
+    const snaps = await new Promise(r => { try { const q = indexedDB.open('satzwerk'); q.onsuccess = () => { try { const t = q.result.transaction('snap', 'readonly').objectStore('snap').getAll(); t.onsuccess = () => r(t.result.filter(x => x.reason === 'vor-import').map(x => (x.workouts || []).length)); t.onerror = () => r(null); } catch (e) { r(null); } }; q.onerror = () => r(null); } catch (e) { r(null); } });
+    return { ids: w.map(x => x.id), foreign: keys, snaps };
+  });
+  await ctx.close(); return Object.assign(res, { errs });
+}
+(async () => {
+  await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + srv.address().port; const b = await chromium.launch();
+  const all = full.workouts.map(w => w.id).sort();
+  const m = await run(b, base, full.workouts.slice(0, Math.max(1, full.workouts.length - 4)), 'merge');
+  if (m.err) ok(false, m.err); else {
+    ok(m.ids.slice().sort().join() === all.join(), 'Zusammenführen: alle ' + all.length + ' Trainings da, keins doppelt');
+    ok(!m.errs.length, 'Zusammenführen ohne Programmfehler' + (m.errs.length ? ': ' + m.errs[0] : ''));
+    ok(Array.isArray(m.snaps) && m.snaps.includes(full.workouts.length - 4), 'Sicherung „vor-import“ mit dem alten Stand (' + (full.workouts.length - 4) + ' Trainings) angelegt');
+  }
+  const r = await run(b, base, full.workouts.slice(0, 2), 'replace');
+  if (r.err) ok(false, r.err); else {
+    ok(r.ids.slice().sort().join() === all.join(), 'Alles ersetzen: Trainings wie in der Sicherung');
+    ok(!r.errs.length, 'Ersetzen ohne Programmfehler' + (r.errs.length ? ': ' + r.errs[0] : ''));
+  }
+  await b.close(); srv.close(); fs.unlinkSync(tmp);
+  console.log(bad ? bad + ' Fehler' : 'Backup: Alles ok'); process.exit(bad ? 1 : 0);
+})();

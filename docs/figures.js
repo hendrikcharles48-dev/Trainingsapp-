@@ -95,7 +95,29 @@
       const d1 = (e1[0] - sh[0]) * n[0] + (e1[1] - sh[1]) * n[1], d2 = (e2[0] - sh[0]) * n[0] + (e2[1] - sh[1]) * n[1];
       return d1 <= d2 ? 1 : -1;
     });
-    return K.map(P => Object.assign({}, P, { es, ks }));
+    return fillAngles(K.map(P => Object.assign({}, P, { es, ks })));
+  }
+  // 4.9.3: Winkel- und Zielvorgaben dürfen sich zwischen Schlüsselbildern mischen: fehlende Winkel werden aus der Lösung des
+  // Bildes errechnet (sonst springt die Figur von einem Bild zum nächsten statt weich zu laufen)
+  function fillAngles(K) {
+    if (K.length < 2) return K;
+    const ang = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
+    const near = (x, r) => { while (x - r > 180) x -= 360; while (x - r < -180) x += 360; return x; };
+    const R = K.map(P => Object.assign({}, P));
+    // Zahlenfelder, die nur in einem Bild stehen (Verkürzung ars/ths …), in den anderen auf den Normalwert setzen – sonst springt es am Schleifenende
+    [['ars', 1], ['ths', 1], ['tl', 1], ['hd', 0]].forEach(([k, d]) => { if (R.some(P => P[k] !== undefined) && R.some(P => P[k] === undefined)) R.forEach(P => { if (P[k] === undefined) P[k] = d; }); });
+    [['a', 'shs', 'el', 'ha'], ['l', 'hips', 'kn', 'an']].forEach(([key, rk, mk, ek]) => [0, 1].forEach(i => {
+      const has = R.filter(P => P[key] && P[key][i]);
+      if (!has.length || has.length === R.length) return;
+      const ref = has[0][key][i];
+      R.forEach(P => {
+        if (P[key] && P[key][i]) return;
+        const J = joints(P);
+        const u = near(ang(J[rk][i], J[mk][i]), ref[0]), v = near(ang(J[mk][i], J[ek][i]), ref[1]);
+        P[key] = P[key] ? P[key].slice() : [null, null]; P[key][i] = [u, v];
+      });
+    }));
+    return R;
   }
   function frames(K, steps) {
     K = harmonize(K);
@@ -131,6 +153,21 @@
   const kneel = (o) => Object.assign({ hip: [100, 138], t: 180, l: [[0, -90], [0, -90]], tp: [1, 1] }, o || {});
   const seat = (o) => Object.assign({ hip: [92, 142], t: 180, f: [[136, 182], [128, 182]], ks: [-1, -1] }, o || {});
 
+  // 4.9.3 (Nutzerwunsch 18.12.): Oberarm bleibt wie festgenagelt (Curls, Trizepsdrücken …) – nur der Unterarm bewegt sich.
+  // ua = Winkel des Oberarms (0 = nach unten, + = nach vorn); Unterarm-Winkel je Bild aus dem Handziel des Bildes.
+  function lockUA(K, arms, ua) {
+    const ang = (a, b) => Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
+    const J = K.map(P => joints(P));
+    return K.map((P, j) => {
+      const a = P.a ? P.a.slice() : [null, null];
+      arms.forEach(i => {
+        const el = add(J[j].shs[i], dir(ua), L.UA * (P.ars || 1));
+        const fa = ang(el, J[j].ha[i]);
+        a[i] = [ua, fa];
+      });
+      return Object.assign({}, P, { a });
+    });
+  }
   /* ---------------- Vorlagen ---------------- */
   const T = {};
   // Hängen & Ziehen
@@ -177,7 +214,7 @@
   T.latpd = { k: [seat({ h: [[106, 38], [102, 38]], t: 186 }), seat({ h: [[116, 88], [112, 88]], t: 190, es: [1, 1] })], p: [{ k: 'cable', from: [118, -22] }, { k: 'seat', x: 92, y: 146 }] };
   T.straightpd = { k: [ST({ t: 166, h: [[158, 24], [154, 24]] }), ST({ t: 166, h: [[118, 110], [114, 110]] })], p: [{ k: 'cable', from: [182, -22] }] };
   T.facepull = { k: [ST({ t: 184, h: [[156, 44], [152, 44]] }), ST({ t: 186, h: [[124, 28], [120, 28]], es: [-1, -1] })], p: [{ k: 'cable', from: [205, 36] }] };
-  T.pushdown = { k: [ST({ t: 170, h: [[124, 72], [120, 72]], es: [1, 1] }), ST({ t: 170, h: [[118, 116], [114, 116]] })], p: [{ k: 'cable', from: [126, -22] }] };
+  T.pushdown = { k: lockUA([ST({ t: 170, h: [[124, 72], [120, 72]], es: [1, 1] }), ST({ t: 170, h: [[118, 116], [114, 116]] })], [0, 1], 4), p: [{ k: 'cable', from: [126, -22] }] };
   T.ohext = { k: [ST({ t: 158, f: [[122, 182], [80, 182]], a: [[190, -30], [190, -30]] }), ST({ t: 158, f: [[122, 182], [80, 182]], a: [[160, 160], [160, 160]] })], p: [{ k: 'cable', from: [10, -22] }] };
   T.cablecurl = { k: [ST({ a: [[90, 90], [90, 90]] }), ST({ a: [[90, 205], [90, 205]] })], p: [{ k: 'cable', from: [205, 52] }] };
   T.bayes = { k: [ST({ t: 176, f: [[122, 182], [82, 182]], a: [[-30, -30], [-30, -30]] }), ST({ t: 176, f: [[122, 182], [82, 182]], a: [[-20, 140], [-20, 140]] })], p: [{ k: 'cable', from: [-10, 150] }] };
@@ -226,9 +263,10 @@
   // Schultern & Arme
   T.lateral = (eq) => ({ k: [ST({ h: [[108, 114], [104, 114]] }), ST({ h: [[160, 56], [156, 56]] })], p: [eqProp(eq)] });
   T.revfly = (eq) => ({ k: [{ hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], h: [[128, 150], [124, 150]] }, { hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], h: [[118, 96], [114, 96]] }], p: [eqProp(eq)] });
-  T.curl = (eq) => ({ k: [ST({ h: [[106, 114], [102, 114]] }), ST({ h: [[118, 60], [114, 60]], es: [1, 1] })], p: [eqProp(eq)] });
-  T.conccurl = { k: [{ hip: [90, 142], t: 160, f: [[140, 182], [130, 182]], h: [[124, 166], [118, 140]] }, { hip: [90, 142], t: 160, f: [[140, 182], [130, 182]], h: [[120, 106], [118, 140]], es: [1, 1] }], p: [{ k: 'box', x: 58, y: 146, w: 50 }, { k: 'db', h: [0] }] };
-  T.inclinecurl = { k: [{ hip: [96, 142], t: 212, f: [[146, 182], [140, 182]], h: [[74, 150], [70, 150]] }, { hip: [96, 142], t: 212, f: [[146, 182], [140, 182]], h: [[96, 86], [92, 86]], es: [1, 1] }], p: [{ k: 'bench', x1: 80, y1: 150, x2: 50, y2: 98 }, { k: 'db', h: [0, 1] }] };
+  T.curl = (eq) => ({ k: lockUA([ST({ h: [[106, 114], [102, 114]] }), ST({ h: [[118, 60], [114, 60]], es: [1, 1] })], [0, 1], 5), p: [eqProp(eq)] });
+  T.curlSeat = (eq) => ({ k: lockUA([seat({ h: [[98, 157], [94, 157]] }), seat({ h: [[110, 103], [106, 103]], es: [1, 1] })], [0, 1], 5), p: [{ k: 'seat', x: 92, y: 146 }, eqProp(eq)] });
+  T.conccurl = { k: lockUA([{ hip: [90, 142], t: 160, f: [[140, 182], [130, 182]], h: [[124, 166], [118, 140]] }, { hip: [90, 142], t: 160, f: [[140, 182], [130, 182]], h: [[120, 106], [118, 140]], es: [1, 1] }], [0], 14), p: [{ k: 'box', x: 58, y: 146, w: 50 }, { k: 'db', h: [0] }] };
+  T.inclinecurl = { k: lockUA([{ hip: [96, 142], t: 212, f: [[146, 182], [140, 182]], h: [[74, 166], [70, 166]] }, { hip: [96, 142], t: 212, f: [[146, 182], [140, 182]], h: [[96, 86], [92, 86]], es: [1, 1] }], [0, 1], 0), p: [{ k: 'bench', x1: 80, y1: 150, x2: 50, y2: 98 }, { k: 'db', h: [0, 1] }] };
   T.dbohext = { k: [ST({ a: [[184, -35], [184, -35]] }), ST({ a: [[180, 180], [180, 180]] })], p: [{ k: 'db', h: [0] }] };
   T.kickback = { k: [{ hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], a: [[-70, 0], [-70, 0]] }, { hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], a: [[-70, -70], [-70, -70]] }], p: [{ k: 'db', h: [0] }] };
   T.bandapart = { k: [ST({ h: [[160, 56], [156, 56]] }), ST({ h: [[104, 58], [100, 58]], es: [-1, -1] })], p: [] };
@@ -298,7 +336,7 @@
   T.skaterF = { k: [FR({ hip: [78, 110], f: [[74, 182], [118, 172]], a: [[40, 20], [-60, -30]] }), FR({ hip: [122, 110], f: [[82, 172], [126, 182]], a: [[60, 30], [-40, -20]] })], p: [] };
   T.uprowF = { k: [FR({ a: [[6, 2], [-6, -2]] }), FR({ h: [[121, 72], [79, 72]], es: [-1, 1] })], p: [{ k: 'db', h: [0, 1] }] };
   T.cabductF = { k: [FR({ f: [[108, 182], [88, 182]], h: [[150, 100], FAR] }), FR({ f: [[108, 182], [48, 170]], h: [[150, 100], FAR] })], p: [{ k: 'post', x: 160, y: 40 }] };
-  T.latF1 = { k: [FR({ h: [[122, 116], FAR] }), FR({ h: [[179, 56], FAR] })], p: [{ k: 'cable', from: [40, 186], h: 0 }] };
+  T.latF1 = { k: [FR({ a: [[12, 8], [-12, -8]] }), FR({ a: [[86, 80], [-12, -8]] })], p: [{ k: 'cable', from: [40, 186], h: 0 }] };
   T.revflyF = { k: [FR({ h: [[88, 70], FAR], es: [-1, 1] }), FR({ h: [[179, 58], FAR] })], p: [{ k: 'cable', from: [30, 40], h: 0 }] };
   T.yraiseF = { k: [FR({ h: [[94, 108], FAR], es: [-1, 1] }), FR({ h: [[162, -2], FAR] })], p: [{ k: 'cable', from: [60, 186], h: 0 }] };
   T.cflyF = { k: [FR({ h: [[166, 66], [34, 66]] }), FR({ h: [[103, 112], [97, 112]], es: [1, -1] })], p: [{ k: 'cable', from: [205, -16], h: 0 }, { k: 'cable', from: [-5, -16], h: 1 }] };
@@ -311,8 +349,13 @@
   T.revflyBent = { k: [{ hip: [92, 104], t: 110, f: [[100, 182], [94, 182]], h: [[140, 146], [136, 146]], es: [1, 1] }, { hip: [92, 104], t: 110, f: [[100, 182], [94, 182]], ars: 0.55, h: [[152, 96], [148, 96]], es: [1, 1] }], p: [{ k: 'db', h: [0, 1] }] };
   /* 3.58: einzeln geprüfte Korrekturen */
   T.spider = { k: [{ hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[110, 159], [106, 159]] }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[136, 132], [132, 132]] }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[130, 108], [126, 108]] }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], es: [1, 1], h: [[136, 132], [132, 132]] }], p: [{ k: 'bench', x1: 70, y1: 145, x2: 124, y2: 100 }, { k: 'db', h: [0, 1] }] };
+  T.spider.k = lockUA(T.spider.k, [0, 1], 2);
   T.pecdeck = { k: [seat({ a: [[90, 180], [86, 176]] }), seat({ ars: 0.45, a: [[78, 180], [74, 176]] })], p: [{ k: 'seat', x: 92, y: 146, back: true }] };
-  T.revpec = { k: [seat({ h: [[150, 98], [146, 98]], es: [1, 1] }), seat({ ars: 0.45, a: [[-95, -100], [-98, -103]] })], p: [{ k: 'seat', x: 92, y: 146, pad: [110, 108] }] };
+  // 4.9.3: Arme schwingen waagerecht nach außen: in der Seitenansicht schrumpfen sie zur Kamera hin auf ~0 und kommen dann nach hinten wieder heraus
+  // (6 Bilder: Anfang, vorn verkürzt, hinten verkürzt, Ende, hinten verkürzt, vorn verkürzt – hin und zurück)
+  const rp = (o) => seat(Object.assign({}, o));
+  const RP0 = { a: [[88, 92], [84, 88]] }, RP1 = { a: [[-95, -100], [-98, -103]] };
+  T.revpec = { k: [rp(RP0), rp(Object.assign({ ars: 0.08 }, RP0)), rp(Object.assign({ ars: 0.08 }, RP1)), rp(Object.assign({ ars: 0.45 }, RP1)), rp(Object.assign({ ars: 0.08 }, RP1)), rp(Object.assign({ ars: 0.08 }, RP0))], pp: 4, p: [{ k: 'seat', x: 92, y: 146, pad: [110, 108] }] };
   T.abductF = { k: [FR({ hip: [100, 134], ths: 0.3, l: [[22, 0], [-22, 0]], a: [[16, 4], [-16, -4]] }), FR({ hip: [100, 134], ths: 0.3, l: [[72, 6], [-72, -6]], a: [[16, 4], [-16, -4]] })], p: [{ k: 'seat', x: 100, y: 142 }] };
   T.landmine = { k: [ST({ t: 174, f: [[114, 182], [84, 182]], h: [[114, 58], [110, 60]], es: [1, 1] }), ST({ t: 170, f: [[114, 182], [84, 182]], h: [[150, 20], [110, 60]], es: [1, 1] })], p: [{ k: 'lm', from: [214, 184] }] };
   T.dipmach = { k: [seat({ h: [[100, 108], [96, 108]], es: [1, 1] }), seat({ h: [[96, 140], [92, 140]], es: [1, 1] })], p: [{ k: 'seat', x: 92, y: 146, back: true }] };
@@ -365,7 +408,7 @@
     'ring-fly': 'ringfly', 'cable-fly-high': 'cfly1F', 'db-fly': ['fly', 'db'], 'cable-fly': 'cflyF', 'pec-deck': 'pecdeck',
     'db-lateral': ['latF', 'db'], 'lean-lateral': ['latF', 'db1'], 'cable-lateral': 'latF1', 'machine-lateral': ['latF', null], 'cable-y-raise': 'yraiseF',
     'face-pull': 'facepull', 'cable-reverse-fly': 'revflyF', 'ring-face-pull': 'ringface', 'db-reverse-fly': 'revflyBent', 'band-pull-apart': 'pullapartF', 'reverse-pec': 'revpec',
-    'db-curl': ['curl', 'db'], 'hammer-curl': ['curl', 'db'], 'conc-curl': 'conccurl', 'incline-curl': 'inclinecurl', 'cable-curl-high': 'cablecurl', 'cable-curl-rope': 'bayesH', 'ring-curl': 'ringcurl', 'ez-curl': ['curl', 'bb'], 'preacher-machine': 'preacher', 'bayesian-curl': 'bayes',
+    'db-curl': ['curl', 'db'], 'db-curl-seated': ['curlSeat', 'db'], 'hammer-curl-seated': ['curlSeat', 'db'], 'hammer-curl': ['curl', 'db'], 'conc-curl': 'conccurl', 'incline-curl': 'inclinecurl', 'cable-curl-high': 'cablecurl', 'cable-curl-rope': 'bayesH', 'ring-curl': 'ringcurl', 'ez-curl': ['curl', 'bb'], 'preacher-machine': 'preacher', 'bayesian-curl': 'bayes',
     'rope-pushdown': 'pushdown', 'cable-oh-ext': 'ohext', 'db-oh-ext': 'dbohext', 'db-kickback': 'kickback', 'db-skull': 'skull', 'ring-tri-ext': 'ringtri', 'close-bench': ['bench', 'bb'], 'gym-pushdown': 'pushdown',
     'straight-arm-pd': 'straightpd', 'db-pullover': 'pullover',
     'air-squat': 'squat', 'goblet-squat': 'goblet', 'db-front-squat': ['frontsq', 'db'], 'box-pistol': ['pistol', true], 'pistol': ['pistol', false], 'ring-pistol': 'ringpistol', 'shrimp-squat': 'shrimp', 'back-squat': 'backsq', 'front-squat': ['frontsq', 'bb'], 'hack-squat': 'hack', 'leg-press': 'legpress', 'leg-press-single': 'legpress1',

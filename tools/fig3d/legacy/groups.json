@@ -1,0 +1,22 @@
+{
+"chest": "pectoralis major|pectoralis minor|Serratus anterior",
+"lats": "Latissimus|Teres major",
+"upperback": "^(?!.*Descending part of trapezius).*(trapezius|Rhomboid|Infraspinatus|Teres minor|Supraspinatus|Levator scapulae)",
+"lowback": "Iliocostalis|Longissimus|Spinalis|Erector|Multifid|Quadratus lumborum|Semispinalis thoracis",
+"fdelt": "Clavicular part of deltoid",
+"sdelt": "Acromial part of deltoid",
+"rdelt": "Scapular spinal part of deltoid",
+"biceps": "biceps brachii|Brachialis|Coracobrachialis",
+"triceps": "Triceps|Anconeus",
+"forearms": "Brachioradialis|carpi|Extensor digitorum\\.|Flexor digitorum (profundus|superficialis)|flexor digitorum superficialis|Palmaris longus|Pronator|Supinator|Extensor digiti minimi\\.|Extensor pollicis|Abductor pollicis longus|Flexor pollicis longus|Extensor indicis",
+"quads": "Rectus femoris|Vastus|Sartorius|Iliotibial tract",
+"hams": "biceps femoris|Semitendinosus|Semimembranosus",
+"glutes": "^(?!.*Gluteus (medius|minimus)).*(Gluteus|Tensor fasciae)",
+"calves": "Gastrocnemius|Soleus|Tibialis|Fibularis|Peroneus|Plantaris|Popliteus|(Extensor|Flexor) (digitorum|hallucis) longus",
+"abs": "Rectus abdominis|Pyramidalis|Transversus abdominis",
+"obliques": "abdominal oblique",
+"traps": "Descending part of trapezius",
+"glutemed": "Gluteus medius|Gluteus minimus",
+"adductors": "Adductor (longus|brevis|magnus|minimus)|Gracilis|Pectineus",
+"hipflex": "Iliacus|Psoas"
+}

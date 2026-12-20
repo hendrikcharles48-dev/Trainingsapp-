@@ -467,7 +467,8 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
     body,
     week: weekView({ days, actsByDate, rides, sessions, settings, today, color: rec.color }),
     strength: { last: (sessions || []).filter(s => !s.mini && s.date <= today).sort((a, c) => (c.end || 0) - (a.end || 0))[0] || null },
-    history
+    history,
+    insights: { sleepPerf: sleepPerf({ days, sessions, today }), loadSpike: loadSpike(history) }
   };
 }
 
@@ -926,4 +927,44 @@ export function weekView({ days = {}, actsByDate = {}, rides = {}, sessions = []
     ride: { done: list.length, goal, today: todayRide, due, left, days: list },
     steps: { avg, n: st.length, goal: Math.min(20000, Math.max(3000, Math.round(+S.stepGoal) || 7500)), today: (days[today] || {}).steps ?? null }
   };
+}
+
+/* 2.25 (Phase 5): Schlaf/HRV der Nacht vor dem Training ↔ Satzleistung. Nur Anzeige, keine Diagnose.
+   Leistung je Einheit = Median über Übungen von (bester Satz ÷ Median der bis zu 3 vorigen besten Sätze dieser Übung);
+   bester Satz = Gewicht × (1 + Wdh./30), ohne Gewicht nur Wdh. Teilung am persönlichen Median; erst ab 6 Einheiten je Hälfte. */
+export function sleepPerf({ days = {}, sessions = [], today }) {
+  const med = a => { const x = a.slice().sort((p, q) => p - q), n = x.length; return n ? (n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2) : null; };
+  const prev = {}; const rows = [];
+  for (const s of sessions.filter(x => !x.mini && x.date && (!today || x.date <= today)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) {
+    const rel = [];
+    for (const e of s.exercises || []) {
+      let best = 0; for (const z of e.sets || []) { const w = +z.w || 0, r = +z.reps || 0; const v = w > 0 ? w * (1 + r / 30) : r; if (v > best) best = v; }
+      if (!best || !e.exId) continue; const p = prev[e.exId] || [];
+      if (p.length >= 2) { const b = med(p.slice(-3)); if (b > 0) rel.push(best / b); }
+      p.push(best); prev[e.exId] = p;
+    }
+    if (!rel.length) continue; const d = days[s.date] || {};
+    rows.push({ date: s.date, perf: med(rel), sleep: d.sleep && d.sleep.total ? d.sleep.total / 3600 : null, hrv: d.hrv ?? null });
+  }
+  const split = (k, need = 6) => {
+    const r = rows.filter(x => x[k] != null); const cut = med(r.map(x => x[k]));
+    const lo = r.filter(x => x[k] < cut), hi = r.filter(x => x[k] >= cut);
+    const out = { n: r.length, cut: round(cut, k === 'sleep' ? 2 : 0), enough: lo.length >= need && hi.length >= need };
+    if (!out.enough) return out;
+    const pl = mean(lo.map(x => x.perf)), ph = mean(hi.map(x => x.perf));
+    return Object.assign(out, { nLow: lo.length, nHigh: hi.length, diffPct: round((ph - pl) / pl * 100, 1), clear: Math.abs((ph - pl) / pl) >= 0.02 });
+  };
+  return { sessions: rows.length, sleep: split('sleep'), hrv: split('hrv') };
+}
+
+/* 2.26 (Phase 5): Belastungsspitze – Summe der letzten 7 Tage gegen den Wochenschnitt der 28 Tage davor (akut : chronisch).
+   Nur Anzeige. Erst ab 21 Tagen mit Werten im Vergleichszeitraum; ≥ 1,5 = Spitze, ≤ 0,6 = deutlich weniger als sonst. */
+export function loadSpike(history = []) {
+  const h = history.filter(x => x && x.load != null); if (h.length < 28) return { enough: false };
+  const last = history.slice(-7), prev = history.slice(-35, -7);
+  const pv = prev.filter(x => x.load != null); if (pv.length < 21) return { enough: false };
+  const acute = last.reduce((t, x) => t + (x.load || 0), 0), chronic = pv.reduce((t, x) => t + x.load, 0) / pv.length * 7;
+  if (chronic <= 0) return { enough: false };
+  const ratio = round(acute / chronic, 2);
+  return { enough: true, acute: round(acute), chronic: round(chronic), ratio, level: ratio >= 1.5 ? 'spike' : ratio <= 0.6 ? 'low' : 'normal' };
 }

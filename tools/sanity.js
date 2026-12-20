@@ -27,6 +27,8 @@ function runAll(max) {
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
   const plans = (pr.plans || []).filter(p => (p.days || []).length);
+  // 4.8: künstlicher Stillstand (Stufe 2) für je eine Grund-/Ergänzungsübung je Plan, damit die Plateau-Regeln geprüft werden
+  pr.plateau = pr.plateau || {}; for (const pl of plans) for (const d of pl.days) for (const sl of d.slots) if ((sl.r === 'main' || sl.r === 'sec') && Object.values(sl.ex || {})[0] && Object.keys(pr.plateau).length < 12 && !pr.plateau[Object.values(sl.ex)[0]]) pr.plateau[Object.values(sl.ex)[0]] = { stage: 2, since: '2026-01-01' };
   // alle Kombinationen sammeln, dann gleichmäßig verteilt höchstens max prüfen (so kommt jeder Plan, Tag und Fall dran)
   const combos = [];
   for (const pl of plans) for (const loc of (pl.place ? [pl.place] : (pl.locs || ['gym']))) for (const freq of freqs) for (let di = 0; di < pl.days.length; di++) for (const [color, recovery] of colors) for (const pain of painSets) for (const sore of soreSets) for (const ex of extras) for (const ti of tis) combos.push({ pl, loc, freq, di, color, recovery, pain, sore, ex, ti });
@@ -71,6 +73,7 @@ function runAll(max) {
         }
       }
       // 3.41 (Nutzerwunsch 10.12.): nach langer Pause ruhig starten – keine Zusatz-Sätze/-Übungen fürs Volumen (Schulterschutz bei Baseball darf bleiben)
+      { const pl2 = X.sug.filter(x => x.rr); if (pl2.length) cov.pl = (cov.pl || 0) + 1; if (pl2.length > 1) bad('Plateau: mehr als ein Wdh.-Vorschlag', ctx, pl2.map(x => x.text).join(', ')); for (const x of pl2) { if (X.reentry || X.day._min || E.weekInfo(plan(), P()).deload || !(x.rr[0] >= 3 && x.rr[0] < x.rr[1] && x.rr[1] <= 30) || ((P().plateau || {})[x.exId] || {}).stage !== 2) bad('Plateau: Wdh.-Vorschlag unzulässig', ctx, x.text + ' ' + x.rr.join('–')); } } // 4.8
       if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
       let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
@@ -106,11 +109,13 @@ function runAll(max) {
           if (!hold && !sl.custRR && (pr2.rr[0] < 3 || pr2.rr[1] > 30 || pr2.rr[0] > pr2.rr[1])) bad('Wiss.: Wiederholungsbereich unplausibel', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 20) bad('Wiss.: Grundübung mit zu hohen Wdh. (über 20)', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (role === 'main' && !(pr2.rir >= 1)) bad('Wiss.: Grundübung bis zum Versagen vorgegeben', ctx + tag, e.name + ' Reserve ' + pr2.rir);
+          if (pr2.deload && !plan().forceDeload && !plan().deloadUntil) bad('Wiss.: Deload-Woche ohne Auslöser (nur bei Bedarf, 4.7)', ctx + tag, e.name); // 4.7
           if (pr2.deload && !(pr2.rir >= 3)) bad('Wiss.: Leichtere Woche ohne Reserve 3', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);
           if (!inSS && role === 'main' && it.rest < 150) bad('Wiss.: Pause bei Grundübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && role === 'sec' && it.rest < 90) bad('Wiss.: Pause bei Ergänzungsübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && e.role === 'c' && !hold && it.rest < 120) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
+          if (!inSS && !sl.restOk && it.rest > E.restMax(P())) bad('Wiss.: Pause über dem eingestellten Deckel', ctx + tag, e.name + ' ' + it.rest + ' s'); // 4.7
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }
@@ -184,7 +189,7 @@ function runAll(max) {
   const by = {}; for (const v of R.out) (by[v.rule] = by[v.rule] || []).push(v);
   for (const e of errs) (by['Programmfehler (Seite)'] = by['Programmfehler (Seite)'] || []).push({ ctx: '', msg: e });
   const rules = Object.keys(by);
-  console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} (Zeit knapp ${R.cov.tq || 0}) · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain} · Mini ${R.cov.mini || 0} (ausgelassen ${R.cov.mini0 || 0})`);
+  console.log(`${R.n} von ${R.total} Fällen durchgespielt. Abdeckung: Vorschläge ${R.cov.sug} · Zusatzübung ${R.cov.add} · Dropsatz ${R.cov.drop} (Zeit knapp ${R.cov.tq || 0}) · Supersatz ${R.cov.ss} · Tausch ${R.cov.swap} · Schmerz-Auswahl ${R.cov.pain} · Mini ${R.cov.mini || 0} (ausgelassen ${R.cov.mini0 || 0}) · Plateau ${R.cov.pl || 0}`);
   for (const r of rules) { console.log(`\n✗ ${r}: ${by[r].length}×`); for (const v of by[r].slice(0, 4)) console.log(`   ${v.ctx}${v.msg ? ' → ' + v.msg : ''}`); if (by[r].length > 4) console.log(`   … und ${by[r].length - 4} weitere`); }
   const wb = {}; for (const v of R.warn) (wb[v.rule] = wb[v.rule] || new Set()).add(v.ctx + (v.msg ? ' → ' + v.msg : ''));
   for (const r in wb) { const L = [...wb[r]]; console.log(`\nHinweis – ${r}: ${L.length}×`); for (const v of L.slice(0, 3)) console.log('   ' + v); }

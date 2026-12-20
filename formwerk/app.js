@@ -2,7 +2,22 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '1.23.0';
+  const VERSION = '2.3.9';
+  /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
+  const ErrLog = {
+    list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
+    add(msg, where) {
+      try {
+        const l = this.list(); const m = String(msg || 'Fehler').slice(0, 300), w = String(where || '').slice(0, 120); const last = l[l.length - 1];
+        if (last && last.m === m && last.w === w) { last.n = (last.n || 1) + 1; last.t = Date.now(); } else l.push({ t: Date.now(), m, w, v: VERSION, n: 1 });
+        localStorage.setItem('formwerk_errlog', JSON.stringify(l.slice(-30)));
+      } catch (e) { }
+    },
+    text() { const l = this.list(); return l.length ? 'Formwerk ' + VERSION + ' – Fehlerprotokoll\n' + l.map(x => new Date(x.t).toLocaleString('de-DE') + ' · ' + x.m + (x.w ? ' · ' + x.w : '') + (x.n > 1 ? ' (×' + x.n + ')' : '')).join('\n') : 'Kein Fehler protokolliert.'; },
+    clear() { try { localStorage.removeItem('formwerk_errlog'); } catch (e) { } }
+  };
+  window.addEventListener('error', e => ErrLog.add(e && e.message, ((e && e.filename) || '').split('/').pop() + ':' + ((e && e.lineno) || 0)));
+  window.addEventListener('unhandledrejection', e => { const r = e && e.reason; ErrLog.add(r && r.message ? r.message : String(r), 'promise'); });
   // Vorbelegung der Worker-Adresse (keine Geheimnisse – das Passwort gibt der Nutzer einmal ein)
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev';
 
@@ -35,11 +50,16 @@
   const COL = { green: 'var(--green)', yellow: 'var(--yellow)', red: 'var(--red)', none: 'var(--muted)' };
   const COLTXT = { green: 'Gut erholt', yellow: 'Teilweise erholt', red: 'Wenig erholt', none: 'Keine Bewertung' };
   const I = {
+    heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.4-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 2.9 1.6-1.8 3-2.9 5-2.9 3.4 0 5.6 3.3 4.3 6.8-1.8 4.8-9.3 9.2-9.3 9.2z"/></svg>',
+    flame: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 2.5c.6 3.4-1.6 5-3.1 7-1.2 1.6-2.4 3.1-2.4 5.6A5 5 0 0 0 12 20.5a5.6 5.6 0 0 0 5.5-5.7c0-2.3-1-4.3-2.2-5.6-.3 1.4-1 2.4-2 3 .6-3.1-.2-6.8-.8-9.7z"/></svg>',
+    pulse: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.4-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 2.9 1.6-1.8 3-2.9 5-2.9 3.4 0 5.6 3.3 4.3 6.8-1.8 4.8-9.3 9.2-9.3 9.2z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
     today: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" stroke-width="3"/></svg>',
     hist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
     chev: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg>'
@@ -75,15 +95,69 @@
   }
 
   /* ---------- Ansichten ---------- */
+  /* 2.1 (Nutzerwunsch 18.12.): Kacheln lange gedrückt halten und verschieben, Reihenfolge je Seite in formwerk_tiles */
+  const Tiles = (() => {
+    const page = () => st.tab + (st.sub ? ':' + st.sub : '');
+    const root = () => document.querySelector('#view > .stack') || document.querySelector('#view .stack');
+    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|eyebrow|sethead)(\s|$)/; // 2.3.4: Ringe, Gewicht, Tagesabfrage verschiebbar
+    const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
+    const keysOf = list => {
+      const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3,.fhead b'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
+      const cnt = {}; base.forEach(([c]) => { cnt[c] = (cnt[c] || 0) + 1; });
+      const seen = {}; return base.map(([c, h]) => { let k = (!c || cnt[c] > 1) ? c + '|' + h : c; seen[k] = (seen[k] || 0) + 1; return seen[k] > 1 ? k + '#' + seen[k] : k; });
+    };
+    function apply() {
+      const r = root(); if (!r) return; const ord = ((LS.get('tiles', {}) || {})[page()]) || []; if (!ord.length) return;
+      const items = movable(r); const keys = keysOf(items); const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 : i; };
+      const idx = items.map((_, i) => i).filter(i => pos(keys[i]) < 1e6); const sorted = idx.slice().sort((a, b) => pos(keys[a]) - pos(keys[b]));
+      if (sorted.every((v, i) => v === idx[i])) return;
+      // Plätze der bekannten Kacheln neu belegen, alles andere bleibt stehen
+      const ph = idx.map(() => document.createComment('')); idx.forEach((slot, n) => items[slot].replaceWith(ph[n]));
+      idx.forEach((slot, n) => ph[n].replaceWith(items[sorted[n]])); // nur bekannte Kacheln umstellen, unbekannte bleiben (vorher verschwanden sie)
+    }
+    function save(r) { const ks = keysOf(movable(r)); LS.set('tiles', Object.assign({}, LS.get('tiles', {}), { [page()]: ks })); }
+    let drag = null, timer = 0, sup = 0;
+    const clear = () => { clearTimeout(timer); timer = 0; };
+    function down(e) {
+      if (st.sheet || document.querySelector('#layer .sheet') || (e.button != null && e.button > 0)) return; const r = root(); if (!r) return;
+      let el = e.target; while (el && el.parentNode !== r) el = el.parentNode; if (!el || el.nodeType !== 1 || !movable(r).includes(el)) return;
+      if (e.target.closest('input,textarea,select')) return;
+      const x0 = e.clientX, y0 = e.clientY; clear();
+      timer = setTimeout(() => { timer = 0; start(el, r, x0, y0, e.pointerId); }, 1000);
+      const mv = ev => { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 12 && !drag) { clear(); off(); } }; const off = () => { removeEventListener('pointermove', mv, true); removeEventListener('pointerup', off, true); removeEventListener('pointercancel', off, true); };
+      addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true);
+    }
+    function start(el, r, x0, y0, pid) {
+      drag = { el, r, y0, top0: el.getBoundingClientRect().top, y: y0 }; el.classList.add('tdrag'); document.body.classList.add('tiledrag');
+      try { el.setPointerCapture && pid != null && el.setPointerCapture(pid); } catch (e) { }
+      drag.raf = requestAnimationFrame(function loop() { if (!drag) return; const h = innerHeight; if (drag.y < 110) scrollBy(0, -12); else if (drag.y > h - 130) scrollBy(0, 12); place(); drag.raf = requestAnimationFrame(loop); });
+    }
+    function place() {
+      if (!drag) return; const { el, r } = drag; const sibs = movable(r).filter(c => c !== el); const cy = drag.y;
+      for (const c of sibs) { const b = c.getBoundingClientRect(); const mid = b.top + b.height / 2; const before = !!(el.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+        if (before && cy > mid && cy < b.bottom + 4) { c.after(el); break; } if (!before && cy < mid && cy > b.top - 4) { c.before(el); break; } }
+      el.style.transform = ''; const nowTop = el.getBoundingClientRect().top; el.style.transform = `translateY(${drag.y - drag.y0 + drag.top0 - nowTop}px) scale(1.02)`;
+    }
+    function move(e) { if (!drag) return; drag.y = e.clientY; e.preventDefault(); }
+    function up() { clear(); if (!drag) return; const { el, r } = drag; cancelAnimationFrame(drag.raf); el.style.transform = ''; el.classList.remove('tdrag'); document.body.classList.remove('tiledrag'); drag = null; sup = Date.now(); save(r); }
+    addEventListener('pointerdown', down, true); addEventListener('pointermove', move, { capture: true, passive: false }); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false, capture: true });
+    addEventListener('click', e => { if (Date.now() - sup < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+    addEventListener('contextmenu', e => { if (drag || timer) e.preventDefault(); }, true);
+    return { apply, reset() { LS.set('tiles', {}); render(); } };
+  })();
   function render() {
     renderTabs();
     const v = $('#view');
     if (!st.cfg) v.innerHTML = setupView();
-    else v.innerHTML = st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView();
+    else { if (st.sub === 'muskel' && !st.data) st.sub = null; const nav = Nav.before(); v.innerHTML = st.sub === 'muskel' ? muskelView() : st.tab === 'verlauf' ? histView() : st.tab === 'schlaf' ? sleepView() : st.tab === 'mehr' ? moreView() : todayView(); Tiles.apply(); Nav.after(nav); }
     requestAnimationFrame(animateRing);
   }
+  // 2.2 (Nutzerwunsch 18.12.): Reihenfolge der unteren Reiter selbst wählbar (Mehr bleibt rechts)
+  function tabOrder() { const def = ['heute', 'verlauf', 'schlaf']; const o = (LS.get('taborder', null) || []).filter(k => def.includes(k)); def.forEach(k => { if (!o.includes(k)) o.push(k); }); return o.filter((k, i) => o.indexOf(k) === i); }
   function renderTabs() {
-    const tabs = [['heute', 'Heute', I.today], ['verlauf', 'Verlauf', I.hist], ['schlaf', 'Schlaf', I.moon], ['mehr', 'Mehr', I.more]];
+    const TB = { heute: ['heute', 'Übersicht', I.today], verlauf: ['verlauf', 'Analyse', I.hist], schlaf: ['schlaf', 'Schlaf', I.moon] };
+    const tabs = tabOrder().map(k => TB[k]).concat([['mehr', 'Mehr', I.more]]);
     const sp = (() => { const S = suppData(); const t = (S.log[dLocal()] || []); return S.list.length && S.list.some(x => !t.includes(x.id)); })();
     $('#tabs').hidden = !st.cfg;
     $('#tabs').innerHTML = tabs.map(([k, l, ic]) => `<button data-a="tab" data-k="${k}" ${st.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${l}</span>${k === 'schlaf' && sp ? '<i class="tdot"></i>' : ''}</button>`).join('');
@@ -99,9 +173,7 @@
     return `<div class="stand ${cls}"><i></i><span class="ell">${up ? 'Uhr synchronisiert ' + up + ' · ' : ''}Stand ${lf ? clock(lf) : '–'}${lf && Date.now() - lf > 20 * 3600e3 ? ' (' + ago(lf) + ')' : ''}</span></div>`;
   }
   function header(title) {
-    const dt = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-    return `<div class="head"><div class="grow"><div class="eyebrow ell">${dt}</div><h1>${title}</h1>${standLine()}</div>
-      <button class="iconbtn ${st.loading ? 'busy' : ''}" id="refreshBtn" data-a="refresh" aria-label="Aktualisieren">${I.refresh}</button></div>`;
+    return `<div class="head brandhead">${brandBar()}</div><div class="ptitle"><h1>${title}</h1>${standLine()}</div>`;
   }
   function banners() {
     const d = st.data; let h = '';
@@ -120,12 +192,113 @@
     return h;
   }
 
+  /* ----- Design 2.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage, Navigation wie auf dem iPhone) ----- */
+  const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lgF" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1E5BFF"/><stop offset=".6" stop-color="#2FA6FF"/><stop offset="1" stop-color="#3DE0B0"/></linearGradient></defs><path fill="url(#lgF)" d="M4 20c0-9 6-15 17-16-1 10-6 16-15 16.5 3-4 6-7 9.5-10-4 2.2-7.6 5.4-11.5 9.5z"/></svg>';
+  const FG = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
+  const REG = { Oberkörper: ['brust', 'ruecken', 'schultern', 'rumpf'], Arme: ['bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'] };
+  const LVS = [['on', 'Gut erholt', 'trainieren'], ['mid', 'Teilweise erholt', 'mit Vorsicht'], ['low', 'Stark ermüdet', 'nicht trainieren']];
+  const lvOf = g => g.pain >= 2 || g.status === 'tired' ? 'low' : g.status === 'partial' || g.pain === 1 || g.sore >= 2 ? 'mid' : 'on';
+  function musInfo(d) {
+    const ms = d.muscles || []; const rec = {}, lv = {}; for (const g of ms) { rec[g.k] = Math.max(0, Math.min(100, Math.round(100 - (g.pct || 0)))); lv[g.k] = lvOf(g); }
+    // je Muskel (2.0.1): Satzwerks Stand satzwerk.musFat (nur lesen, gleiche Adresse) fortgeschrieben + Formwerk-Gruppen (Muskelkater/Schmerz/Baseball gewinnen)
+    let own = {}; try { own = BodyFig.decay(JSON.parse(localStorage.getItem('satzwerk.musFat') || 'null')); } catch (e) { own = {}; }
+    const pm = BodyFig.perMuscle(own, ms.map(g => ({ m: FG[g.k] || [], pct: g.pct || 0, pain: g.pain || 0, sore: g.sore || 0 })));
+    const m = pm.lv;
+    const reg = {}; for (const k in REG) { const a = REG[k].map(x => rec[x] == null ? 100 : rec[x]); reg[k] = Math.round(a.reduce((s, v) => s + v, 0) / a.length); }
+    const mk = Object.keys(m); const n = Math.max(1, mk.length); const share = LVS.map(([c]) => Math.round(mk.filter(k => m[k] === c).length / n * 100));
+    return { rec, lv, m, reg, share };
+  }
+  const regLv = v => v >= 75 ? 'on' : v >= 45 ? 'mid' : 'low';
+  function userName() { try { const p = JSON.parse(localStorage.getItem('satzwerk.profile') || 'null'); const n = p && p.answers && p.answers.name; return n ? String(n).trim().slice(0, 30) : ''; } catch (e) { return ''; } }
+  function spark(vals, col) {
+    const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return '';
+    const W = 120, H = 30, mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1;
+    const d = v.map((x, i) => (i ? 'L' : 'M') + (i * W / (v.length - 1)).toFixed(1) + ' ' + (H - 3 - (x - mn) / r * (H - 6)).toFixed(1)).join(' ');
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  function brandBar() {
+    return `<div class="brand"><span class="logo">${LOGO}</span><b>Formwerk</b><span class="grow"></span><button class="iconbtn sm ${st.loading ? 'busy' : ''}" id="refreshBtn" data-a="refresh" aria-label="Aktualisieren">${I.refresh}</button></div>`;
+  }
+  function vitalTiles(d) {
+    const v = d.vitals || {}, sl = d.sleep || {}, L = d.load || {}; const h = (d.history || []).slice(-10);
+    const r = d.recovery || {}; const hp = (r.parts || []).find(p => p.k === 'hrv'), rp = (r.parts || []).find(p => p.k === 'rhr');
+    const dl = (x, u, inv) => x == null ? '' : `<em class="${(inv ? -x : x) >= 0 ? 'up' : 'down'}">${x > 0 ? '▲ +' : x < 0 ? '▼ −' : ''}${fmt(Math.abs(x), u === 'bpm' ? 1 : 0)}${u === '%' ? ' %' : ''}</em>`;
+    const t = (ic, cls, n, val, unit, delta, sp, a) => `<button class="vt ${cls}" data-a="${a}"><div class="vth"><i>${ic}</i><span>${n}</span><span class="grow"></span>${I.chev}</div><div class="vtv"><b class="num">${val}</b>${unit ? `<small>${unit}</small>` : ''}${delta || ''}</div>${sp}</button>`;
+    return `<div class="vt4">
+      ${t(I.moon, 'c-sleep', 'Schlaf', sl.has ? hm(sl.total) : '–', sl.has ? 'h' : '', sl.has && sl.ofAvg ? `<em class="${sl.ofAvg >= 100 ? 'up' : 'down'}">${sl.ofAvg} % vom Ø</em>` : '', spark(h.map(x => x.sleep), '#2F8BFF'), 'tab" data-k="schlaf')}
+      ${t(I.heart, 'c-hrv', 'HRV', fmt(v.hrv), v.hrv != null ? 'ms' : '', hp && hp.deltaPct != null ? dl(hp.deltaPct, '%') : '', spark(h.map(x => x.hrv), '#34DFA0'), 'why')}
+      ${t(I.flame, 'c-load', 'Belastung', L.score == null ? '–' : L.score, '/ 100', '', `<div class="pbar"><i style="width:${Math.max(3, Math.min(100, L.score || 0))}%"></i></div>`, 'tab" data-k="verlauf')}
+      ${t(I.pulse, 'c-rhr', 'Ruhepuls', fmt(v.rhr), v.rhr != null ? 'bpm' : '', rp && rp.delta != null ? dl(rp.delta, 'bpm', true) : '', spark(h.map(x => x.rhr), '#9B6BFF'), 'why')}</div>`;
+  }
+  function muscleCard2(d) {
+    const M = musInfo(d);
+    return `<button class="card mcard" data-a="muskel"><div class="ctitle"><h3>Muskelstatus</h3><span class="aside">${I.chev}</span></div>
+      <div class="mrow"><div class="mfig">${window.BodyFig ? BodyFig.img({ view: 'front', m: M.m }) : ''}</div><div class="mlist">${LVS.map(([c, n], i) => `<div><i class="dot ${c}"></i><span>${n}</span><b class="num">${M.share[i]} %</b></div>`).join('')}</div></div></button>`;
+  }
+  function muskelView() {
+    const d = st.data; if (!d) return '';
+    const M = musInfo(d); const view = st.musView || 'front'; const last = d.strength && d.strength.last;
+    return `<div class="topbar"><button class="iconbtn" data-a="navBack" aria-label="Zurück">${I.back}</button><h1>Muskelregeneration</h1></div>
+      <div class="stack"><div class="mstage"><button class="mbig" data-a="musFlip" aria-label="Figur drehen">${window.BodyFig ? BodyFig.img({ view, m: M.m }) : ''}<span class="flip">${view === 'back' ? 'Hinten' : 'Vorn'} · antippen zum Drehen</span></button>
+        <div class="mtiles">${Object.keys(REG).map(k => `<div class="mt"><span>${k}</span><b class="num">${M.reg[k]} %</b><div class="mbar ${regLv(M.reg[k])}"><i style="width:${M.reg[k]}%"></i></div></div>`).join('')}</div></div>
+        <div class="mleg">${LVS.map(([c, n], i) => `<div><i class="dot ${c}"></i><span>${n}<em>${M.share[i]} %</em></span></div>`).join('')}</div>
+        ${muscleCard(d)}
+        <div class="tiny muted" style="text-align:center">${last ? 'Letzte Einheit: ' + esc(last.name || 'Kraft') + ' · ' + (last.date === todayIso() ? 'heute' : dShort(last.date)) + ' · ' : ''}${window.BodyFig ? BodyFig.credit : ''}</div></div>`;
+  }
+  /* iOS-Navigation (wie Satzwerk 4.0): Tabs weich überblenden, Unterseite von rechts, zurück umgekehrt, vom linken Rand wischen */
+  const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+  const inert = c => { c.setAttribute('inert', ''); c.querySelectorAll('[data-a],[id]').forEach(x => { x.removeAttribute('data-a'); if (x.id && x.tagName.toLowerCase() !== 'lineargradient') x.removeAttribute('id'); }); return c; };
+  const motionOk = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && Element.prototype.animate;
+  const Nav = {
+    key: null, dep: 0, drag: null,
+    cur() { return { k: st.cfg ? st.tab + '|' + (st.sub || '') : 'setup', d: st.sub ? 1 : 0 }; },
+    before() {
+      const c = this.cur(); const prev = this.key; this.key = c.k; const pd = this.dep; this.dep = c.d;
+      if (prev == null || prev === c.k || !motionOk()) return null;
+      let kind = c.d > pd ? 'push' : c.d < pd ? 'pop' : 'fade'; if (this.drag === 'done') { kind = 'popd'; this.drag = null; }
+      const v = $('#view'); const g = document.createElement('div'); g.className = 'navghost'; g.setAttribute('aria-hidden', 'true');
+      const inner = inert(v.cloneNode(true)); inner.removeAttribute('id'); inner.style.transform = `translateY(${-window.scrollY}px)`; g.appendChild(inner); return { kind, g };
+    },
+    after(n) {
+      if (!n) return; const v = $('#view'); const g = n.g; const T = { duration: n.kind === 'fade' ? 220 : 460, easing: EASE }; document.body.appendChild(g);
+      const done = a => a.finished.then(() => g.remove(), () => g.remove());
+      if (n.kind === 'fade') { g.style.zIndex = 3; v.animate([{ opacity: .4 }, { opacity: 1 }], T); done(g.animate([{ opacity: 1 }, { opacity: 0 }], T)); return; }
+      if (n.kind === 'push') { g.style.zIndex = 1; v.classList.add('navtop'); v.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], T).finished.then(() => v.classList.remove('navtop'), () => {}); done(g.animate([{ transform: 'translateX(0)', filter: 'brightness(1)' }, { transform: 'translateX(-30%)', filter: 'brightness(.6)' }], T)); return; }
+      g.style.zIndex = 4; g.classList.add('shadowed');
+      v.animate([{ transform: 'translateX(-30%)', filter: 'brightness(.6)' }, { transform: 'translateX(0)', filter: 'brightness(1)' }], n.kind === 'popd' ? { duration: 300, easing: EASE } : T);
+      if (n.kind === 'popd') { g.remove(); return; } done(g.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(100%)' }], T));
+    },
+    back() { if (st.sub) { st.sub = null; render(); window.scrollTo(0, 0); return true; } return false; }
+  };
+  let edge = null;
+  document.addEventListener('touchstart', e => { const t = e.touches[0]; edge = t.clientX <= 28 && st.sub && !$('#layer').classList.contains('open') ? { x: t.clientX, y: t.clientY, dx: 0, v: 0, lt: Date.now() } : null; }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!edge) return; const t = e.touches[0]; const dx = t.clientX - edge.x, dy = t.clientY - edge.y;
+    if (!edge.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { edge = null; return; } if (dx < 6) return; edge.on = true; }
+    const now = Date.now(); edge.v = (dx - edge.dx) / Math.max(1, now - edge.lt); edge.lt = now; edge.dx = dx;
+    const v = $('#view'); v.classList.add('navtop', 'dragging'); v.style.transform = `translateX(${Math.max(0, dx)}px)`; if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  const edgeEnd = () => {
+    if (!edge || !edge.on) { edge = null; return; } const { dx, v: vel } = edge; edge = null; const v = $('#view'); const from = `translateX(${Math.max(0, dx)}px)`;
+    if (!(dx > innerWidth * 0.35 || (vel > 0.5 && dx > 30))) { v.style.transform = ''; v.animate([{ transform: from }, { transform: 'translateX(0)' }], { duration: 300, easing: EASE }).finished.then(() => v.classList.remove('navtop', 'dragging'), () => {}); return; }
+    const a = v.animate([{ transform: from }, { transform: 'translateX(100%)' }], { duration: Math.max(120, 300 * (1 - dx / innerWidth)), easing: 'ease-out', fill: 'forwards' });
+    a.finished.then(() => { v.classList.remove('navtop', 'dragging'); v.style.transform = ''; Nav.drag = 'done'; Nav.back(); a.cancel(); }, () => {});
+  };
+  document.addEventListener('touchend', edgeEnd); document.addEventListener('touchcancel', edgeEnd);
+  // Fenster am Griff/oben nach unten ziehen schließt (wie iOS)
+  let sd = null;
+  document.addEventListener('touchstart', e => { const s = e.target.closest && e.target.closest('#layer .sheet'); sd = s && (s.scrollTop <= 0) && !e.target.closest('input,textarea,select') ? { s, y: e.touches[0].clientY, dy: 0, t: Date.now() } : null; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (!sd) return; const dy = e.touches[0].clientY - sd.y; if (dy <= 0 || sd.s.scrollTop > 0) { sd.dy = 0; sd.s.style.transform = ''; return; } sd.dy = dy; sd.s.style.transition = 'none'; sd.s.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchend', () => { if (!sd) return; const d = sd; sd = null; d.s.style.transition = ''; const vel = d.dy / Math.max(1, Date.now() - d.t); if (d.dy > 110 || (vel > 0.6 && d.dy > 40)) { d.s.style.transform = ''; closeSheet(); } else { d.s.style.transform = ''; } });
+
   /* ----- Heute ----- */
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
     const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
-    return header('Heute') + `<div class="stack">${banners()}${eve ? sleepLine(d) : ''}${ringCard(d)}${nightCard(d)}${checkCard(d)}${signalCard(d)}${recCard(d)}${weekCard(d)}${weightNudge(d)}${muscleCard(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}</div>`;
+    // 2.3.1: Tagesabfrage ganz oben, solange sie heute noch offen ist (danach kompakte Zeile an alter Stelle)
+    const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC.replace('<div class="card">', '<div class="card cktop">') : '';   // 2.3.3: offen = fest oben, eigene Kachel-Anordnung verschiebt sie nicht
+    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${eve ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -148,26 +321,23 @@
     const C = 2 * Math.PI * 100;
     // 1.17: kompakte Kopfkarte – Ring links, Status + Werte rechts; ohne Wert ein ruhiger Strich statt leerem Riesenring
     const center = score == null ? `<div class="big num dim">–</div><div class="lbl">Erholung</div>`
-      : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Erholung'}</div>`;
+      : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Readiness'}</div>`;
     const status = r.building ? `<div class="rstat"><b>Basis wird aufgebaut</b><span>${r.baseNights || 0} von 5 Nächten</span></div>`
       : score == null ? `<div class="rstat"><b>${d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Warte auf die Nacht'}</b><span>${d.sleep && d.sleep.reason === 'notWorn' ? 'Erholung wird geschätzt' : 'Nach dem Aufwachen synchronisieren'}</span></div>`
-      : `<div class="rstat c-${col}"><b><i class="bg-${col}"></i>${COLTXT[col]}</b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></div>`;
+      : `<button class="rstat rtap c-${col}" data-a="why" aria-label="Warum heute ${({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '')}?"><b><i class="bg-${col}"></i>${COLTXT[col]}<em class="rchev">›</em></b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></button>`;
     const hp = (r.parts || []).find(p => p.k === 'hrv');
     const hrvDelta = hp ? hp.deltaPct : null;
     const rp = (r.parts || []).find(p => p.k === 'rhr');
     const rhrDelta = rp ? rp.delta : null;
     const sl = d.sleep;
-    return `<div class="card ringcard"><div class="rtop">
-      <div class="ring"><svg viewBox="0 0 232 232"><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="18"/>
-        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="${COL[col]}" stroke-width="18" stroke-linecap="round" ${r.estimated ? 'opacity=".5"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
-        <div class="center">${center}</div></div>
-      <div class="rside">${status}
-      <div class="vitals">
-        <div><span>HRV</span><b class="num">${fmt(v.hrv)}${v.hrv != null ? '<small>ms</small>' : ''}</b><em>${hrvDelta == null ? (v.hrvBase ? 'Ø ' + fmt(v.hrvBase) : '&nbsp;') : hrvDelta === 0 ? 'wie dein Ø' : (hrvDelta > 0 ? '+' : '−') + Math.abs(hrvDelta) + ' % zum Ø'}</em></div>
-        <div><span>Ruhepuls</span><b class="num">${fmt(v.rhr)}${v.rhr != null ? '<small>bpm</small>' : ''}</b><em>${v.rhrDay ? 'Tageswert' : rhrDelta == null ? (v.rhrBase ? 'Ø ' + fmt(v.rhrBase, 0) : '&nbsp;') : Math.abs(rhrDelta) < 0.5 ? 'wie dein Ø' : (rhrDelta > 0 ? '+' : '−') + fmt(Math.abs(rhrDelta), 1) + ' zum Ø'}</em></div>
-        <div><span>Schlaf</span><b class="num">${sl.has ? hm(sl.total) + '<small>h</small>' : '–'}</b><em>${sl.has && sl.reason === 'partial' ? 'nur teilweise' : sl.has && sl.ofAvg ? sl.ofAvg + ' % vom Ø' : sl.reason === 'notWorn' ? 'fehlt' : sl.avg ? 'Ø ' + hm(sl.avg) : '&nbsp;'}</em></div>
-      </div></div></div>
-      <button class="why" data-a="why"><span>${score == null ? 'So entsteht der Wert' : 'Warum heute ' + ({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '') + '?'}</span>${I.chev || '›'}</button>
+    const hr = new Date().getHours(); const hi = hr < 11 ? 'Guten Morgen' : hr < 18 ? 'Guten Tag' : 'Guten Abend'; const nm = userName();
+    const say = score == null ? '' : col === 'green' ? 'Deine Regeneration sieht heute sehr gut aus.' : col === 'yellow' ? 'Heute teilweise erholt – mach es dir nicht zu schwer.' : col === 'red' ? 'Dein Körper braucht heute Erholung.' : '';
+    void hrvDelta; void rhrDelta; void sl;
+    return `<div class="card ringcard hero2"><div class="rtop">
+      <div class="rside"><h1 class="hi">${hi}${nm ? ',<br>' + esc(nm) + '!' : '!'}</h1>${say ? `<p class="say">${say}</p>` : ''}${status}</div>
+      <div class="ring" data-a="why"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset=".55" stop-color="#2FB8F5"/><stop offset="1" stop-color="#3DE0A6"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
+        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="url(#rgF)" stroke-width="16" stroke-linecap="round" ${r.estimated ? 'opacity=".55"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
+        <div class="center">${center}</div></div></div>
     </div>`;
   }
   // Nacht ohne Messung: klar sagen und die eigene Schlafangabe abfragen (fließt in die geschätzte Erholung ein)
@@ -194,7 +364,7 @@
     const good = c.good && c.good.length && c.level !== 'rest' && c.level !== 'done' ? c.good.slice(0, 4) : [];
     const avoid = c.avoid && c.avoid.length && c.level !== 'rest' && c.level !== 'done' ? c.avoid : [];
     const notes = (c.notes || []).slice(0, 2);
-    return `<div class="card navy rec compact"><div class="title">${esc(c.title)}</div><p>${esc(c.text)}</p>
+    return `<div class="card navy rec compact"><div class="rrow"><i class="ric">${I.bulb}</i><div class="grow"><b>Deine Tagesempfehlung</b><span>${esc(c.title)}</span></div></div><p>${esc(c.text)}</p>
       ${good.length ? `<div class="pills"><span class="pl">Gut</span>${good.map(g => `<span class="pill">${esc(g)}</span>`).join('')}</div>` : ''}
       ${avoid.length ? `<div class="pills"><span class="pl">Schonen</span>${avoid.map(g => `<span class="pill dim">${esc(g)}</span>`).join('')}</div>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
@@ -217,13 +387,32 @@
   function sleepView() {
     const d = st.data;
     if (!d) return header('Schlaf') + banners() + '<div class="card"><p class="ink2" style="margin:0">Noch keine Daten.</p></div>';
-    return header('Schlaf') + `<div class="stack">${banners()}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
+    return header('Schlaf') + `<div class="stack">${banners()}${sleepHero(d)}${sleepPlan(d)}${suppCard()}${sleepCard(d)}</div>`;
+  }
+  // Schlafdetails wie Vorlage: Ring mit Mond, Gesamtschlaf, Schlafwert und Tiefschlaf, ruhige Rückmeldung
+  function sleepHero(d) {
+    const s = d.sleep || {}; if (!s.has) return '';
+    const need = (s.need || 8 * 3600); const C = 2 * Math.PI * 100; const f = Math.max(0.02, Math.min(1, s.total / need));
+    const good = s.ofAvg != null ? s.ofAvg >= 100 : !s.short;
+    return `<div class="card shero"><div class="sring"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset="1" stop-color="#22C3F3"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="14"/><circle cx="116" cy="116" r="100" fill="none" stroke="url(#rgS)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" transform="rotate(-90 116 116)"/></svg>
+      <div class="center"><i>${I.moon}</i><b class="num">${Math.floor(Math.round(s.total / 60) / 60)}<small>h</small> ${Math.round(s.total / 60) % 60}<small>min</small></b><span>Gesamtschlaf</span></div></div>
+      <div class="smet"><div><span>Schlafwert</span><b class="num">${s.score != null ? s.score : '–'}</b></div><div><span>Tiefschlaf</span><b class="num">${s.deep != null ? hm(s.deep) + ' h' : '–'}</b></div></div>
+      <div class="smsg ${good ? 'ok' : ''}"><i>${good ? I.check : I.info}</i><span>${good ? 'Dein Schlaf war erholsam. Du bist gut regeneriert.' : 'Dein Schlaf war kürzer als sonst. Heute lieber früher ins Bett.'}</span></div></div>`;
   }
   function sleepLine(d) {
     const h = document.createElement('div'); h.innerHTML = sleepPlan(d);
     const v = h.querySelector('.bigval'); if (!v) return '';
     const lbl = h.querySelector('.bigval').previousElementSibling; const w = h.querySelector('.bigval + .small');
     return `<button class="card" data-a="tab" data-k="schlaf" style="display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;min-height:56px"><div><div class="tiny muted">${lbl ? lbl.textContent : 'Schlaf'}</div><b class="num" style="font-size:22px">${v.textContent}</b>${w ? `<div class="tiny" style="color:var(--accent)">${w.textContent}</div>` : ''}</div><span class="muted" style="font-size:22px">›</span></button>`;
+  }
+  function rhythmCard() {
+    const C = LS.get('sleepcfg', {}) || {};
+    const row = (k, l, def) => { const c = Object.assign({ mode: 'auto' }, C[k]); const w = c.wake != null ? c.wake : def; const hh = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+      return `<div class="stack" style="gap:8px"><div class="lblf">${l}</div><div class="ckpills">${[['auto', 'Auto'], ['wake', 'Wecker'], ['free', 'Ausschlafen']].map(([v, n]) => `<button class="ckpill ${c.mode === v ? 'on' : ''}" data-a="rhMode" data-t="${k}" data-v="${v}" style="flex:1;min-height:44px;font-size:13px;padding:0 6px">${n}</button>`).join('')}</div>
+        ${c.mode === 'wake' ? `<div class="goalrow"><div><div style="font-weight:600">Aufstehen um</div></div><div class="stepper"><button data-a="rhWake" data-t="${k}" data-d="-15" aria-label="Früher">−</button><b class="num">${hh(w)}</b><button data-a="rhWake" data-t="${k}" data-d="15" aria-label="Später">+</button></div></div>` : `<div class="tiny muted">${c.mode === 'free' ? 'Ohne Wecker: Bettzeit wie sonst, Aufwachen von selbst.' : 'Aufstehzeit aus deinen letzten Nächten.'}</div>`}</div>`; };
+    const body = `<div class="stack" style="gap:12px;padding-top:10px">${row('work', 'Werktage (Mo–Fr)', 390)}${row('we', 'Wochenende (Sa–So)', 480)}<div class="tiny muted">Der Schlaf-Plan darüber richtet sich nach dem nächsten Morgen. Dort kannst du einzelne Tage abweichend setzen.</div></div>`;
+    const open = !!(st.mo && st.mo.rh);
+    return `<div class="rhfold" id="sleepRhythm" style="margin-top:14px;border-top:1px solid var(--line);padding-top:4px"><button class="fhead" data-a="moFold" data-k="rh" aria-expanded="${open}"><b>Mein Rhythmus</b><span class="aside">gilt jede Woche</span><i class="fchev${open ? ' up' : ''}">${I.chev}</i></button>${open ? body : ''}</div>`;
   }
   function sleepPlan(d) {
     // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
@@ -239,7 +428,8 @@
     const usualBed = bed.length >= 3 ? r5(med(bed)) : null;
     const need = Math.round(((d.sleep && d.sleep.need) || 8 * 3600) / 60); const avg = H.length ? H.reduce((t, h) => t + h.sleep, 0) / H.length * 60 : null;
     const miss = avg != null ? Math.round(need - avg) : 0;
-    const set = (LS.get('sleepset', {}) || {})[morning] || {}; const mode = set.mode || 'wake'; const wake = set.wake != null ? set.wake : usualWake;
+    const set = (LS.get('sleepset', {}) || {})[morning] || {}; const cfg = Object.assign({ mode: 'auto' }, (LS.get('sleepcfg', {}) || {})[work ? 'work' : 'we']);
+    const mode = set.mode || (cfg.mode === 'free' ? 'free' : 'wake'); const wake = set.wake != null ? set.wake : (cfg.mode === 'wake' && cfg.wake != null ? cfg.wake : usualWake);
     const FALL = 15; let main, sub, win = '';
     if (mode === 'wake') {
       const ideal = wake - need - FALL, latest = wake - Math.min(need, 420) - FALL;
@@ -255,12 +445,16 @@
     if (avg != null && miss >= 20) tips.push(`Dir fehlen im Schnitt etwa ${r5(miss)} min pro Nacht (Schnitt ${hm(avg * 60)} h, Ziel ${hm(need * 60)} h).`);
     if (bed.length >= 5) { const mean = bed.reduce((t, x) => t + x, 0) / bed.length; const sd = Math.sqrt(bed.reduce((t, x) => t + (x - mean) ** 2, 0) / bed.length); if (sd >= 45) tips.push(`Deine Einschlafzeit schwankt um etwa ±${r5(sd)} min – ungefähr gleiche Zeiten machen das Einschlafen leichter.`); }
     const dayN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][mDay];
-    return `<div class="card" id="sleepPlan"><div class="ctitle"><h3>Schlaf-Plan</h3><span class="aside">für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})</span></div>
+    // 2.3.9 (Nutzerwunsch 19.12.): Kachel standardmäßig klein (Titel + Bettzeit in einer Zeile), Tipp klappt auf (`st.mo.sp`)
+    const when = `für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})`; const spOpen = !!(st.mo && st.mo.sp);
+    if (!spOpen) return `<div class="card" id="sleepPlan" style="padding:0"><button class="fhead" data-a="moFold" data-k="sp" aria-expanded="false" style="min-height:64px;padding:12px 16px">
+      <div style="flex:1;min-width:0"><div class="tiny muted">Schlaf-Plan · ${when}</div><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="small muted">${mode === 'wake' ? 'Einschlafen' : 'Ins Bett gegen'}</span><b class="bigval num" style="font-size:24px">${main}</b>${win ? `<span class="small" style="color:var(--accent)">${esc(win)}</span>` : ''}</div></div><i class="fchev">${I.chev}</i></button></div>`;
+    return `<div class="card" id="sleepPlan"><button class="fhead" data-a="moFold" data-k="sp" aria-expanded="true" style="padding:0;min-height:44px;margin-bottom:8px"><b style="font-size:17px">Schlaf-Plan</b><span class="aside tiny muted">${when}</span><i class="fchev up">${I.chev}</i></button>
       <div class="ckpills" style="margin-bottom:12px"><button class="ckpill ${mode === 'wake' ? 'on' : ''}" data-a="spMode" data-v="wake" style="flex:1;min-height:44px">Aufstehen</button><button class="ckpill ${mode === 'free' ? 'on' : ''}" data-a="spMode" data-v="free" style="flex:1;min-height:44px">Ausschlafen</button></div>
-      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
+      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : cfg.mode === 'wake' && cfg.wake != null ? 'dein Rhythmus (' + (work ? 'Werktage' : 'Wochenende') + ')' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
       <div><div class="tiny muted">${mode === 'wake' ? 'Einschlaf-Fenster' : 'Ins Bett gegen'}</div><div class="bigval num" style="font-size:${main.length > 6 ? 34 : 44}px">${main}</div>${win ? `<div class="small" style="color:var(--accent);margin-top:2px">${esc(win)}</div>` : ''}</div>
       <p class="small ink2" style="margin:10px 0 0">${esc(sub)}</p>
-      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}</div>`;
+      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}${rhythmCard()}</div>`;
   }
   /* 1.20 (Nutzerwunsch 17.12.): Supplemente – eigene Liste, täglich abhaken, Einhaltung der letzten 7 Tage. Nur lokal (formwerk_supp), nie im Worker/Repo. */
   const SUPP_PRE = [['Kreatin', '5 g'], ['Vitamin D', ''], ['Omega-3', ''], ['Magnesium', ''], ['Eiweiß-Shake', '']];
@@ -347,15 +541,17 @@
   const PAIN_AREAS = [['nacken', 'Nacken'], ['schulter', 'Schulter'], ['ellbogen', 'Ellbogen'], ['handgelenk', 'Handgelenk'], ['oberer_ruecken', 'Oberer Rücken'], ['unterer_ruecken', 'Unterer Rücken'], ['huefte', 'Hüfte'], ['leiste', 'Leiste'], ['oberschenkel', 'Oberschenkel hinten'], ['knie', 'Knie'], ['sprunggelenk', 'Sprunggelenk'], ['achilles', 'Achilles / Wade']];
   const painLabel = k => (PAIN_AREAS.concat([['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']]).find(a => a[0] === k) || [k, k])[1];
   const PAIN5 = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
+  const bbOff = () => !!LS.get('bbOff', false);
   function checkCard(d) {
-    const b = d.body; if (!b) return '';
-    const c = b.checkin; const ms = d.muscles || [];
+    const b = d.body || {};
+    const c = b.checkin && !b.checkin.partial ? b.checkin : null;   // nur Baseball angetippt = Check noch offen
+    const ms = d.muscles || [];
     const bb = b.baseball || { today: {}, yesterday: {} };
     // Schalter zeigen den wirksamen Stand: feste Zeit = automatisch an (abwählbar), Uhr-Aktivität = fest
     const bbLabel = (x, l) => l + (x.recorded ? ' (Uhr)' : x.auto === true ? ' · am Puls erkannt' : x.auto === false ? ' · nicht erkannt' : x.planned ? ' ' + x.from : '');
     const tog = (k, x, l) => `<button class="ckchip ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`} style="flex:1;min-height:44px"><b class="ell">${bbLabel(x, l)}</b>${x.on ? '<span>ja</span>' : ''}</button>`;
-    const bbRow = `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
-    const bbQ = b.askBaseball ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
+    const bbRow = bbOff() ? '' : `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
+    const bbQ = b.askBaseball && !bbOff() ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
     if (!c) return `<div class="card"><div class="ctitle"><h3>Morgen-Check</h3><span class="aside">10 Sekunden</span></div>
       <div class="ckq"><button class="btn primary" data-a="ckOk">${I.check} Alles gut</button><button class="btn" data-a="ckOpen">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
     const sore = Object.entries(c.sore || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
@@ -365,7 +561,7 @@
     // fertig: kompakte Zeile – nur noch kurz, was eingetragen ist, plus die beiden Baseball-Schalter als kleine Pillen
     const pill = (k, x, l) => `<button class="ckpill ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`}>${bbLabel(x, l)}${x.on ? ' ✓' : ''}</button>`;
     return `<div class="card ckdone"><button class="ckline" data-a="ckOpen"><span class="ckok">${I.check}</span><span class="ell small ink2" style="flex:1">${esc(txt2)}</span><span class="tiny muted">Ändern</span></button>
-      ${bbQ || `<div class="ckpills">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`}</div>`;
+      ${bbQ || (bbOff() ? '' : `<div class="ckpills">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`)}</div>`;
   }
   function ckSheet() {
     const ms = (st.data && st.data.muscles) || []; const c = st.ck;
@@ -439,50 +635,115 @@
     const d = st.data;
     const segs = [[7, 'Woche'], [30, 'Monat'], [90, '3 Monate']];
     const seg = `<div class="seg" role="group" aria-label="Zeitraum">${segs.map(([n, l]) => `<button data-a="range" data-n="${n}" aria-pressed="${st.range === n}">${l}</button>`).join('')}</div>`;
-    if (!d || !d.history) return header('Verlauf') + banners() + seg + '<div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Noch keine Daten.</p></div>';
+    if (!d || !d.history) return header('Analyse') + banners() + seg + '<div class="card" style="margin-top:12px"><p class="muted" style="margin:0">Noch keine Daten.</p></div>';
     const h = d.history.slice(-st.range);
     const avg = k => { const v = h.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const recCol = x => COL[x.color] || COL.none;
-    return header('Verlauf') + `<div class="stack">${banners()}${seg}
-      ${chartCard('rec', 'Erholung', h, { key: 'rec', type: 'bar', max: 100, color: recCol, unit: '%', aside: avg('rec') != null ? 'Ø ' + fmt(avg('rec')) + ' %' : '' })}
+    return header('Analyse') + `<div class="stack">${banners()}${seg}
+      ${chartCard('rec', 'Erholungstrend', h, { key: 'rec', type: 'line', max: 100, unit: '%', aside: avg('rec') != null ? 'Ø ' + fmt(avg('rec')) + ' %' : '' })}
+      ${muscleCard2(d)}
       ${chartCard('hrv', 'HRV', h, { key: 'hrv', type: 'line', unit: 'ms', avg: avg('hrv'), aside: avg('hrv') != null ? 'Ø ' + fmt(avg('hrv')) + ' ms' : '' })}
       ${chartCard('rhr', 'Ruhepuls', h, { key: 'rhr', type: 'line', unit: 'bpm', avg: avg('rhr'), aside: avg('rhr') != null ? 'Ø ' + fmt(avg('rhr'), 1) + ' bpm' : '' })}
       ${chartCard('sleep', 'Schlaf', h, { key: 'sleep', type: 'bar', unit: 'h', fmtv: v => hm(v * 3600) + ' h', avg: avg('sleep'), aside: avg('sleep') != null ? 'Ø ' + hm(avg('sleep') * 3600) + ' h' : '' })}
       ${chartCard('kg', 'Körpergewicht', h, { key: 'kg', type: 'line', unit: 'kg', fmtv: v => fmt(v, 1) + ' kg', avg: avg('kg'), aside: avg('kg') != null ? 'Ø ' + fmt(avg('kg'), 1) + ' kg' : '' })}
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
+      ${trendCard(d)}
+      ${weekLoadCard(d)}
+      ${perfCard(d)}
       ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
   }
+  /* 1.25: Langzeittrend – letzte 28 Tage gegen die 28 davor (nur Anzeige, mit Mindestdaten, keine Diagnose) */
+  function trendCard(d) {
+    const hs = d.history || []; const a = hs.slice(-28), b = hs.slice(-56, -28);
+    const mean = (arr, k) => { const v = arr.map(x => x[k]).filter(x => x != null); return v.length >= 14 ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const rows = [['hrv', 'HRV', 'ms', 0, 1], ['rhr', 'Ruhepuls', 'bpm', 1, -1], ['sleep', 'Schlaf', 'h', 1, 1], ['rec', 'Erholung', '%', 0, 1]].map(([k, n, u, dg, good]) => {
+      const x = mean(a, k), y = mean(b, k); if (x == null || y == null) return '';
+      const df = x - y, rel = y ? df / y * 100 : 0, small = Math.abs(rel) < 3;
+      const word = small ? 'gleich geblieben' : (df > 0 ? 'höher' : 'niedriger') + ' (' + (df > 0 ? '+' : '') + fmt(rel, 1) + ' %)';
+      return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0"><span>${n}</span><span class="muted">Ø ${fmt(x, dg)} ${u} · ${word}</span></div>`;
+    }).join('');
+    const body = rows || '<p class="muted small" style="margin:0">Noch zu wenig Daten – für einen Vergleich braucht es mindestens 2 × 14 Tage mit Werten.</p>';
+    return `<div class="card"><div class="ctitle"><h3>Langzeittrend</h3><span class="tiny muted">28 Tage gegen davor</span></div>${body}<div class="tiny muted" style="margin-top:6px">Nur ein Überblick, kein medizinischer Befund. Einzelne Wochen schwanken normal.</div></div>`;
+  }
+  /* 1.27: Gemeinsame Übersicht je Woche – Kraft aus Satzwerk, Belastung aus Garmin, Erholung, Schlaf (nur Anzeige) */
+  function weekLoadCard(d) {
+    const hs = d.history || []; if (hs.length < 7) return '';
+    const mon = iso => { const x = new Date(iso + 'T12:00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x.toISOString().slice(0, 10); };
+    const wk = {}; for (const h of hs) { const k = mon(h.date); (wk[k] = wk[k] || []).push(h); }
+    const avg = (a, k) => { const v = a.map(x => x[k]).filter(x => x != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const keys = Object.keys(wk).sort().slice(-8).reverse();
+    const rows = keys.map(k => { const a = wk[k]; const n = a.reduce((t, x) => t + (x.strength || 0), 0), sets = a.reduce((t, x) => t + (x.sets || 0), 0);
+      const dt = new Date(k + 'T12:00:00'); const lbl = dt.getDate() + '.' + (dt.getMonth() + 1) + '.';
+      return `<tr><td>${lbl}</td><td>${n ? n + '× · ' + sets : '–'}</td><td>${fmt(avg(a, 'load'))}</td><td>${avg(a, 'rec') != null ? fmt(avg(a, 'rec')) + ' %' : '–'}</td><td>${avg(a, 'sleep') != null ? hm(avg(a, 'sleep') * 3600) : '–'}</td></tr>`; }).join('');
+    return `<div class="card"><div class="ctitle"><h3>Wochen im Überblick</h3></div>
+      <table class="wtab"><thead><tr><th>Woche</th><th>Kraft · Sätze</th><th>Belastung Ø</th><th>Erholung Ø</th><th>Schlaf Ø</th></tr></thead><tbody>${rows}</tbody></table>
+      ${(() => { const ls = d.insights && d.insights.loadSpike; if (!ls || !ls.enough || ls.level === 'normal') return ''; return `<div class="small" style="margin-top:8px">${ls.level === 'spike' ? 'Letzte 7 Tage deutlich mehr Belastung als sonst (' + fmt(ls.ratio * 100) + ' % deines Wochenschnitts) – auf Erholung achten.' : 'Letzte 7 Tage deutlich weniger Belastung als sonst (' + fmt(ls.ratio * 100) + ' % deines Wochenschnitts).'}</div>`; })()}<div class="tiny muted" style="margin-top:6px">Kraft aus Satzwerk, Belastung, Erholung und Schlaf aus Garmin. Laufende Woche ist noch nicht vollständig.</div></div>`;
+  }
+  /* 1.28: Schlaf/HRV ↔ Satzleistung (Worker 2.25, insights.sleepPerf). Nur Anzeige, ab 6 Einheiten je Hälfte. */
+  function perfCard(d) {
+    const sp = d.insights && d.insights.sleepPerf; if (!sp) return '';
+    const line = (x, name, cutTxt) => {
+      if (!x || !x.enough) return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0"><span>${name}</span><span class="muted">noch zu wenig Daten (${x ? x.n : 0} Einheiten)</span></div>`;
+      const txt = !x.clear ? 'kein klarer Unterschied' : (x.diffPct > 0 ? 'ca. ' + fmt(x.diffPct, 1) + ' % stärker nach mehr' : 'ca. ' + fmt(-x.diffPct, 1) + ' % stärker nach weniger');
+      return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;gap:10px"><span>${name}</span><span class="muted" style="text-align:right">${txt}<br><span class="tiny">Grenze ${cutTxt} · ${x.nLow} + ${x.nHigh} Einheiten</span></span></div>`;
+    };
+    return `<div class="card"><div class="ctitle"><h3>Schlaf, HRV und Kraft</h3></div>
+      ${line(sp.sleep, 'Schlaf', sp.sleep && sp.sleep.cut != null ? hm(sp.sleep.cut * 3600) + ' h' : '–')}
+      ${line(sp.hrv, 'HRV', sp.hrv && sp.hrv.cut != null ? fmt(sp.hrv.cut) + ' ms' : '–')}
+      <div class="tiny muted" style="margin-top:6px">Vergleicht deine Satzleistung nach Nächten unter und über deinem üblichen Wert. Ein Zusammenhang, kein Beweis und kein medizinischer Befund.</div></div>`;
+  }
+  // Glatte Linie (Catmull-Rom → Bézier), Lücken (null) trennen Abschnitte
+  function smoothSegs(pts) {
+    const segs = []; let cur = [];
+    for (const p of pts.concat([null])) { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } }
+    return segs.map(sg => {
+      let d = 'M' + sg[0][0].toFixed(1) + ' ' + sg[0][1].toFixed(1);
+      for (let i = 0; i < sg.length - 1; i++) {
+        const p0 = sg[i - 1] || sg[i], p1 = sg[i], p2 = sg[i + 1], p3 = sg[i + 2] || p2;
+        d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ' ' + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1) + ' ' + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ' ' + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1) + ' ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+      }
+      return { d, x0: sg[0][0], x1: sg[sg.length - 1][0] };
+    });
+  }
+  const CH_COL = { rec: '#2DD4BF', hrv: '#34DFA0', rhr: '#9B6BFF', kg: '#2F8BFF', sleep: '#2F7BFF', load: '#FFB547' };
   function chartCard(id, title, h, o) {
-    const W = 300, H = 120, n = h.length;
+    const W = 320, H = 130, n = h.length; const col = o.line || CH_COL[id] || '#2F7BFF';
     const vals = h.map(x => x[o.key]);
     const have = vals.filter(v => v != null);
     if (!have.length) return `<div class="card"><div class="ctitle"><h3>${title}</h3></div><p class="muted small" style="margin:0">Keine Werte im Zeitraum.</p></div>`;
     let lo = o.type === 'bar' ? 0 : Math.min(...have), hi = o.max || Math.max(...have);
-    if (o.type === 'line') { const pad = Math.max(2, (hi - lo) * 0.25); lo -= pad; hi += pad; }
+    if (o.type === 'line' && !o.max) { const pad = Math.max(2, (hi - lo) * 0.25); lo -= pad; hi += pad; }
+    if (o.type === 'line' && o.max) lo = 0;
     if (hi <= lo) hi = lo + 1;
     const y = v => H - (v - lo) / (hi - lo) * H;
-    const step = W / n, bw = Math.max(1.5, step * (n > 60 ? 0.7 : 0.62));
-    let body = '';
-    if (o.avg != null) body += `<line x1="0" x2="${W}" y1="${y(o.avg).toFixed(1)}" y2="${y(o.avg).toFixed(1)}" stroke="var(--line)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`;
+    const step = W / n, bw = Math.max(1.5, step * (n > 60 ? 0.7 : 0.55));
+    // Hilfslinien + Werte rechts (wie Vorlage)
+    const lv = o.max ? [0, .25, .5, .75, 1].map(f => lo + (hi - lo) * f) : [lo, (lo + hi) / 2, hi];
+    const yfmt = v => (o.key === 'kg' || o.key === 'sleep') ? fmt(v, o.key === 'kg' ? 0 : 0) : fmt(v, 0);
+    let body = `<defs><linearGradient id="ga-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".38"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>
+      <linearGradient id="gb-${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o.key === 'sleep' ? '#7A6BFF' : '#3D8BFF'}"/><stop offset="1" stop-color="${o.key === 'sleep' ? '#2F5BFF' : '#1B4FD8'}"/></linearGradient></defs>`;
+    body += lv.map(v => `<line x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="rgba(120,160,255,.10)" stroke-width="1"/>`).join('');
     if (o.type === 'bar') {
-      body += h.map((x, i) => x[o.key] == null ? '' : `<rect x="${(i * step + (step - bw) / 2).toFixed(1)}" y="${y(x[o.key]).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, H - y(x[o.key])).toFixed(1)}" rx="${Math.min(3, bw / 2).toFixed(1)}" fill="${o.color ? o.color(x) : 'var(--accent)'}" opacity="${st.sel[id] == null || st.sel[id] === i ? 1 : .45}"/>`).join('');
+      body += h.map((x, i) => x[o.key] == null ? '' : `<rect x="${(i * step + (step - bw) / 2).toFixed(1)}" y="${y(x[o.key]).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, H - y(x[o.key])).toFixed(1)}" rx="${Math.min(4, bw / 2).toFixed(1)}" fill="${o.color ? o.color(x) : 'url(#gb-' + id + ')'}" opacity="${st.sel[id] == null || st.sel[id] === i ? 1 : .45}"/>`).join('');
     } else {
       const pts = h.map((x, i) => x[o.key] == null ? null : [(i * step + step / 2), y(x[o.key])]);
-      let dpath = ''; let pen = false;
-      for (const p of pts) { if (!p) { pen = false; continue; } dpath += (pen ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); pen = true; }
-      body += `<path d="${dpath}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-      if (n <= 31) body += pts.map((p, i) => p ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${st.sel[id] === i ? 4.5 : 2.6}" fill="${st.sel[id] === i ? 'var(--highlight)' : 'var(--accent)'}"/>` : '').join('');
+      for (const sg of smoothSegs(pts)) body += `<path d="${sg.d}L${sg.x1.toFixed(1)} ${H}L${sg.x0.toFixed(1)} ${H}Z" fill="url(#ga-${id})"/><path d="${sg.d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const lastI = pts.map((p, i) => p ? i : -1).filter(i => i >= 0).pop();
+      const sel = st.sel[id];
+      if (sel != null && pts[sel]) body += `<line x1="${pts[sel][0].toFixed(1)}" x2="${pts[sel][0].toFixed(1)}" y1="0" y2="${H}" stroke="rgba(160,190,255,.3)"/><circle cx="${pts[sel][0].toFixed(1)}" cy="${pts[sel][1].toFixed(1)}" r="5" fill="#fff" stroke="${col}" stroke-width="2.5"/>`;
+      else if (lastI != null && lastI >= 0) body += `<circle cx="${pts[lastI][0].toFixed(1)}" cy="${pts[lastI][1].toFixed(1)}" r="4.5" fill="${col}" stroke="#06101F" stroke-width="2"/>`;
     }
-    if (o.marks) body += h.map((x, i) => x[o.marks] ? `<circle cx="${(i * step + step / 2).toFixed(1)}" cy="${H + 8}" r="2.6" fill="var(--highlight)"/>` : '').join('');
-    if (st.sel[id] != null && o.type === 'line' && h[st.sel[id]]) body += `<line x1="${(st.sel[id] * step + step / 2).toFixed(1)}" x2="${(st.sel[id] * step + step / 2).toFixed(1)}" y1="0" y2="${H}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;
+    if (o.marks) body += h.map((x, i) => x[o.marks] ? `<circle cx="${(i * step + step / 2).toFixed(1)}" cy="${H + 9}" r="2.8" fill="var(--highlight)"/>` : '').join('');
     const si = st.sel[id]; const sx = si != null ? h[si] : null;
-    const fv = v => v == null ? 'kein Wert' : o.fmtv ? o.fmtv(v) : fmt(v, o.key === 'rhr' ? 0 : 0) + (o.unit ? ' ' + o.unit : '');
+    const fv = v => v == null ? 'kein Wert' : o.fmtv ? o.fmtv(v) : fmt(v, 0) + (o.unit ? ' ' + o.unit : '');
     const selTxt = sx ? `${dShort(sx.date)}: <b>${fv(sx[o.key])}</b>${o.marks && sx.strength ? ' · Kraft ' + sx.sets + ' Sätze' : ''}` : '&nbsp;';
     const lbl = i => n <= 7 ? DAYS[wd(h[i].date)] : dShort(h[i].date).slice(3);
     const axis = n <= 7 ? h.map((_, i) => `<span>${lbl(i)}</span>`).join('') : `<span>${lbl(0)}</span><span>${lbl(Math.floor(n / 2))}</span><span>${lbl(n - 1)}</span>`;
+    const VH = H + (o.marks ? 18 : 0);
+    const yl = lv.map(v => `<span style="top:${(y(v) / VH * 100).toFixed(1)}%">${o.key === 'sleep' ? hm(v * 3600).split(':')[0] : yfmt(v)}</span>`).join('');
     return `<div class="card"><div class="ctitle"><h3>${title}</h3><span class="aside">${o.aside || ''}</span></div>
-      <div class="chart" data-a="chartSel" data-id="${id}" data-n="${n}"><svg viewBox="0 0 ${W} ${H + (o.marks ? 12 : 0)}" preserveAspectRatio="none" style="height:${o.marks ? 144 : 132}px">${body}</svg>
+      <div class="chart" data-a="chartSel" data-id="${id}" data-n="${n}" data-mr="34"><div class="plot"><svg viewBox="0 0 ${W} ${VH}">${body}</svg><div class="yl">${yl}</div></div>
       <div class="axis">${axis}</div><div class="sel">${selTxt}</div></div></div>`;
   }
 
@@ -494,29 +755,37 @@
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', light ? '#F2F4F8' : '#090B0F'));
   }
   try { applyTheme(); if (window.matchMedia) matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (themeOf() === 'auto') applyTheme(); }); } catch (e) { }
+  const fold = (k, title, sub, inner) => { const o = !!(st.mo && st.mo[k]); return `<div class="folder${o ? ' open' : ''}"><button class="fhead" data-a="moFold" data-k="${k}" aria-expanded="${o}"><b>${title}</b><span class="small muted ell">${sub}</span><i class="fchev${o ? ' up' : ''}">${I.chev}</i></button>${o ? `<div class="fbody stack">${inner}</div>` : ''}</div>`; };
   function moreView() {
     const d = st.data; const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, d && d.settings);
     const status = d && d.status;
     return header('Mehr') + `<div class="stack">
-      <div class="eyebrow sethead">Darstellung</div>
+      ${fold('dar', 'Anzeige', 'Design, Kacheln, Reiter', `
       <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1;min-height:44px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
-      <div class="eyebrow sethead">Meine Ziele</div>
+      <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel 1 Sekunde gedrückt halten, dann verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
+      <div class="card flat stack" style="gap:6px"><b>Reiter anordnen</b><div class="small muted">Reihenfolge der unteren Leiste. „Mehr“ bleibt rechts.</div>${tabOrder().map((k, i, a) => `<div class="goalrow"><b>${({ heute: 'Übersicht', verlauf: 'Analyse', schlaf: 'Schlaf' })[k]}</b><div class="stepper"><button data-a="tabMove" data-k="${k}" data-d="-1" aria-label="Nach links" ${i === 0 ? 'disabled' : ''}>←</button><b class="num">${i + 1}</b><button data-a="tabMove" data-k="${k}" data-d="1" aria-label="Nach rechts" ${i === a.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('')}</div>
+      `)}
+      ${fold('zie', 'Meine Ziele', 'Kraft, Rolle, Schritte', `
       <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Kraft-Einheiten pro Woche</div><div class="tiny muted">Ziel für die Empfehlung</div></div>
         <div class="stepper"><button data-a="spw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.strengthPerWeek}</b><button data-a="spw" data-d="1" aria-label="Mehr">+</button></div></div>
         <div class="goalrow"><div><div style="font-weight:600">Rolle pro Woche</div><div class="tiny muted">30–45 min locker, jeden zweiten Tag</div></div>
         <div class="stepper"><button data-a="rgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${s.rideGoal || 3}</b><button data-a="rgw" data-d="1" aria-label="Mehr">+</button></div></div>
         <div class="goalrow"><div><div style="font-weight:600">Schritte pro Tag</div><div class="tiny muted">Ziel für den Wochenschnitt</div></div>
         <div class="stepper"><button data-a="sgw" data-d="-1" aria-label="Weniger">−</button><b class="num">${fmt(s.stepGoal || 7500)}</b><button data-a="sgw" data-d="1" aria-label="Mehr">+</button></div></div></div>
-      <div class="eyebrow sethead">Baseball</div>
-      <div class="card stack"><div><div class="lblf">Feste Baseball-Zeiten</div><div class="days7">${DAYS.map((l, i) => `<button data-a="sport" data-k="${i}" aria-pressed="${s.sportDays.includes(i)}">${l}</button>`).join('')}</div>
+      `)}
+      ${fold('bas', 'Baseball', 'Tage und Zeiten', `
+      <div class="card goals"><div class="goalrow"><div><div style="font-weight:600">Baseball-Tage aktiv</div><div class="tiny muted">${bbOff() ? 'Aus: Formwerk rechnet ohne Baseball. Tage und Zeiten bleiben gespeichert.' : 'Aus, wenn du gerade nicht hingehst.'}</div></div><button class="btn" data-a="bbSwitch" style="min-height:44px;min-width:76px;${bbOff() ? '' : 'background:var(--accent);color:#fff'}">${bbOff() ? 'Aus' : 'An'}</button></div></div>
+      ${bbOff() ? '' : `<div class="card stack"><div><div class="lblf">Feste Baseball-Zeiten</div><div class="days7">${DAYS.map((l, i) => `<button data-a="sport" data-k="${i}" aria-pressed="${s.sportDays.includes(i)}">${l}</button>`).join('')}</div>
         ${s.sportDays.map(d => { const t = (s.sportTimes || {})[d] || { from: '18:00', dur: 120 }; const hrs = []; for (let h = 9; h <= 21; h++) for (const m of ['00', '30']) hrs.push(String(h).padStart(2, '0') + ':' + m);
           return `<div class="sporttime"><b>${DAYS[d]}</b><select class="field" data-ch="sportTime" data-d="${d}" data-f="from" aria-label="Beginn ${DAYS[d]}">${hrs.map(h => `<option ${h === t.from ? 'selected' : ''}>${h}</option>`).join('')}</select>
             <select class="field" data-ch="sportTime" data-d="${d}" data-f="dur" aria-label="Dauer ${DAYS[d]}">${[60, 90, 120, 150, 180, 240].map(m => `<option value="${m}" ${m === t.dur ? 'selected' : ''}>${m % 60 ? Math.floor(m / 60) + ',5' : m / 60} h</option>`).join('')}</select></div>`; }).join('')}
         <div class="tiny muted" style="margin-top:6px">${s.sportDays.length ? 'Diese Zeiten zählen automatisch. Gehst du nicht hin: auf „Heute“ den Schalter „Heute Baseball“ abwählen (oder am Morgen danach „Gestern Baseball“).' : 'Keine festen Zeiten: Wenn du spielst, auf „Heute“ einfach „Heute Baseball“ oder „Gestern Baseball“ antippen.'}</div></div>
-</div>
-      <div class="eyebrow sethead">Verstehen</div>
+`}</div>
+      `)}
+      ${fold('ver', 'So rechnet Formwerk', 'Erklärung', `
       <div class="list"><button class="li" data-a="explain"><div class="grow"><b>So rechnet Formwerk</b><div class="small muted">Erholung, Belastung, Muskeln, Empfehlung</div></div><span class="chev">${I.chev}</span></button></div>
-      <div class="eyebrow sethead">Verbindung</div>
+      `)}
+      ${fold('con', 'Verbindung & Daten', 'Worker, Garmin, Passwort', `
       <div class="list">
         <div class="li"><div class="grow"><b>Worker</b><div class="small muted ell">${esc(base().replace(/^https:\/\//, ''))}</div></div></div>
         <div class="li"><div class="grow"><b>Garmin</b><div class="small muted">${status ? (status.lastFetch ? 'Zuletzt abgerufen ' + ago(status.lastFetch) : 'Noch nie abgerufen') + (status.firstDate ? ' · Daten ab ' + dShort(status.firstDate) : '') : '–'}</div>${status && status.error ? `<div class="small c-red">${esc(status.error)}</div>` : ''}</div></div>
@@ -524,8 +793,10 @@
         <button class="li" data-a="openTest"><div class="grow"><b>Rohdaten-Testseite</b><div class="small muted">Zeigt, was Garmin wirklich liefert</div></div><span class="chev">${I.chev}</span></button>
         <button class="li" data-a="setupEdit"><div class="grow"><b>Adresse oder Passwort ändern</b></div><span class="chev">${I.chev}</span></button>
       </div>
-      <div class="eyebrow sethead">App</div>
-      <div class="list"><button class="li" data-a="forget"><div class="grow"><b class="c-red">Auf diesem Gerät abmelden</b><div class="small muted">Löscht nur Formwerks Zugang und Zwischenspeicher hier</div></div></button></div>
+      `)}
+      ${fold('app', 'App', 'Fehlerprotokoll', `
+      <div class="list"><button class="li" data-a="errCopy"><div class="grow"><b>Fehlerprotokoll</b><div class="small muted">${ErrLog.list().length ? ErrLog.list().length + ' Einträge – antippen zum Kopieren' : 'Keine Fehler protokolliert'}</div></div></button><button class="li" data-a="forget"><div class="grow"><b class="c-red">Auf diesem Gerät abmelden</b><div class="small muted">Löscht nur Formwerks Zugang und Zwischenspeicher hier</div></div></button></div>
+      `)}
       <p class="tiny muted" style="text-align:center;margin:8px 0 0">Formwerk ${VERSION} · Anzeige ${innerWidth}×${innerHeight}/${screen.height}${status ? ' · Worker ' + esc(status.worker || '') : ''}<br>Trainingshilfe – keine medizinischen Aussagen.</p></div>`;
   }
 
@@ -583,7 +854,10 @@
 
   /* ---------- Aktionen ---------- */
   const A = {
-    tab(t) { st.tab = t.dataset.k; LS.set('tab', st.tab); render(); window.scrollTo(0, 0); },
+    tab(t) { st.tab = t.dataset.k; st.sub = null; LS.set('tab', st.tab); render(); window.scrollTo(0, 0); },
+    muskel() { st.sub = 'muskel'; render(); window.scrollTo(0, 0); },
+    musFlip() { st.musView = st.musView === 'back' ? 'front' : 'back'; render(); },
+    navBack() { Nav.back(); },
     refresh() { load(true); },
     why() { if (st.data) whySheet(); },
     weightSheet() { st.wIn = null; weightSheet(); },
@@ -617,7 +891,7 @@
     closeSheet,
     insAll() { st.insAll = !st.insAll; render(); },
     spMode(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; S[m] = Object.assign({}, S[m], { mode: t.dataset.v }); for (const k of Object.keys(S)) if (k < dLocal(-7)) delete S[k]; LS.set('sleepset', S); render(); },
-    spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
+    spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
     suppEdit() { openSheet(suppSheet()); },
     suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
       const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); suppSync(); render(); },
@@ -628,16 +902,27 @@
     range(t) { st.range = +t.dataset.n; st.sel = {}; LS.set('range', st.range); render(); },
     chartSel(t, e) {
       const r = t.getBoundingClientRect(); const n = +t.dataset.n; const id = t.dataset.id;
-      const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
+      const i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / Math.max(1, r.width - (+t.dataset.mr || 0)) * n)));
       st.sel[id] = st.sel[id] === i ? null : i; const top = window.scrollY; render(); window.scrollTo(0, top);
     },
     async sport(t) { const s = Object.assign({ sportDays: [], sportTimes: {}, strengthPerWeek: 2 }, st.data && st.data.settings); const k = +t.dataset.k; const sd = s.sportDays.includes(k) ? s.sportDays.filter(x => x !== k) : s.sportDays.concat(k).sort(); await saveSettings({ sportDays: sd }); },
     async rideOn() { await rideSet(true); },
     async rideOff() { await rideSet(false); },
+    tileReset() { Tiles.reset(); },
+    moFold(t) { st.mo = st.mo || {}; st.mo[t.dataset.k] = !st.mo[t.dataset.k]; render(); },
+    tabMove(t) { const o = tabOrder(); const i = o.indexOf(t.dataset.k), j = i + +t.dataset.d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; LS.set('taborder', o); render(); },
+    async bbSwitch() {
+      const s = Object.assign({ sportDays: [], sportTimes: {} }, st.data && st.data.settings);
+      if (!bbOff()) { LS.set('bbkeep', { days: s.sportDays, times: s.sportTimes }); LS.set('bbOff', true); await saveSettings({ sportDays: [] }); toast('Baseball aus'); }
+      else { const k = LS.get('bbkeep', null) || { days: [], times: {} }; LS.set('bbOff', false); await saveSettings({ sportDays: k.days || [], sportTimes: k.times || {} }); toast('Baseball an'); }
+    },
+    rhMode(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; C[k] = Object.assign({}, C[k], { mode: t.dataset.v }); LS.set('sleepcfg', C); render(); },
+    rhWake(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; const cur = C[k] && C[k].wake != null ? C[k].wake : (k === 'work' ? 390 : 480); C[k] = Object.assign({}, C[k], { mode: 'wake', wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepcfg', C); render(); },
     theme(t) { try { localStorage.setItem('formwerk_theme', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
     async sgw(t) { const s = Object.assign({ stepGoal: 7500 }, st.data && st.data.settings); await saveSettings({ stepGoal: Math.min(20000, Math.max(3000, (s.stepGoal || 7500) + 500 * t.dataset.d)) }); },
     async spw(t) { const s = Object.assign({ strengthPerWeek: 2 }, st.data && st.data.settings); const v = Math.min(6, Math.max(1, s.strengthPerWeek + +t.dataset.d)); await saveSettings({ strengthPerWeek: v }); },
+    async errCopy() { const l = ErrLog.list(); try { await navigator.clipboard.writeText(ErrLog.text()); toast(l.length ? 'Protokoll kopiert – füge es im Chat ein' : 'Kein Fehler protokolliert'); if (l.length) ErrLog.clear(); } catch (e) { toast('Kopieren hier nicht möglich'); } render(); },
     async refetch() { if (!confirm('Garmin-Daten der letzten 120 Tage neu laden? Das dauert etwa 20 Sekunden.')) return; toast('Lade Garmin-Daten neu …', 4000); try { await api('/v1/refetch', { method: 'POST', timeout: 60000 }); await load(false); toast('Neu geladen'); } catch (e) { toast(e.message, 4000); } },
     openTest() { window.open(base() + '/', '_blank'); },
     setupEdit() { openSheet(setupView(true)); },

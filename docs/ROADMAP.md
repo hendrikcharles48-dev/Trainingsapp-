@@ -449,6 +449,74 @@ Jeder Punkt ist ein **Eigener Vorschlag** und einzeln umsetzbar. Sagt der Nutzer
 - [x] **Etappe A2 – Satzwerk** – Doppelprogression mit festen Stufen, Sätze je Muskel nach Erholung (10–20), Deload −40 %
   (3× Stillstand oder alle 6 Wochen), Schalter „Anpassungen bestätigen“/„Vollautomatisch“ – erledigt 19.11.2026, Version 3.24.0 / Worker 2.8
 
+## Etappen 7–9 – Adaptive Trainings-Engine (Auftrag 18.12.2026, geplant von Opus, Umsetzung Sonnet)
+
+Grundlage: zwei externe Reviews + Master-Prompt des Nutzers, abgewogen. Leitsatz: **Nie einfach mehr Training. Was wirkt, bleibt.
+Erst prüfen, dann eine Sache ändern, Ergebnis nachkontrollieren.** Kein Neubau in 20 Module (zu riskant für Daten, kein Trainingsgewinn) –
+stattdessen gezielte Regeln in `engine.js`/`app.js` mit Test. Keine Bibliotheken, kein Server, keine Gesundheitsdaten ins Repo.
+Bewusst NICHT übernommen (Nutzerregeln gehen vor): Pausen kürzen (3.15/3.67), Ernährungs-/Taillen-/Protein-Eingaben (3.64),
+Arzt-Hinweis bei Schmerz (3.40; nur bei „stark“ an ≥ 3 Tagen in Folge erlaubt), 1RM-Anzeige als neue Kachel (nur intern).
+Je Etappe: Sicherung-Pflicht (`Backup.snapshot('vor-…')` vor Migrationen), nur neue Felder, `APP_VERSION` + `CACHE` hoch, Build, `docs/`,
+alle Prüfungen (engine, model, sw-push, sanity mit Fixture, offline, uicheck), CLAUDE.md-Absatz, live stellen (`ship.sh`). `ex/`-Bilder nicht anfassen.
+
+### Etappe 7 (4.7.0) – Deload nur bei Bedarf, Volumen-Lernen, effektive Sätze, Pausen-Deckel
+**Schon erledigt (uncommitted, von Opus):** `engine.js` `mesoWeek` zählt Wochen am Stück seit `meso.start` bzw. seit Ende von `deloadUntil`
+(keine Modulo-Rechnung mehr); `weekInfo`: `deload` nur bei `forceDeload`/`deloadUntil`, Phasen laufen als Welle (`wave`, `cyc = len − 1`);
+Test in `tools/engine.test.js` angepasst (34/34 ok).
+
+1. **`deloadNeeded()` (app.js) neu:** Abbruch wie bisher (läuft schon, `restedLately`, `dlAsk` < 21 Tage). `w = weekInfo().w`.
+   *Belastung* `load` = ≥ 7 Studio-Einheiten in 28 Tagen UND effektive Sätze aller Muskeln (`E.weeklyMuscleSets` über 28 Tage) / 4 ≥ 40.
+   *Zeichen* (Punkte): a) ≥ 2 Grund-/Ergänzungsübungen `E.stalled` (1 P.), b) ≥ 1 Übung 2× hintereinander ≥ 3 % schlechter (1 P.),
+   c) Formwerk `FW.signals().deload.count` (1 → 1 P., ≥ 2 → 2 P.), d) letzte 14 Tage ≥ 40 % der Grund-/Ergänzungssätze mit Reserve 0 (mind. 10 Sätze, 1 P.),
+   e) letzte 3 Einheiten mit `workout.pl` < 85 % der geplanten Sätze geschafft (1 P.).
+   *Entscheidung:* `load && ((w >= 5 && P >= 2) || (w >= 4 && P >= 3) || w >= 9)` (w ≥ 9 = Sicherheitsnetz, Grund „9 harte Wochen am Stück“).
+   `st.dlWhy` = Liste der Gründe (kurz, deutsch). `st.dlLow = !load && P > 0` → statt Deload-Karte eine Zeile „Kein Deload nötig – zu wenig Belastung, eher mehr Reiz“.
+   Deload-Karte (`Hinweise`) zeigt die Gründe als Liste; Auto-Modus (`adjMode 'auto'`) startet wie bisher selbst, Toast nennt Gründe.
+2. **Anzeige Zyklus:** Kopf `Woche ${w} · ${label}` (statt „von len“) in Plan-Kopf, Trainings-Kopf, Zyklus-Fenster; `.cycbar` zeigt `cyc` Felder für die Welle
+   (Position `wave`), kein festes „Deload“-Feld; in der Deload-Woche ein Feld „Deload“. Zyklus-Fenster: Länge heißt „Wellenlänge“, Text
+   „Eine leichtere Woche kommt nur, wenn du sie brauchst (Belastung + Ermüdungszeichen). ‚Deload jetzt‘ geht immer.“
+3. **Effektive Sätze** (`E.weeklyMuscleSets`): Satzgewicht nach Reserve: `rir >= 5` → 0, `rir === 4` → 0,5, sonst 1 (fehlend = 1). Gilt überall, wo Wochensätze zählen.
+4. **Volumen-Lernen „was wirkt, bleibt“** (`E.learnVolume`): Leistung steigt (t ≥ 1 %/Wo.) → Ziel bleibt („Fortschritt – Volumen bleibt“, kein +1 mehr).
+   +1 nur als *Experiment* bei Stillstand (−1 < t < 1) UND gute Erholung (`goodBoth` oder `rec7 ≥ 55`) UND geschafft (c ≥ 0,9) UND regelmäßig (`trN[m] ≥ 3`)
+   UND Reserve eingehalten (≥ 70 % der Sätze dieser Muskeln mit Reserve ≤ 3) UND höchstens 2 laufende Experimente: `plan.learn.exp[m] = {from, to, start, base}`.
+   Nachkontrolle nach ≥ 21 Tagen und ≥ 3 Einheiten: Trend seit `start` > `base + 0,5` → behalten (`plan.learn.ref[m] = to`), sonst zurück auf `from`
+   („+1 Satz brachte nichts → zurück auf X“). Abwärts-Regeln (−1) bleiben. Weiterhin nur als Frage vorgemerkt (3.32 `stagePlan`), Auto-Modus übernimmt.
+5. **Pausen-Deckel einstellbar** (Nutzerwunsch): `settings.restMax` 210 (Standard) oder 240. `E.restMax(profile)` statt `E.REST_MAX` an allen Stellen
+   (app.js `newEntry`/`learnRest`/Wächter; `defaultRest` Kraftziel darf `restMax` nutzen). Einstellungen → Training: Segment „Längste Pause 3:30 · 4:00“ (`A.restMaxSet`).
+   Sanity: Regel „Pause ≤ restMax (außer `slot.restOk`)“.
+6. **KH-Isolation:** `db-lateral`, `db-lateral-seated` Wdh.-Bereich 10–20 (statt 12–20).
+7. Tests: engine.test – Deload nicht ohne Belastung (Logik als reine Funktion `E.deloadCheck(input)` in engine.js, app.js ruft sie mit Daten auf),
+   effektive Sätze (Reserve 4/5), Volumen: steigend → bleibt, Stillstand → Experiment +1, Experiment ohne Wirkung → zurück.
+
+**Prüfkriterien 7:** Woche 6 ohne Belastung ist keine Deload-Woche; mit Belastung + 2 Zeichen ab Woche 5 Vorschlag mit Gründen; 4:00 einstellbar
+und wirksam; 0 Sanity-Verstöße; alle Tests grün; keine gespeicherten Felder entfernt.
+
+### Etappe 8 (4.8.0) – Entscheidungsprotokoll, Plateau-Leiter, Warnfenster schlanker
+1. **Entscheidungsprotokoll** `profile.decLog` (nur anhängen, ≤ 300): `{t, date, rule, area, old, neu, why, data, expect, result}`. Schreiben bei:
+   Deload gestartet/beendet, Volumen-Ziel geändert/Experiment begonnen/beendet, Gewichtssteigerung bestätigt (`upOk`/auto), gelernte Pause (`learnRest`),
+   Plan-Lücke automatisch ergänzt (`gapAutoRun`), Tag B übernommen, Plateau-Stufe. `result` nach 14 Tagen füllen (wie `recLogFill`: beste Satzleistung danach gegen davor).
+   Anzeige: Mehr → „Warum hat Satzwerk das geändert?“ (`SHEETS.decLog`, letzte 30, je Zeile Datum · was · warum · Ergebnis). Kein Export-Format brechen (Feld ist Teil von profile).
+2. **Plateau-Leiter je Übung** (`profile.plateau[exId] = {stage, since}`), nur Grund-/Ergänzungsübungen, nur wenn `E.stalled` und Belastung regelmäßig (≥ 3 Einheiten in 28 Tagen):
+   Stufe 1: Pause < Standard oder Reserve im Schnitt ≥ 3 → Hinweis in der Übung („Pause voll nehmen / näher an 1–2 Reserve“). Stufe 2 (weitere 3 Einheiten ohne Bestwert):
+   Startfenster-Vorschlag Wdh.-Bereich wechseln (`slot.custRR`, Grund 6–10 ↔ 5–8, Ergänzung 8–12 ↔ 10–15), einmalig, bestätigen. Stufe 3: Karte „Variante tauschen?“
+   über `E.betterOptions`/`swapAlts` (Favoriten zuerst). Neuer Bestwert → Stufe 0. Nie bei Deload/Wiedereinstieg/rot.
+3. **Warnfenster schlanker** (`guard`): großes Fenster nur bei Schmerz-/Beschwerde-Bezug und Satzdeckel (> 11 je Einheit, > Wochendeckel); alles andere = sofort ausführen
+   + Hinweis-Zeile (`toast`, 4 s, mit „Rückgängig“ wo möglich). Ein Satz statt Absatz.
+4. Arzt-Hinweis nur, wenn Formwerk an ≥ 3 Tagen in Folge „stark“ für dieselbe Stelle meldet (eine Zeile, keine Sperre).
+**Prüfkriterien 8:** jede automatische Änderung steht im Protokoll mit Grund; Plateau-Stufen springen nicht zurück/vor ohne neue Daten; Warnfenster nur bei Schmerz/Deckel.
+
+### Etappe 9 (4.9.0) – Supplement-Schwellen, Gewicht/Kraft-Hinweis, Verlaufs-Simulationen
+1. `MODEL.suppEffect`: Vergleich erst ab ≥ 56 Tagen seit erstem Eintrag und ≥ 6 Trainingstagen je Seite; Text immer „Trend, nicht belastbar“.
+2. Hinweis „Gewicht sinkt schnell und Kraft fällt – Defizit evtl. zu groß, etwas mehr essen“: Körpergewicht-Trend (vorhandene Daten `bwLog`/Formwerk) < −0,5 %/Woche
+   über 4 Wochen UND ≥ 2 Grundübungen fallend/stillstehend. Keine neuen Eingaben.
+3. `tools/sim.test.js` (neu, in `pruefen.yml` aufnehmen): künstliche 12-Wochen-Verläufe – stetiger Fortschritt, Plateau, steigende Ermüdung, 3 Wochen Pause,
+   wechselnde Zeit (Minimum/Knapp/Normal), nur Kurzhanteln zu Hause, 1×/Woche wenig Volumen. Prüft: kein Deload ohne Belastung, Deload bei Belastung+Zeichen,
+   Volumen pendelt nicht (≤ 1 Änderung je Muskel in 3 Wochen), nie > 20 Sätze, Gewichtssprung ≤ 1 Stufe bzw. ≤ 15 %, Fortschritt → keine Volumenänderung.
+4. Implementierungsbericht `docs/BERICHT-4.9.md` (vorhanden / neu / Dateien / Regeln / Tests / offen / Grenzen), ohne persönliche Daten.
+**Prüfkriterien 9:** Simulationen grün und in GitHub-Prüfung; Bericht ehrlich (nichts als fertig, was nur Konzept ist).
+
+---
+
 ## Später (nicht geplant, nur merken)
 
 - Abgleich zwischen Geräten über ein privates GitHub-Repo (wie Kochwerk) – erst wenn gewünscht.

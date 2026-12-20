@@ -117,7 +117,7 @@ t('Sätze je Muskel: +1 bei 2 guten Wochen und steigender Leistung, −1 bei oft
   const ws = [0, 7, 14, 21].map((k, i) => ({ date: daysAgo(k + 1), loc: 'gym', bw: 80, exercises: [{ exId: 'bench', sets: [{ w: 60 + (3 - i) * 2.5, reps: 8, rir: 1 }] }, { exId: 'lat-pulldown', sets: [{ w: 50 + (3 - i) * 2.5, reps: 10, rir: 1 }] }] })).reverse();
   const good = { weeks: [{ good: true, bad: 0 }, { good: true, bad: 1 }] };
   const r = E.learnVolume(p, profile(), { workouts: ws, fw: good });
-  assert.equal(r.T.chest, 13); assert.equal(r.T.lats, 20, 'Deckel 20');
+  assert.equal(r.T.chest, 12, '4.7: Fortschritt → Volumen bleibt'); assert.equal(r.T.lats, 20, 'Deckel 20'); assert.ok(!r.exp.chest, 'kein Experiment bei Fortschritt');
   const bad = E.learnVolume(p, profile(), { workouts: ws, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } });
   assert.equal(bad.T.chest, 11); assert.equal(bad.T.upperback, 10, 'Untergrenze 10');
   const none = E.learnVolume(p, profile(), { workouts: ws, fw: null }); assert.equal(none.T.chest, 12);
@@ -181,7 +181,9 @@ t('Trainingsfreie Woche = Erholung: Zyklus beginnt neu, keine zusätzliche leich
   const ws = [-35, -28, -21, -14].map(o => ({ date: iso(o + 1) })); // 4 trainierte Wochen, dann Woche −7 ohne Training
   E.setWorkouts(() => ws); const plan = { meso: { start: iso(-35), len: 5 } };
   assert.equal(E.mesoWeek(plan), 1, 'nach Ausfallwoche wieder Woche 1'); assert.equal(E.restedLately(plan), true);
-    E.setWorkouts(() => ws.slice(1).concat([{ date: iso(-6) }])); assert.equal(E.mesoWeek(plan), 5, '4 Wochen am Stück trainiert → leichtere Woche (5/5)');
+    E.setWorkouts(() => ws.slice(1).concat([{ date: iso(-6) }])); assert.equal(E.mesoWeek(plan), 5, '4 Wochen am Stück trainiert → Woche 5');
+    assert.equal(E.weekInfo(plan, {}).deload, false, '4.7: kein Kalender-Deload');
+    assert.equal(E.weekInfo(Object.assign({ forceDeload: true }, plan), {}).deload, true, 'ausgelöster Deload gilt');
 });
 
 t('Leistung fällt 3× → heute nicht steigern, Hinweis (3.40)', () => {
@@ -198,7 +200,7 @@ t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Musk
   const p = mkPlan(); p.learn = { T: { chest: 12 } };
   const mk = (ds) => [0, 7, 14].map((k, i) => ({ date: daysAgo(k + 1), loc: 'gym', bw: 80, pl: [['bench', 4, ds]], exercises: [{ exId: 'bench', sets: Array.from({ length: ds }, () => ({ w: 60 + (2 - i) * 2.5, reps: 8, rir: 1 })) }] })).reverse();
   const fw = { rec7: 70, weeks: [{ good: false, bad: 1 }, { good: true, bad: 0 }], sore: { brust: 1 }, soreN: { brust: 3 } };
-  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw }).T.chest, 13, 'alles geschafft → +1');
+  assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw }).T.chest, 12, '4.7: alles geschafft + Fortschritt → bleibt');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw }).T.chest, 11, 'nur die Hälfte → −1');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 3.2 } }) }).T.chest, 11, 'starker Muskelkater → −1');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 12, 'spürbarer Muskelkater → bleibt');
@@ -283,6 +285,77 @@ t('Satz unter dem Wdh.-Bereich: Rest etwas leichter (3.66)', () => {
   assert.ok(r.w < 80 && r.w >= 72, 'höchstens −10 %: ' + r.w); assert.ok(r.reps >= 6);
   const ok = E.recommend(ex, presc, [{ done: true, w: 80, reps: 8, rir: 1 }, { done: true, w: 80, reps: 7, rir: 1 }], hist, { profile: pr, loc: 'gym' });
   assert.equal(ok.w, 80, 'im Bereich: Gewicht bleibt');
+});
+
+
+// ---------- 4.7: Deload nur bei Bedarf, Volumen als Experiment, effektive Sätze, Pausen-Deckel ----------
+t('deloadCheck: ohne Belastung nie, mit Belastung + 2 Zeichen ab Woche 5, Sicherheitsnetz Woche 9', () => {
+  const base = { w: 6, sessions28: 3, effSets28: 60, stalledN: 3, fallingN: 1, fwCount: 2 };
+  const a = E.deloadCheck(base); assert.equal(a.need, false, 'Woche 6 ohne Belastung'); assert.equal(a.low, true);
+  const b = E.deloadCheck(Object.assign({}, base, { sessions28: 8, effSets28: 200 })); assert.equal(b.need, true); assert.ok(b.why.length >= 2);
+  assert.equal(E.deloadCheck(Object.assign({}, base, { sessions28: 8, effSets28: 200, w: 3 })).need, false, 'vor Woche 4 nie');
+  assert.equal(E.deloadCheck({ w: 5, sessions28: 8, effSets28: 200, stalledN: 2, fallingN: 0, fwCount: 0 }).need, false, 'nur 1 Punkt');
+  assert.equal(E.deloadCheck({ w: 4, sessions28: 8, effSets28: 200, stalledN: 2, fallingN: 1, fwCount: 0 }).need, false, 'Woche 4 braucht 3 Punkte');
+  assert.equal(E.deloadCheck({ w: 4, sessions28: 8, effSets28: 200, stalledN: 2, fallingN: 1, r0Sets: 8, r0Total: 12 }).need, true);
+  const n = E.deloadCheck({ w: 10, sessions28: 8, effSets28: 200, stalledN: 0, fallingN: 1 }); assert.equal(n.need, true); assert.match(n.why.join(' '), /9 harte Wochen/);
+  assert.equal(E.deloadCheck({ w: 10, sessions28: 8, effSets28: 200 }).need, false, 'Netz nur mit Ermüdungszeichen');
+  assert.equal(E.deloadCheck({ w: 9, sessions28: 2, effSets28: 200 }).need, false, 'auch das Netz braucht Belastung');
+});
+t('Effektive Sätze: Reserve 5 zählt nicht, Reserve 4 halb', () => {
+  const mk = rirs => [{ date: daysAgo(1), exercises: [{ exId: 'bench', sets: rirs.map(r => ({ w: 60, reps: 8, rir: r })) }] }];
+  const since = daysAgo(7);
+  assert.equal(E.weeklyMuscleSets(mk([1, 2, 3]), since).chest, 3);
+  assert.equal(E.weeklyMuscleSets(mk([1, 4, 5, 6]), since).chest, 1.5);
+  assert.equal(E.weeklyMuscleSets(mk([undefined, 2]), since).chest, 2, 'fehlende Reserve = voll');
+});
+t('Volumen-Experiment: Stillstand → +1 Satz; ohne Wirkung → zurück; mit Wirkung → bleibt', () => {
+  const p = mkPlan(); p.learn = { T: { chest: 12 } };
+  const mk = (ds, dw) => ds.map((k, i) => ({ date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 3, 3]], exercises: [{ exId: 'bench', sets: [{ w: 60 + (dw ? dw[i] : 0), reps: 8, rir: 1 }, { w: 60, reps: 8, rir: 2 }, { w: 60, reps: 8, rir: 2 }] }] }));
+  const flat = mk([28, 21, 14, 7, 1]); const good = { rec7: 70, weeks: [{ good: true, bad: 0 }, { good: true, bad: 0 }] };
+  const r = E.learnVolume(p, profile(), { workouts: flat, fw: good });
+  assert.equal(r.T.chest, 13, 'Stillstand + gute Erholung → +1'); assert.ok(r.exp.chest && r.exp.chest.from === 12 && r.exp.chest.to === 13);
+  assert.equal(E.learnVolume(p, profile(), { workouts: flat, fw: { rec7: 40, weeks: [{ good: false, bad: 1 }, { good: true, bad: 0 }] } }).T.chest, 12, 'schlechte Erholung → kein Experiment');
+  // Nachkontrolle: Experiment vor 25 Tagen gestartet
+  const p2 = mkPlan(); p2.learn = { T: { chest: 13 }, exp: { chest: { from: 12, to: 13, start: daysAgo(25), base: 0 } } };
+  const none = E.learnVolume(p2, profile(), { workouts: flat, fw: good }); assert.equal(none.T.chest, 12, 'ohne Wirkung zurück'); assert.match(none.why.chest, /zurück auf 12/); assert.ok(!none.exp.chest);
+  const up = mk([25, 20, 14, 7, 1], [0, 2.5, 5, 7.5, 10]); const keep = E.learnVolume(p2, profile(), { workouts: up, fw: good });
+  assert.equal(keep.T.chest, 13, 'mit Wirkung bleibt'); assert.equal(keep.ref.chest, 13);
+  const p3 = mkPlan(); p3.learn = { T: { chest: 13 }, exp: { chest: { from: 12, to: 13, start: daysAgo(5), base: 0 } } };
+  assert.equal(E.learnVolume(p3, profile(), { workouts: flat, fw: good }).T.chest, 13, 'zu früh → Test läuft weiter');
+});
+t('Pausen-Deckel einstellbar (3:30 / 4:00)', () => {
+  assert.equal(E.restMax({}), 210); assert.equal(E.restMax({ settings: { restMax: 240 } }), 240); assert.equal(E.restMax({ settings: { restMax: 999 } }), 210);
+  assert.equal(E.defaultRest('main', 'strength', 240), 240); assert.equal(E.defaultRest('main', 'strength'), 210);
+});
+t('KH-Seitheben 10–20 Wdh.', () => { assert.deepEqual(D.byId['db-lateral'].rr, [10, 20]); assert.deepEqual(D.byId['db-lateral-seated'].rr, [10, 20]); });
+
+
+// ---------- 4.8: Plateau-Leiter ----------
+t('Plateau-Leiter: Stufen nur mit neuen Einheiten, Bestwert → 0, skip ändert nichts', () => {
+  const T = '2026-12-18'; let c = null;
+  c = E.plateauStep(c, { stalled: true, sessions28: 2, today: T }); assert.equal(c, null, 'zu wenig Training');
+  c = E.plateauStep(c, { stalled: true, sessions28: 4, today: T }); assert.equal(c.stage, 1);
+  assert.equal(E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 2, today: T }).stage, 1, 'erst nach 3 neuen Einheiten');
+  c = E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 3, today: T }); assert.equal(c.stage, 2);
+  assert.equal(E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 3, skip: true, today: T }).stage, 2, 'skip');
+  c = E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 3, today: T }); assert.equal(c.stage, 3);
+  assert.equal(E.plateauStep(c, { stalled: true, sessions28: 4, sessionsSince: 9, today: T }).stage, 3, 'nicht über 3');
+  assert.equal(E.plateauStep(c, { stalled: false, sessions28: 4, today: T }).stage, 0, 'neuer Bestwert → 0');
+});
+t('Plateau: Wdh.-Bereich wechselt hin und zurück', () => {
+  assert.deepEqual(E.plateauRR('main', [6, 10]), [5, 8]); assert.deepEqual(E.plateauRR('main', [5, 8]), [6, 10]);
+  assert.deepEqual(E.plateauRR('sec', [8, 12]), [10, 15]); assert.deepEqual(E.plateauRR('sec', [10, 15]), [8, 12]);
+});
+
+
+// ---------- 4.9: Gewicht sinkt schnell + Kraft fällt ----------
+t('Gewichtstrend und Defizit-Hinweis', () => {
+  const T = E.todayISO(); const log = (k, per) => Array.from({ length: 8 }, (_, i) => ({ d: E.todayISO(new Date(Date.now() - (28 - i * 4) * 864e5)), kg: 90 - i * per * k }));
+  const fast = log(1, 0.5); // ≈ −0,5 kg je 4 Tage ≈ −0,97 %/Woche
+  assert.ok(E.bwTrendPct(fast, T) < -0.5, 'Trend ' + E.bwTrendPct(fast, T));
+  assert.equal(E.cutWarn(fast, 2, T) !== null, true); assert.equal(E.cutWarn(fast, 1, T), null, 'nur 1 Grundübung schwach');
+  assert.equal(E.cutWarn(log(1, 0.1), 3, T), null, 'langsam (−0,2 %/Woche) ist gewollt');
+  assert.equal(E.bwTrendPct(fast.slice(-3), T), null, 'zu wenig Einträge');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);

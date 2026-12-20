@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { loadSpike, sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -235,6 +235,7 @@ await t('Worker: Zusammenfassung lädt Verlauf und rechnet', async () => {
   assert.ok(j.recovery.score != null, 'Erholung ' + JSON.stringify(j.recovery));
   assert.ok(counter.calls < 50, 'Garmin-Abrufe ' + counter.calls);
   assert.equal(j.history.length, 90); assert.ok(j.load.activities.length === 1);
+  assert.ok(j.insights && j.insights.sleepPerf && typeof j.insights.sleepPerf.sessions === 'number', 'Langzeit-Auswertung vorhanden'); assert.ok(j.insights.loadSpike, 'Belastungsspitze vorhanden');
 });
 await t('Worker: Tageswerte v2 (verschachtelt) werden gelesen', async () => {
   const j = await (await call('/v1/summary')).json();
@@ -590,6 +591,26 @@ await t('Supplement-Erinnerung (2.23): zur Zeit eine Mitteilung mit offenen Supp
     const d2 = await doObj.suppDaily(7 * 60); assert.equal(d2.open, 2, 'Stand von gestern zählt nicht');
     assert.equal(d2.sent, 1);
   } finally { globalThis.fetch = realFetch; }
+});
+
+await t('Schlaf ↔ Leistung: zu wenig Daten, dann klarer Unterschied', () => {
+  const days = {}, sessions = [];
+  for (let i = 0; i < 30; i++) { const d = addDays(today, -60 + i * 2); const short = i % 2 === 0;
+    days[d] = { sleep: { total: (short ? 6 : 8) * 3600 }, hrv: short ? 40 : 60 };
+    sessions.push({ date: d, exercises: [{ exId: 'a', sets: [{ w: short ? 95 : 100, reps: 8 }] }, { exId: 'b', sets: [{ w: short ? 47.5 : 50, reps: 10 }] }] }); }
+  const few = sleepPerf({ days, sessions: sessions.slice(0, 8), today });
+  assert.equal(few.sleep.enough, false);
+  const r = sleepPerf({ days, sessions, today });
+  assert.equal(r.sleep.enough, true); assert.ok(r.sleep.diffPct > 2, 'kurz schlechter'); assert.equal(r.sleep.clear, true);
+  assert.equal(sleepPerf({ days: {}, sessions: [], today }).sleep.enough, false);
+});
+
+await t('Belastungsspitze: zu wenig Daten, normal, Spitze', () => {
+  const mk = (n, f) => Array.from({ length: n }, (_, i) => ({ load: f(i) }));
+  assert.equal(loadSpike(mk(10, () => 30)).enough, false);
+  assert.equal(loadSpike(mk(35, () => 30)).level, 'normal');
+  assert.equal(loadSpike(mk(35, i => i >= 28 ? 60 : 30)).level, 'spike');
+  assert.equal(loadSpike(mk(35, i => i >= 28 ? 10 : 30)).level, 'low');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);

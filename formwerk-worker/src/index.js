@@ -3,12 +3,12 @@
 // - Speicher: Durable Object „FormwerkStore“ (SQLite, Free-Plan). Schnittstelle: formwerk/SCHNITTSTELLE.md
 import { Garmin, PATHS, chunks, addDays } from './garmin.js';
 import { mergeDays, list, activityFrom, hrFrom } from './normalize.js';
-import { weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
+import { sleepPerf, weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
 const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS.map(a => a.k));
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.24.0';
+export const WORKER_VERSION = '2.28.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -87,6 +87,12 @@ export default {
     if (event.cron === '0 6,7 * * *') ctx.waitUntil(store(env).fetch('https://store/internal/gw', { method: 'POST' }).catch(() => {}));
     // Mini-Einheit (2.17/2.18, seit 2.23 alle 15 min wegen Supplement-Erinnerung): alle 15 min prüfen, ob die vom Nutzer gewählte Erinnerungszeit erreicht ist
     if (event.cron === '0,15,30,45 * * * *') ctx.waitUntil(store(env).fetch('https://store/internal/mini', { method: 'POST' }).catch(() => {}));
+    // 2.24: Der 15-Minuten-Lauf holt Garmin nur noch morgens (05–12 Uhr Ortszeit, dort liegen die Erinnerungszeiten) – nachts und abends nicht mehr.
+    // Vorher rief er rund um die Uhr alle ~30 min Garmin ab. Die anderen Zeitpläne und alle App-Abrufe bleiben unverändert.
+    if (event.cron === '0,15,30,45 * * * *') {
+      const h = +new Intl.DateTimeFormat('en-GB', { timeZone: env.TZ || 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(new Date(event.scheduledTime || Date.now()));
+      if (h < 5 || h > 12) return;
+    }
     ctx.waitUntil(store(env).fetch('https://store/internal/refresh', { method: 'POST' }).catch(() => {}));
   }
 };
@@ -279,6 +285,12 @@ export class FormwerkStore {
         vol: volumeSignals({ checkins, sessions, history: sum.history, today }),
         week: sum.week, signals: sum.signals, prefill: sum.prefill, plan: { sportDays: settings.sportDays || [], baseballToday: !!sum.body.baseball.today.on, strengthDays: sum.body.insights.strengthDays.idx || [] } };
     }
+    // 2.27: Schlaf/HRV ↔ Leistung über bis zu 365 Tage (Garmin-Tage bleiben gespeichert, Einheiten 400 Tage); höchstens einmal am Tag neu gerechnet
+    try {
+      const c = await this.st.get('ins:sp');
+      if (c && c.date === today && c.v) sum.insights.sleepPerf = c.v;
+      else { const long = await this.range('d:', addDays(today, -365), today); const v = sleepPerf({ days: long, sessions: await this.sessions(365), today }); sum.insights.sleepPerf = v; await this.st.put('ins:sp', { date: today, v }); }
+    } catch (e) { /* kurze Auswertung aus buildSummary bleibt */ }
     return Object.assign(sum, { status, settings, vol: volumeSignals({ checkins, sessions, history: sum.history, today }) });
   }
 
@@ -615,6 +627,7 @@ export class FormwerkStore {
     const put = {}; let n = 0;
     for (const s of inS) { const c = cleanSession(s); if (c) { put['s:' + c.id] = c; n++; } }
     if (n) await this.st.put(put);
+    if (n || del.length) await this.st.delete('ins:sp'); // 2.27: Langzeit-Auswertung neu rechnen
     const delKeys = del.filter(id => typeof id === 'string' && id.length <= 80).map(id => 's:' + id);
     if (delKeys.length) await this.st.delete(delKeys);
     // aufräumen: sehr alte Einheiten

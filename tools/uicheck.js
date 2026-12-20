@@ -101,7 +101,7 @@ function clickables(skipSrc) {
   fs.mkdirSync(opt.out, { recursive: true });
   const browser = await chromium.launch(); let total = 0; const report = [];
   for (const pg of pages) for (const W of String(opt.width).split(',').map(Number)) {
-    const ctx = await browser.newContext({ viewport: { width: W, height: 812 }, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: { width: W, height: 812 }, serviceWorkers: 'block', reducedMotion: 'reduce' }); // Animationen aus: geprüft wird das Ergebnis, nicht der Übergang
     // nur die eigene Testseite – alles Fremde (Server, GitHub, Worker) wird geblockt, Schriften dürfen fehlen
     await ctx.route('**/*', r => r.request().url().startsWith(base) ? r.continue() : r.abort());
     const p = await ctx.newPage(); const errs = [];
