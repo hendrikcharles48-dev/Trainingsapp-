@@ -1021,6 +1021,15 @@
   }
   // 3.43 (Trainingslehre): Mehrgelenksübung auf einem Isolations-/Rumpf-Platz (z. B. getauscht: Hohes Rudern, Klimmzüge) wird wie eine Ergänzungsübung
   // behandelt – längere Pause (Leistung im nächsten Satz), passender Wdh.-Bereich der Übung, Reserve wie Ergänzung, Reihenfolge vor den Isolationsübungen
+  // 4.10 (Nutzerwunsch 20.12.): Reserve-Schätzung ist bei weniger Wdh. genauer (Halperin 2022, Scoping Review; nur Abstract gelesen), Wachstum über breiten Lastbereich ähnlich
+  // (Schoenfeld 2017, Lopez 2021; nur Abstracts) – Nutzer will höchstens 14–16 Wdh. Nur Gewichtsübungen (kind 'load'); Körpergewicht/Zeit/Skill/Rumpf unverändert.
+  const REP_POLICY = { main: [5, 10], sec: [6, 12], iso: [6, 14], side: [8, 16] };
+  function repRange(role, ex) {
+    if (role === 'main') return REP_POLICY.main.slice();
+    if (role === 'sec') return REP_POLICY.sec.slice();
+    if (role === 'iso') return ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side.slice() : REP_POLICY.iso.slice();
+    return null;
+  }
   function slotRole(slot, ex) { return slot && ex && ex.role === 'c' && (slot.r === 'iso' || slot.r === 'core') ? 'sec' : slot ? slot.r : null; }
   function prescription(slot, ex, profile, plan) {
     const wi = weekInfo(plan, profile); const mis = !!(slot && slotRole(slot, ex) !== slot.r);
@@ -1035,6 +1044,7 @@
     let rr = ex.rr || [8, 12];
     if (ex.kind === 'load' && ex.role === 'c' && slot && slot.rr && !mis && !(ex.rr && ex.rr[0] > slot.rr[1])) rr = slot.rr;
     if (ex.kind === 'load' && ex.role === 'i' && slot && slot.rr) rr = [Math.max(slot.rr[0], ex.rr ? ex.rr[0] : 0), Math.max(slot.rr[1], ex.rr ? ex.rr[1] : 0)];
+    if (ex.kind === 'load') { const fx = repRange(role, ex); if (fx) rr = fx; } // 4.10: feste Bereiche für Gewichtsübungen
     if (slot && slot.custRR) rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
     let rest = slot && slot.rest != null ? slot.rest : defaultRest(role, g0, restMax(profile));
@@ -1361,7 +1371,13 @@
     return cur;
   }
   // 4.8: Wdh.-Bereich wechseln (Grund 6–10 ↔ 5–8, Ergänzung 8–12 ↔ 10–15)
-  function plateauRR(role, cur) { return role === 'main' ? (cur[1] >= 10 ? [5, 8] : [6, 10]) : (cur[1] <= 12 ? [10, 15] : [8, 12]); }
+  // 4.10: Vorschläge bleiben innerhalb der festen Bereiche (REP_POLICY): Grund ≤ 10, Ergänzung ≤ 12, Isolation ≤ 14 (Seitheben 16 über `ex`)
+  function plateauRR(role, cur, ex) {
+    if (role === 'main') return cur[1] >= 10 ? [5, 8] : [6, 10];
+    if (role === 'sec') return cur[1] >= 12 ? [6, 10] : [8, 12];
+    const top = ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side[1] : REP_POLICY.iso[1];
+    return cur[1] >= top ? [6, 10] : [8, top];
+  }
   /* 4.9: Körpergewicht-Trend in %/Woche über die letzten 28 Tage (Regressionsgerade, ≥ 4 Einträge über ≥ 21 Tage) – sonst null. bwLog = [{d, kg}] */
   function bwTrendPct(bwLog, today) {
     const from = isoAdd(today, -28); const a = (bwLog || []).filter(x => x && x.d >= from && x.d <= today && x.kg > 0).sort((p, q) => (p.d < q.d ? -1 : 1));
@@ -1420,15 +1436,16 @@
     const lastDateOf = m => { for (let i = minis.length - 1; i >= 0; i--) if ((minis[i].exercises || []).some(e => { const x = exOf(e.exId); return x && hitsM(x, m); })) return minis[i].date; return null; };
     // Gewicht (3.63, Nutzerwunsch: wie im Studio): Verlauf dieser Übung, sonst Kurzhantel-Gewicht aus dem Studio für denselben Muskel; auf die Gewichtsliste gerundet
     const snapKg = (ex, kg) => { const o = loadOptions(ex, 'home', profile) || []; if (!o.length) return Math.round(kg * 2) / 2; let b = o[0]; for (const v of o) if (v <= kg + 1e-9) b = v; return b; };
+    const miniRR = x => (x.kind === 'load' && repRange('iso', x)) || x.rr; // 4.10
     const kgFor = (ex, m, room) => {
       const h = hist(ex.id);
-      if (h && h.length) { try { const sl = { id: 'mini-' + m, r: 'iso', p: [m], sets: room, rr: ex.rr, ex: { home: ex.id } }; const pr = prescription(sl, ex, profile, plan || {}); pr.rir = 2; pr.sets = room; const rec = recommend(ex, pr, [], h, { profile, loc: 'home' }); if (rec && rec.w > 0) return { w: rec.w, reps: rec.reps || 0 }; } catch (e) { /* weiter */ } }
+      if (h && h.length) { try { const sl = { id: 'mini-' + m, r: 'iso', p: [m], sets: room, rr: repRange('iso', ex) || ex.rr, ex: { home: ex.id } }; const pr = prescription(sl, ex, profile, plan || {}); pr.rir = 2; pr.sets = room; const rec = recommend(ex, pr, [], h, { profile, loc: 'home' }); if (rec && rec.w > 0) return { w: rec.w, reps: rec.reps || 0 }; } catch (e) { /* weiter */ } }
       const rs = real.slice().sort((a, b) => a.date < b.date ? 1 : -1); const ws = [];
       for (const wo of rs) { for (const e of wo.exercises || []) { const x = exOf(e.exId); if (x && x.kind === 'load' && (x.eq || []).includes('db') && hitsM(x, m)) for (const q of e.sets || []) if (q.done !== false && q.w > 0) ws.push(q.w); } if (ws.length >= 3) break; }
       if (!ws.length) return { w: 0, reps: 0 }; ws.sort((a, b) => a - b); return { w: snapKg(ex, ws[Math.floor(ws.length / 2)]), reps: 0 };
     };
     // Wdh. ohne Gewichtsvorgabe: gleiche Übung wie zuletzt, eine Wdh. mehr bis zur Obergrenze
-    const repsFor = x => { const last = lastOf(y => y.id === x.id); const lo = x.rr[0], hi = x.rr[1]; const rs = last ? last.sets.map(q => +q.reps || 0).filter(Boolean) : [];
+    const repsFor = x => { const last = lastOf(y => y.id === x.id); const lo = miniRR(x)[0], hi = miniRR(x)[1]; const rs = last ? last.sets.map(q => +q.reps || 0).filter(Boolean) : [];
       if (!rs.length) return { reps: Math.round((lo + hi) / 2), note: '' }; const mn = Math.min(...rs);
       if (mn >= hi) return { reps: hi, note: 'Obergrenze erreicht – nimm etwas mehr Gewicht' }; if (mn < lo) return { reps: lo, note: '' }; return { reps: Math.min(hi, mn + 1), note: 'Wie letztes Mal, eine Wdh. mehr' }; };
     const lastOf = pred => { for (let i = minis.length - 1; i >= 0; i--) for (const e of minis[i].exercises || []) { const x = exOf(e.exId); if (x && pred(x)) return { ex: x, sets: (e.sets || []).filter(q => q.done !== false) }; } return null; };
@@ -1466,16 +1483,16 @@
         const ham = exOf('hammer-curl'); const pool = [first, ham && available(ham, eq) ? ham : null].filter(Boolean);
         if (!pool.length) { skipped.push(m + ': keine Übung'); continue; }
         ex = pool[nBi % pool.length]; why = ex.id === 'hammer-curl' ? 'Hammer-Curls: Oberarmmuskel und Unterarm, schont das Handgelenk' : ex.id === 'incline-curl' ? 'Schrägbank: größte Dehnung für den Bizeps' : 'Klassisch mit Drehung des Handgelenks';
-        const rp = repsFor(ex); reps = rp.reps; const kg = kgFor(ex, 'biceps', room); w = kg.w; if (kg.reps && kg.w) reps = Math.max(ex.rr[0], Math.min(ex.rr[1], kg.reps)); if (rp.note) why += ' · ' + rp.note;
+        const rp = repsFor(ex); reps = rp.reps; const kg = kgFor(ex, 'biceps', room); w = kg.w; if (kg.reps && kg.w) reps = Math.max(miniRR(ex)[0], Math.min(miniRR(ex)[1], kg.reps)); if (rp.note) why += ' · ' + rp.note;
       } else if (m === 'sdelt') {
         ex = ['db-lateral', 'lean-lateral'].map(exOf).find(e => e && available(e, eq));
         if (!ex) { skipped.push(m + ': keine Übung'); continue; }
-        const rp = repsFor(ex); reps = rp.reps; const kg = kgFor(ex, 'sdelt', room); w = kg.w; if (kg.reps && kg.w) reps = Math.max(ex.rr[0], Math.min(ex.rr[1], kg.reps)); why = 'Seitliche Schulter: erholt sich schnell, verträgt häufiges leichtes Training' + (rp.note ? ' · ' + rp.note : '');
+        const rp = repsFor(ex); reps = rp.reps; const kg = kgFor(ex, 'sdelt', room); w = kg.w; if (kg.reps && kg.w) reps = Math.max(miniRR(ex)[0], Math.min(miniRR(ex)[1], kg.reps)); why = 'Seitliche Schulter: erholt sich schnell, verträgt häufiges leichtes Training' + (rp.note ? ' · ' + rp.note : '');
       }
       if (!ex) continue;
       if ((ex.inj || []).some(t => pain.has(t))) { skipped.push(m + ': Schmerz'); continue; }
       const lt = !!ctx.light && m === 'chest'; if (lt) { reps = Math.max(1, reps - 1); why = 'Schonend vor dem Studio: Reserve 3'; }
-      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: ex.rr, reps, w, kind: ex.kind, why, rir: lt ? 3 : 2 });
+      items.push({ m, exId: ex.id, name: ex.name, sets: room, rr: miniRR(ex), reps, w, kind: ex.kind, why, rir: lt ? 3 : 2 });
     }
     out.wk = {}; for (const m of cfg.muscles) out.wk[m] = [Math.round(got[m] * 10) / 10, m === 'biceps' && !ctx.eff ? Math.max(T[m] || 0, 14) : T[m]];
     if (!items.length && nextDue && skipped.every(x => /: Pause$/.test(x) || /Wochenziel|weggelassen/.test(x))) { out.next = nextDue; out.why = 'Jeden zweiten Tag'; return out; }
@@ -1552,7 +1569,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, complementDay, prioMuscles, REST_MAX, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
