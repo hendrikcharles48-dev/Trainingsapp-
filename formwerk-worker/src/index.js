@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.23.0';
+export const WORKER_VERSION = '2.24.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
@@ -365,7 +365,7 @@ export class FormwerkStore {
     let mini = false;
     if (wantMini) {
       const last = await this.st.get('mini:sent');
-      if (!m.due || m.due > today) why.push('Mini nicht fällig'); else if (last && last >= addDays(today, -1)) why.push('Mini gestern/heute schon'); else if (anyToday) why.push('heute schon Einheit'); else mini = true;
+      if (!m.due || m.due > today) why.push('Mini nicht fällig'); else if (last && last >= today) why.push('Mini heute schon'); else if (anyToday) why.push('heute schon Einheit'); else if (ses.some(s => s.date === addDays(today, -1) && !s.mini)) why.push('gestern Studio – erholen'); else mini = true;
     }
     let ride = null;
     if (wantRide) {

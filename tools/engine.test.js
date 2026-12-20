@@ -237,6 +237,7 @@ t('Mini-Einheit: Brust + Bizeps, Rhythmus, Erholung, Wochenziel, Steigerung (3.4
   const c3 = E.miniPlan(pr(), { today, minis: [mini(today, 'db-curl', 12, 2)] }); assert.ok(c3.done, 'heute schon gemacht');
   assert.ok(E.miniPlan(pr(), { today, minis: [mini(add(-1), 'pushup', 15, 2)], force: true }).due, 'trotzdem jetzt');
   assert.ok(!E.miniPlan(pr(), { today, workouts: [{ date: today, exercises: [] }] }).due, 'Studio heute');
+  { const y = E.miniPlan(pr(), { today, workouts: [{ date: add(-1), exercises: [] }] }); assert.ok(!y.due && /Gestern war Studio/.test(y.why), 'Tag nach dem Studio kein Mini (3.69)'); assert.ok(E.miniPlan(pr(), { today, workouts: [{ date: add(-2), exercises: [] }] }).due, 'zwei Tage nach Studio wieder Mini'); assert.ok(E.miniPlan(pr(), { today, workouts: [{ date: add(-1), exercises: [] }], force: true }).due, 'trotzdem jetzt'); }
   assert.ok(!E.miniPlan(pr(), { today, ready: { color: 'red' } }).due, 'rot'); assert.ok(!E.miniPlan(pr(), { today, ready: { sick: true } }).due, 'krank');
   const d = E.miniPlan(pr(), { today, ready: { sore: { brust: 3 } } }); assert.deepEqual(d.muscles, ['biceps', 'sdelt'], 'Muskelkater Brust → nur Bizeps und Seitheben');
   assert.ok(!E.miniPlan(pr(), { today, ready: { sore: { schultern: 3 } } }).muscles.includes('sdelt'), 'Muskelkater Schulter → kein Seitheben');

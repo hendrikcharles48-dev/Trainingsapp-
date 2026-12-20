@@ -67,7 +67,7 @@ function runAll(max) {
           { const MD = mp({ minis: [{ date: yd, exercises: [{ exId: 'pushup', sets: [{ reps: 10 }] }, { exId: 'db-curl', sets: [{ reps: 10 }] }, { exId: 'db-lateral', sets: [{ reps: 15 }] }] }] }); if (MD.items.some(i => i.m === 'chest' || i.m === 'sdelt')) bad('Mini: Brust/Seitheben an zwei Tagen hintereinander', ctx, MD.items.map(i => i.m).join('+')); }
           if (press) { const heavy = [{ date: yd, exercises: [{ exId: press.id, sets: Array.from({ length: 8 }, () => ({ w: 60, reps: 8, done: true })) }] }];
             const MY = mp({ workouts: heavy }); if (MY.items.some(i => i.m === 'chest')) bad('Mini: Brust trotz viel Studio-Brust gestern', ctx, press.name);
-            const MT = mp({ workouts: [{ date: today, exercises: [] }] }); if (MT.due) bad('Mini am Studio-Tag', ctx, ''); }
+            const MT = mp({ workouts: [{ date: today, exercises: [] }] }); if (MT.due) bad('Mini am Studio-Tag', ctx, ''); const MN = mp({ workouts: [{ date: yd, exercises: [] }] }); if (MN.due) bad('Mini am Tag nach dem Studio', ctx, ''); }
         }
       }
       // 3.41 (Nutzerwunsch 10.12.): nach langer Pause ruhig starten – keine Zusatz-Sätze/-Übungen fürs Volumen (Schulterschutz bei Baseball darf bleiben)
