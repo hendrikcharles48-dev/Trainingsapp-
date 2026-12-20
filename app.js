@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.9.15'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.10.0'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1027,7 +1027,7 @@
     try {
       if (out.length < 4 && !E.weekInfo(p, P()).deload && !day._re && !day._min && !((rd || {}).color === 'red' || (rd || {}).sick)) {
         for (const sl of slots) { const ex = getEx(sl.ex[loc]); const x = ex && (P().plateau || {})[ex.id]; if (!x || x.stage !== 2 || x.rrDone || (sl.r !== 'main' && sl.r !== 'sec')) continue;
-          const cur = sl.custRR || E.prescription(sl, ex, P(), p).rr; const nr = E.plateauRR(sl.r, cur);
+          const cur = sl.custRR || E.prescription(sl, ex, P(), p).rr; const nr = E.plateauRR(sl.r, cur, ex);
           out.push({ id: 'pl:' + sl.id, slotId: sl.id, rr: nr, exId: ex.id, from: cur, text: ex.name + ': ' + nr.join('–') + ' Wdh.', why: 'Kein neuer Bestwert seit mehreren Einheiten – anderer Wdh.-Bereich als frischer Reiz' }); break; }
       }
     } catch (e) { }
@@ -2331,7 +2331,7 @@
     if (pp) return `<div class="card stack" style="gap:10px"><b>Volumen für diese Woche – bestätigen?</b>${volPendingHTML(pp)}</div>`;
     const pr = P(); const pl = (pr.plans || []).find(x => x.learn && x.learn.last && !x.learn.last.seen && !x.learn.last.rep); if (!pl) return '';
     const l = pl.learn.last;
-    return `<div class="card stack" style="gap:10px"><b>Plan an deine Erholung angepasst</b><div class="small muted">${esc(l.plan)} · diese Woche</div><ul class="difflist">${l.ch.slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}${l.ch.length > 6 ? `<li>… und ${l.ch.length - 6} weitere</li>` : ''}</ul>
+    return `<div class="card stack" style="gap:10px"><b>${l.auto ? 'Plan automatisch angepasst' : 'Plan an deine Erholung angepasst'}</b><div class="small muted">${esc(l.plan)} · diese Woche</div><ul class="difflist">${l.ch.slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}${l.ch.length > 6 ? `<li>… und ${l.ch.length - 6} weitere</li>` : ''}</ul>
       <div class="row"><button class="btn primary grow" data-a="volOk" data-id="${pl.id}">OK</button><button class="btn grow" data-a="volWhy" data-id="${pl.id}">Warum?</button><button class="btn ghost" data-a="volUndo" data-id="${pl.id}">Rückgängig</button></div></div>`;
   }
   function finishWorkout(save, endTs) {
@@ -3650,8 +3650,9 @@
     const allSl = pl.days.flatMap(d => d.slots); const v = E.planVolume(pl, pr, loc).week; const T = E.volTargets(pr, pl);
     const pats = m => new Set(allSl.map(exAt).filter(e => e && e.prim.includes(m)).map(e => e.pat));
     const daySets = m => day.slots.reduce((t, sl) => { const e = exAt(sl); return t + (!e ? 0 : e.prim.includes(m) ? sl.sets : (e.sec || []).includes(m) ? sl.sets / 2 : 0); }, 0);
-    const back = (T.lats ? v.lats / T.lats : 1) <= (T.upperback ? v.upperback / T.upperback : 1) ? 'lats' : 'upperback';
-    const want = [['chest', { compound: true, prefer: 'incline', avoidPat: [] }], [back, { compound: true, avoidPat: [...pats(back)] }]];
+    const hasV = allSl.some(sl => { const e = exAt(sl); return e && e.pat === 'vpull'; }); // kein Zug von oben im Plan → Latziehen (Zug von oben + Rudern ergänzen sich)
+    const back = !hasV ? 'lats' : (T.lats ? v.lats / T.lats : 1) <= (T.upperback ? v.upperback / T.upperback : 1) ? 'lats' : 'upperback';
+    const want = [['chest', { compound: true, prefer: 'incline', avoidPat: [] }], [back, !hasV ? { compound: true, prefer: 'pulldown', avoidPat: ['hpull'] } : { compound: true, avoidPat: [...pats(back)] }]];
     const undo = clone({ days: pl.days, T: (pl.learn || {}).T || null, rir: (pl.learn || {}).rir || 0 }); const ch = [];
     let snap = false;
     for (const [m, o] of want) {
@@ -3661,7 +3662,7 @@
       const r = ex.role === 'c' ? 'sec' : 'iso';
       day.slots.push({ id: 's' + uid(), p: [ex.pat], r, sets: 2, rest: E.defaultRest(r, pl.goal), rr: (E.goalRanges(pl.goal) || {})[r] || null, ex: { [loc]: ex.id }, why: { [loc]: ['Neu (4.10): ' + (D.MUSCLES[m] || m) + ' – startet mit 2 Sätzen, steigert sich mit dem Wochen-Lernen'] }, locked: { [loc]: true } });
       ch.push('Neu: ' + ex.name + ', 2 Sätze (' + day.name + ')');
-      const red = pl.days.flatMap(d => d.slots.map(sl => ({ d, sl }))).filter(({ sl }) => { const e = exAt(sl); return e && e.prim[0] === m && sl.sets >= 4 && sl.r !== 'main' && e.id !== ex.id; }).sort((a, b) => b.sl.sets - a.sl.sets)[0];
+      const red = pl.days.flatMap(d => d.slots.map(sl => ({ d, sl }))).filter(({ sl }) => { const e = exAt(sl); return e && e.prim[0] === m && sl.sets >= 4 && sl.r !== 'main' && e.role !== 'c' && e.id !== ex.id; }).sort((a, b) => b.sl.sets - a.sl.sets)[0];
       if (red) { red.sl.sets--; const e = exAt(red.sl); ch.push('−1 Satz ' + e.name + ' (' + red.d.name + ') – Ausgleich, damit das Volumen kaum steigt'); }
       try { decLog('plan-neu', 'Plan ' + (D.MUSCLES[m] || m), '–', ex.name + ' (2 Sätze)', 'Nutzerwunsch: zweite Übung, klein anfangen, wöchentlich anpassen', { exs: [ex.id], expect: 'Leistung der neuen Übung steigt in den ersten 3 Einheiten' }); } catch (e) { }
     }

@@ -4,44 +4,58 @@
 (function (root) {
   'use strict';
   const DAY = 86400000;
-  const MIN = { sessions: 5, weeks: 3, activeWeeks: 4, totalSessions: 8 };
+  /* 3.75: Gates nach EINHEITEN, nicht nach Kalender (Nutzer trainiert 1–3× pro Woche, oft 1×).
+     Trend je Übung ab 3 Einheiten, gesamt „genug“ ab 3 Einheiten, je Muskel ab 2 aktiven Wochen. */
+  const MIN = { sessions: 3, activeWeeks: 2, totalSessions: 3, fewSessions: 6, weeks: 12, weeksFew: 24 };
   const t = d => new Date(d + 'T12:00:00').getTime();
   const med = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
-  function theilSen(pts) { // Steigung je Tag, robust gegen Ausreißer
+  function theilSen(pts) { // Steigung je x-Einheit, robust gegen Ausreißer
     const sl = [];
     for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) { const dx = pts[j].x - pts[i].x; if (dx > 0) sl.push((pts[j].y - pts[i].y) / dx); }
     return sl.length ? med(sl) : 0;
   }
   const label = c => c < 0.35 ? 'gering' : c < 0.7 ? 'mittel' : 'hoch';
-  function exerciseTrend(series) { // series: [{date, v}] aufsteigend
-    const s = series.filter(p => p.v > 0).slice(-8), n = s.length;
-    if (n < 2) return { status: 'zuwenig', n, conf: 0, confLabel: 'gering' };
+  const wkOf = d => Math.floor((t(d) / DAY + 3) / 7); // Wochennummer (Mo-basiert genügt für „gleiche Woche“)
+  /* series: [{date, v}] aufsteigend. x-Achse = Einheitennummer (nicht Kalendertage): Wochen ohne Training
+     zählen so nie als Stillstand. Umrechnung auf %/Woche: Steigung je Einheit × Einheiten je AKTIVER Woche. */
+  function exerciseTrend(series) {
+    const s = series.filter(p => p.v > 0).slice(-10), n = s.length;
+    if (n < MIN.sessions) return { status: 'zuwenig', n, conf: 0, confLabel: 'gering' };
+    const aw = new Set(s.map(p => wkOf(p.date))).size;
     const span = (t(s[n - 1].date) - t(s[0].date)) / (7 * DAY);
-    const conf = Math.min(1, n / 10) * Math.min(1, span / 8);
     const base = med(s.map(p => p.v));
-    const slope = theilSen(s.map(p => ({ x: t(p.date) / DAY, y: p.v })));
-    const rate = base ? slope * 7 / base * 100 : 0; // % je Woche
-    const out = { n, spanWeeks: Math.round(span * 10) / 10, ratePct: Math.round(rate * 10) / 10, conf: Math.round(conf * 100) / 100, confLabel: label(conf) };
-    if (n < MIN.sessions || span < MIN.weeks) return Object.assign(out, { status: 'zuwenig' });
-    const last3 = med(s.slice(-3).map(p => p.v)), early = med(s.slice(0, -3).map(p => p.v));
-    if (rate <= -1 && early && last3 <= early * 0.97) return Object.assign(out, { status: 'rueckgang' });
+    const slope = theilSen(s.map((p, i) => ({ x: i, y: p.v }))); // je Einheit
+    const rate = base ? slope * (n / aw) / base * 100 : 0; // % je aktive Woche
+    // Güte des Fits: mittlere Abweichung von der Geraden (Median-Achsenabschnitt) relativ zum Niveau
+    const ic = med(s.map((p, i) => p.v - slope * i));
+    const res = med(s.map((p, i) => Math.abs(p.v - (ic + slope * i)))), good = base ? Math.max(0, 1 - 5 * res / base) : 0;
+    const conf = n / (n + 4) * good;
+    const out = { n, spanWeeks: Math.round(span * 10) / 10, activeWeeks: aw, ratePct: Math.round(rate * 10) / 10, conf: Math.round(conf * 100) / 100, confLabel: label(conf) };
+    const v = s.map(p => p.v), last3 = v.slice(-3), early = v.slice(0, -3);
+    if (early.length) {
+      const sinking = v[n - 1] < v[n - 2] && v[n - 2] < v[n - 3] && v[n - 3] < v[n - 4] && v[n - 1] <= v[n - 4] * 0.97;
+      if (sinking || (rate <= -1 && med(last3) <= med(early) * 0.97)) return Object.assign(out, { status: 'rueckgang' });
+    }
     if (rate >= 0.5) return Object.assign(out, { status: 'fortschritt' });
-    const best4 = Math.max.apply(null, s.slice(-4).map(p => p.v)), prev = Math.max.apply(null, s.slice(0, -4).map(p => p.v).concat([0]));
-    const gaps = s.slice(1).map((p, i) => (t(p.date) - t(s[i].date)) / DAY);
-    if (n >= 6 && span >= 4 && Math.abs(rate) < 0.5 && prev >= best4 && med(gaps) <= 14) return Object.assign(out, { status: 'plateau' });
+    // Plateau: ≥ 3 Einheiten in Folge ohne neue Bestleistung
+    if (early.length && Math.max.apply(null, last3) <= Math.max.apply(null, early)) return Object.assign(out, { status: 'plateau' });
     return Object.assign(out, { status: 'stabil' });
   }
   function weekKey(E, date) { const d = E.startOfWeek(t(date)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   /* opts: {E, getEx, bw, today, weeks} */
   function build(workouts, opts) {
-    const E = opts.E, today = opts.today || new Date().toISOString().slice(0, 10), nW = opts.weeks || 12;
-    const ws = (workouts || []).filter(w => w && w.date && w.date <= today);
+    const E = opts.E, today = opts.today || new Date().toISOString().slice(0, 10);
+    const all = (workouts || []).filter(w => w && w.date && w.date <= today);
+    // Fenster: letzte 12 Wochen, bei < 6 Einheiten insgesamt bis 24 Wochen zurück
+    const nW = opts.weeks || (all.length < MIN.fewSessions ? MIN.weeksFew : MIN.weeks);
+    const cut = new Date(t(today) - nW * 7 * DAY).toISOString().slice(0, 10);
+    const ws = all.filter(w => w.date >= cut);
     const thisWk = weekKey(E, today);
     const byWk = {};
     for (const w of ws) { const k = weekKey(E, w.date); if (k !== thisWk) (byWk[k] = byWk[k] || []).push(w); }
     const keys = Object.keys(byWk).sort().slice(-nW);
     const active = keys.length;
-    const out = { enough: active >= MIN.activeWeeks && ws.length >= MIN.totalSessions, sessions: ws.length, activeWeeks: active, exercises: {}, muscles: {}, notes: [] };
+    const out = { enough: all.length >= MIN.totalSessions, sessions: all.length, activeWeeks: active, windowWeeks: nW, exercises: {}, muscles: {}, notes: [] };
     // Übungen
     const ids = {}; for (const w of ws) for (const e of w.exercises || []) if (e.exId) ids[e.exId] = 1;
     for (const id of Object.keys(ids)) {
@@ -56,7 +70,7 @@
       const a = mus[m], act = a.filter(v => v > 0).length; if (!act) continue;
       const mean = a.reduce((x, y) => x + y, 0) / a.length;
       const sd = Math.sqrt(a.reduce((x, y) => x + (y - mean) * (y - mean), 0) / a.length);
-      const conf = Math.min(1, act / 8);
+      const conf = act / (act + 4);
       out.muscles[m] = { mean: Math.round(mean * 10) / 10, sd: Math.round(sd * 10) / 10, activeWeeks: act, conf: Math.round(conf * 100) / 100, confLabel: label(conf), enough: act >= MIN.activeWeeks };
     }
     // Mögliche Ursachen (nur Hinweise aus deinen Daten, keine Diagnose)
@@ -81,7 +95,7 @@
   }
   /* Kurzbericht als Text zum Einfügen in Claude (lokal erzeugt, nichts wird gesendet). names: {exId: Name}, mus: {id: Name} */
   function toText(r, names, mus, today) {
-    const L = ['Satzwerk-Auswertung vom ' + today, 'Trainings: ' + r.sessions + ', aktive Wochen (von 12): ' + r.activeWeeks + (r.enough ? '' : ' – noch zu wenig Daten für sichere Trends'), ''];
+    const L = ['Satzwerk-Auswertung vom ' + today, 'Trainings: ' + r.sessions + ', aktive Wochen (letzte ' + (r.windowWeeks || 12) + '): ' + r.activeWeeks + (r.enough ? '' : ' – noch zu wenig Daten (unter 3 Einheiten)'), ''];
     if (r.periods) { L.push('Zeiträume (abgeschlossene Wochen):'); r.periods.forEach(q => L.push('- letzte ' + q.weeks + ' Wochen: ' + q.sessions + ' Einheiten (Ø ' + q.perWeek + '/Woche), Ø ' + q.setsPerWeek + ' Sätze/Woche')); L.push(''); }
     L.push('Sätze pro Woche je Muskel (Ø, Streuung, Sicherheit):');
     Object.keys(r.muscles).sort((a, b) => r.muscles[b].mean - r.muscles[a].mean).forEach(m => { const x = r.muscles[m]; L.push('- ' + ((mus && mus[m]) || m) + ': ' + x.mean + ' (±' + x.sd + '), ' + x.activeWeeks + ' Wochen, Sicherheit ' + x.confLabel); });
