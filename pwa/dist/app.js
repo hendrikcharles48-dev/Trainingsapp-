@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.10.0'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.11.0'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -619,6 +619,18 @@
   }
   // Erholung je Muskel: Formwerk (Restermüdung je Gruppe), sonst Satzwerks eigene Schätzung aus den letzten Trainings
   const REG = { Oberkörper: ['chest', 'lats', 'upperback', 'fdelt', 'sdelt', 'rdelt', 'abs', 'obliques', 'lowback'], Arme: ['biceps', 'triceps', 'forearms'], Beine: ['quads', 'hams', 'glutes', 'calves'] };
+  // 4.11: Muskel-Modus je Muskel (Nicht · Normal · Priorität); prioM (Array) hat Vorrang, sonst Gruppen aus dem Fragebogen
+  function prioNow() { const pm = (P().settings || {}).prioM; return Array.isArray(pm) ? new Set(pm) : new Set(E.prioMuscles(P())); }
+  function musModeHtml() {
+    const sk = E.skipMuscles(P()), pr = prioNow();
+    const row = m => { const v = sk.has(m) ? 'skip' : pr.has(m) ? 'prio' : 'norm';
+      return `<div class="musrow"><span class="grow musn">${esc(D.MUSCLES[m])}</span><div class="seg musseg">${[['skip', 'Nicht'], ['norm', 'Normal'], ['prio', 'Priorität']].map(([k, l]) => `<button data-a="musMode" data-k="${m}" data-v="${k}" aria-pressed="${v === k}">${l}</button>`).join('')}</div></div>`; };
+    const seen = new Set(); let h = '';
+    for (const g in REG) { const ms = REG[g].filter(m => D.MUSCLES[m]); ms.forEach(m => seen.add(m)); if (ms.length) h += `<div class="eyebrow sethead">${g}</div>${ms.map(row).join('')}`; }
+    const rest = Object.keys(D.MUSCLES).filter(m => !seen.has(m)); if (rest.length) h += `<div class="eyebrow sethead">Weitere</div>${rest.map(row).join('')}`;
+    const nP = Object.keys(D.MUSCLES).filter(m => pr.has(m) && !sk.has(m)).length;
+    return `<div class="card flat stack" style="gap:4px">${h}</div><div class="tiny muted">Priorität: mehr Sätze pro Woche (bis 16), früh in der Einheit. Nicht: keine Sätze, keine Vorschläge.</div>${nP > 5 ? '<div class="tiny muted"><b>Viele Prioritäten verwässern den Effekt – 2–4 sind ideal.</b></div>' : ''}`;
+  }
   const MUSLV = [['on', 'Gut erholt', 'trainieren'], ['mid', 'Teilweise erholt', 'mit Vorsicht'], ['low', 'Stark ermüdet', 'nicht trainieren']];
   // 4.0.1: Erholung JE MUSKEL aus den Sätzen der letzten 14 Tage (Haupt- voll, Mitbeteiligte halb, Reserve gewichtet, Abklingen je Muskel – `BodyFig.fatigue`);
   // Formwerk liefert Gruppen (Muskelkater, Schmerz, Baseball) und gewinnt, wenn es deutlich mehr Ermüdung meldet (`BodyFig.perMuscle`).
@@ -1812,6 +1824,8 @@
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
     const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.restMax(P()) && !(slot && slot.restOk)) presc.rest = E.restMax(P()); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
+    // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
+    if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
@@ -2007,7 +2021,7 @@
       else rows += `<tr><td class="setno">${i + 1}</td>${pv}${isHold ? `<td class="muted num">${fmt(rec.sec)}</td>` : `${showW ? `<td class="muted num">${fmt(rec.w)}</td>` : ''}<td class="muted num">${fmt(rec.reps)}</td>`}<td class="muted small">${rirLabel(rec.rir, ex)}</td><td></td></tr>`;
     }
     const isBB = ex.eq.includes('bb') && ex.kind === 'load';
-    return `${(entry.adj || []).map(l => `<div class="adjline">${esc(l)}</div>`).join('')}${plHint(entry.exId)}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
+    return `${(entry.adj || []).map(l => `<div class="adjline">${esc(l)}</div>`).join('')}${presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}${plHint(entry.exId)}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
       ${target}
       ${(() => { const L = ssLabels(st.active.exercises)[idx]; if (!L) return ''; const partners = st.active.exercises.filter((x, k) => k !== idx && x.ss === entry.ss).map(x => getEx(x.exId).name); return `<div class="sschip">⇄ Supersatz ${L} · mit ${esc(partners.join(', '))}<span class="tiny muted"> – nach jedem Satz direkt weiter</span></div>`; })()}
       ${bandRow(entry, idx, ex)}
@@ -2209,7 +2223,16 @@
       return Object.assign({}, d, { slots }); });
     return out;
   }
+  // 4.11: Lernen rechnet am Ort, an dem dieser Plan wirklich läuft (vorher fiel ein Plan für Studio + Zuhause ohne „place“ auf Zuhause zurück, obwohl im Studio trainiert wird)
+  function learnLoc(pl) {
+    if (pl.place) return pl.place; const by = (P() && P().planBy) || {}; const ls = Object.keys(by).filter(l => by[l] === pl.id); if (ls.length === 1) return ls[0];
+    const w = st.workouts.slice().reverse().find(w => (pl.locs || []).includes(w.loc) && (!ls.length || ls.includes(w.loc))); return w ? w.loc : (ls[0] || defLoc());
+  }
   function learnPlan(pl, opts) {
+    if (!pl.place) { pl.place = learnLoc(pl); try { return learnPlanAt(pl, opts); } finally { delete pl.place; } }
+    return learnPlanAt(pl, opts);
+  }
+  function learnPlanAt(pl, opts) {
     opts = opts || {}; const pr = P(); const L = pl.learn = pl.learn || { auto: true };
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
@@ -2226,7 +2249,7 @@
       if (!autoDays.length) ch = [];
       else {
         if (autoDays.length < pl.days.length) { const other = E.planVolume(Object.assign({}, pl, { days: pl.days.filter(d => d.noAuto) }), pr, pl.place || undefined).week; for (const m in Ts) Ts[m] = Math.max(0, Ts[m] - other[m]); }
-        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1 });
+        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1, maxDay: 30 }); // 4.11: höchstens 30 Sätze je Einheit (≈ 2 h)
         ch = growOnly(pl, undo.days, new Set(Object.keys(r.T).filter(m => r.T[m] < oldT[m])));
       }
     }
@@ -2930,23 +2953,29 @@
       const se = settings();
       const tog = (k, l, sub) => `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">${l}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div><input type="checkbox" data-a="setToggle" data-k="${k}" ${se[k] ? 'checked' : ''} style="width:22px;height:22px"></label>`;
       const head = t => `<div class="eyebrow sethead">${t}</div>`;
+      const sec = t => `<h3 class="setsec">${t}</h3>`;
       return `<div class="stack"><h2>Einstellungen</h2>
-        ${head('Anpassungen')}<div class="seg">${[['confirm', 'Bestätigen'], ['auto', 'Vollautomatisch']].map(([k, n]) => `<button data-a="adjModeSet" data-k="${k}" aria-pressed="${adjMode() === k}">${n}</button>`).join('')}</div>
-        ${head('Muskeln nicht trainieren')}<div style="display:flex;flex-wrap:wrap;gap:6px">${Object.keys(E.volTargets(P(), null)).concat([...E.skipMuscles(P())]).filter((m, i, a) => a.indexOf(m) === i && D.MUSCLES[m]).map(m => `<button class="chip ${E.skipMuscles(P()).has(m) ? 'on' : ''}" data-a="skipM" data-k="${m}" aria-pressed="${E.skipMuscles(P()).has(m)}">${esc(D.MUSCLES[m])}</button>`).join('')}</div><div class="tiny muted">Markierte Muskeln bekommen kein Ziel, keine Vorschläge und zählen im Wochenbericht nicht.</div>
+        ${sec('Training')}
+        <div class="lbl">Anpassungen</div><div class="seg">${[['confirm', 'Bestätigen'], ['auto', 'Vollautomatisch']].map(([k, n]) => `<button data-a="adjModeSet" data-k="${k}" aria-pressed="${adjMode() === k}">${n}</button>`).join('')}</div>
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung aus Formwerk, Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div>
-        ${head('Anzeige')}<div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div><div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="tiny muted">Auf Übersicht, Plan und Analyse eine Kachel 1 Sekunde gedrückt halten, dann verschieben.</div><button class="btn ghost sm" data-a="tileReset">Anordnung zurücksetzen</button></div>
-        ${head('Training')}<div class="card flat stack" style="gap:8px"><b>Längste Pause</b><div class="seg">${[[210, '3:30'], [240, '4:00']].map(([v, l]) => `<button data-a="restMaxSet" data-v="${v}" aria-pressed="${E.restMax(P()) === v}">${l}</button>`).join('')}</div><div class="tiny muted">Längere Pausen bringen mehr Wiederholungen, kosten aber Zeit. Bei Einbruch wird stattdessen leichter gemacht.</div></div><div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
+        <div class="card flat stack" style="gap:8px"><b>Längste Pause</b><div class="seg">${[[210, '3:30'], [240, '4:00']].map(([v, l]) => `<button data-a="restMaxSet" data-v="${v}" aria-pressed="${E.restMax(P()) === v}">${l}</button>`).join('')}</div><div class="tiny muted">Längere Pausen bringen mehr Wiederholungen, kosten aber Zeit. Bei Einbruch wird stattdessen leichter gemacht.</div></div><div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || 2) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort beim Trainer (' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel 8 Sätze (Schwerpunkte 10) – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. 10 Sätze pro Woche, verteilt auf deine Einheiten.'}</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}${tog('quick', 'Schnell abhaken', '„Satz fertig“ speichert sofort mit der Ziel-Reserve')}${tog('rpe', 'RPE statt Reserve anzeigen', 'RPE 8 = 2 Wdh. Reserve')}</div>
+        ${sec('Muskeln')}${musModeHtml()}
+        ${sec('Mini-Einheit')}
         <div class="card flat stack" style="gap:8px"><b>Mini-Einheit</b><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Zusätzlich fast täglich</div><div class="small muted">Nicht am Studio-Tag und nicht am Tag danach. Liegestütze, Curls und Seitheben zu Hause, ca. 5–7 Min, 2 Wdh. Reserve. Zählt zum Wochenvolumen, der Plan bleibt.</div></div><input type="checkbox" data-a="miniToggle" ${(se.mini || {}).on ? 'checked' : ''} style="width:22px;height:22px"></label></div>${(se.mini || {}).on ? `<div class="tiny muted">Die Sätze legt Satzwerk fest (2–3 je Muskel, nach Wochenziel und Erholung).</div>${FW.configured() ? '<div class="tiny muted">Erinnerung: Einstellungen → Signale → Tages-Erinnerung.</div>' : ''}` : ''}</div>
-        ${head('Signale')}<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
+        ${sec('Erinnerungen & Signale')}
+        <div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
         ${FW.configured() ? `<div class="card flat stack" style="gap:8px"><b>Tages-Erinnerung</b><div class="tiny muted">Höchstens eine kurze Mitteilung am Tag – nur wenn etwas dran ist.</div><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mini-Einheit</div><div class="small muted">${(se.mini || {}).on ? 'Wenn Mini fällig ist' : 'Mini ist aus (Einstellungen → Training)'}</div></div><input type="checkbox" data-a="remindSet" data-k="miniRemind" ${se.miniRemind ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Studio</div><div class="small muted">Wenn Einheiten der Woche fehlen und die Zeit knapp wird</div></div><input type="checkbox" data-a="remindSet" data-k="gymRemind" ${gymOn() ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Rolle</div><div class="small muted">Wenn sie dran ist – nicht an Studio-Tagen</div></div><input type="checkbox" data-a="remindSet" data-k="rideRemind" ${se.rideRemind ? 'checked' : ''} style="width:22px;height:22px"></label></div><div class="row" style="align-items:center;gap:10px"><div class="grow small">Uhrzeit</div><div class="mini" style="max-width:170px;flex:0 0 150px"><button data-a="miniTime" data-d="-1" aria-label="Früher">−</button><b class="num">${esc(se.miniTime || '07:00')}</b><button data-a="miniTime" data-d="1" aria-label="Später">+</button></div></div></div>` : ''}
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>
         ${head('Baseball-Tage')}${FW.plan() ? `<div class="card flat small">Kommen aus Formwerk (Mehr → Feste Baseball-Zeiten): <b>${sportDaysEff().length ? sportDaysEff().map(k => DAYS[k]).join(', ') : 'keine festen Tage'}</b>. Einmal-Termine und Absagen trägst du in Formwerk auf „Heute“ ein.</div>` : `<div class="seg">${DAYS.map((d, k) => `<button data-a="sportDay" data-k="${k}" aria-pressed="${(P().sportDays || []).includes(k)}">${d}</button>`).join('')}</div>`}
         <div class="tiny muted" style="margin-top:-6px">An diesen Tagen und am Tag davor warnt die App vor schweren Bein- und Überkopfübungen.</div>
+        ${sec('Anzeige')}
+        <div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div><div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="tiny muted">Auf Übersicht, Plan und Analyse eine Kachel 1 Sekunde gedrückt halten, dann verschieben.</div><button class="btn ghost sm" data-a="tileReset">Anordnung zurücksetzen</button></div>
+        ${sec('Profil')}
+        <div class="list"><button class="li" data-a="quizEdit"><div class="grow"><b>Fragebogen bearbeiten</b><div class="small muted">Name, Ziel, Geräte, Tage, Level</div></div><span class="chev">${I.chev}</span></button>${FW.configured() ? `<div class="li"><div class="grow"><b>Körpergewicht</b><div class="small muted">${fmt(E.bodyweight(P()), 1)} kg · kommt aus Formwerk</div></div></div>` : `<button class="li" data-a="bwSheet"><div class="grow"><b>Körpergewicht eintragen</b><div class="small muted">Aktuell ${fmt(E.bodyweight(P()), 1)} kg</div></div><span class="chev">${I.chev}</span></button>`}</div>
         ${head('Studio-Gewichte')}<div class="row"><div class="grow"><label class="lbl" for="set-bb">Langhantel-Schritt</label><select class="field" id="set-bb" data-in="setNum" data-k="bbStep">${[1, 2, 2.5, 5].map(v => `<option value="${v}" ${se.bbStep == v ? 'selected' : ''}>${fmt(v)} kg</option>`).join('')}</select></div><div class="grow"><label class="lbl" for="set-st">Maschinen-Schritt</label><select class="field" id="set-st" data-in="setNum" data-k="stackStep">${[1.25, 2.5, 5, 7].map(v => `<option value="${v}" ${se.stackStep == v ? 'selected' : ''}>${fmt(v)} kg</option>`).join('')}</select></div></div>
-        ${head('Profil')}<div class="list"><button class="li" data-a="quizEdit"><div class="grow"><b>Fragebogen bearbeiten</b><div class="small muted">Name, Ziel, Geräte, Tage, Level</div></div><span class="chev">${I.chev}</span></button>${FW.configured() ? `<div class="li"><div class="grow"><b>Körpergewicht</b><div class="small muted">${fmt(E.bodyweight(P()), 1)} kg · kommt aus Formwerk</div></div></div>` : `<button class="li" data-a="bwSheet"><div class="grow"><b>Körpergewicht eintragen</b><div class="small muted">Aktuell ${fmt(E.bodyweight(P()), 1)} kg</div></div><span class="chev">${I.chev}</span></button>`}</div>
-        ${head('Daten')}<div class="list"><button class="li" data-a="planCopy"><div class="grow"><b>Plan &amp; Favoriten kopieren</b><div class="small muted">Nur Übungsnamen – zum Einfügen in den Chat</div></div><span class="chev">${I.chev}</span></button>${Store.mode !== 'db' ? `<button class="li" data-a="cloudSheet"><div class="grow"><b>Automatische Sicherung</b><div class="small muted">${cloudLine()}</div></div><span class="chev">${I.chev}</span></button>` : ''}<button class="li" data-a="formwerkSheet"><div class="grow"><b>Formwerk (Erholung)</b><div class="small muted">${esc(FW.statusLine())}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="backups"><div class="grow"><b>Sicherungen auf diesem Gerät</b><div class="small muted">${P() && P().lastExport ? 'Letztes Backup: ' + dateDE(P().lastExport) : 'Noch kein Backup exportiert'}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="errCopy"><div class="grow"><b>Fehlerprotokoll</b><div class="small muted">${ErrLog.list().length ? ErrLog.list().length + ' Einträge – antippen zum Kopieren' : 'Keine Fehler protokolliert'}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="exportData"><div class="grow"><b>Backup exportieren</b><div class="small muted">${Store.mode === 'db' ? 'Daten liegen in deinem Konto' : 'Daten liegen nur auf diesem iPhone'}</div></div><span class="chev">${I.chev}</span></button><label class="li" for="importFile" style="cursor:pointer"><div class="grow"><b>Backup importieren</b><div class="small muted">Mit Vorschau, nichts geht verloren</div></div><span class="chev">${I.chev}</span></label></div><input type="file" id="importFile" accept=".json,application/json" data-in="importFile" hidden>
-        ${s.confirm ? '<div class="small muted">Eine Sicherung bleibt unter „Sicherungen“ erhalten.</div><button class="btn danger" data-a="resetYes">Wirklich alles löschen</button>' : '<button class="btn ghost danger" data-a="reset">Alle Daten löschen</button>'}
+        ${sec('Daten')}
+        <div class="list"><button class="li" data-a="planCopy"><div class="grow"><b>Plan &amp; Favoriten kopieren</b><div class="small muted">Nur Übungsnamen – zum Einfügen in den Chat</div></div><span class="chev">${I.chev}</span></button>${Store.mode !== 'db' ? `<button class="li" data-a="cloudSheet"><div class="grow"><b>Automatische Sicherung</b><div class="small muted">${cloudLine()}</div></div><span class="chev">${I.chev}</span></button>` : ''}<button class="li" data-a="formwerkSheet"><div class="grow"><b>Formwerk (Erholung)</b><div class="small muted">${esc(FW.statusLine())}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="backups"><div class="grow"><b>Sicherungen auf diesem Gerät</b><div class="small muted">${P() && P().lastExport ? 'Letztes Backup: ' + dateDE(P().lastExport) : 'Noch kein Backup exportiert'}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="errCopy"><div class="grow"><b>Fehlerprotokoll</b><div class="small muted">${ErrLog.list().length ? ErrLog.list().length + ' Einträge – antippen zum Kopieren' : 'Keine Fehler protokolliert'}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="exportData"><div class="grow"><b>Backup exportieren</b><div class="small muted">${Store.mode === 'db' ? 'Daten liegen in deinem Konto' : 'Daten liegen nur auf diesem iPhone'}</div></div><span class="chev">${I.chev}</span></button><label class="li" for="importFile" style="cursor:pointer"><div class="grow"><b>Backup importieren</b><div class="small muted">Mit Vorschau, nichts geht verloren</div></div><span class="chev">${I.chev}</span></label></div><input type="file" id="importFile" accept=".json,application/json" data-in="importFile" hidden>
         <p class="tiny muted" style="margin:0;text-align:center">Satzwerk ${APP_VERSION} · ersetzt keine ärztliche Beratung<br>${dispLine()}</p></div>`;
     },
     formwerk() { return FW.sheet(); },
@@ -3313,6 +3342,10 @@
     weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
     weekN(t) { const pr = P(); const was = pr.weekN && pr.weekN.wk === E.todayISO(E.startOfWeek()) && pr.weekN.lite; pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now(), lite: was || undefined }; Store.saveProfile(); renderSheet(); render(); },
     freqSet(t) { P().settings = Object.assign(settings(), { freq: +t.dataset.v }); Store.saveProfile(); renderSheet(); render(); },
+    musMode(t) { const k = t.dataset.k, v = t.dataset.v; if (!D.MUSCLES[k]) return;
+      const sk = new Set(E.skipMuscles(P())), pr = prioNow(); sk.delete(k); pr.delete(k);
+      if (v === 'skip') sk.add(k); else if (v === 'prio') pr.add(k);
+      P().settings = Object.assign(settings(), { skipM: [...sk], prioM: [...pr] }); Store.saveProfile(); renderSheet(); },
     skipM(t) { const s = [...E.skipMuscles(P())]; const k = t.dataset.k; const n = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); P().settings = Object.assign(settings(), { skipM: n }); Store.saveProfile(); renderSheet(); },
     noAsk() { P().settings = Object.assign(settings(), { adjMode: 'auto' }); Store.saveProfile(); if (st.sheet) st.sheet.acc = null; renderSheet(); toast('Ab jetzt ohne Nachfrage – ändern unter Einstellungen → Anpassungen'); },
     adjModeSet(t) { P().settings = Object.assign(settings(), { adjMode: t.dataset.k }); Store.saveProfile(); renderSheet(); toast(t.dataset.k === 'auto' ? 'Vollautomatisch: Anpassungen ohne Nachfrage' : 'Jede Anpassung mit einem Tipp bestätigen'); },
@@ -3677,6 +3710,28 @@
     const fs = FW.signals(); if (n >= 5 || (fs && fs.deload && fs.deload.count >= 2)) return;
     p.deloadUntil = null; p.meso.start = t; Store.saveProfile(); render(); toast('Leichtere Woche beendet: bei wenig Training bremst sie nur. Du trainierst wieder normal.', 7000);
   }
+  /* 4.11 (Nutzerwunsch 20.12.: „optimal trainieren“): leichtere Woche nur bei echter Belastung (Regel 4.7: ≥ 7 Einheiten in 28 Tagen) – läuft eine automatische
+     oder vorgeschlagene ohne diese Belastung (nicht von dir über „Deload jetzt“ gestartet = forceDeload), endet sie beim Start. */
+  function dlLoadCheck() {
+    const pr = P(); const p = plan(); if (!pr || !p || st.active || p.forceDeload) return; const t = E.todayISO();
+    if (!p.deloadUntil || p.deloadUntil <= t) return;
+    const d28 = E.todayISO(new Date(Date.now() - 28 * 864e5)); const n = st.workouts.filter(w => w.date >= d28 && (w.exercises || []).length).length; if (n >= 7) return;
+    p.deloadUntil = null; p.meso.start = t; pr.dlAsk = t;
+    decLog('deload-ende', 'Deload', 'Leichtere Woche', 'normal', n + ' Einheiten in 28 Tagen – zu wenig Belastung für eine leichtere Woche (nötig ≥ 7)', { exs: decMainIds() });
+    Store.saveProfile(); render(); toast('Leichtere Woche beendet: bei ' + n + ' Einheiten in 4 Wochen bremst sie nur. Ab jetzt wieder volles Volumen.', 7000);
+  }
+  /* 4.11: einmalig den ersten Aufbauschritt Richtung optimales Volumen sofort (sonst erst nächste Woche). Schrittweise wie das Wochen-Lernen:
+     je Muskel höchstens 2 Sätze mehr als jetzt, höchstens 1 neue Übung (Gewöhnung / weniger Muskelkater) – jede weitere Woche der nächste Schritt. */
+  function ramp411() {
+    const pr = P(); if (!pr || pr.ramp411 || st.active) return; const pl = plan(); if (!pl || !(pl.days || []).length) return;
+    if (E.weekInfo(pl, pr).deload) return; const L = pl.learn = pl.learn || { auto: true }; if (L.auto === false) { pr.ramp411 = { date: E.todayISO(), skip: 'aus' }; Store.saveProfile(); return; }
+    const wk = E.todayISO(E.startOfWeek()); pr.ramp411 = { date: E.todayISO() };
+    Backup.snapshot('vor-volumen-4.11');
+    const prev = L.last && !L.last.seen && L.last.wk === wk ? clone(L.last) : null;
+    if (adjMode() === 'auto') { const ch = applyLearn(pl, wk); if (ch.length && prev && L.last) { L.last.ch = prev.ch.concat(L.last.ch); L.last.undo = prev.undo; } }
+    else stagePlan(pl, null, wk);
+    L.wk = wk; Store.saveProfile(true); render();
+  }
   function capRest(r, slot) { return slot && slot.restOk ? r : Math.min(r, E.restMax(P())); } // 4.7: Pause nie über dem Deckel (außer bewusst länger gewählt)
   function deloadNeeded() {
     const p = plan(); st.dlWhy = null; st.dlList = null; st.dlLow = false; if (!p || E.weekInfo(p, P()).deload) return false;
@@ -4005,7 +4060,9 @@
     if (((st.profile && st.profile.plans) || []).some(pl => pl.meso && !pl.mesoV)) { Backup.snapshot('vor-zyklus'); for (const pl of st.profile.plans) if (pl.meso && !pl.mesoV) { if (pl.meso.len !== 6) { pl.meso.lenOld = pl.meso.len; pl.meso.len = 6; } pl.mesoV = 2; } Store.saveProfile(true); }
     setTimeout(() => { try { gapAutoRun(); } catch (e) { } }, 5200);
     setTimeout(() => { try { dlFix(); } catch (e) { } }, 4000);
+    setTimeout(() => { try { dlLoadCheck(); } catch (e) { } }, 3500);
     setTimeout(() => { try { planTune410(); } catch (e) { } }, 6000);
+    setTimeout(() => { try { ramp411(); } catch (e) { console.warn('ramp411', e); } }, 7000);
     setTimeout(() => { try { if (adjMode() === 'auto' && !st.active && P() && deloadNeeded()) { A.dlYes(); toast('Leichtere Woche gestartet (−40 % Sätze)' + (st.dlWhy ? ': ' + st.dlWhy : ''), 5000); } } catch (e) { } }, 4500);
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
