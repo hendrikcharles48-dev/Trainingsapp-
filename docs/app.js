@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.9.15'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.10.0'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1027,7 +1027,7 @@
     try {
       if (out.length < 4 && !E.weekInfo(p, P()).deload && !day._re && !day._min && !((rd || {}).color === 'red' || (rd || {}).sick)) {
         for (const sl of slots) { const ex = getEx(sl.ex[loc]); const x = ex && (P().plateau || {})[ex.id]; if (!x || x.stage !== 2 || x.rrDone || (sl.r !== 'main' && sl.r !== 'sec')) continue;
-          const cur = sl.custRR || E.prescription(sl, ex, P(), p).rr; const nr = E.plateauRR(sl.r, cur);
+          const cur = sl.custRR || E.prescription(sl, ex, P(), p).rr; const nr = E.plateauRR(sl.r, cur, ex);
           out.push({ id: 'pl:' + sl.id, slotId: sl.id, rr: nr, exId: ex.id, from: cur, text: ex.name + ': ' + nr.join('–') + ' Wdh.', why: 'Kein neuer Bestwert seit mehreren Einheiten – anderer Wdh.-Bereich als frischer Reiz' }); break; }
       }
     } catch (e) { }
@@ -2185,15 +2185,26 @@
   /* Volumen lernen (3.19): einmal pro Woche für die aktiven Pläne (je Ort) – Ziele je Muskel + Reserve, dann schrittweise
      ausgleichen (höchstens ±2 Sätze je Muskel). Vorher Sicherung, Karte auf Heute mit Rückgängig. Deload-Woche: nichts ändern. */
   // 3.32 (Nutzerwunsch 29.11.: „lass meine Pläne so“): nach dem Ausgleich nur Zuwächse behalten – gestrichene, getauschte oder gekürzte Übungen kommen zurück
-  function growOnly(pl, origDays) {
+  /* 4.10 (Nutzerwunsch 20.12.: die App entscheidet selbst – Übung dazu, Übung weg, Volumen rauf/runter): `down` = Muskeln, deren Ziel das Wochen-Lernen gesenkt hat.
+     Dann darf eine Übung dieses Muskels 1 Satz verlieren (mind. 2) und höchstens EINE Nicht-Favoriten-Isolationsübung wegfallen, wenn der Muskel noch anders abgedeckt ist.
+     Grundübungen und Favoriten werden nie gestrichen. Ohne `down` bleibt es wie 3.32 (nur Zuwachs). */
+  function growOnly(pl, origDays, down) {
+    down = down || new Set(); let removed = 0;
     const out = []; const by = P().planBy || {}; const loc = pl.place || Object.keys(by).find(l => by[l] === pl.id) || defLoc(); const nm = sl => { const id = sl.ex[loc] || Object.values(sl.ex || {}).find(Boolean); const e = id && getEx(id); return e ? e.name : 'Übung'; };
     pl.days = pl.days.map(d => { const od = origDays.find(x => x.id === d.id); if (!od) return d;
-      const slots = od.slots.map(os => { const ns = d.slots.find(s => s.id === os.id); if (!ns) return os;
+      const lc = pl.place || Object.keys(P().planBy || {}).find(l => (P().planBy || {})[l] === pl.id) || defLoc(); const favS = new Set(P().favs || []);
+      const exOfS = sl => { const id = sl && sl.ex && (sl.ex[lc] || Object.values(sl.ex || {}).find(Boolean)); return id && getEx(id); };
+      const coveredElse = (os, m) => origDays.some(dd => dd.slots.some(o => o !== os && o.id !== os.id && (exOfS(o) || {}).prim && exOfS(o).prim.includes(m)));
+      const canDrop = os => { const e = exOfS(os); if (!e || removed >= 1 || os.r === 'main' || os.r === 'skill' || favS.has(e.id) || e.role === 'c') return false; return e.prim.every(m => down.has(m) && coveredElse(os, m)); };
+      const slots = od.slots.map(os => { const ns = d.slots.find(s => s.id === os.id);
+        if (!ns) { if (canDrop(os)) { removed++; out.push('Gestrichen: ' + nm(os) + ' (' + d.name + ') – Muskel ist auch anders abgedeckt'); return null; } return os; }
         if (JSON.stringify(ns.ex) !== JSON.stringify(os.ex)) { // 3.33: Tausch nur zu einem Favoriten und nie weg von einem Favoriten (Nutzerwunsch: Favoriten zuerst, anzeigen und fragen)
           const oid = os.ex[loc], nid = ns.ex[loc]; const fav = new Set(P().favs || []);
           if (!oid || !nid || oid === nid || fav.has(oid) || !fav.has(nid)) return os;
           out.push('Tausch: ' + nm(os) + ' → ' + nm(ns) + ' (Favorit, ' + d.name + ')'); return Object.assign({}, os, { ex: Object.assign({}, os.ex, { [loc]: nid }), sets: Math.max(os.sets, ns.sets) }); }
-        if (ns.sets > os.sets) { out.push('+' + (ns.sets - os.sets) + (ns.sets - os.sets > 1 ? ' Sätze ' : ' Satz ') + nm(ns) + ' (' + d.name + ')'); return ns; } return Object.assign({}, ns, { sets: os.sets }); });
+        if (ns.sets > os.sets) { out.push('+' + (ns.sets - os.sets) + (ns.sets - os.sets > 1 ? ' Sätze ' : ' Satz ') + nm(ns) + ' (' + d.name + ')'); return ns; }
+        const eS = exOfS(os); if (ns.sets < os.sets && os.sets > 2 && eS && eS.prim.some(m => down.has(m))) { out.push('−1 Satz ' + nm(os) + ' (' + d.name + ')'); return Object.assign({}, ns, { sets: os.sets - 1 }); }
+        return Object.assign({}, ns, { sets: os.sets }); }).filter(Boolean);
       for (const ns of d.slots) if (!od.slots.some(o => o.id === ns.id)) { slots.push(ns); out.push('Neu: ' + nm(ns) + ', ' + ns.sets + ' Sätze (' + d.name + ')'); }
       return Object.assign({}, d, { slots }); });
     return out;
@@ -2216,7 +2227,7 @@
       else {
         if (autoDays.length < pl.days.length) { const other = E.planVolume(Object.assign({}, pl, { days: pl.days.filter(d => d.noAuto) }), pr, pl.place || undefined).week; for (const m in Ts) Ts[m] = Math.max(0, Ts[m] - other[m]); }
         E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1 });
-        ch = growOnly(pl, undo.days);
+        ch = growOnly(pl, undo.days, new Set(Object.keys(r.T).filter(m => r.T[m] < oldT[m])));
       }
     }
     const all = tCh.concat(r.rir !== r.rirWas ? [r.rir > r.rirWas ? 'Reserve +1 Wdh. – mehr Puffer zum Erholen' : 'Reserve wieder normal'] : [], ch);
@@ -2244,9 +2255,17 @@
       if (rep) L.rep = rep;
       if (E.weekInfo(pl, pr).deload) { L.wk = forWk; any = true; continue; }
       if (!snap) { Backup.snapshot('vor-volumen'); snap = true; }
-      stagePlan(pl, rep, forWk); L.wk = forWk; any = true; // 3.32: Plan-Änderungen immer als Frage (auch im Modus „Vollautomatisch“)
+      if (adjMode() === 'auto') applyLearn(pl, forWk); else stagePlan(pl, rep, forWk); L.wk = forWk; any = true; // 4.10: Vollautomatisch übernimmt direkt (Karte mit Rückgängig), sonst Frage wie 3.32
     }
     if (any) { Store.saveProfile(true); render(); }
+  }
+  // 4.10: Wochen-Lernen direkt übernehmen (Vollautomatisch) – Karte „Plan angepasst“ mit Rückgängig, Einträge im Entscheidungsprotokoll
+  function applyLearn(pl, wk) {
+    const L = pl.learn; const oT = E.volTargets(P(), pl), oE = clone(L.exp || {}); delete L.pending;
+    const ch = learnPlan(pl);
+    try { const nT = E.volTargets(P(), pl); for (const m in L.T || {}) { const isNew = L.exp && L.exp[m] && !oE[m], isEnd = oE[m] && !(L.exp || {})[m]; if (nT[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', nT[m] + ' Sätze', (L.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
+    if (ch.length && L.last) { L.last.rep = null; L.last.auto = true; }
+    return ch;
   }
   // Volumen-Abschnitt im Wochenbericht
   // Modus „bestätigen“: Änderungen an einer Kopie rechnen und vormerken – erst ein Tipp übernimmt sie
@@ -2312,7 +2331,7 @@
     if (pp) return `<div class="card stack" style="gap:10px"><b>Volumen für diese Woche – bestätigen?</b>${volPendingHTML(pp)}</div>`;
     const pr = P(); const pl = (pr.plans || []).find(x => x.learn && x.learn.last && !x.learn.last.seen && !x.learn.last.rep); if (!pl) return '';
     const l = pl.learn.last;
-    return `<div class="card stack" style="gap:10px"><b>Plan an deine Erholung angepasst</b><div class="small muted">${esc(l.plan)} · diese Woche</div><ul class="difflist">${l.ch.slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}${l.ch.length > 6 ? `<li>… und ${l.ch.length - 6} weitere</li>` : ''}</ul>
+    return `<div class="card stack" style="gap:10px"><b>${l.auto ? 'Plan automatisch angepasst' : 'Plan an deine Erholung angepasst'}</b><div class="small muted">${esc(l.plan)} · diese Woche</div><ul class="difflist">${l.ch.slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}${l.ch.length > 6 ? `<li>… und ${l.ch.length - 6} weitere</li>` : ''}</ul>
       <div class="row"><button class="btn primary grow" data-a="volOk" data-id="${pl.id}">OK</button><button class="btn grow" data-a="volWhy" data-id="${pl.id}">Warum?</button><button class="btn ghost" data-a="volUndo" data-id="${pl.id}">Rückgängig</button></div></div>`;
   }
   function finishWorkout(save, endTs) {
@@ -3616,6 +3635,41 @@
   }
   // Leistung fällt bei mehreren Grund-/Ergänzungsübungen zweimal hintereinander (> 3 %) → Deload vorschlagen
   // 3.66 (einmalig): automatische leichtere Woche, die vor 3.64 trotz wenig Training gestartet wurde (< 5 Einheiten in 21 Tagen, keine Formwerk-Signale), beenden
+  /* 4.10 (Nutzerwunsch 20.12.: „noch eine Brust- und Rückenübung, mit etwas weniger Volumen starten, dann jede Woche anpassen“):
+     einmalig im aktiven Plan am Studio-Ort: je 1 neue Übung mit 2 Sätzen für die Brust (obere Brust, Mehrgelenk) und den schwächeren Rückenteil
+     (Latissimus oder oberer Rücken, andere Bewegung als vorhanden) in der Einheit, die am häufigsten läuft; dafür −1 Satz an einer Übung
+     desselben Muskels mit ≥ 4 Sätzen (keine Grundübung). Neue Übung macht beim ersten Mal mehr Muskelkater (Repeated-Bout-Effekt) → klein anfangen,
+     das Wochen-Lernen steigert danach. Sicherung `vor-plan-4.10`, Karte mit Rückgängig (learn.last), Entscheidungsprotokoll. */
+  function planTune410() {
+    const pr = P(); if (!pr || pr.tune410 || st.active) return; const pl = plan(); if (!pl || !(pl.days || []).length) return;
+    const loc = (pr.planBy && Object.keys(pr.planBy).find(l => pr.planBy[l] === pl.id && l === 'gym')) || pl.place || (pl.locs || []).find(l => l === 'gym') || defLoc();
+    pr.tune410 = { date: E.todayISO(), loc }; Store.saveProfile();
+    const recent = st.workouts.filter(w => w.loc === loc && w.date >= E.todayISO(new Date(Date.now() - 120 * 864e5)));
+    const cnt = pl.days.map(d => recent.filter(w => w.dayId === d.id).length); const di = cnt.indexOf(Math.max(...cnt)); const day = pl.days[di]; if (!day) return;
+    const exAt = sl => sl.ex && sl.ex[loc] && getEx(sl.ex[loc]);
+    const allSl = pl.days.flatMap(d => d.slots); const v = E.planVolume(pl, pr, loc).week; const T = E.volTargets(pr, pl);
+    const pats = m => new Set(allSl.map(exAt).filter(e => e && e.prim.includes(m)).map(e => e.pat));
+    const daySets = m => day.slots.reduce((t, sl) => { const e = exAt(sl); return t + (!e ? 0 : e.prim.includes(m) ? sl.sets : (e.sec || []).includes(m) ? sl.sets / 2 : 0); }, 0);
+    const hasV = allSl.some(sl => { const e = exAt(sl); return e && e.pat === 'vpull'; }); // kein Zug von oben im Plan → Latziehen (Zug von oben + Rudern ergänzen sich)
+    const back = !hasV ? 'lats' : (T.lats ? v.lats / T.lats : 1) <= (T.upperback ? v.upperback / T.upperback : 1) ? 'lats' : 'upperback';
+    const want = [['chest', { compound: true, prefer: 'incline', avoidPat: [] }], [back, !hasV ? { compound: true, prefer: 'pulldown', avoidPat: ['hpull'] } : { compound: true, avoidPat: [...pats(back)] }]];
+    const undo = clone({ days: pl.days, T: (pl.learn || {}).T || null, rir: (pl.learn || {}).rir || 0 }); const ch = [];
+    let snap = false;
+    for (const [m, o] of want) {
+      if (!(T[m] > 0) || daySets(m) + 2 > 11) continue;
+      const ex = E.pickAdd(pl, pr, loc, m, o); if (!ex) continue;
+      if (!snap) { Backup.snapshot('vor-plan-4.10'); snap = true; }
+      const r = ex.role === 'c' ? 'sec' : 'iso';
+      day.slots.push({ id: 's' + uid(), p: [ex.pat], r, sets: 2, rest: E.defaultRest(r, pl.goal), rr: (E.goalRanges(pl.goal) || {})[r] || null, ex: { [loc]: ex.id }, why: { [loc]: ['Neu (4.10): ' + (D.MUSCLES[m] || m) + ' – startet mit 2 Sätzen, steigert sich mit dem Wochen-Lernen'] }, locked: { [loc]: true } });
+      ch.push('Neu: ' + ex.name + ', 2 Sätze (' + day.name + ')');
+      const red = pl.days.flatMap(d => d.slots.map(sl => ({ d, sl }))).filter(({ sl }) => { const e = exAt(sl); return e && e.prim[0] === m && sl.sets >= 4 && sl.r !== 'main' && e.role !== 'c' && e.id !== ex.id; }).sort((a, b) => b.sl.sets - a.sl.sets)[0];
+      if (red) { red.sl.sets--; const e = exAt(red.sl); ch.push('−1 Satz ' + e.name + ' (' + red.d.name + ') – Ausgleich, damit das Volumen kaum steigt'); }
+      try { decLog('plan-neu', 'Plan ' + (D.MUSCLES[m] || m), '–', ex.name + ' (2 Sätze)', 'Nutzerwunsch: zweite Übung, klein anfangen, wöchentlich anpassen', { exs: [ex.id], expect: 'Leistung der neuen Übung steigt in den ersten 3 Einheiten' }); } catch (e) { }
+    }
+    if (!ch.length) return;
+    touchPlan(); pl.learn = pl.learn || { auto: true }; pl.learn.last = { wk: E.todayISO(E.startOfWeek()), ch, undo, seen: false, plan: pl.name || pl.splitName, auto: true };
+    Store.saveProfile(); render();
+  }
   function dlFix() {
     const pr = P(); const p = plan(); if (!pr || !p || pr.dlFix366 || st.active) return; pr.dlFix366 = E.todayISO(); Store.saveProfile();
     const t = E.todayISO(); if (!p.deloadUntil || p.deloadUntil <= t || p.forceDeload || !pr.dlAsk) return;
@@ -3951,6 +4005,7 @@
     if (((st.profile && st.profile.plans) || []).some(pl => pl.meso && !pl.mesoV)) { Backup.snapshot('vor-zyklus'); for (const pl of st.profile.plans) if (pl.meso && !pl.mesoV) { if (pl.meso.len !== 6) { pl.meso.lenOld = pl.meso.len; pl.meso.len = 6; } pl.mesoV = 2; } Store.saveProfile(true); }
     setTimeout(() => { try { gapAutoRun(); } catch (e) { } }, 5200);
     setTimeout(() => { try { dlFix(); } catch (e) { } }, 4000);
+    setTimeout(() => { try { planTune410(); } catch (e) { } }, 6000);
     setTimeout(() => { try { if (adjMode() === 'auto' && !st.active && P() && deloadNeeded()) { A.dlYes(); toast('Leichtere Woche gestartet (−40 % Sätze)' + (st.dlWhy ? ': ' + st.dlWhy : ''), 5000); } } catch (e) { } }, 4500);
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();

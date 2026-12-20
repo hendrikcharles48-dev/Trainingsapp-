@@ -6,15 +6,23 @@ ok(M.exerciseTrend(mk([50, 52], 7)).status === 'zuwenig', 'wenig');
 ok(M.exerciseTrend(mk([50, 52, 54, 56, 58, 60, 62, 64], 7)).status === 'fortschritt', 'fortschritt');
 ok(M.exerciseTrend(mk([60, 60, 60, 60, 60, 60, 60, 60], 7)).status === 'plateau', 'plateau');
 ok(M.exerciseTrend(mk([70, 70, 69, 66, 64, 62, 60, 58], 7)).status === 'rueckgang', 'rueckgang');
-ok(M.exerciseTrend(mk([50, 60, 51, 61, 50, 60], 3)).status === 'zuwenig', 'kurze Spanne');
-ok(M.exerciseTrend(mk([50, 52, 54], 7)).conf < 0.35, 'Konfidenz gering');
+ok(M.exerciseTrend(mk([50, 52, 54], 7)).status !== 'zuwenig', '3 Einheiten genügen');
+ok(M.exerciseTrend(mk([50, 52, 54], 7)).conf < 0.5, 'Konfidenz bei 3 Einheiten niedrig');
+ok(M.exerciseTrend(mk([50, 52, 54, 56, 58, 60, 62, 64], 7)).conf > 0.6, 'Konfidenz wächst mit Einheiten');
+// 1x pro Woche, 5 Wochen, steigend
+ok(M.exerciseTrend(mk([50, 52, 54, 56, 58], 7)).status === 'fortschritt', '1x/Woche steigend');
+// 4 Einheiten über 10 Wochen mit Lücken: kein Rückgang nur wegen der Lücken
+{ const g = [{ date: day(0), v: 60 }, { date: day(21), v: 61 }, { date: day(49), v: 62 }, { date: day(70), v: 62 }];
+  const r2 = M.exerciseTrend(g); ok(r2.status !== 'rueckgang' && r2.status !== 'zuwenig', 'Lücken kein Rückgang: ' + r2.status); ok(r2.ratePct >= 0, 'Rate nicht negativ durch Lücken'); }
+ok(M.exerciseTrend(mk([60, 60], 14)).status === 'zuwenig', '2 Einheiten zuwenig');
+ok(M.exerciseTrend(mk([60, 62, 61, 60, 59, 58], 7)).status === 'rueckgang', 'letzte 3 jeweils schwächer');
 const ex = E.allExercises ? null : null; const id = Object.keys(window.EXDB.byId || {})[0];
 const ws = []; for (let i = 0; i < 6; i++) ws.push({ date: day(i * 7), exercises: [{ exId: 'dead-hang', sets: [{ w: 60 + i, reps: 8 }] }] });
 const r = M.build(ws, { E, getEx: x => window.EXDB.byId[x], bw: 80, today: day(50) });
-ok(!r.enough, 'zu wenig Daten erkannt'); ok(Object.keys(r.exercises).length === 1, 'Übung ausgewertet'); ok(r.sessions === 6, 'Zähler');
+ok(r.enough, '6 Einheiten genug'); ok(M.build(ws.slice(0, 2), { E, getEx: x => window.EXDB.byId[x], bw: 80, today: day(50) }).enough === false, '2 Einheiten nicht genug'); ok(r.windowWeeks === 12, 'Fenster 12 Wochen'); ok(M.build(ws.slice(0, 3), { E, getEx: x => window.EXDB.byId[x], bw: 80, today: day(50) }).windowWeeks === 24, 'Fenster 24 Wochen bei < 6 Einheiten'); ok(Object.keys(r.exercises).length === 1, 'Übung ausgewertet'); ok(r.sessions === 6, 'Zähler');
 const empty = M.build([], { E, getEx: () => null, bw: 80 }); ok(!empty.enough, 'leer');
 const pl = M.exerciseTrend(mk([60,60,60,60,60,60,60,60],7)); ok(pl.status==='plateau','plateau nochmal');
-const tx = M.toText(r, {}, {}, '2026-01-01'); ok(/Trainings: 6/.test(tx) && /zu wenig Daten/.test(tx), 'Text');
+const tx = M.toText(r, {}, {}, '2026-01-01'); ok(/Trainings: 6/.test(tx) && !/zu wenig Daten/.test(tx), 'Text'); ok(/zu wenig Daten/.test(M.toText(M.build(ws.slice(0, 2), { E, getEx: x => window.EXDB.byId[x], bw: 80, today: day(50) }), {}, {}, '2026-01-01')), 'Text bei < 3 Einheiten');
 const rs = M.recStats([{acc:true,after:{perf:2}},{acc:true,after:{perf:4}},{acc:true,after:{perf:0}},{acc:false,after:{perf:-1}},{acc:false,after:{perf:1}},{acc:false,after:{perf:0}},{acc:false}]); ok(rs.enough && rs.yes.mean===2 && rs.no.mean===0 && rs.all===7 && rs.acc===3, 'recStats'); ok(!M.recStats([]).enough, 'recStats leer');
 ok(r.periods && r.periods.length === 3 && r.periods[0].weeks === 4, 'Zeiträume'); ok(/letzte 4 Wochen/.test(M.toText(r, {}, {}, '2026-01-01')), 'Zeiträume im Text');
 // 4.9: Supplement-Vergleich erst ab 56 Tagen und je 6 Trainingstagen

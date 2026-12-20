@@ -206,6 +206,24 @@ t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Musk
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 12, 'spürbarer Muskelkater → bleibt');
 });
 
+t('Lernen nach Einheiten (4.10): 1×/Woche, Stillstand → Test +1 Satz; Ergebnis nach 3 Einheiten statt 3 Wochen', () => {
+  const p = mkPlan(); p.learn = { T: { chest: 12 } };
+  // 6 Einheiten, je 1 pro 10 Tage (älter als 42 Tage reicht das Fenster zurück), Leistung gleich, alles geschafft
+  const ws = [0, 10, 20, 30, 40, 50].map(k => ({ date: daysAgo(k + 1), loc: 'gym', bw: 80, pl: [['bench', 4, 4]], exercises: [{ exId: 'bench', sets: Array.from({ length: 4 }, () => ({ w: 60, reps: 8, rir: 2 })) }] })).reverse();
+  const fw = { rec7: 70, weeks: [{ good: true, bad: 0 }, { good: true, bad: 0 }] };
+  const r = E.learnVolume(p, profile(), { workouts: ws, fw });
+  assert.equal(r.T.chest, 13, 'Stillstand bei guter Erholung → Test +1'); assert.ok(r.exp.chest, 'Test läuft');
+  // Test seit 12 Tagen, erst 2 Einheiten danach → läuft weiter
+  const p2 = mkPlan(); p2.learn = { T: { chest: 13 }, exp: { chest: { from: 12, to: 13, start: daysAgo(12), base: 0 } } };
+  const up = k => ({ date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 4, 4]], exercises: [{ exId: 'bench', sets: Array.from({ length: 4 }, () => ({ w: 60 + (12 - k) * 0.5, reps: 8, rir: 2 })) }] });
+  const old = [40, 30, 20].map(k => ({ date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 4, 4]], exercises: [{ exId: 'bench', sets: Array.from({ length: 4 }, () => ({ w: 60, reps: 8, rir: 2 })) }] }));
+  const a = E.learnVolume(p2, profile(), { workouts: old.concat([up(11), up(5)]), fw });
+  assert.ok(a.exp.chest && /2 von 3/.test(a.why.chest), 'nach 2 Einheiten noch offen: ' + a.why.chest);
+  const b = E.learnVolume(p2, profile(), { workouts: old.concat([up(11), up(5), up(1)]), fw });
+  assert.ok(!b.exp.chest, 'nach 3 Einheiten ausgewertet: ' + b.why.chest); assert.equal(b.T.chest, 13, 'wirkt → bleibt'); assert.equal(b.ref.chest, 13);
+  assert.equal(E.repRange('main', D.byId['bench'])[1], 10);
+});
+
 t('Standard Maximal (12–20, Schwerpunkt 16); 80/20 nur bei wenig Zeit oder eingestellt (3.46)', () => {
   const pr = { answers: { priority: ['Brust'] }, settings: {} }; const plan = { learn: { T: { chest: 18, lats: 16, quads: 10 } } };
   assert.equal(E.effortOf({}), 'max', 'Standard Maximal');
@@ -344,7 +362,20 @@ t('Plateau-Leiter: Stufen nur mit neuen Einheiten, Bestwert → 0, skip ändert 
 });
 t('Plateau: Wdh.-Bereich wechselt hin und zurück', () => {
   assert.deepEqual(E.plateauRR('main', [6, 10]), [5, 8]); assert.deepEqual(E.plateauRR('main', [5, 8]), [6, 10]);
-  assert.deepEqual(E.plateauRR('sec', [8, 12]), [10, 15]); assert.deepEqual(E.plateauRR('sec', [10, 15]), [8, 12]);
+  assert.deepEqual(E.plateauRR('sec', [8, 12]), [6, 10]); assert.deepEqual(E.plateauRR('sec', [6, 10]), [8, 12]);
+  assert.deepEqual(E.plateauRR('iso', [6, 14]), [6, 10]); assert.deepEqual(E.plateauRR('iso', [6, 10]), [8, 14]);
+  assert.deepEqual(E.plateauRR('iso', [8, 16], { prim: ['sdelt'] }), [6, 10]); assert.deepEqual(E.plateauRR('iso', [6, 10], { prim: ['sdelt'] }), [8, 16]);
+});
+t('Wdh.-Bereiche nach Nutzervorgabe (4.10)', () => {
+  const P = { answers: {}, settings: {} }; const mk = (r, ex, extra) => Object.assign({ id: 's', r, sets: 3, ex: { gym: ex.id } }, extra || {});
+  const first = f => D.list.find(f);
+  const main = first(e => e.kind === 'load' && e.role === 'c'), sec = first(e => e.kind === 'load' && e.role === 'c'), iso = first(e => e.kind === 'load' && e.role === 'i' && (e.prim || [])[0] !== 'sdelt'), side = first(e => e.kind === 'load' && e.role === 'i' && (e.prim || [])[0] === 'sdelt'), bw = first(e => e.kind === 'bw' && (e.role === 'i' || e.role === 'c'));
+  assert.deepEqual(E.prescription(mk('main', main), main, P, {}).rr, [5, 10]);
+  assert.deepEqual(E.prescription(mk('sec', sec), sec, P, {}).rr, [6, 12]);
+  assert.deepEqual(E.prescription(mk('iso', iso), iso, P, {}).rr, [6, 14]);
+  assert.deepEqual(E.prescription(mk('iso', side), side, P, {}).rr, [8, 16]);
+  assert.deepEqual(E.prescription(mk('main', main, { custRR: [3, 5] }), main, P, {}).rr, [3, 5], 'custRR gewinnt');
+  if (bw) assert.deepEqual(E.prescription(mk('iso', bw), bw, P, {}).rr, bw.rr || [8, 12], 'Körpergewicht unverändert');
 });
 
 
