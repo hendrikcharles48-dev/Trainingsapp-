@@ -108,6 +108,7 @@ function runAll(max) {
           const pr2 = E.prescription(sl, e, P(), plan()); const role = pr2.role; const hold = e.kind === 'hold' || e.kind === 'int';
           if (!hold && !sl.custRR && (pr2.rr[0] < 3 || pr2.rr[1] > 30 || pr2.rr[0] > pr2.rr[1])) bad('Wiss.: Wiederholungsbereich unplausibel', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
           if (!hold && !sl.custRR && role === 'main' && pr2.rr[1] > 20) bad('Wiss.: Grundübung mit zu hohen Wdh. (über 20)', ctx + tag, e.name + ' ' + pr2.rr.join('–'));
+          if (e.kind === 'load' && !sl.custRR && E.repRange) { const fx = E.repRange(role, e); if (fx && (pr2.rr[0] !== fx[0] || pr2.rr[1] !== fx[1])) bad('Wiss.: Wdh.-Bereich weicht von Nutzervorgabe ab', ctx + tag, e.name + ' ' + pr2.rr.join('–') + ' statt ' + fx.join('–')); } // 4.10
           if (role === 'main' && !(pr2.rir >= 1)) bad('Wiss.: Grundübung bis zum Versagen vorgegeben', ctx + tag, e.name + ' Reserve ' + pr2.rir);
           if (pr2.deload && !plan().forceDeload && !plan().deloadUntil) bad('Wiss.: Deload-Woche ohne Auslöser (nur bei Bedarf, 4.7)', ctx + tag, e.name); // 4.7
           if (pr2.deload && !(pr2.rir >= 3)) bad('Wiss.: Leichtere Woche ohne Reserve 3', ctx + tag, e.name + ' Reserve ' + pr2.rir);

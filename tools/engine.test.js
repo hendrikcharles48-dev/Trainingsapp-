@@ -344,7 +344,20 @@ t('Plateau-Leiter: Stufen nur mit neuen Einheiten, Bestwert → 0, skip ändert 
 });
 t('Plateau: Wdh.-Bereich wechselt hin und zurück', () => {
   assert.deepEqual(E.plateauRR('main', [6, 10]), [5, 8]); assert.deepEqual(E.plateauRR('main', [5, 8]), [6, 10]);
-  assert.deepEqual(E.plateauRR('sec', [8, 12]), [10, 15]); assert.deepEqual(E.plateauRR('sec', [10, 15]), [8, 12]);
+  assert.deepEqual(E.plateauRR('sec', [8, 12]), [6, 10]); assert.deepEqual(E.plateauRR('sec', [6, 10]), [8, 12]);
+  assert.deepEqual(E.plateauRR('iso', [6, 14]), [6, 10]); assert.deepEqual(E.plateauRR('iso', [6, 10]), [8, 14]);
+  assert.deepEqual(E.plateauRR('iso', [8, 16], { prim: ['sdelt'] }), [6, 10]); assert.deepEqual(E.plateauRR('iso', [6, 10], { prim: ['sdelt'] }), [8, 16]);
+});
+t('Wdh.-Bereiche nach Nutzervorgabe (4.10)', () => {
+  const P = { answers: {}, settings: {} }; const mk = (r, ex, extra) => Object.assign({ id: 's', r, sets: 3, ex: { gym: ex.id } }, extra || {});
+  const first = f => D.list.find(f);
+  const main = first(e => e.kind === 'load' && e.role === 'c'), sec = first(e => e.kind === 'load' && e.role === 'c'), iso = first(e => e.kind === 'load' && e.role === 'i' && (e.prim || [])[0] !== 'sdelt'), side = first(e => e.kind === 'load' && e.role === 'i' && (e.prim || [])[0] === 'sdelt'), bw = first(e => e.kind === 'bw' && (e.role === 'i' || e.role === 'c'));
+  assert.deepEqual(E.prescription(mk('main', main), main, P, {}).rr, [5, 10]);
+  assert.deepEqual(E.prescription(mk('sec', sec), sec, P, {}).rr, [6, 12]);
+  assert.deepEqual(E.prescription(mk('iso', iso), iso, P, {}).rr, [6, 14]);
+  assert.deepEqual(E.prescription(mk('iso', side), side, P, {}).rr, [8, 16]);
+  assert.deepEqual(E.prescription(mk('main', main, { custRR: [3, 5] }), main, P, {}).rr, [3, 5], 'custRR gewinnt');
+  if (bw) assert.deepEqual(E.prescription(mk('iso', bw), bw, P, {}).rr, bw.rr || [8, 12], 'Körpergewicht unverändert');
 });
 
 
