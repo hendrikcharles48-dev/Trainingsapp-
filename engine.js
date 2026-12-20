@@ -175,7 +175,8 @@
   function isCut(profile, plan) { return ((profile && profile.answers) || {}).goal === 'recomp' || (plan && plan.goal === 'recomp'); }
   // Standard-Pause je Rolle (Sekunden): Grundübung 2,5 min, Ergänzung 2 min, Isolation 1,5 min
   const REST_MAX = 210; // 3.67 (Nutzerwunsch 17.12.): Pause höchstens 3:30 – längere Pausen ziehen das Training zu sehr, lieber mehr Volumen
-  function prioMuscles(profile) { const out = new Set(); for (const g of ((profile && profile.answers) || {}).priority || []) for (const m of (DB.GROUPS[g] || [])) out.add(m); return out; }
+  // 4.11 (Nutzerwunsch 20.12.): Priorität je Muskel in den Einstellungen (settings.prioM = Liste von Muskel-Schlüsseln) – fehlt sie, gelten die Gruppen aus dem Fragebogen
+  function prioMuscles(profile) { const se = (profile && profile.settings) || {}; if (Array.isArray(se.prioM)) return new Set(se.prioM.filter(m => DB.MUSCLES[m])); const out = new Set(); for (const g of ((profile && profile.answers) || {}).priority || []) for (const m of (DB.GROUPS[g] || [])) out.add(m); return out; }
   // 4.7 (Nutzerwunsch): längste Pause einstellbar (3:30 Standard oder 4:00) – profile.settings.restMax
   function restMax(profile) { const v = profile && profile.settings && profile.settings.restMax; return v === 240 ? 240 : REST_MAX; }
   function defaultRest(role, goal, max) {
@@ -405,7 +406,7 @@
   const STRETCH = new Set(['incline-curl', 'bayesian-curl', 'cable-oh-ext', 'db-oh-ext', 'seated-leg-curl', 'db-rdl', 'bb-rdl', 'db-fly', 'incline-db-fly', 'cable-fly', 'cable-fly-low',
     'db-pullover', 'bss-bw', 'db-bss', 'deficit-pushup', 'sissy-squat', 'lean-lateral', 'cable-lateral', 'ring-fly']);
   function volTargets(profile, plan, raw, day) { // day: heutiger Tag (Knapp/Minimum → 80/20) // raw: ohne Deckel je Einheit (fürs Lernen, damit gelernte Werte bei mehr Einheiten erhalten bleiben)
-    const pr = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) pr.add(m);
+    const pr = prioMuscles(profile);
     const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
     const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
@@ -653,7 +654,7 @@
     // 3.42 (Nutzerwunsch 10.12.: „schaffe ich alles → mehr, schaffe ich nicht alles oder Muskelkater → weniger“): geplante gegen gemachte Sätze der letzten 3 Einheiten (workout.pl)
     const cP = {}, cD = {}; for (const w of recent.filter(w => Array.isArray(w.pl)).slice(-3)) for (const [id, ps, ds] of w.pl) { const ex = exOf(id); if (!ex || !(ps > 0)) continue; for (const m of ex.prim) { cP[m] = (cP[m] || 0) + ps; cD[m] = (cD[m] || 0) + Math.min(ps, ds || 0); } }
     const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
-    const skipM = skipMuscles(profile); const prioM = new Set(); for (const g of ((profile.answers || {}).priority || [])) for (const m of (DB.GROUPS[g] || [])) prioM.add(m);
+    const skipM = skipMuscles(profile); const prioM = prioMuscles(profile);
     const order = Object.keys(VOL_T).sort((a, b) => prioM.has(b) - prioM.has(a)); // 4.10: priorisierte Muskeln bekommen die Test-Plätze zuerst
     for (const m of order) {
       if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
