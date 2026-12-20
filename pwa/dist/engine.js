@@ -1398,9 +1398,11 @@
     const minis = (ctx.minis || []).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0)); const real = ctx.workouts || [];
     const lastMini = minis.length ? minis[minis.length - 1].date : null;
     const rd = ctx.ready || null; const plan = ctx.plan || profile.plan || null;
-    if (lastMini === today) { out.done = true; out.next = isoAdd(today, 2); out.why = 'Heute schon gemacht'; return out; }
+    if (lastMini === today) { out.done = true; out.next = isoAdd(today, 1); out.why = 'Heute schon gemacht'; return out; }
     if (!ctx.force) {
       if (real.some(w => w.date === today)) { out.why = 'Heute war Studio – Mini ab morgen wieder'; return out; }
+      // 3.69 (Nutzerwunsch 20.12.): auch am Tag nach dem Studio kein Mini – erholen; sonst fast täglich
+      if (real.some(w => w.date === isoAdd(today, -1))) { out.why = 'Gestern war Studio – heute erholen, Mini ab morgen wieder'; return out; }
     }
     if (rd && (rd.color === 'red' || rd.sick)) { out.why = 'Erholung heute schwach – Mini heute lieber auslassen'; return out; }
     const sore = (rd && rd.sore) || {}; const pain = new Set(((rd && rd.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
