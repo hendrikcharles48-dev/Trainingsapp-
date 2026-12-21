@@ -438,14 +438,18 @@
     return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
+  const activeView = plan => plan.days.some(d => d.off) && plan.days.some(d => !d.off) ? Object.assign({}, plan, { days: plan.days.filter(d => !d.off) }) : plan;
   function planVolume(plan, profile, loc) {
     loc = loc || mainLoc(plan, profile);
     const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id));
     const week = {}, perDay = []; for (const m in DB.MUSCLES) week[m] = 0;
+    // 4.17: ausgeschaltete Trainingstage (day.off) zählen nicht; die aktiven kommen dafür öfter dran (z. B. nur A bei 2×/Woche = A zweimal)
+    const nOn = plan.days.filter(d => !d.off).length; const rep = nOn && nOn < plan.days.length ? Math.max(1, freqOf(profile) / nOn) : 1;
     for (const d of plan.days) {
       const dv = {}; for (const m in DB.MUSCLES) dv[m] = 0;
+      if (nOn && d.off) { perDay.push(dv); continue; }
       for (const sl of d.slots) { const ex = sl.ex && exOf(sl.ex[loc]); if (!ex || ex.role === 's' || ex.role === 'x') continue; for (const m of ex.prim) dv[m] += sl.sets; for (const m of (ex.sec || [])) dv[m] += sl.sets * 0.5; }
-      for (const m in dv) week[m] += dv[m]; perDay.push(dv);
+      for (const m in dv) week[m] += dv[m] * rep; perDay.push(dv);
     }
     return { week, perDay, targets: volTargets(profile, plan) };
   }
@@ -457,7 +461,7 @@
     loc = loc || mainLoc(plan, profile); const T = volTargets(profile, plan); const skip = skipMuscles(profile); const pv = planVolume(plan, profile, loc);
     const eq = locEquip(profile, loc); const used = new Set(); const today = todayISO(); const no = (profile && profile.gapNo) || {};
     plan.days.forEach(d => d.slots.forEach(sl => { const id = sl.ex && sl.ex[loc]; if (id) used.add(id); }));
-    const tot = plan.days.map(d => d.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0));
+    const tot = plan.days.map(d => d.off ? Infinity : d.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0));
     const di = tot.indexOf(Math.min(...tot)); const day = plan.days[di];
     const dayUsed = new Set(day.slots.map(sl => sl.ex && sl.ex[loc]).filter(Boolean));
     // 4.12.1: keine fast gleiche Übung an denselben Tag (z. B. zweiter Beinbeuger neben dem vorhandenen) – andere Bewegung für denselben Muskel bevorzugen
@@ -540,7 +544,8 @@
     return { slots, total, covered, aSets };
   }
   // Tin: eigene Ziele (z. B. schrittweise beim automatischen Anpassen), tol: erlaubte Abweichung bevor etwas geändert wird
-  function balancePlan(plan, profile, Tin, tol, opts) {
+  function balancePlan(plan0, profile, Tin, tol, opts) {
+    const plan = activeView(plan0); // 4.17: nur aktive Trainingstage anpassen
     opts = opts || {}; let added = 0;
     const loc = plan.place || mainLoc(plan, profile); const changes = [];
     const learned = !!(Tin || (plan.learn && plan.learn.T)); tol = tol != null ? tol : learned ? 1 : 2.5;
@@ -617,7 +622,7 @@
       const ci = d.slots.findIndex(y => y.r === 'core' || y.r === 'cond'); if (ci >= 0) d.slots.splice(ci, 0, sl); else d.slots.push(sl);
       added++; changes.push('Neu: ' + exOf(sl.ex[loc]).name + ' (' + d.name + ')');
     }
-    plan.bal = 1;
+    plan0.bal = 1;
     return changes;
   }
 

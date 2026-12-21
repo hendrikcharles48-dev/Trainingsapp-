@@ -433,5 +433,13 @@ t('Pausen je Übung (4.15): Startwerte, alte Standardwerte ersetzt, eigene bleib
   assert.equal(E.restMin('main'), 150, 'Grundübung nie unter 2:30');
 });
 
+t('Ausgeschalteter Tag zählt nicht, aktive kommen öfter dran (4.17)', () => {
+  const p = mkPlan(); if (p.days.length < 2) return; const pr = profile(); pr.settings.freq = 2;
+  const full = E.planVolume(p, pr, 'gym'); p.days.forEach((d, i) => { d.off = i > 0; });
+  const one = E.planVolume(p, pr, 'gym');
+  for (const m in full.week) assert.equal(one.week[m], full.perDay[0][m] * Math.max(1, E.freqOf(pr)));
+  const before = JSON.stringify(p.days.slice(1)); E.balancePlan(p, pr); assert.equal(JSON.stringify(p.days.slice(1)), before, 'ausgeschaltete Tage bleiben unverändert');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

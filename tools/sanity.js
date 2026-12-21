@@ -43,7 +43,7 @@ function runAll(max) {
       const rd = Object.assign({ date: today, recovery, color, checkin: true, sick: false, sore: Object.assign({}, sore, ex.sore || {}), pain: pain.map(([k, lvl]) => ({ k, label: LBL[k], inj: PAIN[k], lvl })), yesterdayBaseball: false }, ex, { sore: Object.assign({}, sore, ex.sore || {}) });
       localStorage.setItem('satzwerk.formwerkReady', JSON.stringify({ t: Date.now(), data: rd }));
       const ctx = `${pl.name} · ${pl.days[di].name} · ${loc}${freq === 1 ? ' · 1×/Woche' : ''} · ${color}${pain.length ? ' · Schmerz ' + pain.map(p => p[0] + p[1]).join('+') : ''}${Object.keys(sore).length ? ' · Kater ' + Object.keys(sore).join('+') : ''}${Object.keys(ex).length ? ' · ' + Object.keys(ex).join('+') : ''} · Zeit ${['knapp', 'normal', 'viel', 'Minimum'][ti]}`;
-      let X; try { X = S.startCalc({ d: di, l: loc, ti, acc: null, sg: null }); } catch (e) { bad('Programmfehler', ctx, e.message); continue; }
+      let X; try { X = S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg: null }); } catch (e) { bad('Programmfehler', ctx, e.message); continue; }
       // 3.48 (Nutzerwunsch 12.12.): Mini-Einheit (Brust + Bizeps, jeden 2. Tag, zusätzlich zum Studio) – feste Regeln
       { const prM = Object.assign({}, pr, { settings: Object.assign({}, pr.settings, { mini: { on: true } }) }); const yd = E.todayISO(new Date(Date.now() - 864e5));
         const press = E.allExercises(prM).find(e => e.pat === 'hpush' && e.kind === 'load' && e.prim.includes('chest'));
@@ -76,7 +76,7 @@ function runAll(max) {
       { const pl2 = X.sug.filter(x => x.rr); if (pl2.length) cov.pl = (cov.pl || 0) + 1; if (pl2.length > 1) bad('Plateau: mehr als ein Wdh.-Vorschlag', ctx, pl2.map(x => x.text).join(', ')); for (const x of pl2) { if (X.reentry || X.day._min || E.weekInfo(plan(), P()).deload || !(x.rr[0] >= 3 && x.rr[0] < x.rr[1] && x.rr[1] <= 30) || ((P().plateau || {})[x.exId] || {}).stage !== 2) bad('Plateau: Wdh.-Vorschlag unzulässig', ctx, x.text + ' ' + x.rr.join('–')); } } // 4.8
       if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
-      let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
+      let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
       if (X.sug.length) cov.sug++; if (X.sug.some(x => x.add)) cov.add++; if (X.sug.some(x => x.tech)) cov.drop++; if (X.sug.some(x => /^tq:/.test(x.id))) cov.tq = (cov.tq || 0) + 1; if (X.sug.some(x => x.ssAuto)) cov.ss++; if (X.A && X.A.all.changes.some(c => c.kind === 'swap')) cov.swap++; if (X.A && X.A.all.painSlots.length) cov.pain++;
       // 3.42: Dropsatz/Myo-Reps nur an Isolation/Rumpf, nie beim Wiedereinstieg, nie bei roter Erholung, nie an einer Übung mit Schmerz an der Stelle
       for (const x of X.sug.filter(x => x.tech)) { const sl = X.day.slots.find(q => q.id === x.slotId); const ex2 = sl && getEx(sl.ex[loc]);
@@ -91,9 +91,12 @@ function runAll(max) {
       if (ti === 3) { if (X.time.total > (X.items.some(it => it.pair) ? 68 : 65)) bad('Minimum-Einheit zu lang (über 65 min, mit Übung am selben Gerät 68; 4.12: Untergrenze je Training)', ctx, X.time.total + ' min');
         if (X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Minimum mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
         for (const it of X.items) if (it.ex.role === 'c' && it.sets > 3) bad('Minimum: Grundübung mit mehr als 3 Sätzen (4.12: Untergrenze 3)', ctx, it.ex.name + ' ' + it.sets);
-        const X1 = S.startCalc({ d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
+        const X1 = S.startCalc({ swAll: true,  d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
       // 4.12: angenommene „+1 Satz“-Vorschläge müssen wirken (4.11.1 hatte sie versehentlich abgeschaltet)
-      const X0 = (() => { const sg = {}; for (const x of X.sug) sg[x.id] = false; return S.startCalc({ d: di, l: loc, ti, acc: null, sg }); })();
+      // 4.17 (Nutzerwunsch 21.12.): ohne Antwort wird keine Übung getauscht
+      { const U = S.startCalc({ d: di, l: loc, ti, acc: null, sg: {} }); const planned = new Set(pl.days[di].slots.map(sl => sl.id + ':' + sl.ex[loc]));
+        for (const it of U.items) if (it.slotId && !String(it.slotId).startsWith('add-') && !String(it.slotId).startsWith('tp') && pl.days[di].slots.some(sl => sl.id === it.slotId) && !planned.has(it.slotId + ':' + it.ex.id)) bad('Übung ohne Frage getauscht (Nutzerwunsch 21.12.)', ctx, it.ex.name); }
+      const X0 = (() => { const sg = {}; for (const x of X.sug) sg[x.id] = false; return S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg }); })();
       for (const x of X.sug.filter(x => x.slotId && x.delta > 0 && !x.tech && !x.rr)) { const sl0 = X0.day.slots.find(q => q.id === x.slotId), sl1 = XA.day.slots.find(q => q.id === x.slotId); if (sl0 && sl1 && !(sl1.sets > sl0.sets)) bad('Vorschlag „+Satz“ wirkt nicht', ctx, x.text); }
       // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – wenn der Plan heute so viel vorsieht: Brust/Rücken/Beine/priorisierte ≥ 3, Arme/Schultern ≥ 2
       if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
