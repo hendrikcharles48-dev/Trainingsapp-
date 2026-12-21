@@ -443,15 +443,17 @@
     const tot = plan.days.map(d => d.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0));
     const di = tot.indexOf(Math.min(...tot)); const day = plan.days[di];
     const dayUsed = new Set(day.slots.map(sl => sl.ex && sl.ex[loc]).filter(Boolean));
+    // 4.12.1: keine fast gleiche Übung an denselben Tag (z. B. zweiter Beinbeuger neben dem vorhandenen) – andere Bewegung für denselben Muskel bevorzugen
+    const dayPat = m => new Set(day.slots.map(sl => sl.ex && sl.ex[loc] && (DB.byId[sl.ex[loc]] || (profile.custom || []).find(e => e.id === sl.ex[loc]))).filter(e => e && e.prim.includes(m)).map(e => e.pat));
     const ctx = { profile, loc, eqSet: eq, used: new Set(), dayUsed, ab: abilities(profile.answers || {}), seed: 'gap' }; const fav = new Set(profile.favs || []);
     const out = [];
     for (const m of Object.keys(T)) {
       if (!(T[m] > 0) || skip.has(m)) continue; const have = pv.week[m] || 0; if (have >= T[m] * 0.6) continue; if (no[m] && no[m] > today) continue;
-      let best = null;
+      let best = null; const dp = dayPat(m);
       for (const e of allExercises(profile)) {
         if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || used.has(e.id) || !available(e, eq)) continue;
         const r = scoreExercise(e, { id: 'gap', p: [e.pat], r: e.role === 'c' ? 'sec' : 'iso', sets: 3 }, ctx); if (!r) continue;
-        const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable'); const sc = r.s + (fav.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0); if (!best || sc > best.sc) best = { ex: e, sc };
+        const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable'); const sc = r.s - (dp.has(e.pat) ? 5 : 0) + (fav.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0); if (!best || sc > best.sc) best = { ex: e, sc };
       }
       if (!best) continue;
       out.push({ m, name: DB.MUSCLES[m], have: Math.round(have * 2) / 2, target: T[m], exId: best.ex.id, exName: best.ex.name, day: di, dayName: day.name, sets: Math.min(4, Math.max(2, Math.ceil((T[m] - have) / plan.days.length))) });

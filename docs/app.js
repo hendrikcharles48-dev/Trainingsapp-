@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.12.0'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.12.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1162,6 +1162,8 @@
     const loc = st.homeLoc || defLoc();
     const slots = day.slots.filter(s => s.ex[loc]);
     const setsPlan = slots.reduce((t, sl) => { const ex = getEx(sl.ex[loc]); return t + (ex ? E.prescription(sl, ex, P(), p).sets : 0); }, 0);
+    // 4.12.1: Kachel zeigt dieselben Zahlen wie das Startfenster (Tagesanpassung, leichtere Woche, Untergrenze je Training)
+    const hc = st.active ? null : (() => { try { const X = startCalc({ type: 'time', d: di, l: loc, acc: adjMode() === 'confirm' ? new Set() : null }); return { n: X.items.length, sets: X.items.reduce((t, it) => t + it.sets, 0), min: X.time.total }; } catch (e) { return null; } })();
     const hx = heroEx(day, loc);
     const last = st.workouts[st.workouts.length - 1];
     const setsWeek = weekW.reduce((t, w) => t + w.exercises.reduce((u, e) => u + e.sets.length, 0), 0);
@@ -1171,7 +1173,7 @@
     const rec = recovery();
     const hero = !st.active && placeMismatch() ? noPlanCard() : st.active ? `<div class="card navy nextcard"><div class="nexttop"><div class="grow stack" style="gap:6px;min-width:0"><div class="eyebrow">Training läuft · ${durTxt((Date.now() - st.active.start) / 1000)}</div><h2 class="xl clamp2">${esc(st.active.name)}</h2><div class="small ink2">${st.active.exercises.reduce((t, e) => t + e.sets.filter(s => s.done).length, 0)} Sätze erledigt</div></div><div class="figtile hero">${figSVG(getEx((st.active.exercises[st.active.cur || 0] || {}).exId), { anim: 2.8 })}</div></div>
         <button class="btn primary big" data-a="resume">${I.play} Weiter trainieren</button></div>`
-      : `<div class="card navy nextcard cmp"><div class="nexttop"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow ell">${st.homeDay != null ? 'Ausgewählt' : 'Nächste Einheit'} · Woche ${wi.w}${wi.deload ? ' · Deload' : ''}</div><h2 class="lg clamp2">${esc(day.name)}</h2><div class="small ink2 ell">${esc(dayFocus(day, loc))}</div><div class="nmeta num ell">${slots.length} Übungen · ${setsPlan} Sätze · ${estMinutes(day, loc)} min</div></div><div class="figtile hero sm">${figSVG(hx, { anim: 2.8 })}</div></div>
+      : `<div class="card navy nextcard cmp"><div class="nexttop"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow ell">${st.homeDay != null ? 'Ausgewählt' : 'Nächste Einheit'} · Woche ${wi.w}${wi.deload ? ' · Deload' : ''}</div><h2 class="lg clamp2">${esc(day.name)}</h2><div class="small ink2 ell">${esc(dayFocus(day, loc))}</div><div class="nmeta num ell">${hc ? hc.n : slots.length} Übungen · ${hc ? hc.sets : setsPlan} Sätze · ${hc ? hc.min : estMinutes(day, loc)} min</div></div><div class="figtile hero sm">${figSVG(hx, { anim: 2.8 })}</div></div>
         ${locs().length > 1 ? `<div class="seg onlight sm">${['home', 'gym'].map(l => `<button data-a="homeLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}
         ${fwBox(di, loc)}
         <button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button>
@@ -2265,7 +2267,7 @@
       if (!autoDays.length) ch = [];
       else {
         if (autoDays.length < pl.days.length) { const other = E.planVolume(Object.assign({}, pl, { days: pl.days.filter(d => d.noAuto) }), pr, pl.place || undefined).week; for (const m in Ts) Ts[m] = Math.max(0, Ts[m] - other[m]); }
-        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: 1, maxDay: 30 }); // 4.11: höchstens 30 Sätze je Einheit (≈ 2 h)
+        E.balancePlan(Object.assign({}, pl, { days: autoDays }), pr, Ts, 1, { maxNew: newExRecent(7) ? 0 : 1, maxDay: 30 }); // 4.12.1: keine 2. neue Übung in derselben Woche · 4.11: höchstens 30 Sätze je Einheit (≈ 2 h)
         ch = growOnly(pl, undo.days, new Set(Object.keys(r.T).filter(m => r.T[m] < oldT[m])));
       }
     }
@@ -3795,13 +3797,20 @@
   const locSeg = (cls) => locs().length > 1 ? `<div class="seg ${cls || 'onlight'}">${['home', 'gym'].map(l => `<button data-a="homeLoc" data-l="${l}" aria-pressed="${curLoc() === l}">${LOCN[l]}</button>`).join('')}</div>` : '';
   // 3.65 (Nutzerwunsch 17.12.: so viel wie möglich automatisieren): im Modus „Vollautomatisch“ ergänzt die App gravierende Lücken (Muskel < 40 % des Wochenziels, höchstens 2 Übungen,
   // frühestens alle 14 Tage, nur an einem Ort, an dem du in den letzten 28 Tagen trainiert hast) selbst – mit Sicherung, Hinweis auf Heute und „Rückgängig“.
+  /* 4.12.1 (Gewöhnung, Regel 4.11: höchstens 1 neue Übung pro Woche): wurde in den letzten 7 Tagen schon eine Übung neu in den Plan genommen
+     (Plan-Anpassung 4.10, Lücke automatisch, Tag B, Wochen-Lernen „Neu: …“), kommt keine weitere dazu. */
+  function newExRecent(days) {
+    const lim = E.todayISO(new Date(Date.now() - (days || 7) * 864e5)); const pr = P(); if (!pr) return false;
+    if ((pr.decLog || []).some(x => x.date > lim && ['plan-neu', 'luecke-auto', 'tag-b'].includes(x.rule))) return true;
+    const L = (plan() || {}).learn; return !!(L && L.last && L.last.wk > lim && (L.last.ch || []).some(c => /^Neu: /.test(c)));
+  }
   function gapAutoRun() {
-    if (adjMode() !== 'auto' || st.active || !plan() || !st.workouts.length || tagbInfo()) return;
+    if (adjMode() !== 'auto' || st.active || !plan() || !st.workouts.length || tagbInfo() || newExRecent(7)) return;
     const P_ = P(); const last = P_.gapAuto && P_.gapAuto.date; if (last && (Date.now() - new Date(last + 'T12:00:00').getTime()) / 864e5 < (P_.gapAuto.undone ? 60 : 14)) return;
     const lw = st.workouts.reduce((m, w) => !m || w.date > m.date ? w : m, null); const loc = (lw && lw.loc) || defLoc(); if (locDormant(loc)) return;
-    let g = []; try { g = E.planGaps(plan(), P_, loc, 2).filter(x => x.have < x.target * 0.4); } catch (e) { g = []; } if (!g.length) return;
+    let g = []; try { g = E.planGaps(plan(), P_, loc, 2).filter(x => x.have < x.target * 0.4).slice(0, 1); } catch (e) { g = []; } if (!g.length) return; // 4.12.1: eine neue Übung, klein anfangen (2 Sätze) – das Wochen-Lernen steigert
     try { Backup.snapshot('vor-luecke'); } catch (e) { }
-    const added = g.map(x => addToPlan(x.day, x.exId, x.sets, true)).filter(Boolean);
+    const added = g.map(x => addToPlan(x.day, x.exId, Math.min(2, x.sets), true)).filter(Boolean);
     P_.gapAuto = { date: E.todayISO(), added, seen: false }; for (const x of added) decLog('luecke-auto', 'Plan ergänzt', '', x.name + ' (' + x.day + ')', 'Muskel unter 40 % des Wochenziels', { exs: [x.exId], expect: 'Wochenvolumen erreicht das Ziel' }); Store.saveProfile(true); render();
   }
   function gapAutoCard() {
