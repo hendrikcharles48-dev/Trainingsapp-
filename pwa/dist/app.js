@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.16.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.16.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1140,8 +1140,8 @@
       const pool = day.slots.concat(minOut).filter(sl => sl.ex && getEx(sl.ex[loc]) && planned[sl.id] && !drop2.has(sl.id)).map(sl => ({ slotId: sl.id, ex: getEx(sl.ex[loc]), tech: sl.tech, item: () => slotItems(Object.assign({}, day, { slots: [sl] }), loc)[0] }));
       const r = E.sessionFloor(items, { min: !!day._min, block, sick: !!(rdy && rdy.sick), skip: E.skipMuscles(P()), prio: E.prioMuscles(P()), planned, planItems, pool });
       floorNotes = r.notes;
-      for (const it of items) if (it.floor) it.adj = (it.adj || []).concat(it.back ? 'Wieder drin: Mindestmenge, damit sich das Training lohnt' : '+' + it.floor + (it.floor > 1 ? ' Sätze' : ' Satz') + ': Mindestmenge, damit sich das Training lohnt');
-      const ordIdx = id => { const i = day.slots.findIndex(q => q.id === id); return i < 0 ? 999 : i; }; if (items.some(it => it.back)) items.sort((a, b) => ordIdx(a.slotId) - ordIdx(b.slotId)); }
+      for (const it of items) if (it.floor) it.adj = (it.adj || []).concat(it.pair ? 'Direkt danach, gleiches Gerät: ' + it.sets + (it.sets > 1 ? ' Sätze' : ' Satz') + ' für die Mindestmenge' : it.back ? 'Wieder drin: Mindestmenge, damit sich das Training lohnt' : '+' + it.floor + (it.floor > 1 ? ' Sätze' : ' Satz') + ': Mindestmenge, damit sich das Training lohnt');
+      const ordIdx = id => { const i = day.slots.findIndex(q => q.id === id); return i < 0 ? 999 : i; }; const oi = it => it.pair ? ordIdx(it.pair) + 0.5 : ordIdx(it.slotId); if (items.some(it => it.back)) items.sort((a, b) => oi(a) - oi(b)); }
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
     return { floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }

@@ -88,7 +88,7 @@ function runAll(max) {
         if (o && it.ex.prim.every(q => o.prim.includes(q))) bad('80/20: zwei Übungen für denselben Muskel', ctx, o.name + ' + ' + it.ex.name); else if (!o) seenM[m] = it.ex; } }
       for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || !(it.sets >= 1)) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps fehlt', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       // 3.45: Minimum = Mindestdosis – kurz, keine Zusatz-Vorschläge fürs Volumen, jede Grundübung höchstens 2 Sätze, Grundübungen bleiben drin
-      if (ti === 3) { if (X.time.total > 65) bad('Minimum-Einheit zu lang (über 65 min; 4.12: Untergrenze je Training)', ctx, X.time.total + ' min');
+      if (ti === 3) { if (X.time.total > (X.items.some(it => it.pair) ? 68 : 65)) bad('Minimum-Einheit zu lang (über 65 min, mit Übung am selben Gerät 68; 4.12: Untergrenze je Training)', ctx, X.time.total + ' min');
         if (X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Minimum mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
         for (const it of X.items) if (it.ex.role === 'c' && it.sets > 3) bad('Minimum: Grundübung mit mehr als 3 Sätzen (4.12: Untergrenze 3)', ctx, it.ex.name + ' ' + it.sets);
         const X1 = S.startCalc({ d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
@@ -105,6 +105,7 @@ function runAll(max) {
           const got = X.items.reduce((t, it) => t + (hit(it.ex, ms) ? it.sets : 0), 0);
           if (planN >= n && got < n && X.items.some(it => hit(it.ex, ms))) bad('Untergrenze je Training unterschritten (Nutzerwunsch 21.12.)', ctx, l + ': ' + got + ' < ' + n); } }
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
+        Y.items.forEach((it, i) => { if (it.pair && !(Y.items[i - 1] && Y.items[i - 1].slotId === it.pair)) bad('Übung am selben Gerät steht nicht direkt nach ihrer Partner-Übung (4.16.2)', ctx + tag, it.ex.name); if (it.pair && it.sets > 2) bad('Übung am selben Gerät mit mehr als 2 Sätzen (4.16.2)', ctx + tag, it.ex.name); });
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));
         else if (T.total > (ti === 2 ? 135 : 122)) bad('Einheit zu lang (über ' + (ti === 2 ? 135 : 122) + ' min)', ctx + tag, T.total + ' min');
@@ -113,7 +114,7 @@ function runAll(max) {
           const e = it.ex; if (!e) { bad('Übung fehlt', ctx + tag, it.slotId); continue; }
           if (!(it.sets >= 1) || !isFinite(it.rest) || it.rest < 0 || !isFinite(it.min)) bad('Sätze/Pause ungültig', ctx + tag, e.name + ' ' + it.sets + '×, Pause ' + it.rest);
           if (ids.has(e.id)) bad('Übung doppelt', ctx + tag, e.name); ids.add(e.id);
-          { const sl = (Y.day && Y.day.slots || []).find(q => q.id === it.slotId) || {}; if (it.sets === 1 && !it.one && !sl.tech && !sl.keep1 && !(Y.day && Y.day._min) && e.kind !== 'hold' && sl.r !== 'skill') bad('Übung mit nur 1 Satz (Nutzerwunsch 21.12.: mindestens 2)', ctx + tag, e.name); }
+          { const sl = (Y.day && Y.day.slots || []).find(q => q.id === it.slotId) || {}; if (it.sets === 1 && !it.one && !it.pair && !sl.tech && !sl.keep1 && !(Y.day && Y.day._min) && e.kind !== 'hold' && sl.r !== 'skill') bad('Übung mit nur 1 Satz (Nutzerwunsch 21.12.: mindestens 2)', ctx + tag, e.name); }
           // Schmerz stark (Standard: tauschen) → keine Übung mit dieser Belastung mehr
           for (const [k, lvl] of pain) if (lvl >= 2 && (e.inj || []).includes(PAIN[k])) bad('Schmerz stark, Übung belastet die Stelle trotzdem', ctx + tag, e.name);
         }

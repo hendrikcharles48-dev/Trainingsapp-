@@ -1647,6 +1647,7 @@
     const hits = (it, ms) => it.ex && it.ex.prim.some(m => ms.includes(m));
     const sum = ms => items.filter(it => hits(it, ms)).reduce((t, it) => t + it.sets, 0);
     const planSum = ms => (ctx.planItems || []).filter(it => hits(it, ms)).reduce((t, it) => t + it.sets, 0);
+    const FREE = e => (e.eq || []).filter(q => !['bench', 'mach', 'cable', 'gcable'].includes(q)); const sameEq = (a, b) => { const fa = FREE(a); return fa.length > 0 && FREE(b).some(q => fa.includes(q)); };
     const cap = it => { const p = it.slotId && plannedOf[it.slotId]; return Math.min(5, p || it.sets); };
     const bump = (label, ms, want) => {
       ms = ms.filter(m => !skip.has(m) && !block.has(m)); if (!ms.length) return;
@@ -1655,6 +1656,11 @@
       for (let g = 0; g < 12 && sum(ms) < target; g++) {
         const c = items.filter(it => hits(it, ms) && live(it) && it.sets < cap(it)).sort((a, b) => (b.ex.role === 'c') - (a.ex.role === 'c') || (cap(b) - b.sets) - (cap(a) - a.sets))[0];
         if (c) { c.sets++; c.floor = (c.floor || 0) + 1; added++; continue; }
+        // 4.16.2 (Nutzerwunsch 21.12.): zweite Plan-Übung am selben freien Gerät (z. B. Hammer-Curl + Kurzhantel-Curl) kommt direkt danach zurück – kein Gerätewechsel, ≈ 1–2 min;
+        // dort reicht 1 Satz (nur in diesem Fall), sonst höchstens 2
+        const pair = pool.map(x => [x, items.find(it => hits(it, ms) && live(it) && sameEq(it.ex, x.ex))]).find(([x, it]) => it && hits(x, ms) && !items.some(q => q.slotId === x.slotId) && live(x));
+        if (pair) { const [x, partner] = pair; const it = x.item(); it.sets = Math.min(it.sets, Math.max(1, Math.min(2, target - sum(ms)))); it.floor = it.sets; it.back = true; it.pair = partner.slotId;
+          items.splice(items.indexOf(partner) + 1, 0, it); added += it.sets; continue; }
         // 4.16.1: lieber eine vorhandene Übung 1 Satz über ihren Plan (bis 5), als eine zweite Übung zurückholen – Muskel bleibt unter seiner Plan-Summe
         const c2 = items.filter(it => hits(it, ms) && live(it) && it.sets < 5).sort((a, b) => a.sets - b.sets)[0];
         if (c2) { c2.sets++; c2.floor = (c2.floor || 0) + 1; added++; continue; }
@@ -1668,7 +1674,7 @@
     for (const m of prio) if (!skip.has(m)) bump((DB.MUSCLES[m] || m), [m], 3);
     for (const [label, ms, n] of FLOOR_G) bump(label, ms, n);
     if (!ctx.min) for (const it of items) if (live(it) && it.role === 'main' && it.sets < Math.min(3, cap(it))) { it.floor = (it.floor || 0) + (Math.min(3, cap(it)) - it.sets); it.sets = Math.min(3, cap(it)); }
-    for (const it of items) if (live(it) && it.sets < Math.min(2, cap(it))) { it.floor = (it.floor || 0) + 1; it.sets = Math.min(2, cap(it)); }
+    for (const it of items) if (live(it) && !it.pair && it.sets < Math.min(2, cap(it))) { it.floor = (it.floor || 0) + 1; it.sets = Math.min(2, cap(it)); }
     return { items, notes };
   }
 
