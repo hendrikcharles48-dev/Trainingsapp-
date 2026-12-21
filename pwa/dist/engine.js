@@ -183,6 +183,23 @@
     // 3.15 (Nutzerwunsch: 2 min war zu kurz, Kraftverlust): längere Pausen = mehr Wdh. in den Folgesätzen = mehr Reiz
     return role === 'main' ? (goal === 'strength' ? (max || REST_MAX) : goal === 'fit' ? 150 : 210) : role === 'sec' ? 165 : role === 'skill' ? 150 : role === 'cond' ? 20 : role === 'core' ? 90 : 120;
   }
+  /* 4.15 (Nutzerwunsch 21.12.: Pausen nicht bei allen Übungen so lang): Startwert je Übung statt nur je Rolle.
+     Schwere Grundübung (Langhantel oder Beine) 3:30, übrige Grundübung 3:00, Ergänzung Maschine/Kabel 2:15, frei 2:30,
+     Isolation 1:45, kleine Muskeln (Arme, Seitheben, hintere Schulter, Waden) 1:30, Rumpf 1:00. Untergrenzen für das Lernen in REST_MIN
+     (Grundübung nie unter 2:30 – Nutzer 3.15: 2 min war zu kurz). Quellen (Abstracts): Schoenfeld 2016, Grgic 2017, Singer 2024. */
+  const REST_MIN = { main: 150, sec: 120, iso: 75, core: 45, skill: 90, cond: 15 };
+  const REST_OLD = { main: [210], sec: [165], iso: [120, 90], core: [90] }; // alte Standardwerte im Plan → werden durch restFor ersetzt
+  const SMALL_M = new Set(['biceps', 'triceps', 'forearms', 'sdelt', 'rdelt', 'calves']);
+  function restFor(role, ex, goal, max) {
+    if (!ex || goal === 'strength' || goal === 'fit' || role === 'skill' || role === 'cond') return defaultRest(role, goal, max);
+    const legs = (ex.prim || []).some(m => m === 'quads' || m === 'hams' || m === 'glutes');
+    if (role === 'main') return (ex.eq || []).includes('bb') || legs ? 210 : 180;
+    if (role === 'sec') return (ex.eq || []).some(e => e === 'mach' || e === 'cable') ? 135 : 150;
+    if (role === 'iso') return (ex.prim || []).length && ex.prim.every(m => SMALL_M.has(m)) ? 90 : 105;
+    if (role === 'core') return 60;
+    return defaultRest(role, goal, max);
+  }
+  function restMin(role) { return REST_MIN[role] || 45; }
   function goalRanges(goal) {
     goal = baseGoal(goal);
     return {
@@ -412,7 +429,7 @@
     const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
     // 4.11 (Nutzerwunsch 20.12.: „in den optimalen Bereich“): Untergrenze im Modus Maximal = normal 12, Priorität 16 – gelernte Werte bewegen sich nur noch darüber (bis 20).
     // Belege (nur Abstracts/Vorabdrucke gelesen): Schoenfeld 2017 (≥ 10 Sätze/Woche > 5–9), Baz-Valle 2022 (12–20 für Trainierte), Pelland 2024/Remmert 2025 (Wachstum steigt weiter, flacher; ≈ 11 anteilige Sätze je Einheit).
-    const t = {}; for (const m in VOL_T) { const fl = pr.has(m) ? 16 : 12; t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(fl, Math.min(20, L[m])) : fl; }
+    const t = {}; for (const m in VOL_T) { const fl = pr.has(m) ? 16 : 12; const flL = pr.has(m) ? 12 : 10; /* 4.13: gelernt darf wegen schlechter Erholung bis 10 (Priorität 12) sinken – goldene Mitte: so viel, wie du regenerierst */ const lowOk = !!(plan && plan.learn && plan.learn.low && plan.learn.low[m]); t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(lowOk ? flL : fl, Math.min(20, L[m])) : fl; }
     // 3.43 (Remmert/Pelland 2025: je Einheit bis ≈ 11 anteilige Sätze je Muskel wirksam) → bei 1×/Woche 8, Schwerpunkt 10 (vorher 6/8)
     const eff = effortOf(profile, day) === 'eff';
     if (eff && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 12 : 10);
@@ -583,6 +600,8 @@
         return best && best.y;
       };
       const cands = plan.days.map((d, di) => ({ d, di, sp: d.slots.length >= MAX_EX ? spare(d) : null })).filter(x => want.includes(x.d.focus) && roomD(x.d, 3) && (x.d.slots.length < MAX_EX || x.sp) && !x.d.slots.some(sl => sl.p && sl.p.includes(pat)) && perDay[x.di][under] < 6).sort((a, b) => (a.sp ? 1 : 0) - (b.sp ? 1 : 0) || a.d.slots.length - b.d.slots.length);
+      // 4.13 (Nutzerwunsch 21.12.): zweite Übung nur, wenn sie Sinn macht – erst bekommt die vorhandene Übung Sätze (bis 5, Isolation 4); neu nur, wenn sie voll ist (> 5 Sätze je Muskel und Einheit nötig)
+      if (direct.length) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; }
       if (opts.maxNew != null && added >= opts.maxNew) { if (direct.length) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; } T[under] = 0; continue; }
       if (!cands.length) { if (direct.length) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; } T[under] = 0; continue; }
       const d = cands[0].d;
@@ -662,6 +681,7 @@
     const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
     const skipM = skipMuscles(profile); const prioM = prioMuscles(profile);
     const order = Object.keys(VOL_T).sort((a, b) => prioM.has(b) - prioM.has(a));
+    const low = {}; const lowP = L.low || {}; // 4.13: Muskeln, deren Ziel wegen schlechter Erholung unter dem optimalen Bereich liegt
     const flo = m => effM ? 10 : prioM.has(m) ? 16 : 12; // 4.11: Lernen bleibt im optimalen Bereich (normal 12–20, Priorität 16–20) // 4.10: priorisierte Muskeln bekommen die Test-Plätze zuerst
     for (const m of order) {
       if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
@@ -693,10 +713,15 @@
       else txt = 'Leistung fällt oder Voraussetzung fehlt – Ziel bleibt';
       const capE = effortOf(profile) === 'eff' ? (prioM.has(m) ? 12 : 10) : hi20; if (d > 0 && cur >= capE) { d = 0; txt = '80/20 erreicht (' + capE + ' Sätze) – mehr bringt kaum noch etwas'; }
       if (d < 0 && cur <= flo(m)) txt += ' – bleibt im optimalen Bereich, Erholung regelt die Tagesanpassung';
-      let nv = Math.max(flo(m), Math.min(capE, cur + d));
+      // 4.13 (Nutzerwunsch 21.12.: „goldene Mitte – so viel Volumen, wie ich regenerieren kann“): schlechte Erholung (oft gelb/rot, Sätze nicht geschafft, starker Muskelkater)
+      // darf das Ziel bis 10 (Priorität 12, 80/20 8) senken; ist die Erholung wieder gut, geht es Woche für Woche um 1 zurück in den optimalen Bereich.
+      const recDown = d < 0 && /Erholung oft|nicht geschafft|Muskelkater/.test(txt || ''); const lowF = effM ? 8 : prioM.has(m) ? 12 : 10;
+      const floorNow = recDown ? lowF : Math.min(flo(m), Math.max(lowF, cur + 1));
+      if (recDown && cur <= flo(m)) txt = txt.replace(/ – bleibt im optimalen Bereich, Erholung regelt die Tagesanpassung$/, '') + ' (Untergrenze bei schlechter Erholung ' + lowF + ')';
+      let nv = Math.max(floorNow, Math.min(capE, cur + d));
       if (startExp) { if (nv > cur) { exp[m] = { from: cur, to: nv, start: today, base: Math.round(t * 100) / 100 }; nExp++; } }
-      if (cur < flo(m)) txt += ' · Untergrenze ' + flo(m) + ' Sätze';
-      T[m] = nv; why[m] = [tt, txt].filter(Boolean).join(' · ');
+      if (cur < flo(m) && !recDown) txt += nv > cur ? ' · Erholung wieder gut → zurück Richtung ' + flo(m) + ' Sätze' : ' · Untergrenze ' + flo(m) + ' Sätze';
+      T[m] = nv; why[m] = [tt, txt].filter(Boolean).join(' · '); if (nv < flo(m) && (recDown || cur < flo(m) && lowP[m])) low[m] = 1; // 4.13: nur echte Senkung wegen Erholung darf unter dem optimalen Bereich bleiben
     }
     let rir = L.rir || 0; const rirWas = rir;
     if (poor || downs >= 3) rir = Math.min(1, rir + 1); else if (good && downs === 0) rir = Math.max(0, rir - 1);
@@ -704,7 +729,7 @@
     if (rec7 != null) notes.push('Erholung 7 Tage ' + rec7 + ' %' + (rec28 != null ? ', 28 Tage ' + rec28 + ' %' : ''));
     if (ck) notes.push('Wochen-Check-in: ' + (ck.score >= 2.5 ? 'erschöpft' : ck.score <= -2 ? 'fit' : 'normal'));
     if (rir !== rirWas) notes.push(rir > rirWas ? 'Reserve +1 Wdh. (mehr Puffer zum Erholen)' : 'Reserve wieder normal');
-    return { T, why, rir, rirWas, notes, def, n: recent.length, exp, ref, expEnd };
+    return { T, why, rir, rirWas, notes, def, n: recent.length, exp, ref, expEnd, low };
   }
 
   function fillDay(day, loc, profile, ab, used, di) {
@@ -1081,8 +1106,8 @@
     if (ex.kind === 'load') { const fx = repRange(role, ex); if (fx) rr = fx; } // 4.10: feste Bereiche für Gewichtsübungen
     if (slot && slot.custRR) rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
-    let rest = slot && slot.rest != null ? slot.rest : defaultRest(role, g0, restMax(profile));
-    if (mis && rest < defaultRest('sec', g0)) rest = defaultRest('sec', g0);
+    let rest = slot && slot.rest != null && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
+    if (mis && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.min(3, rir + lr); // gelernt: mehr Reserve, wenn die Erholung nicht reicht
     return { sets, rr, rir, rest, role, deload: wi.deload };
@@ -1259,7 +1284,7 @@
         const drop = 1 - last / best;
         if (scores.length >= 2 && drop >= 0.15) { stop = true; setsRec = done.length; notes.push(`Leistung ${pct(-drop)} gegenüber deinem besten Satz: Übung hier beenden`); }
         if (!stop && done.length >= setsRec && !presc.deload) {
-          const avgRir = done.reduce((t, s) => t + (+s.rir || 0), 0) / done.length;
+          const avgRir = done.reduce((t, s) => t + Math.min(3, +s.rir || 0), 0) / done.length; // 4.13.2: Reserve über 3 ist ungenau (Nutzerwunsch 21.12.) – zählt höchstens als 3, nie allein als Grund für mehr
           if (avgRir >= rirT + 2 && drop < 0.06 && done.length < presc.sets + 1) { setsRec = done.length + 1; notes.push('Noch viel Reserve: 1 Zusatzsatz lohnt sich'); }
         }
       }
@@ -1302,24 +1327,29 @@
       const keepNotes = notes.filter(n => !/Progression$/.test(n)); notes.length = 0; notes.push(...keepNotes);
       if (!done.length) {
         const r0 = +lastSets[0].reps || 0;
-        const allTop = lastSets.every(s => (+s.reps || 0) >= hi && (+s.rir || 0) <= lastRIRT + 1);
+        // 4.13 (Nutzerwunsch 21.12.: „ich steigere mich super schwierig“): Top-Satz-Regel – mehr Gewicht, sobald der ERSTE Satz die Obergrenze erreicht (nicht schwerer als geplant)
+        // und kein Satz mit diesem Gewicht unter die Untergrenze fällt. Vorher mussten ALLE Sätze oben sein – bei Reserve 1–2 fallen die Wdh. von Satz zu Satz (z. B. 8-7-6-4), das schafft man praktisch nie.
+        // Spätere Sätze, die unter die Untergrenze rutschen, werden im Training leichter (Back-off, 3.66).
+        const atA = lastSets.filter(s => snap(+s.w || 0, opts) === anchor);
+        const topFirst = r0 >= hi && (+lastSets[0].rir || 0) >= lastRIRT - 1 && atA.every(s => (+s.reps || 0) >= lo);
+        const allTop = topFirst || lastSets.every(s => (+s.reps || 0) >= hi && (+s.rir || 0) <= lastRIRT + 1);
         // 3.27: gelerntes Steigerungstempo – schnell: größerer Sprung / +2 Wdh., langsam: erst 2× oben, dann kleinste Stufe
         const pg = progProfile(ex, hist, presc.rr, bodyweight(profile)); out.prog = pg;
         const prevH = hist.length > 1 ? hist[hist.length - 2] : null;
-        const prevTop = prevH && snap(+((prevH.entry.sets || []).find(s => s.done !== false) || {}).w || 0, opts) === anchor && (prevH.entry.sets || []).filter(s => s.done !== false).every(s => (+s.reps || 0) >= hi);
+        const prevTop = prevH && snap(+((prevH.entry.sets || []).find(s => s.done !== false) || {}).w || 0, opts) === anchor && (+(((prevH.entry.sets || []).filter(s => s.done !== false)[0] || {}).reps) || 0) >= hi; // 4.13: Top-Satz
         let w = anchor, reps;
-        if (allTop && pg.speed === 'slow' && !prevTop) { reps = hi; notes.push('Hier steigerst du dich langsamer: Obergrenze noch einmal schaffen, dann mehr Gewicht'); }
+        if (allTop && pg.speed === 'slow' && (pg.fail || 0) > 0 && !prevTop) /* 4.13: „langsam“ bremst nur, wenn eine Steigerung schon gescheitert ist – sonst hält es sich selbst fest */ { reps = hi; notes.push('Hier steigerst du dich langsamer: Obergrenze noch einmal schaffen, dann mehr Gewicht'); }
         else if (allTop) {
           // 3.24: Langhantel +2,5 kg (Oberkörper) / +5 kg (Unterkörper), Kurzhantel/Maschine/Kabel kleinste Stufe; Wdh. zurück ans untere Ende
           const step = progStep(ex); let up = opts.find(o => o > anchor + 1e-9 && o >= anchor + step - 1e-9);
           if (up != null && pg.speed === 'fast') { const up2 = step ? opts.find(o => o >= anchor + 2 * step - 1e-9) : opts[opts.indexOf(up) + 1]; if (up2 != null && (up2 - anchor) / Math.max(anchor, 1) <= 0.1) up = up2; }
-          if (up != null && (baseLoad + up) > 0) { w = up; reps = lo; out.up = { from: anchor, to: up, reps0: hi }; notes.push((pg.speed === 'fast' ? 'Hier steigerst du dich schnell: +' : 'Alle Sätze oben geschafft: +') + String(Math.round((up - anchor) * 10) / 10).replace('.', ',') + ' kg, Wdh. zurück auf ' + lo); }
+          if (up != null && (baseLoad + up) > 0) { w = up; reps = lo; out.up = { from: anchor, to: up, reps0: hi }; notes.push((pg.speed === 'fast' ? 'Hier steigerst du dich schnell: +' : 'Erster Satz oben geschafft: +') + String(Math.round((up - anchor) * 10) / 10).replace('.', ',') + ' kg, Wdh. zurück auf ' + lo); }
           else { reps = hi; notes.push('Schwerstes Gewicht: langsamer ablassen (3 s) macht es härter'); }
         } else if (r0 < lo - 1) {
           const dn = ai > 0 ? opts[ai - 1] : anchor; w = dn; reps = fit(capR(dn));
           notes.push(dn < anchor ? 'Letztes Mal unter dem Zielbereich: etwas leichter' : 'Leichtestes Gewicht: so viele Wdh. wie sauber möglich');
         } else {
-          const easier = (+lastSets[0].rir || 0) >= lastRIRT; const plus = easier ? (pg.speed === 'fast' ? 2 : 1) : 0;
+          const easier = (+lastSets[0].rir || 0) >= lastRIRT - 1; /* 4.13: Reserve 1 bei Ziel 2 liegt in deinem Zielband 1–2 → trotzdem +1 Wdh. (vorher blieb es bei Reserve 1 ewig gleich) */ const plus = easier ? (pg.speed === 'fast' && !((+lastSets[0].rir || 0) > 3) ? 2 : 1) : 0; /* 4.13.2: Reserve > 3 ungenau → höchstens +1 Wdh. */
           reps = fit(r0 + plus);
           notes.push(!easier ? 'Gleiches Gewicht und gleiche Wdh. – letztes Mal war es härter als geplant' : plus === 2 ? 'Gleiches Gewicht, 2 Wdh. mehr – hier steigerst du dich schnell' : 'Gleiches Gewicht, 1 Wdh. mehr als letztes Mal');
         }
@@ -1625,11 +1655,14 @@
       for (let g = 0; g < 12 && sum(ms) < target; g++) {
         const c = items.filter(it => hits(it, ms) && live(it) && it.sets < cap(it)).sort((a, b) => (b.ex.role === 'c') - (a.ex.role === 'c') || (cap(b) - b.sets) - (cap(a) - a.sets))[0];
         if (c) { c.sets++; c.floor = (c.floor || 0) + 1; added++; continue; }
+        // 4.16.1: lieber eine vorhandene Übung 1 Satz über ihren Plan (bis 5), als eine zweite Übung zurückholen – Muskel bleibt unter seiner Plan-Summe
+        const c2 = items.filter(it => hits(it, ms) && live(it) && it.sets < 5).sort((a, b) => a.sets - b.sets)[0];
+        if (c2) { c2.sets++; c2.floor = (c2.floor || 0) + 1; added++; continue; }
         const back = pool.find(x => hits(x, ms) && !items.some(it => it.slotId === x.slotId) && live(x));
         if (back) { const it = back.item(); it.floor = it.sets; it.back = true; items.push(it); added += it.sets; continue; }
         break;
       }
-      if (added) notes.push(label + ': mind. ' + target + ' Sätze');
+      if (added) notes.push(label + ': mind. ' + Math.min(target, sum(ms)) + ' Sätze');
     };
     // 1) priorisierte Muskeln je 3 Sätze, 2) Brust/Rücken/Beine, 3) Arme/Schultern je 2, 4) Grundübung mind. 3 (wenn so geplant), jede Übung mind. 2
     for (const m of prio) if (!skip.has(m)) bump((DB.MUSCLES[m] || m), [m], 3);
@@ -1641,7 +1674,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

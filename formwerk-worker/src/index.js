@@ -315,6 +315,8 @@ export class FormwerkStore {
     if (restEnd) Object.assign(live, { restEnd, endTitle: cut(b.endTitle, 80), endBody: cut(b.endBody, 160) });
     await this.st.put('live', live);
     if (restEnd) await this.st.setAlarm(restEnd); else await this.st.deleteAlarm();
+    // 4.13.3 (Nutzerwunsch): nur EINE Mitteilung im Training – am Pausenende (Alarm). Sofort wird nichts gesendet.
+    if (restEnd || b.silent) return { ok: true, quiet: true };
     const r = await this.pushNow();
     return { ok: !!r.ok, status: r.status || null, error: r.error || null };
   }

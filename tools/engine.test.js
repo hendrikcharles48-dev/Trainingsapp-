@@ -119,7 +119,8 @@ t('Sätze je Muskel: +1 bei 2 guten Wochen und steigender Leistung, −1 bei oft
   const r = E.learnVolume(p, profile(), { workouts: ws, fw: good });
   assert.equal(r.T.chest, 13, '4.7: Fortschritt → Volumen bleibt'); assert.equal(r.T.lats, 20, 'Deckel 20'); assert.ok(!r.exp.chest, 'kein Experiment bei Fortschritt');
   const bad = E.learnVolume(p, profile(), { workouts: ws, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } });
-  assert.equal(bad.T.chest, 12); assert.equal(bad.T.upperback, 12, '4.11: Untergrenze 12 (optimaler Bereich)');
+  assert.equal(bad.T.chest, 12); assert.ok(bad.T.upperback >= 10 && bad.T.upperback < 12, '4.13: schlechte Erholung darf unter 12 sinken, nie unter 10'); assert.ok(bad.low.upperback, 'als Erholungs-Senkung markiert');
+  const back = E.learnVolume({ ...p, learn: Object.assign({}, p.learn, { T: Object.assign({}, (p.learn || {}).T, bad.T), low: bad.low }) }, profile(), { workouts: ws, fw: good }); assert.ok(back.T.upperback > bad.T.upperback && back.T.upperback <= 12, '4.13: Erholung gut → zurück Richtung 12');
   const none = E.learnVolume(p, profile(), { workouts: ws, fw: null }); assert.equal(none.T.chest, 13);
 });
 
@@ -151,8 +152,8 @@ t('Dropsatz/Myo-Reps zählt im Wochenvolumen 1,5 Sätze (3.28)', () => {
 t('Ziele je Muskel 10–20, abgerutschte Werte erholen sich, Waden weglassbar (3.31)', () => {
   const plan = { learn: { T: { chest: 4, biceps: 2, triceps: 25, calves: 10 } } };
   const T = E.volTargets({ answers: {}, settings: { effort: 'max' } }, plan);
-  assert.equal(T.chest, 12, '4.11: Untergrenze 12'); assert.equal(T.biceps, 12); assert.equal(T.triceps, 20);
-  assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, plan).chest, 16, '4.11: Priorität je Muskel → 16'); assert.equal(T.calves, 0, 'Waden Standard aus');
+  assert.equal(T.chest, 12, '4.11: Untergrenze 12'); assert.equal(T.biceps, 12); assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max' } }, { learn: { T: { chest: 4 }, low: { chest: 1 } } }).chest, 10, '4.13: wegen Erholung gesenkt → mind. 10'); assert.equal(T.triceps, 20);
+  assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, plan).chest, 16, '4.11: Priorität je Muskel → 16'); assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, {}).chest, 16, 'Priorität ohne Gelerntes 16'); assert.equal(T.calves, 0, 'Waden Standard aus');
   const T2 = E.volTargets({ answers: {}, settings: { skipM: [], effort: 'max' } }, plan); assert.equal(T2.calves, 12, 'Waden wieder an');
   const T3 = E.volTargets({ answers: {}, settings: { skipM: ['abs'] } }, plan); assert.equal(T3.abs, 0);
 });
@@ -412,6 +413,24 @@ t('Gewichtstrend und Defizit-Hinweis', () => {
   assert.equal(E.cutWarn(fast, 2, T) !== null, true); assert.equal(E.cutWarn(fast, 1, T), null, 'nur 1 Grundübung schwach');
   assert.equal(E.cutWarn(log(1, 0.1), 3, T), null, 'langsam (−0,2 %/Woche) ist gewollt');
   assert.equal(E.bwTrendPct(fast.slice(-3), T), null, 'zu wenig Einträge');
+});
+
+
+t('Pausen je Übung (4.15): Startwerte, alte Standardwerte ersetzt, eigene bleiben', () => {
+  const ex = id => E.allExercises({}).find(x => x.id === id) || require('vm') && null;
+  const get = id => (global.window.EXDB.byId[id]);
+  const bb = get('bench-press') || get('bb-bench'), lat = get('lat-pulldown'), curl = get('db-curl'), lat2 = get('db-lateral');
+  assert.ok(lat && curl && lat2, 'Übungen vorhanden');
+  assert.equal(E.restFor('sec', lat, 'muscle'), 135, 'Latziehen Maschine 2:15');
+  assert.equal(E.restFor('iso', curl, 'muscle'), 90, 'Curl 1:30');
+  assert.equal(E.restFor('core', curl, 'muscle'), 60);
+  if (bb) assert.equal(E.restFor('main', bb, 'muscle'), 210, 'Langhantel 3:30');
+  const pr = { answers: { goal: 'muscle' }, settings: {} };
+  const p1 = E.prescription({ id: 'x', r: 'sec', sets: 3, rest: 165, ex: {} }, lat, pr, null);
+  assert.equal(p1.rest, 135, 'alter Standard 2:45 → 2:15');
+  const p2 = E.prescription({ id: 'x', r: 'sec', sets: 3, rest: 200, ex: {} }, lat, pr, null);
+  assert.equal(p2.rest, 200, 'selbst gesetzte Pause bleibt');
+  assert.equal(E.restMin('main'), 150, 'Grundübung nie unter 2:30');
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);

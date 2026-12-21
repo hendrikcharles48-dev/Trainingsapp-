@@ -83,6 +83,9 @@ function runAll(max) {
         if (!sl || sl.r !== 'iso' || (ex2 && ex2.role !== 'i')) bad('Wiss.: Dropsatz/Myo-Reps nicht an einer Isolationsübung', ctx, x.text);
         if (X.reentry) bad('Dropsatz/Myo-Reps beim Wiedereinstieg', ctx, x.text); if (color === 'red') bad('Dropsatz/Myo-Reps bei roter Erholung', ctx, x.text);
         if (ex2 && (ex2.inj || []).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
+      // 4.13 (Nutzerwunsch 21.12.): 80/20 (Knapp) → je Hauptmuskel nur eine Übung (außer Dropsatz/Myo-Reps-Plätzen und Zusatzübungen)
+      if (XA.day && XA.day._eff && !XA.day._min) { const seenM = {}; for (const it of XA.items) { const sl = it.slotId && XA.day.slots.find(q => q.id === it.slotId); if (!it.ex || !sl || it.sets < 2 || sl.keep1 || sl.tech || it.ex.role === 's') continue; const m = it.ex.prim[0]; const o = seenM[m];
+        if (o && it.ex.prim.every(q => o.prim.includes(q))) bad('80/20: zwei Übungen für denselben Muskel', ctx, o.name + ' + ' + it.ex.name); else if (!o) seenM[m] = it.ex; } }
       for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || !(it.sets >= 1)) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps fehlt', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       // 3.45: Minimum = Mindestdosis – kurz, keine Zusatz-Vorschläge fürs Volumen, jede Grundübung höchstens 2 Sätze, Grundübungen bleiben drin
       if (ti === 3) { if (X.time.total > 65) bad('Minimum-Einheit zu lang (über 65 min; 4.12: Untergrenze je Training)', ctx, X.time.total + ' min');
@@ -104,7 +107,7 @@ function runAll(max) {
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));
-        else if (T.total > (ti === 2 ? 150 : 130)) bad('Einheit zu lang (über ' + (ti === 2 ? 150 : 130) + ' min)', ctx + tag, T.total + ' min');
+        else if (T.total > (ti === 2 ? 135 : 122)) bad('Einheit zu lang (über ' + (ti === 2 ? 135 : 122) + ' min)', ctx + tag, T.total + ' min');
         const ids = new Set();
         for (const it of Y.items) {
           const e = it.ex; if (!e) { bad('Übung fehlt', ctx + tag, it.slotId); continue; }
@@ -131,6 +134,7 @@ function runAll(max) {
           if (!inSS && e.role === 'c' && !hold && it.rest < 120) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
           if (!inSS && !sl.restOk && it.rest > E.restMax(P())) bad('Wiss.: Pause über dem eingestellten Deckel', ctx + tag, e.name + ' ' + it.rest + ' s'); // 4.7
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
+          if ((ti === 1 || ti === 2) && !inSS && role === 'iso' && !hold && it.rest < E.restMin('iso') && !(sl.rest != null && sl.rest < E.restMin('iso'))) bad('Wiss.: Pause unter der Lern-Untergrenze (4.15)', ctx + tag, e.name + ' ' + it.rest + ' s');
           const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }
         // Supersätze nie mit Mehrgelenksübungen
@@ -165,7 +169,7 @@ function runAll(max) {
       if (E.effortOf(pr) === 'eff') for (const m in T) if (T[m] > 12) bad('80/20: Wochenziel über 12 Sätze', c0, m + ' ' + T[m]); // 3.44: effizienter Aufwand
       for (const Tq of [E.volTargets(pr, pl, false, { _eff: true }), E.volTargets(Object.assign({}, pr, { settings: Object.assign({}, pr.settings, { effort: 'eff' }) }), pl)]) for (const m in Tq) if (Tq[m] > 12) bad('80/20 (Knapp/eingestellt): Wochenziel über 12 Sätze', c0, m + ' ' + Tq[m]); // 3.46
       // 4.11 (Nutzerwunsch 20.12.: optimaler Bereich): Maximal, ≥ 2×/Woche → normal ≥ 12, Priorität ≥ 16
-      if (freq !== 1 && E.effortOf(pr) !== 'eff') { const pm = E.prioMuscles(pr); for (const m in T) if (T[m] !== 0 && T[m] < (pm.has(m) ? 16 : 12)) bad('Wiss.: Wochenziel unter dem optimalen Bereich', c0, m + ' ' + T[m]); }
+      if (freq !== 1 && E.effortOf(pr) !== 'eff') { const pm = E.prioMuscles(pr); for (const m in T) { const lt = !!(pl.learn && pl.learn.low && pl.learn.low[m]); /* 4.13: gelernt wegen Erholung bis 10/12 erlaubt */ if (T[m] !== 0 && T[m] < (lt ? (pm.has(m) ? 12 : 10) : (pm.has(m) ? 16 : 12))) bad('Wiss.: Wochenziel unter dem optimalen Bereich', c0, m + ' ' + T[m]); } }
       for (const m in T) { const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 11 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
     pr.settings = orig;
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
@@ -184,6 +188,12 @@ function runAll(max) {
       const dl = rc(H(hi, 3), true); if (dl && dl.w > w0 + 1e-9) bad('Wiss.: Leichtere Woche, trotzdem schwerer', c0, e.name + ' ' + w0 + ' → ' + dl.w);
       { const mkF = ws => ws.map((w, i) => ({ date: E.todayISO(new Date(Date.now() - (12 - i * 4) * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w, reps: Math.min(hi, lo + 1), rir: 2 })) } })); const lo2 = opts.filter(o => o < w0 - 1e-9).sort((a, b) => b - a);
         if (lo2.length >= 2 && lo2[0] < w0 * 0.95 && lo2[1] < lo2[0] * 0.95) { const rs = rc(mkF([w0, lo2[0], lo2[1]])); if (rs && rs.falling !== true) bad('Wiss.: Leistung fällt 3× – nicht als fallend erkannt', c0, e.name); if (rs && rs.w > lo2[1] + 1e-9 && rs.falling === true && !(rs.w <= w0)) bad('Wiss.: Fallende Leistung, trotzdem schwerer', c0, e.name); } }
+      // 4.13 Top-Satz-Regel (Nutzerwunsch 21.12.: „ich steigere mich schwer“): erster Satz oben, spätere fallen ab, bleiben aber ≥ Untergrenze → schwerer; ein Satz unter der Untergrenze → nicht schwerer
+      { const HT = rs => [{ date: E.todayISO(new Date(Date.now() - 4 * 864e5)), bw: 85, entry: { sets: rs.map(r => ({ w: w0, reps: r, rir: Math.min(pr2.rir, 2) })) } }];
+        if (nxt1 != null && hi - 2 >= lo) { const a = rc(HT([hi, hi - 1, hi - 2])); if (a && !(a.w > w0)) bad('Wiss.: Erster Satz oben, trotzdem nicht schwerer (Top-Satz-Regel)', c0, e.name + ' ' + w0 + ' → ' + a.w); }
+        const b = rc(HT([hi, hi - 1, Math.max(1, lo - 2)])); if (b && b.w > w0 + 1e-9) bad('Wiss.: Satz unter der Untergrenze, trotzdem schwerer', c0, e.name + ' ' + w0 + ' → ' + b.w);
+        // Reserve 1 bei Ziel 2 (im Zielband 1–2) → Wdh. sollen weiter steigen dürfen
+        if (pr2.rir >= 2 && hi - lo >= 3) { const m1 = lo + 1; const H1 = [{ date: E.todayISO(new Date(Date.now() - 4 * 864e5)), bw: 85, entry: { sets: [m1, m1, m1].map(r => ({ w: w0, reps: r, rir: pr2.rir - 1 })) } }]; const c = rc(H1); if (c && Math.abs(c.w - w0) < 1e-9 && c.reps <= m1) bad('Wiss.: Reserve im Zielband, Wdh. steigen trotzdem nicht', c0, e.name + ' ' + m1 + ' → ' + c.reps); } }
       const fail = rc(H(Math.max(1, lo - 3), 0)); if (fail && fail.w > w0 + 1e-9) bad('Wiss.: Unter dem Zielbereich, trotzdem schwerer', c0, e.name + ' ' + w0 + ' → ' + fail.w);
       const mid = Math.round((lo + hi) / 2); const mm = rc(H(mid, Math.min(pr2.rir, 2))); if (mm && (Math.abs(mm.w - w0) > 1e-9 && !(opts.length && mm.w === opts.find(o => o >= w0)))) hint('Mitten im Bereich anderes Gewicht', c0, e.name + ' ' + w0 + ' → ' + mm.w); if (mm && mm.reps < mid - 1) bad('Wiss.: Mitten im Bereich weniger Wdh. vorgegeben', c0, e.name + ' ' + mid + ' → ' + mm.reps);
       if (top && top.warmup) { let prev = 0; for (const wu of top.warmup) { if (!(wu.w > prev) || wu.w >= top.w) bad('Wiss.: Aufwärmsätze nicht aufsteigend unter dem Arbeitsgewicht', c0, e.name + ' ' + top.warmup.map(x => x.w).join('/') + ' → ' + top.w); prev = wu.w; } }
