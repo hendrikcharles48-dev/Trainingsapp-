@@ -1267,7 +1267,7 @@
         const drop = 1 - last / best;
         if (scores.length >= 2 && drop >= 0.15) { stop = true; setsRec = done.length; notes.push(`Leistung ${pct(-drop)} gegenüber deinem besten Satz: Übung hier beenden`); }
         if (!stop && done.length >= setsRec && !presc.deload) {
-          const avgRir = done.reduce((t, s) => t + (+s.rir || 0), 0) / done.length;
+          const avgRir = done.reduce((t, s) => t + Math.min(3, +s.rir || 0), 0) / done.length; // 4.13.2: Reserve über 3 ist ungenau (Nutzerwunsch 21.12.) – zählt höchstens als 3, nie allein als Grund für mehr
           if (avgRir >= rirT + 2 && drop < 0.06 && done.length < presc.sets + 1) { setsRec = done.length + 1; notes.push('Noch viel Reserve: 1 Zusatzsatz lohnt sich'); }
         }
       }
@@ -1332,7 +1332,7 @@
           const dn = ai > 0 ? opts[ai - 1] : anchor; w = dn; reps = fit(capR(dn));
           notes.push(dn < anchor ? 'Letztes Mal unter dem Zielbereich: etwas leichter' : 'Leichtestes Gewicht: so viele Wdh. wie sauber möglich');
         } else {
-          const easier = (+lastSets[0].rir || 0) >= lastRIRT - 1; /* 4.13: Reserve 1 bei Ziel 2 liegt in deinem Zielband 1–2 → trotzdem +1 Wdh. (vorher blieb es bei Reserve 1 ewig gleich) */ const plus = easier ? (pg.speed === 'fast' ? 2 : 1) : 0;
+          const easier = (+lastSets[0].rir || 0) >= lastRIRT - 1; /* 4.13: Reserve 1 bei Ziel 2 liegt in deinem Zielband 1–2 → trotzdem +1 Wdh. (vorher blieb es bei Reserve 1 ewig gleich) */ const plus = easier ? (pg.speed === 'fast' && !((+lastSets[0].rir || 0) > 3) ? 2 : 1) : 0; /* 4.13.2: Reserve > 3 ungenau → höchstens +1 Wdh. */
           reps = fit(r0 + plus);
           notes.push(!easier ? 'Gleiches Gewicht und gleiche Wdh. – letztes Mal war es härter als geplant' : plus === 2 ? 'Gleiches Gewicht, 2 Wdh. mehr – hier steigerst du dich schnell' : 'Gleiches Gewicht, 1 Wdh. mehr als letztes Mal');
         }
