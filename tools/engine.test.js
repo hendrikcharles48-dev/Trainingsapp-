@@ -119,7 +119,8 @@ t('Sätze je Muskel: +1 bei 2 guten Wochen und steigender Leistung, −1 bei oft
   const r = E.learnVolume(p, profile(), { workouts: ws, fw: good });
   assert.equal(r.T.chest, 13, '4.7: Fortschritt → Volumen bleibt'); assert.equal(r.T.lats, 20, 'Deckel 20'); assert.ok(!r.exp.chest, 'kein Experiment bei Fortschritt');
   const bad = E.learnVolume(p, profile(), { workouts: ws, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } });
-  assert.equal(bad.T.chest, 12); assert.equal(bad.T.upperback, 12, '4.11: Untergrenze 12 (optimaler Bereich)');
+  assert.equal(bad.T.chest, 12); assert.ok(bad.T.upperback >= 10 && bad.T.upperback < 12, '4.13: schlechte Erholung darf unter 12 sinken, nie unter 10'); assert.ok(bad.low.upperback, 'als Erholungs-Senkung markiert');
+  const back = E.learnVolume({ ...p, learn: Object.assign({}, p.learn, { T: Object.assign({}, (p.learn || {}).T, bad.T), low: bad.low }) }, profile(), { workouts: ws, fw: good }); assert.ok(back.T.upperback > bad.T.upperback && back.T.upperback <= 12, '4.13: Erholung gut → zurück Richtung 12');
   const none = E.learnVolume(p, profile(), { workouts: ws, fw: null }); assert.equal(none.T.chest, 13);
 });
 
@@ -151,8 +152,8 @@ t('Dropsatz/Myo-Reps zählt im Wochenvolumen 1,5 Sätze (3.28)', () => {
 t('Ziele je Muskel 10–20, abgerutschte Werte erholen sich, Waden weglassbar (3.31)', () => {
   const plan = { learn: { T: { chest: 4, biceps: 2, triceps: 25, calves: 10 } } };
   const T = E.volTargets({ answers: {}, settings: { effort: 'max' } }, plan);
-  assert.equal(T.chest, 12, '4.11: Untergrenze 12'); assert.equal(T.biceps, 12); assert.equal(T.triceps, 20);
-  assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, plan).chest, 16, '4.11: Priorität je Muskel → 16'); assert.equal(T.calves, 0, 'Waden Standard aus');
+  assert.equal(T.chest, 12, '4.11: Untergrenze 12'); assert.equal(T.biceps, 12); assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max' } }, { learn: { T: { chest: 4 }, low: { chest: 1 } } }).chest, 10, '4.13: wegen Erholung gesenkt → mind. 10'); assert.equal(T.triceps, 20);
+  assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, plan).chest, 16, '4.11: Priorität je Muskel → 16'); assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, {}).chest, 16, 'Priorität ohne Gelerntes 16'); assert.equal(T.calves, 0, 'Waden Standard aus');
   const T2 = E.volTargets({ answers: {}, settings: { skipM: [], effort: 'max' } }, plan); assert.equal(T2.calves, 12, 'Waden wieder an');
   const T3 = E.volTargets({ answers: {}, settings: { skipM: ['abs'] } }, plan); assert.equal(T3.abs, 0);
 });
