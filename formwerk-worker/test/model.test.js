@@ -383,7 +383,9 @@ await t('Mitteilung im Training: Abo, Push mit gültiger VAPID-Signatur, „Paus
     const sub = await (await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/abc' } }) })).json(); assert.ok(sub.ok && sub.token);
     const end = Date.now() + 120000;
     const r1 = await (await call('/v1/live', { method: 'POST', body: JSON.stringify({ title: 'Pause bis 12:00', body: 'Bankdrücken · Satz 2/4 · 60 kg × 8 Wdh.', restEnd: end, endTitle: 'Los: Bankdrücken', endBody: 'Satz 2/4' }) })).json();
-    assert.equal(r1.ok, true); assert.equal(sent.length, 1);
+    assert.equal(r1.ok, true); assert.equal(sent.length, 0, 'Pause: sofort keine Mitteilung (4.13.3)');
+    const st1 = await (await call('/v1/live/state?t=' + sub.token)).json(); assert.equal(st1.title, 'Pause bis 12:00');
+    await doObj.alarm(); assert.equal(sent.length, 1, 'am Pausenende genau eine');
     // Signatur prüfen: Header „vapid t=<jwt>, k=<öffentlicher Schlüssel>“
     const m = /^vapid t=([^,]+), k=(.+)$/.exec(sent[0].h.Authorization); assert.ok(m, sent[0].h.Authorization);
     const [h, c, sg] = m[1].split('.'); assert.equal(m[2], key);
@@ -394,10 +396,7 @@ await t('Mitteilung im Training: Abo, Push mit gültiger VAPID-Signatur, „Paus
     // Text: nur mit Token, ohne Passwort
     const open = t => worker.fetch(new Request('https://w.example/v1/live/state?t=' + t), env);
     assert.equal((await open('falsch')).status, 401);
-    const st1 = await (await open(sub.token)).json(); assert.equal(st1.title, 'Pause bis 12:00');
-    // Alarm → Pause vorbei
-    await doObj.alarm();
-    assert.equal(sent.length, 2); const st2 = await (await open(sub.token)).json(); assert.equal(st2.title, 'Los: Bankdrücken');
+    const st2 = await (await open(sub.token)).json(); assert.equal(st2.title, 'Los: Bankdrücken');
     // neuer Wochenbericht → Mitteilung (Training ist mit „Los: …“ noch frisch → erst nach Ende)
     const pc = id => call('/v1/coach', { method: 'PUT', body: JSON.stringify({ v: 1, id, title: 'Bericht ' + id, summary: 's', points: [], actions: [] }) }).then(r => r.json());
     let rc = await pc('2099-W01'); assert.equal(rc.pushed, false, 'nicht während Training');

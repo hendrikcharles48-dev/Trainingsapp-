@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.13.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.13.3'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1781,10 +1781,10 @@
     clearTimeout(liveT);
     liveT = setTimeout(() => {
       if (!st.active) return; const nx = liveNext(); if (!nx) return;
-      if (nx.done) { FW.live({ title: 'Alles erledigt', body: 'Training speichern?' }); return; }
+      if (nx.done) { FW.live({ title: 'Alles erledigt', body: 'Training speichern?', silent: true }); return; }
       const left = st.rest ? (st.rest.end - Date.now()) / 1000 : 0;
       if (left > 3) { const hm = new Date(st.rest.end).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); FW.live({ title: 'Pause bis ' + hm, body: nx.name + ' · ' + nx.line, restEnd: st.rest.end, endTitle: 'Los: ' + nx.name, endBody: nx.line }); }
-      else FW.live({ title: nx.name, body: nx.line });
+      else FW.live({ title: nx.name, body: nx.line, silent: true });
     }, 150);
   }
   function startRest(sec, label) { if (!settings().autoRest) return; st.rest = { end: Date.now() + sec * 1000, total: sec, len: sec, label: label || '' }; renderRest(); liveSend(); }
@@ -2392,7 +2392,7 @@
   }
   function finishWorkout(save, endTs) {
     const a = st.active; if (!a) return;
-    if (settings().live && FW.configured()) { clearTimeout(liveT); const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0); FW.live({ title: save ? 'Training gespeichert' : 'Training beendet', body: save ? n + (n === 1 ? ' Satz · ' : ' Sätze · ') + durTxt((Date.now() - a.start) / 1000) : '' }); }
+    if (settings().live && FW.configured()) { clearTimeout(liveT); const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0); FW.live({ title: save ? 'Training gespeichert' : 'Training beendet', body: save ? n + (n === 1 ? ' Satz · ' : ' Sätze · ') + durTxt((Date.now() - a.start) / 1000) : '', silent: true }); }
     if (save) {
       setTimeout(() => miniSync(true), 1500);
       const restNote = learnRest(a);
