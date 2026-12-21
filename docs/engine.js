@@ -928,7 +928,7 @@
       if (sv === 1 || sv === 2) {
         const id = 'sore:' + o.id;
         if (ok(id)) {
-          const d = sv === 2 && o.sets >= 4 ? 2 : 1; const n = Math.max(1, o.sets - d);
+          const d = sv === 2 && o.sets >= 4 ? 2 : 1; const n = Math.max(Math.min(2, o.sets), o.sets - d); // 4.11.1: nie unter 2 Sätze
           if (n < o.sets) add(o, id, 'sets', '−' + (o.sets - n) + (o.sets - n > 1 ? ' Sätze' : ' Satz') + ': Muskelkater ' + SORE_T[sv] + ' (' + ADJ_GL[sg] + ')');
           o.sets = n;
         }
@@ -938,7 +938,7 @@
       const mildT = mode === 'light' ? allPainT : [];
       if (mildT.length) {
         const id = 'pain1:' + o.id; const lb = painLbl(mildT[0]);
-        if (ok(id)) { if (o.sets > 1) { o.sets -= 1; add(o, id, 'sets', '−1 Satz: Schmerz leicht (' + lb + ')'); } else add(o, id, 'sets', 'Schmerz leicht (' + lb + '): vorsichtig, nichts Schmerzhaftes'); o._noUp = true; }
+        if (ok(id)) { if (o.sets > 2) { o.sets -= 1; add(o, id, 'sets', '−1 Satz: Schmerz leicht (' + lb + ')'); } else add(o, id, 'sets', 'Schmerz leicht (' + lb + '): vorsichtig, nichts Schmerzhaftes'); o._noUp = true; }
         if (ex.kind === 'load' && ok(id + ':w')) { o._loadF = 0.9; add(o, id + ':w', 'load', 'Gewicht −10 %: Schmerz leicht (' + lb + ')'); }
       }
       // gestern Baseball
@@ -951,7 +951,7 @@
           if (nx) { used.add(nx.id); out.changes.push({ id: 'bbo:' + o.id, kind: 'swap', slotId: o.id, text: ex.name + ' → ' + nx.name + ': gestern Baseball' }); out.any = true; o._adj.push('Ersetzt ' + ex.name + ': keine schweren Überkopf-Übungen nach Baseball'); o._from = o._from || ex.id; o.ex[loc] = nx.id; o.r = 'iso'; o.sets = Math.min(o.sets, 3); ex = nx; }
           else { out.removed.push({ ex, why: 'gestern Baseball', slotId: o.id }); out.changes.push({ id: 'bbo:' + o.id, kind: 'drop', slotId: o.id, text: 'Gestrichen: ' + ex.name + ' (gestern Baseball, Überkopf)' }); out.any = true; continue; }
         } else if (hit && ok('bb:' + o.id) && o.sets > 1) {
-          const d = o.sets >= 4 ? 2 : 1; add(o, 'bb:' + o.id, 'sets', '−' + d + (d > 1 ? ' Sätze' : ' Satz') + ': gestern Baseball'); o.sets = Math.max(1, o.sets - d);
+          const d = Math.min(o.sets >= 4 ? 2 : 1, Math.max(0, o.sets - 2)); if (d > 0) { add(o, 'bb:' + o.id, 'sets', '−' + d + (d > 1 ? ' Sätze' : ' Satz') + ': gestern Baseball'); o.sets -= d; }
         }
       }
       out.slots.push(o);
@@ -960,7 +960,7 @@
     if (rd.color === 'red' && ok('red')) {
       const tot = out.slots.reduce((t, s) => t + s.sets, 0); let cut = tot - Math.round(tot * 0.7);
       const order = [...out.slots].sort((a, b) => (KEEP[a.r] ?? 2) - (KEEP[b.r] ?? 2) || b.sets - a.sets);
-      for (let k = 0; cut > 0 && k < 20; k++) { const s = order.filter(x => x.sets > 1).sort((a, b) => b.sets - a.sets || (KEEP[a.r] ?? 2) - (KEEP[b.r] ?? 2))[0]; if (!s) break; s.sets--; s._red = (s._red || 0) + 1; cut--; }
+      for (let k = 0; cut > 0 && k < 20; k++) { const s = order.filter(x => x.sets > 2).sort((a, b) => b.sets - a.sets || (KEEP[a.r] ?? 2) - (KEEP[b.r] ?? 2))[0]; if (!s) break; s.sets--; s._red = (s._red || 0) + 1; cut--; }
       for (const s of out.slots) if (s._red) s._adj.push('−' + s._red + (s._red > 1 ? ' Sätze' : ' Satz') + ': Erholung rot');
       out.changes.push({ id: 'red', kind: 'volume', text: 'Erholung rot (' + rd.recovery + ' %): Volumen −30 %, keine Gewichtssteigerung' }); out.any = true; out.noUp = true;
     } else if (rd.color === 'yellow' && rd.feel !== 3 && ok('yellow')) { out.changes.push({ id: 'yellow', kind: 'noup', text: 'Erholung gelb (' + rd.recovery + ' %): heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
@@ -1070,7 +1070,7 @@
     const exp = (profile.answers || {}).exp;
     // Zusatzsatz für Grundübungen in den harten Wochen – nicht im Defizit (Ziel „Fett weg & Muskeln“)
     if (!wi.deload && (wi.phase ?? wi.w - 1) >= 2 && role === 'main' && exp !== 'new' && !isCut(profile, plan) && !(slot && slot._min)) sets += 1; // 3.45: nicht in der Minimum-Einheit
-    if (wi.deload) sets = Math.max(1, Math.round(sets * 0.6)); // 3.24: leichtere Woche = −40 % Volumen
+    if (wi.deload) sets = Math.max(Math.min(2, sets), Math.round(sets * 0.6)); // 4.11.1 (Nutzerwunsch 21.12.): unter 2 Sätzen lohnt eine Übung nicht // 3.24: leichtere Woche = −40 % Volumen
     const ad = adaptNow(profile);
     if (ad && !wi.deload) { if (ad.sets < 0 && (role === 'sec' || role === 'iso' || role === 'core')) sets = Math.max(2, sets + ad.sets); if (ad.sets > 0 && (role === 'main' || role === 'sec') && !(slot && slot._min)) sets += ad.sets; }
     let rr = ex.rr || [8, 12];

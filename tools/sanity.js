@@ -85,7 +85,7 @@ function runAll(max) {
         if (ex2 && (ex2.inj || []).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
       for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || !(it.sets >= 1)) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps fehlt', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       // 3.45: Minimum = Mindestdosis – kurz, keine Zusatz-Vorschläge fürs Volumen, jede Grundübung höchstens 2 Sätze, Grundübungen bleiben drin
-      if (ti === 3) { if (X.time.total > 50) bad('Minimum-Einheit zu lang (über 50 min)', ctx, X.time.total + ' min');
+      if (ti === 3) { if (X.time.total > 55) bad('Minimum-Einheit zu lang (über 55 min; 4.11.1: mind. 2 Sätze je Übung)', ctx, X.time.total + ' min');
         if (X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Minimum mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
         for (const it of X.items) if (it.ex.role === 'c' && it.sets > 2) bad('Minimum: Grundübung mit mehr als 2 Sätzen', ctx, it.ex.name + ' ' + it.sets);
         const X1 = S.startCalc({ d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
@@ -98,6 +98,7 @@ function runAll(max) {
           const e = it.ex; if (!e) { bad('Übung fehlt', ctx + tag, it.slotId); continue; }
           if (!(it.sets >= 1) || !isFinite(it.rest) || it.rest < 0 || !isFinite(it.min)) bad('Sätze/Pause ungültig', ctx + tag, e.name + ' ' + it.sets + '×, Pause ' + it.rest);
           if (ids.has(e.id)) bad('Übung doppelt', ctx + tag, e.name); ids.add(e.id);
+          { const sl = (Y.day && Y.day.slots || []).find(q => q.id === it.slotId) || {}; if (it.sets === 1 && !it.one && !sl.tech && !sl.keep1 && !(Y.day && Y.day._min) && e.kind !== 'hold' && sl.r !== 'skill') bad('Übung mit nur 1 Satz (Nutzerwunsch 21.12.: mindestens 2)', ctx + tag, e.name); }
           // Schmerz stark (Standard: tauschen) → keine Übung mit dieser Belastung mehr
           for (const [k, lvl] of pain) if (lvl >= 2 && (e.inj || []).includes(PAIN[k])) bad('Schmerz stark, Übung belastet die Stelle trotzdem', ctx + tag, e.name);
         }
