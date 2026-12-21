@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.16'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.16.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1075,6 +1075,7 @@
         if (t) { sl.sets = 1; sl.tech = t; } else sl.sets = Math.min(sl.sets, 2); }
       // kürzere Pausen nur im Minimum (Singer 2024: über 90 s kaum Unterschied fürs Wachstum; Grundübung trotzdem 3 min für die Kraft)
       for (const sl of keep) { const ex = getEx(sl.ex[loc]); const pr = E.prescription(sl, ex, P(), p); const r = rl(sl); sl.rest = Math.min(pr.rest, r === 'main' ? 180 : r === 'sec' || r === 'skill' ? 150 : 90); }
+      day._minOut = day.slots.filter(sl => !keep.has(sl)); // 4.16.1: für die Untergrenze je Training (zweite Übung desselben Muskels kann zurückkommen)
       day.slots = day.slots.filter(sl => keep.has(sl)); day._min = true; }
     const sug = setSuggestions(day, s.d, loc, A && A.rd);
     // 3.43: Vollautomatik wählt nur vor, was in deine übliche Trainingszeit passt (Mittelwert-Median der letzten 5 echten Trainings + 5 min, sonst 75 min);
@@ -1135,7 +1136,8 @@
       for (const m in M2G) if ((sore[M2G[m]] || 0) >= 3) block.add(m);
       for (const x of ((rdy && rdy.pain) || [])) if (+x.lvl >= 2 && x.inj) block.add('inj:' + x.inj);
       const planned = {}; const planItems = []; for (const sl of base.slots) { const ex = sl.ex && getEx(sl.ex[loc]); if (!ex) continue; planned[sl.id] = sl.sets; planItems.push({ slotId: sl.id, ex, sets: sl.sets }); }
-      const pool = day.slots.filter(sl => sl.ex && getEx(sl.ex[loc]) && planned[sl.id] && !drop2.has(sl.id)).map(sl => ({ slotId: sl.id, ex: getEx(sl.ex[loc]), tech: sl.tech, item: () => slotItems(Object.assign({}, day, { slots: [sl] }), loc)[0] }));
+      const minOut = (day._minOut || []).map(sl => Object.assign({}, sl, { sets: Math.min(sl.sets, 2), _min: true }));
+      const pool = day.slots.concat(minOut).filter(sl => sl.ex && getEx(sl.ex[loc]) && planned[sl.id] && !drop2.has(sl.id)).map(sl => ({ slotId: sl.id, ex: getEx(sl.ex[loc]), tech: sl.tech, item: () => slotItems(Object.assign({}, day, { slots: [sl] }), loc)[0] }));
       const r = E.sessionFloor(items, { min: !!day._min, block, sick: !!(rdy && rdy.sick), skip: E.skipMuscles(P()), prio: E.prioMuscles(P()), planned, planItems, pool });
       floorNotes = r.notes;
       for (const it of items) if (it.floor) it.adj = (it.adj || []).concat(it.back ? 'Wieder drin: Mindestmenge, damit sich das Training lohnt' : '+' + it.floor + (it.floor > 1 ? ' Sätze' : ' Satz') + ': Mindestmenge, damit sich das Training lohnt');

@@ -1655,11 +1655,14 @@
       for (let g = 0; g < 12 && sum(ms) < target; g++) {
         const c = items.filter(it => hits(it, ms) && live(it) && it.sets < cap(it)).sort((a, b) => (b.ex.role === 'c') - (a.ex.role === 'c') || (cap(b) - b.sets) - (cap(a) - a.sets))[0];
         if (c) { c.sets++; c.floor = (c.floor || 0) + 1; added++; continue; }
+        // 4.16.1: lieber eine vorhandene Übung 1 Satz über ihren Plan (bis 5), als eine zweite Übung zurückholen – Muskel bleibt unter seiner Plan-Summe
+        const c2 = items.filter(it => hits(it, ms) && live(it) && it.sets < 5).sort((a, b) => a.sets - b.sets)[0];
+        if (c2) { c2.sets++; c2.floor = (c2.floor || 0) + 1; added++; continue; }
         const back = pool.find(x => hits(x, ms) && !items.some(it => it.slotId === x.slotId) && live(x));
         if (back) { const it = back.item(); it.floor = it.sets; it.back = true; items.push(it); added += it.sets; continue; }
         break;
       }
-      if (added) notes.push(label + ': mind. ' + target + ' Sätze');
+      if (added) notes.push(label + ': mind. ' + Math.min(target, sum(ms)) + ' Sätze');
     };
     // 1) priorisierte Muskeln je 3 Sätze, 2) Brust/Rücken/Beine, 3) Arme/Schultern je 2, 4) Grundübung mind. 3 (wenn so geplant), jede Übung mind. 2
     for (const m of prio) if (!skip.has(m)) bump((DB.MUSCLES[m] || m), [m], 3);
