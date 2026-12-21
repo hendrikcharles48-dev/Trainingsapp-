@@ -287,6 +287,16 @@ t('Lücken im Wochenplan: Muskel unter 60 % → passende Übung, nie doppelt, Ta
   prof.gapNo = {}; for (const x of g) prof.gapNo[x.m] = E.todayISO(new Date(Date.now() + 5 * 864e5)); assert.equal(E.planGaps(pl, prof, 'gym', 5).length, 0, 'ausgeblendet für 14 Tage');
 });
 
+t('Lücken: keine fast gleiche Übung an denselben Tag (4.12.1)', () => {
+  const prof = { answers: { location: 'gym', goal: 'muscle', exp: 'some', intensity: 'hard', days: 2 }, favs: [], custom: [], settings: { effort: 'max' } };
+  const pl = E.buildPlan(prof); prof.plans = [pl]; prof.plan = pl; prof.planId = pl.id;
+  // Beinbeuger nur als Beincurl (2 Sätze) an jedem Tag → Lücke beim Beinbeuger, Vorschlag soll eine andere Bewegung sein
+  const curl = D.list.find(e => e.prim[0] === 'hams' && e.pat !== 'hinge' && (e.eq || []).includes('mach'));
+  for (const d of pl.days) { d.slots = d.slots.filter(sl => { const ex = D.byId[sl.ex.gym]; return !(ex && (ex.prim.includes('hams') || (ex.sec || []).includes('hams'))); }); d.slots.push({ id: 'c' + d.id, p: [curl.pat], r: 'iso', sets: 2, ex: { gym: curl.id } }); }
+  const g = E.planGaps(pl, prof, 'gym', 30).find(x => x.m === 'hams'); assert.ok(g, 'Lücke Beinbeuger');
+  assert.notEqual(D.byId[g.exId].pat, curl.pat, 'andere Bewegung als der vorhandene ' + curl.name + ': ' + g.exId);
+});
+
 t('Tag B passend zu Tag A (3.66)', () => {
   const p = mkPlan(); const pr = profile(); pr.favs = ['bench'];
   const r = E.complementDay(p, pr, 'gym', 0); assert.ok(r && r.slots.length >= 3, 'Vorschlag');
