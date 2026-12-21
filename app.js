@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.13.4'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.14'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -2061,6 +2061,7 @@
       ${FW.painHint(ex)}
       ${(() => { const n = entry.note || (exNote(ex.id) || {}).t || lastNote; if (!n) return ''; const src = entry.note ? '' : '<span class="muted">Deine Notiz:</span> '; return `<div class="card flat small notecard" data-a="noteOpen" data-i="${idx}" style="cursor:pointer">${I.note.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"')} ${src}${esc(n)}</div>`; })()}
       ${wupHtml}
+      ${ex.uni ? `<div class="uniside">Starte mit: ${uniSide(ex.id) === 'R' ? 'Rechts' : 'Links'}</div>` : ''}
       <table class="sets"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
       <div class="exfoot">${isHold && !finished && kind === 'hold' ? `<button class="btn sm primary" data-a="holdStart" data-i="${idx}">${I.play} Halten starten</button>` : ''}${kind === 'int' && !finished ? `<button class="btn sm primary" data-a="intStart" data-i="${idx}">${I.play} Intervall</button>` : ''}
       </div>
@@ -2390,11 +2391,15 @@
     return `<div class="card stack" style="gap:10px"><b>${l.auto ? 'Plan automatisch angepasst' : 'Plan an deine Erholung angepasst'}</b><div class="small muted">${esc(l.plan)} · diese Woche</div><ul class="difflist">${l.ch.slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}${l.ch.length > 6 ? `<li>… und ${l.ch.length - 6} weitere</li>` : ''}</ul>
       <div class="row"><button class="btn primary grow" data-a="volOk" data-id="${pl.id}">OK</button><button class="btn grow" data-a="volWhy" data-id="${pl.id}">Warum?</button><button class="btn ghost" data-a="volUndo" data-id="${pl.id}">Rückgängig</button></div></div>`;
   }
+  // 4.14: einseitige Übungen – Startseite wechselt von Training zu Training (profile.uniSide[exId] = {s:'L'|'R', d}, nur zusätzlich)
+  function uniSide(exId) { const u = (P().uniSide || {})[exId]; return u && u.s === 'L' ? 'R' : 'L'; }
+  function uniSideSave(a) { try { const pr = P(); const m = pr.uniSide || (pr.uniSide = {}); for (const e of a.exercises) { const ex = getEx(e.exId); if (ex && ex.uni && e.sets.some(x => x.done)) m[e.exId] = { s: uniSide(e.exId), d: E.todayISO() }; } Store.saveProfile(); } catch (er) { } }
   function finishWorkout(save, endTs) {
     const a = st.active; if (!a) return;
     if (settings().live && FW.configured()) { clearTimeout(liveT); const n = a.exercises.reduce((t, e) => t + e.sets.filter(x => x.done).length, 0); FW.live({ title: save ? 'Training gespeichert' : 'Training beendet', body: save ? n + (n === 1 ? ' Satz · ' : ' Sätze · ') + durTxt((Date.now() - a.start) / 1000) : '', silent: true }); }
     if (save) {
       setTimeout(() => miniSync(true), 1500);
+      uniSideSave(a);
       const restNote = learnRest(a);
       if (restNote.length) setTimeout(() => toast('Pause angepasst: ' + restNote.join(', '), 5000), 900);
       const bw = E.bodyweight(P());
