@@ -183,6 +183,23 @@
     // 3.15 (Nutzerwunsch: 2 min war zu kurz, Kraftverlust): längere Pausen = mehr Wdh. in den Folgesätzen = mehr Reiz
     return role === 'main' ? (goal === 'strength' ? (max || REST_MAX) : goal === 'fit' ? 150 : 210) : role === 'sec' ? 165 : role === 'skill' ? 150 : role === 'cond' ? 20 : role === 'core' ? 90 : 120;
   }
+  /* 4.15 (Nutzerwunsch 21.12.: Pausen nicht bei allen Übungen so lang): Startwert je Übung statt nur je Rolle.
+     Schwere Grundübung (Langhantel oder Beine) 3:30, übrige Grundübung 3:00, Ergänzung Maschine/Kabel 2:15, frei 2:30,
+     Isolation 1:45, kleine Muskeln (Arme, Seitheben, hintere Schulter, Waden) 1:30, Rumpf 1:00. Untergrenzen für das Lernen in REST_MIN
+     (Grundübung nie unter 2:30 – Nutzer 3.15: 2 min war zu kurz). Quellen (Abstracts): Schoenfeld 2016, Grgic 2017, Singer 2024. */
+  const REST_MIN = { main: 150, sec: 120, iso: 75, core: 45, skill: 90, cond: 15 };
+  const REST_OLD = { main: [210], sec: [165], iso: [120, 90], core: [90] }; // alte Standardwerte im Plan → werden durch restFor ersetzt
+  const SMALL_M = new Set(['biceps', 'triceps', 'forearms', 'sdelt', 'rdelt', 'calves']);
+  function restFor(role, ex, goal, max) {
+    if (!ex || goal === 'strength' || goal === 'fit' || role === 'skill' || role === 'cond') return defaultRest(role, goal, max);
+    const legs = (ex.prim || []).some(m => m === 'quads' || m === 'hams' || m === 'glutes');
+    if (role === 'main') return (ex.eq || []).includes('bb') || legs ? 210 : 180;
+    if (role === 'sec') return (ex.eq || []).some(e => e === 'mach' || e === 'cable') ? 135 : 150;
+    if (role === 'iso') return (ex.prim || []).length && ex.prim.every(m => SMALL_M.has(m)) ? 90 : 105;
+    if (role === 'core') return 60;
+    return defaultRest(role, goal, max);
+  }
+  function restMin(role) { return REST_MIN[role] || 45; }
   function goalRanges(goal) {
     goal = baseGoal(goal);
     return {
@@ -1089,8 +1106,8 @@
     if (ex.kind === 'load') { const fx = repRange(role, ex); if (fx) rr = fx; } // 4.10: feste Bereiche für Gewichtsübungen
     if (slot && slot.custRR) rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
-    let rest = slot && slot.rest != null ? slot.rest : defaultRest(role, g0, restMax(profile));
-    if (mis && rest < defaultRest('sec', g0)) rest = defaultRest('sec', g0);
+    let rest = slot && slot.rest != null && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
+    if (mis && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.min(3, rir + lr); // gelernt: mehr Reserve, wenn die Erholung nicht reicht
     return { sets, rr, rir, rest, role, deload: wi.deload };
@@ -1654,7 +1671,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

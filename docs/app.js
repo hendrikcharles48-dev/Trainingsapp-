@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.14'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.15'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1852,7 +1852,7 @@
   function newEntry(exId, slot) {
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
-    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = presc.rest + ra.s; if (presc.rest > E.restMax(P()) && !(slot && slot.restOk)) presc.rest = E.restMax(P()); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
+    const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = Math.max(Math.min(presc.rest, E.restMin(presc.role)), presc.rest + ra.s); if (presc.rest > E.restMax(P()) && !(slot && slot.restOk)) presc.rest = E.restMax(P()); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
     // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
     if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
@@ -2158,12 +2158,18 @@
       const gaps = []; for (let i = 1; i < S.length; i++) if (S[i].t && S[i - 1].t) gaps.push((S[i].t - S[i - 1].t) / 1000 - 35);
       gaps.sort((x, y) => x - y); const real = gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
       const plan = e.presc.rest, cur = ((p.restAdj || {})[e.exId] || {}).s || 0, base = plan - cur;
-      let next = cur;
-      if (drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25)) next = cur + 30;
-      else if (real != null && real >= plan + 30 && drop <= 1) next = Math.round((real - base) / 15) * 15;
-      next = Math.max(0, Math.min(E.restMax(P()) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
-      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = { s: next, d: E.todayISO() }; out.push(ex.name + ' ' + mmss(base + next));
-        decLog('pause', 'Pause ' + ex.name, mmss(base + cur), mmss(base + next), drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25) ? 'Wdh. brachen von ' + r0 + ' auf ' + rl + ' ein' : 'Du pausierst regelmäßig länger – ohne Verlust', { exs: [e.exId], expect: 'Wdh. bleiben in allen Sätzen stabil' }); }
+      // 4.15: Lernen in beide Richtungen. Einbruch → +30 s; knapp (−2 Wdh.) und deutlich länger pausiert → +15 s;
+      // Wdh. halten (≤ 1 weniger) an 2 Einheiten hintereinander → −15 s bis zur Untergrenze je Rolle (E.restMin, Grundübung 2:30).
+      const ra0 = (p.restAdj || {})[e.exId] || {}; const bad = drop >= 3 || (r0 >= 6 && drop / r0 >= 0.25);
+      let next = cur, ok = ra0.ok || 0;
+      if (bad) { next = cur + 30; ok = 0; }
+      else if (drop === 2) { ok = 0; if (real != null && real >= plan + 30) next = cur + 15; }
+      else { ok += 1; if (ok >= 2) { next = cur - 15; ok = 0; } }
+      const lo = Math.min(base, E.restMin(e.presc.role)) - base;
+      next = Math.max(lo, Math.min(E.restMax(P()) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
+      if (next === cur && ok !== (ra0.ok || 0)) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: cur, ok }); }
+      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: next, d: E.todayISO(), ok }); out.push(ex.name + ' ' + mmss(base + next));
+        decLog('pause', 'Pause ' + ex.name, mmss(base + cur), mmss(base + next), bad ? 'Wdh. brachen von ' + r0 + ' auf ' + rl + ' ein' : next < cur ? 'Wdh. hielten zweimal in Folge – kürzere Pause reicht' : 'Knapper Abfall bei langer Pause', { exs: [e.exId], expect: 'Wdh. bleiben in allen Sätzen stabil' }); }
     }
     return out;
   }
@@ -4112,5 +4118,5 @@
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
   // Plausibilitäts-Prüfer (tools/sanity.js): nur mit ?sanity=1 – macht interne Rechnungen von außen prüfbar, ändert nichts
-  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E };
+  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest };
 })();

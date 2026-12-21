@@ -134,6 +134,7 @@ function runAll(max) {
           if (!inSS && e.role === 'c' && !hold && it.rest < 120) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
           if (!inSS && !sl.restOk && it.rest > E.restMax(P())) bad('Wiss.: Pause über dem eingestellten Deckel', ctx + tag, e.name + ' ' + it.rest + ' s'); // 4.7
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
+          if ((ti === 1 || ti === 2) && !inSS && role === 'iso' && !hold && it.rest < E.restMin('iso') && !(sl.rest != null && sl.rest < E.restMin('iso'))) bad('Wiss.: Pause unter der Lern-Untergrenze (4.15)', ctx + tag, e.name + ' ' + it.rest + ' s');
           const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }
         // Supersätze nie mit Mehrgelenksübungen

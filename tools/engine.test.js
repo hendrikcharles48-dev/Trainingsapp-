@@ -415,5 +415,23 @@ t('Gewichtstrend und Defizit-Hinweis', () => {
   assert.equal(E.bwTrendPct(fast.slice(-3), T), null, 'zu wenig Einträge');
 });
 
+
+t('Pausen je Übung (4.15): Startwerte, alte Standardwerte ersetzt, eigene bleiben', () => {
+  const ex = id => E.allExercises({}).find(x => x.id === id) || require('vm') && null;
+  const get = id => (global.window.EXDB.byId[id]);
+  const bb = get('bench-press') || get('bb-bench'), lat = get('lat-pulldown'), curl = get('db-curl'), lat2 = get('db-lateral');
+  assert.ok(lat && curl && lat2, 'Übungen vorhanden');
+  assert.equal(E.restFor('sec', lat, 'muscle'), 135, 'Latziehen Maschine 2:15');
+  assert.equal(E.restFor('iso', curl, 'muscle'), 90, 'Curl 1:30');
+  assert.equal(E.restFor('core', curl, 'muscle'), 60);
+  if (bb) assert.equal(E.restFor('main', bb, 'muscle'), 210, 'Langhantel 3:30');
+  const pr = { answers: { goal: 'muscle' }, settings: {} };
+  const p1 = E.prescription({ id: 'x', r: 'sec', sets: 3, rest: 165, ex: {} }, lat, pr, null);
+  assert.equal(p1.rest, 135, 'alter Standard 2:45 → 2:15');
+  const p2 = E.prescription({ id: 'x', r: 'sec', sets: 3, rest: 200, ex: {} }, lat, pr, null);
+  assert.equal(p2.rest, 200, 'selbst gesetzte Pause bleibt');
+  assert.equal(E.restMin('main'), 150, 'Grundübung nie unter 2:30');
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
