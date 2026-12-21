@@ -1599,9 +1599,47 @@
     return Object.assign(res, { score });
   }
 
+  /* 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – „Wenn ich mich schlecht fühle, gehe ich nicht. Gehe ich trotzdem, dann nicht für weniger als
+     3 Sätze Brust, 3 Sätze Rücken, 2–3 Sätze Beine, priorisierte Muskeln zuerst, Grundübungen 2–3 Sätze – sonst lohnt die Fahrt nicht.“
+     Läuft NACH allen Kürzungen (Erholung rot/gelb, Muskelkater leicht/mittel, Schmerz leicht, leichtere Woche, Zeit, Wiedereinstieg, Deckel) und stellt nur wieder her,
+     was der Plan heute vorsieht (nie mehr als geplant; fehlt eine Übung nur wegen Zeit, kommt sie zurück). Sicherheit geht vor: Muskeln mit starkem Muskelkater/Schmerz
+     (ctx.block), krank (ctx.sick) und „nicht trainieren“ bleiben unberührt. Belege nur als Näherung: ≈ 4 Sätze/Woche Mindestdosis, Kraft ab ≈ 3 Sätzen (Pelland et al.),
+     Remmert/Pelland 2025: Wirkung je Einheit steigt mit den Sätzen – 1–2 Sätze für einen großen Muskel sind sehr wenig. */
+  const FLOOR_G = [['Brust', ['chest'], 3], ['Rücken', ['lats', 'upperback'], 3], ['Beine', ['quads', 'hams', 'glutes'], 3], ['Bizeps', ['biceps'], 2], ['Trizeps', ['triceps'], 2], ['Schultern', ['sdelt', 'rdelt'], 2]];
+  function sessionFloor(items, ctx) {
+    ctx = ctx || {}; const notes = []; if (ctx.sick) return { items, notes };
+    const block = ctx.block || new Set(), skip = ctx.skip || new Set(), prio = ctx.prio || new Set();
+    const plannedOf = ctx.planned || {}; // slotId → geplante Sätze (ohne Kürzungen)
+    const pool = ctx.pool || []; // [{slotId, ex, item()}] – heute geplante Übungen, die nur wegen Zeit fehlen
+    const live = it => it.ex && it.ex.role !== 's' && it.ex.kind !== 'hold' && !(it.ex.inj || []).some(t => block.has('inj:' + t)) && !it.ex.prim.some(m => block.has(m)) && !it.tech;
+    const hits = (it, ms) => it.ex && it.ex.prim.some(m => ms.includes(m));
+    const sum = ms => items.filter(it => hits(it, ms)).reduce((t, it) => t + it.sets, 0);
+    const planSum = ms => (ctx.planItems || []).filter(it => hits(it, ms)).reduce((t, it) => t + it.sets, 0);
+    const cap = it => { const p = it.slotId && plannedOf[it.slotId]; return Math.min(5, p || it.sets); };
+    const bump = (label, ms, want) => {
+      ms = ms.filter(m => !skip.has(m) && !block.has(m)); if (!ms.length) return;
+      const target = Math.min(want, planSum(ms)); if (sum(ms) >= target) return;
+      let added = 0;
+      for (let g = 0; g < 12 && sum(ms) < target; g++) {
+        const c = items.filter(it => hits(it, ms) && live(it) && it.sets < cap(it)).sort((a, b) => (b.ex.role === 'c') - (a.ex.role === 'c') || (cap(b) - b.sets) - (cap(a) - a.sets))[0];
+        if (c) { c.sets++; c.floor = (c.floor || 0) + 1; added++; continue; }
+        const back = pool.find(x => hits(x, ms) && !items.some(it => it.slotId === x.slotId) && live(x));
+        if (back) { const it = back.item(); it.floor = it.sets; it.back = true; items.push(it); added += it.sets; continue; }
+        break;
+      }
+      if (added) notes.push(label + ': mind. ' + target + ' Sätze');
+    };
+    // 1) priorisierte Muskeln je 3 Sätze, 2) Brust/Rücken/Beine, 3) Arme/Schultern je 2, 4) Grundübung mind. 3 (wenn so geplant), jede Übung mind. 2
+    for (const m of prio) if (!skip.has(m)) bump((DB.MUSCLES[m] || m), [m], 3);
+    for (const [label, ms, n] of FLOOR_G) bump(label, ms, n);
+    if (!ctx.min) for (const it of items) if (live(it) && it.role === 'main' && it.sets < Math.min(3, cap(it))) { it.floor = (it.floor || 0) + (Math.min(3, cap(it)) - it.sets); it.sets = Math.min(3, cap(it)); }
+    for (const it of items) if (live(it) && it.sets < Math.min(2, cap(it))) { it.floor = (it.floor || 0) + 1; it.sets = Math.min(2, cap(it)); }
+    return { items, notes };
+  }
+
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, REST_MAX, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

@@ -85,10 +85,22 @@ function runAll(max) {
         if (ex2 && (ex2.inj || []).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
       for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || !(it.sets >= 1)) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps fehlt', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       // 3.45: Minimum = Mindestdosis – kurz, keine Zusatz-Vorschläge fürs Volumen, jede Grundübung höchstens 2 Sätze, Grundübungen bleiben drin
-      if (ti === 3) { if (X.time.total > 55) bad('Minimum-Einheit zu lang (über 55 min; 4.11.1: mind. 2 Sätze je Übung)', ctx, X.time.total + ' min');
+      if (ti === 3) { if (X.time.total > 65) bad('Minimum-Einheit zu lang (über 65 min; 4.12: Untergrenze je Training)', ctx, X.time.total + ' min');
         if (X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Minimum mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
-        for (const it of X.items) if (it.ex.role === 'c' && it.sets > 2) bad('Minimum: Grundübung mit mehr als 2 Sätzen', ctx, it.ex.name + ' ' + it.sets);
+        for (const it of X.items) if (it.ex.role === 'c' && it.sets > 3) bad('Minimum: Grundübung mit mehr als 3 Sätzen (4.12: Untergrenze 3)', ctx, it.ex.name + ' ' + it.sets);
         const X1 = S.startCalc({ d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
+      // 4.12: angenommene „+1 Satz“-Vorschläge müssen wirken (4.11.1 hatte sie versehentlich abgeschaltet)
+      const X0 = (() => { const sg = {}; for (const x of X.sug) sg[x.id] = false; return S.startCalc({ d: di, l: loc, ti, acc: null, sg }); })();
+      for (const x of X.sug.filter(x => x.slotId && x.delta > 0 && !x.tech && !x.rr)) { const sl0 = X0.day.slots.find(q => q.id === x.slotId), sl1 = XA.day.slots.find(q => q.id === x.slotId); if (sl0 && sl1 && !(sl1.sets > sl0.sets)) bad('Vorschlag „+Satz“ wirkt nicht', ctx, x.text); }
+      // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – wenn der Plan heute so viel vorsieht: Brust/Rücken/Beine/priorisierte ≥ 3, Arme/Schultern ≥ 2
+      if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
+        const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = E.skipMuscles(pr);
+        const hit = (ex, ms) => ex && ex.prim.some(m => ms.includes(m)); const exOk = ex => !(ex.inj || []).some(t => strongInj.has(t));
+        const groups = E.FLOOR_G.map(([l, ms, n]) => [l, ms, n]).concat([...E.prioMuscles(pr)].map(m => [m, [m], 3]));
+        for (const [l, ms0, n] of groups) { const ms = ms0.filter(m => !skipS.has(m) && !((rd.sore[M2Gs[m]] || 0) >= 3)); if (!ms.length) continue;
+          const planN = base.slots.reduce((t, sl) => { const ex = sl.ex && getEx(sl.ex[loc]); return t + (hit(ex, ms) && exOk(ex) ? sl.sets : 0); }, 0);
+          const got = X.items.reduce((t, it) => t + (hit(it.ex, ms) ? it.sets : 0), 0);
+          if (planN >= n && got < n && X.items.some(it => hit(it.ex, ms))) bad('Untergrenze je Training unterschritten (Nutzerwunsch 21.12.)', ctx, l + ': ' + got + ' < ' + n); } }
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));

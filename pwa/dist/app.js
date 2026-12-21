@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.11.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.12.0'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1088,7 +1088,7 @@
         const top = must && x.r != null && x.r < 0.5 && (x.delta > 0 || !!x.add); if (top) must = false;
         if (top || c <= 0 || t + c <= budget * 60) { autoOn.add(x.id); t += Math.max(0, c); } else x.why += ' · nicht vorgewählt: passt nicht in deine übliche Zeit (≈ ' + budget + ' min)'; } }
     const sgOn = id => (s.sg && id in s.sg ? s.sg[id] : autoOn.has(id) || (adjMode() === 'auto' && /^tq:/.test(id)));
-    const clampS = n => Math.max(2, Math.min(8, n)); // 4.11.1: mindestens 2 Sätze je Übung const find = id => day.slots.find(q => q.id === id);
+    const clampS = n => Math.max(2, Math.min(8, n)); /* 4.11.1: mindestens 2 Sätze je Übung */ const find = id => day.slots.find(q => q.id === id);
     for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], rest: E.defaultRest(ex.role === 'k' ? 'core' : 'iso'), ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.rr) { sl.custRR = x.rr; continue; } if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
     for (const [id, dl] of Object.entries(s.dm || {})) { const sl = find(id); if (sl) sl.sets = clampS(sl.sets + dl); }
     const delta = tfDelta({ ti: tiOf(s) });
@@ -1116,8 +1116,20 @@
       const msOf = () => { const v = {}; for (const it of items) { for (const m of it.ex.prim) v[m] = (v[m] || 0) + it.sets; for (const m of it.ex.sec || []) v[m] = (v[m] || 0) + it.sets / 2; } return v; };
       for (let g = 0; g < 40; g++) { const v = msOf(); const m = Object.keys(v).find(k => v[k] > 12); if (!m) break;
         const c = items.filter(it => it.sets > 2 && it.ex.prim.includes(m)).sort((a, b) => (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (!c) break; c.sets--; } }
+    // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – nach allen Kürzungen mind. 3 Sätze für priorisierte Muskeln, Brust, Rücken, Beine, 2 für Arme/Schultern,
+    // Grundübung 3 (wenn so geplant), nie mehr als der Plan vorsieht; starker Muskelkater/Schmerz und krank bleiben geschützt (E.sessionFloor)
+    let floorNotes = [];
+    { const rdy = A && A.rd; const block = new Set(); const sore = (rdy && rdy.sore) || {};
+      for (const m in M2G) if ((sore[M2G[m]] || 0) >= 3) block.add(m);
+      for (const x of ((rdy && rdy.pain) || [])) if (+x.lvl >= 2 && x.inj) block.add('inj:' + x.inj);
+      const planned = {}; const planItems = []; for (const sl of base.slots) { const ex = sl.ex && getEx(sl.ex[loc]); if (!ex) continue; planned[sl.id] = sl.sets; planItems.push({ slotId: sl.id, ex, sets: sl.sets }); }
+      const pool = day.slots.filter(sl => sl.ex && getEx(sl.ex[loc]) && planned[sl.id]).map(sl => ({ slotId: sl.id, ex: getEx(sl.ex[loc]), tech: sl.tech, item: () => slotItems(Object.assign({}, day, { slots: [sl] }), loc)[0] }));
+      const r = E.sessionFloor(items, { min: !!day._min, block, sick: !!(rdy && rdy.sick), skip: E.skipMuscles(P()), prio: E.prioMuscles(P()), planned, planItems, pool });
+      floorNotes = r.notes;
+      for (const it of items) if (it.floor) it.adj = (it.adj || []).concat(it.back ? 'Wieder drin: Mindestmenge, damit sich das Training lohnt' : '+' + it.floor + (it.floor > 1 ? ' Sätze' : ' Satz') + ': Mindestmenge, damit sich das Training lohnt');
+      const ordIdx = id => { const i = day.slots.findIndex(q => q.id === id); return i < 0 ? 999 : i; }; if (items.some(it => it.back)) items.sort((a, b) => ordIdx(a.slotId) - ordIdx(b.slotId)); }
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
-    return { A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
+    return { floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }
   function readyFor(di, loc) {
     const b = FW.readiness(); const p = plan(); if (!b || !p || !p.days[di]) return null;
@@ -1842,13 +1854,17 @@
       timeNote = { delta, minutes: tp.minutes, notes: tp.notes };
     } else exercises = day.slots.filter(s => s.ex[loc]).map(s => newEntry(s.ex[loc], s));
     // 3.46: Startfenster hat Sätze wegen Zeit-/Muskel-Deckel gekürzt oder Extra-Übungen gestrichen → genauso starten (nur kürzen, nie mehr)
-    if (rd && rd.items) { const by = {}; for (const it of rd.items) by[it.ex.id] = it; exercises = exercises.filter(e => by[e.exId]); for (const e of exercises) { const n = by[e.exId].sets; if (n >= 1 && n < e.presc.sets) e.presc.sets = n; } }
+    if (rd && rd.items) { const by = {}; for (const it of rd.items) by[it.ex.id] = it; exercises = exercises.filter(e => by[e.exId]); for (const e of exercises) { const it = by[e.exId]; const n = it.sets; if (n >= 1 && (n < e.presc.sets || it.floor)) e.presc.sets = n; if (it.floor) e.floorTxt = it.adj && it.adj[it.adj.length - 1]; }
+      // 4.12: Übung, die nur wegen Zeit fehlte und für die Untergrenze zurückkommt
+      for (const it of rd.items) if (it.back && !exercises.some(e => e.exId === it.ex.id)) { const sl = it.slot || day.slots.find(q => q.id === it.slotId); const e = newEntry(it.ex.id, sl); e.presc.sets = it.sets; e.floorTxt = it.adj && it.adj[it.adj.length - 1]; exercises.push(e); }
+      const ord = rd.items.map(it => it.ex.id); exercises.sort((a, b) => { const x = ord.indexOf(a.exId), y = ord.indexOf(b.exId); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); }); }
     if (rd && rd.adj) { // Tagesanpassung (3.23): Zeile über der Übung, Gewicht −10 %, keine Steigerung
       const by = {}; for (const sl of day.slots) by[sl.id] = sl;
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl) continue; if ((sl._adj || []).length) e.adj = sl._adj.slice(); if (sl._loadF) e.presc.loadF = sl._loadF; if (sl._noUp) e.presc.noUp = 'yellow'; if (rd.adj.noUp) e.presc.noUp = rd.rd.color === 'red' ? 'red' : 'yellow'; if (sl._from) { e.adjFrom = sl._from; e.adjEx = e.exId; } }
     }
     { const by = {}; for (const sl of day.slots) by[sl.id] = sl; // 3.28: Dropsatz/Myo-Reps aus dem Startfenster
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }
+    for (const e of exercises) if (e.floorTxt) { e.adj = (e.adj || []).concat(e.floorTxt); delete e.floorTxt; } // 4.12: Untergrenze sichtbar
     const counts = !rd || rd.counts; // angepasst und weniger als die Hälfte übrig → Plan-Tag bleibt als Nächstes dran
     st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote };
     st.homeDay = null;

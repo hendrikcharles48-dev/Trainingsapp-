@@ -342,6 +342,20 @@ t('Volumen-Experiment: Stillstand → +1 Satz; ohne Wirkung → zurück; mit Wir
   const p3 = mkPlan(); p3.learn = { T: { chest: 13 }, exp: { chest: { from: 12, to: 13, start: daysAgo(5), base: 0 } } };
   assert.equal(E.learnVolume(p3, profile(), { workouts: flat, fw: good }).T.chest, 13, 'zu früh → Test läuft weiter');
 });
+t('Untergrenze je Training: Brust/Rücken/Beine 3, nie mehr als geplant, starker Muskelkater bleibt geschützt (4.12)', () => {
+  const X = id => D.byId[id]; const it = (slotId, id, sets, role) => ({ slotId, ex: X(id), sets, role });
+  const planItems = [it('a', 'bench', 4, 'main'), it('b', 'lat-pulldown', 3, 'sec'), it('c', 'leg-press', 3, 'main'), it('d', 'db-curl', 3, 'iso'), it('e', 'cable-fly', 2, 'iso')];
+  const planned = { a: 4, b: 3, c: 3, d: 3, e: 2 };
+  const items = [it('a', 'bench', 2, 'main'), it('b', 'lat-pulldown', 1, 'sec'), it('c', 'leg-press', 1, 'main'), it('d', 'db-curl', 1, 'iso')];
+  const pool = [{ slotId: 'e', ex: X('cable-fly'), item: () => it('e', 'cable-fly', 2, 'iso') }];
+  E.sessionFloor(items, { planned, planItems, pool, prio: new Set(['chest']) });
+  const g = id => items.find(x => x.ex.id === id).sets;
+  assert.ok(g('bench') >= 3, 'Brust ≥ 3'); assert.equal(g('lat-pulldown'), 3, 'Rücken 3 (nie über Plan)'); assert.equal(g('leg-press'), 3, 'Beine 3'); assert.equal(g('db-curl'), 2, 'Bizeps 2');
+  const it2 = [it('a', 'bench', 1, 'main'), it('b', 'lat-pulldown', 1, 'sec')];
+  E.sessionFloor(it2, { planned, planItems, block: new Set(['chest']) });
+  assert.equal(it2[0].sets, 1, 'starker Muskelkater Brust → bleibt'); assert.equal(it2[1].sets, 3);
+  const it3 = [it('a', 'bench', 1, 'main')]; E.sessionFloor(it3, { planned, planItems, sick: true }); assert.equal(it3[0].sets, 1, 'krank → nichts erzwingen');
+});
 t('Pausen-Deckel einstellbar (3:30 / 4:00)', () => {
   assert.equal(E.restMax({}), 210); assert.equal(E.restMax({ settings: { restMax: 240 } }), 240); assert.equal(E.restMax({ settings: { restMax: 999 } }), 210);
   assert.equal(E.defaultRest('main', 'strength', 240), 240); assert.equal(E.defaultRest('main', 'strength'), 210);
