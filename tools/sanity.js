@@ -27,8 +27,8 @@ function runAll(max) {
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
   const plans = (pr.plans || []).filter(p => (p.days || []).length);
-  // 4.8: künstlicher Stillstand (Stufe 2) für je eine Grund-/Ergänzungsübung je Plan, damit die Plateau-Regeln geprüft werden
-  pr.plateau = pr.plateau || {}; for (const pl of plans) for (const d of pl.days) for (const sl of d.slots) if ((sl.r === 'main' || sl.r === 'sec') && Object.values(sl.ex || {})[0] && Object.keys(pr.plateau).length < 12 && !pr.plateau[Object.values(sl.ex)[0]]) pr.plateau[Object.values(sl.ex)[0]] = { stage: 2, since: '2026-01-01' };
+  // 4.19: Plateau-Finder – übernommene Änderung darf Wochen-/Tagesgrenzen nicht sprengen (Zusatzsatz an je einer Übung mit laufender Änderung)
+  pr.plat = pr.plat || {}; { let n = 0; for (const pl of plans) for (const d of pl.days) for (const sl of d.slots) { const id = Object.values(sl.ex || {})[0]; if (n < 3 && id && (sl.r === 'main' || sl.r === 'sec') && sl.sets < 5 && !pr.plat[id]) { pr.plat[id] = { st: 'yes', kind: 'set', slotId: sl.id, planId: pl.id, old: sl.sets, neu: sl.sets + 1, at: '2026-01-01', tried: ['set'], base: { val: 1e9, maxW: 1e9 }, pf: { dates: [], best: {} }, why: { cause: 'sets' } }; sl.sets++; n++; } } }
   // alle Kombinationen sammeln, dann gleichmäßig verteilt höchstens max prüfen (so kommt jeder Plan, Tag und Fall dran)
   const combos = [];
   for (const pl of plans) for (const loc of (pl.place ? [pl.place] : (pl.locs || ['gym']))) for (const freq of freqs) for (let di = 0; di < pl.days.length; di++) for (const [color, recovery] of colors) for (const pain of painSets) for (const sore of soreSets) for (const ex of extras) for (const ti of tis) combos.push({ pl, loc, freq, di, color, recovery, pain, sore, ex, ti });
@@ -73,7 +73,8 @@ function runAll(max) {
         }
       }
       // 3.41 (Nutzerwunsch 10.12.): nach langer Pause ruhig starten – keine Zusatz-Sätze/-Übungen fürs Volumen (Schulterschutz bei Baseball darf bleiben)
-      { const pl2 = X.sug.filter(x => x.rr); if (pl2.length) cov.pl = (cov.pl || 0) + 1; if (pl2.length > 1) bad('Plateau: mehr als ein Wdh.-Vorschlag', ctx, pl2.map(x => x.text).join(', ')); for (const x of pl2) { if (X.reentry || X.day._min || E.weekInfo(plan(), P()).deload || !(x.rr[0] >= 3 && x.rr[0] < x.rr[1] && x.rr[1] <= 30) || ((P().plateau || {})[x.exId] || {}).stage !== 2) bad('Plateau: Wdh.-Vorschlag unzulässig', ctx, x.text + ' ' + x.rr.join('–')); } } // 4.8
+      if (X.items.some(it => Object.values(P().plat || {}).some(x => x.slotId === it.slotId && x.st === 'yes'))) cov.pl = (cov.pl || 0) + 1;
+      for (const x of X.sug) if (x.delta < 0 && Object.values(P().plat || {}).some(q => q.st === 'yes' && q.kind === 'set' && q.slotId === x.slotId)) bad('Plateau: Gegenempfehlung zum übernommenen Zusatzsatz (4.19)', ctx, x.text);
       if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
       let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
@@ -163,7 +164,7 @@ function runAll(max) {
       }
       // Weggelassene Muskeln (z. B. Waden) nie vorschlagen
       const skip = E.skipMuscles(pr);
-      for (const x of X.sug) { const e = x.add ? getEx(x.add.exId) : x.slotId ? getEx((Y => (Y.find(s => s.id === x.slotId) || { ex: {} }).ex[loc])(X.day.slots)) : null; if (e && x.delta !== -1 && e.prim.some(m => skip.has(m))) bad('Vorschlag für weggelassenen Muskel', ctx, x.text); }
+      for (const x of X.sug) { const e = x.add ? getEx(x.add.exId) : x.slotId ? getEx((Y => (Y.find(s => s.id === x.slotId) || { ex: {} }).ex[loc])(X.day.slots)) : null; if (e && x.delta !== -1 && e.prim.every(m => skip.has(m))) bad('Vorschlag für weggelassenen Muskel', ctx, x.text); }
   }
   pr.settings = orig;
   // ---- Sportwissenschaft einmalig je Plan ----

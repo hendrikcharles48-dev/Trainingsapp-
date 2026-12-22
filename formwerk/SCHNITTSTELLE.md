@@ -1,6 +1,6 @@
 # Formwerk-Schnittstelle (Worker ⇄ Satzwerk ⇄ Formwerk)
 
-Stand: Worker 2.27.0 (Grundformat seit 1.0.0, spätere Endpunkte stehen im Abschnitt „Spätere Ergänzungen“ am Ende). Diese Datei ist der Vertrag zwischen den Apps. Wenn Satzwerk umgebaut wird,
+Stand: Worker 2.29.0 (Grundformat seit 1.0.0, spätere Endpunkte stehen im Abschnitt „Spätere Ergänzungen“ am Ende). Diese Datei ist der Vertrag zwischen den Apps. Wenn Satzwerk umgebaut wird,
 muss nur `formwerk-link.js` (Repo-Root) dieses Format weiter liefern – sonst nichts.
 
 ## Grundsätze
@@ -30,7 +30,8 @@ muss nur `formwerk-link.js` (Repo-Root) dieses Format weiter liefern – sonst n
       "id": "pullup", "name": "Klimmzüge",
       "muscles": { "primary": ["lats", "biceps"], "secondary": ["upperback", "forearms"] },
       "sets": [{ "reps": 8, "kg": 0, "sec": null, "rir": 1, "band": "rot" }]
-    }]
+    }],
+    "flags": { "deload": 1 }          // optional, siehe unten
   }],
   "deleted": ["w-alt123"]            // in Satzwerk gelöschte Trainings
 }
@@ -38,6 +39,8 @@ muss nur `formwerk-link.js` (Repo-Root) dieses Format weiter liefern – sonst n
 
 - `muscles`: Satzwerks Muskelnamen (andere werden ignoriert):
   `chest, lats, upperback, lowback, fdelt, sdelt, rdelt, biceps, triceps, forearms, quads, hams, glutes, calves, abs, obliques`.
+- `flags` (2.29, optional): `deload` (leichtere Woche), `reduced` (bewusst reduziert), `aborted` (abgebrochen), `reentry`
+  (Wiedereinstieg). Gespeichert werden nur diese vier und nur mit Wert `1`; markierte Einheiten zählen im Erholungswert-Check nicht. `{}` = normale Einheit; fehlt `flags`, ist es eine ältere ohne Angabe. Je Übung optional `rd: 1` = heute wegen Erholung/Schmerz leichter.
 - `rir` = Wiederholungen in Reserve (0 = Versagen). Fehlt sie, rechnet Formwerk mit „ziemlich hart“.
 - Gleiche `id` noch einmal senden = ersetzen. Höchstens 200 Einheiten pro Anfrage (Satzwerk schickt 50er-Pakete).
 - Antwort: `{ ok, stored, deleted, have: { "<id>": "<sig>", … } }` – `have` = alle Einheiten der letzten 60 Tage im Worker.
@@ -150,3 +153,5 @@ Alle unter `/v1/…` mit demselben Passwort-Kopf, Antworten JSON, Fehler `{error
 - 2.27: `insights.sleepPerf` rechnet über bis zu 365 Tage (Cache `ins:sp` je Tag, verworfen bei neuen/gelöschten Einheiten).
 - 2.26: `insights.loadSpike` = `{enough, acute, chronic, ratio, level: normal|spike|low}` (7 Tage gegen Wochenschnitt der 28 davor, nur Anzeige in Formwerk 1.29).
 - 2.25: `/v1/summary` liefert zusätzlich `insights.sleepPerf` = `{sessions, sleep:{n, cut, enough, nLow, nHigh, diffPct, clear}, hrv:{…}}` (Satzleistung nach Nächten unter/über dem persönlichen Median, erst ab 6 Einheiten je Hälfte; nur Anzeige in Formwerk 1.28).
+- 2.29: `insights.recCheck` = `{enough:false, n, need:15, perLevel:4, levels:[{k:low|mid|high, n}], skipped}` bzw. `{enough:true, n, need, skipped, verdict:good|some|none, rho, diffPct, levels:[{k, n, pct}], singles:[{k:sleep|rhr|hrv|bb|feel, n, enough, level}], best}`
+  (Erholung am Trainingstag ↔ Leistung, nur Anzeige in Formwerk 2.4). Cache `ins:sp` mit Rechen-Version, verworfen auch beim Morgen-Check.

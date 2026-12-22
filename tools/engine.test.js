@@ -442,5 +442,44 @@ t('Ausgeschalteter Tag zählt nicht, aktive kommen öfter dran (4.17)', () => {
   const before = JSON.stringify(p.days.slice(1)); E.balancePlan(p, pr); assert.equal(JSON.stringify(p.days.slice(1)), before, 'ausgeschaltete Tage bleiben unverändert');
 });
 
+/* ---- 4.19 Plateau-Finder (erfundene Daten) ---- */
+const isoD = n => { const d = new Date('2026-06-01T12:00:00'); d.setDate(d.getDate() + n); return E.todayISO(d); };
+const W = (day, w, reps, o) => { o = o || {}; const sets = (Array.isArray(reps) ? reps : [reps, reps, reps]).map(r => ({ w, reps: r, rir: 1 })); return { id: 'w' + day, date: isoD(day), ts: day, flags: o.flags || {}, exercises: [{ exId: o.ex || 'bench', rr: [5, 10], rirT: o.rirT == null ? 1 : o.rirT, rd: o.rd, sets }] }; };
+const bench = D.byId['bench']; const PF = (w, last) => E.plateauFind(bench, w, 80, isoD(last));
+t('Plateau: 3 vergleichbare Einheiten ohne Steigerung werden erkannt', () => {
+  const p = PF([W(0, 60, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 62.5, 8), W(20, 62.5, 7)], 21);
+  assert.ok(p); assert.equal(p.best.w, 62.5); assert.deepEqual(p.dates, [isoD(10), isoD(15), isoD(20)]);
+  assert.equal(PF([W(0, 60, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 62.5, 8)], 16), null, 'erst 2 ohne Steigerung');
+  assert.equal(PF([W(0, 60, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 62.5, 8), W(20, 62.5, 9)], 21), null, 'mehr Wdh. = Steigerung');
+  assert.equal(PF([W(0, 62.5, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 65, 5)], 16), null, 'mehr Gewicht im Bereich = Steigerung');
+});
+t('Plateau: leichte, reduzierte, abgebrochene Einheiten und die ersten nach einer Pause zählen nicht', () => {
+  const base = [W(0, 60, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 62.5, 8)];
+  for (const k of ['deload', 'reduced', 'aborted', 'reentry']) assert.equal(PF(base.concat(W(20, 62.5, 6, { flags: { [k]: 1 } })), 21), null, k);
+  assert.equal(PF(base.concat(W(20, 55, 8, { rd: 1 })), 21), null, 'Übung reduziert');
+  assert.equal(PF(base.concat(W(30, 62.5, 7), W(35, 62.5, 7)), 36), null, 'zwei nach der Pause');
+  assert.ok(PF(base.concat(W(30, 62.5, 7), W(35, 62.5, 7), W(40, 62.5, 7)), 41), 'die dritte zählt wieder');
+  const old = base.concat(W(20, 62.5, 5)).map((w, i) => { const c = JSON.parse(JSON.stringify(w)); delete c.flags; if (i === 4) c.exercises = [0, 1].map(() => Object.assign({}, c.exercises[0], { rirT: 3 })); return c; });
+  assert.equal(PF(old, 21), null, 'alte leichtere Woche ohne Merker wird geschätzt');
+});
+t('Plateau: Körpergewicht zählt Wdh. und Zusatzgewicht', () => {
+  const pu = D.byId['pullup']; const w = (l) => l.map(([d, kg, r]) => W(d, kg, r, { ex: 'pullup' })); const f = l => E.plateauFind(pu, w(l), 80, isoD(l[l.length - 1][0]));
+  assert.ok(f([[0, 0, 8], [5, 0, 8], [10, 0, 8], [15, 0, 7]])); assert.equal(f([[0, 0, 8], [5, 0, 8], [10, 0, 8], [15, 0, 9]]), null); assert.equal(f([[0, 0, 8], [5, 0, 8], [10, 0, 8], [15, 5, 8]]), null);
+});
+t('Plateau: Gründe in fester Reihenfolge mit echten Zahlen', () => {
+  const near = PF([W(0, 62.5, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 62.5, 8)], 16);
+  const far = PF([W(0, 62.5, 8), W(9, 62.5, 8), W(18, 62.5, 8), W(27, 62.5, 8)], 28); const day = {}; for (let i = -30; i < 30; i++) day[isoD(i)] = { rec: 70, sleep: 7.5 };
+  assert.equal(E.plateauReason(near, { day, sets: 12, target: 12 }).cause, 'none'); assert.equal(E.plateauReason(far, { day, sets: 12, target: 12 }).cause, 'none', '9 Tage Abstand ist ok');
+  assert.equal(E.plateauReason(near, { day, sets: 6, target: 12 }).cause, 'sets');
+  const bad = Object.assign({}, day, { [isoD(5)]: { rec: 70, sleep: 6 }, [isoD(10)]: { rec: 70, sleep: 6 } }); const r = E.plateauReason(near, { day: bad, sets: 6, target: 12 }); assert.equal(r.cause, 'rec'); assert.equal(r.usual, 7.5); assert.equal(r.val, 6.5);
+  assert.equal(E.plateauReason(near, { day: { [isoD(5)]: { sleep: 3 }, [isoD(10)]: { sleep: 3 } }, sets: 12, target: 12 }).cause, 'none', 'zu wenig Schlafdaten: nichts behaupten');
+  assert.equal(E.plateauReason(Object.assign({}, near, { span: [isoD(0), isoD(15), isoD(20)] }), { day: bad, sets: 6, target: 12 }).cause, 'rare');
+});
+t('Plateau: Nachprüfung erst nach 3 vergleichbaren Einheiten', () => {
+  const b = [W(0, 62.5, 8), W(5, 62.5, 8), W(10, 62.5, 8), W(15, 62.5, 8)]; const base = PF(b, 16).best;
+  const a = l => E.plateauAfter(bench, b.concat(l), 80, base, isoD(15));
+  assert.equal(a([W(20, 62.5, 9)]).done, false); assert.equal(a([W(20, 62.5, 8), W(25, 62.5, 8), W(30, 62.5, 9)]).up, true); assert.equal(a([W(20, 62.5, 8), W(25, 62.5, 8), W(30, 62.5, 8)]).up, false);
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

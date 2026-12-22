@@ -26,7 +26,7 @@
     const exercises = (w.exercises || []).map(e => {
       const ex = opt.getEx(e.exId) || {};
       return {
-        id: e.exId, name: ex.name || '',
+        id: e.exId, name: ex.name || '', rd: e.rd ? 1 : undefined,
         muscles: { primary: (ex.prim || []).slice(), secondary: (ex.sec || []).slice() },
         sets: (e.sets || []).filter(s => s.done !== false).map(s => { const o = {}; if (s.reps != null) o.reps = s.reps; if (s.w != null) o.kg = s.w; if (s.sec != null) o.sec = s.sec; if (s.rir != null) o.rir = s.rir; if (s.band) o.band = s.band; return o; })
       };
@@ -34,6 +34,7 @@
     const end = w.ts || Date.parse(w.date + 'T18:00:00');
     const p = { id: String(w.id), date: w.date, start: w.dur > 0 && w.dur <= 5 * 3600 ? end - w.dur * 1000 : null, end, name: w.name || '', source: 'satzwerk', exercises };
     if (w.mini) p.mini = 1; // 3.48: Mini-Einheit – zählt für die Ermüdung, nicht als Trainingstag
+    if (w.flags) { const f = {}; for (const k of ['deload', 'reduced', 'aborted', 'reentry']) if (w.flags[k]) f[k] = 1; p.flags = f; } // 4.19: für den Erholungswert-Check
     p.sig = hash(JSON.stringify(p));
     return p;
   }
@@ -106,6 +107,15 @@
   }
 
   // Tageszustand (Worker 2.7, /v1/readiness): Grundlage für Satzwerks Tagesanpassung. Höchstens alle 5 min neu holen.
+  /* 4.19 (Plateau-Finder): Erholungszahl und Schlaf je Tag aus /v1/summary (90 Tage), höchstens einmal am Tag geholt und lokal gesammelt (≤ 400 Tage) – nichts Neues einzugeben */
+  const HIST = 'satzwerk.formwerkHist'; let histBusy = null;
+  function dayHist() { return (get(HIST, null) || {}).d || {}; }
+  function fetchHist() {
+    if (!cfg() || histBusy) return histBusy || Promise.resolve(null); const H = get(HIST, null) || { d: {} }; if (H.day === iso(new Date())) return Promise.resolve(H.d);
+    histBusy = api('/v1/summary', { timeout: 30000 }).then(j => { const d = Object.assign({}, H.d); for (const x of (j && j.history) || []) if (x && x.date && (x.rec != null || x.sleep != null)) d[x.date] = { rec: x.rec ?? null, sleep: x.sleep ?? null };
+      const cut = iso(new Date(Date.now() - 400 * 864e5)); for (const k of Object.keys(d)) if (k < cut) delete d[k]; if (j && j.history) set(HIST, { day: iso(new Date()), d }); return d; }).catch(() => null).finally(() => { histBusy = null; });
+    return histBusy;
+  }
   let readyBusy = null;
   function fetchReadiness(force) {
     if (!cfg() || readyBusy) return readyBusy;
@@ -206,6 +216,7 @@
   }
 
   window.FormwerkLink = {
+    dayHist, fetchHist,
     // workouts(): alle gespeicherten Trainings, getEx(id): Übung mit prim/sec, onChange(): Ansicht neu zeichnen
     init(o) {
       opt = Object.assign(opt, o || {});

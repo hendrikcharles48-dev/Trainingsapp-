@@ -31,7 +31,7 @@ LP_S0 = LP_H0 + np.array([0, 0.0, -0.105])                    # Punkt auf der Si
 LP_ANK0 = LP_H0 + np.array([0, -0.36, 0.34])                  # Knöchel bei Plattform s = 0 (tief)
 LP_XW = -0.088                                                # Arbeitsbein rechts: x der Platte
 LP_PLATE = (0.34, 0.32, 0.04)                                 # Breite, Höhe (entlang P), Dicke (entlang R)
-LP_RAIL_X = (-0.67, 0.49)
+LP_RAIL_X = (0.67, -0.49)                                    # Schiene auf der abgewandten Seite (+X), damit das Arbeitsbein frei zu sehen ist
 LP_FOOTREST_X = 0.29                                          # Ruhefuß links auf fester Raste
 
 # ---- Hohes Rudern (gym80 4340 Pure Kraft High Row Dual, nach Fotos des Nutzers): Mittelsäule hinter dem Rücken, EIN langer Rundbalken
@@ -39,7 +39,7 @@ LP_FOOTREST_X = 0.29                                          # Ruhefuß links a
 HR_PIV = np.array([0.0, 0.32, 1.66])                          # Drehpunkt oben auf der Mittelsäule
 HR_R = 0.62                                                   # Drehpunkt → Griffe (entlang des Balkens), starr
 HR_L1, HR_L0 = 0.76, 0.46                                     # Balken vorn / hinten vom Drehpunkt
-HR_HOOK = 0.20                                               # Griff hängt so tief unter dem Balken
+HR_HOOK = 0.30                                               # Griff hängt so tief unter dem Balken
 HR_H0 = np.array([0.0, 0.13, 0.58])                           # Beckenpunkt nominal (Figur wird ans Polster angepasst)
 HR_LEAN = math.radians(4)
 HR_SEAT_TOP = 0.47
@@ -204,7 +204,7 @@ class Gear:
         s.box(((x0 + x1) / 2, y, z + 0.05), (x1 - x0, 0.12, 0.10), None, 'frame', 'none', 0.01, rec=False)
     def cable(s, a, b):
         s.cyl(a, b, CABLE_R, 'cable', 'none', 6, rec=False)
-    def tower(s, y, x=0.0, h=2.2, face=-1, tag='tower', stack_side=+1, lift=None, up=6, n=15):
+    def tower(s, y, x=0.0, h=2.2, face=-1, tag='tower', stack_side=+1, lift=None, up=6, n=15, room=0.74):
         """Kabelturm: zwei Säulen, Gewichtsblock dahinter (stack_side: +1 = hinten, +Y), Umlenkrollen oben/unten.
         face: −1 = Turm steht vor der Person (−Y) und ist ihr zugewandt.
         lift (m) != None: Block mit n Platten (Teilung 0,085 m); die obersten `up` Platten sind gesteckt (Stift sichtbar) und heben sich um `lift`
@@ -228,7 +228,7 @@ class Gear:
                 if k == n - up:                                     # Wahlstift steckt in der ersten gehobenen Platte, ragt zum Betrachter (+X)
                     s.cyl((x - 0.05, ys, z), (x + STACK_W / 2 + 0.09, ys, z), 0.011, 'acc', 'none', 12, rec=False)
                     s.cyl((x + STACK_W / 2 + 0.09, ys, z), (x + STACK_W / 2 + 0.09, ys, z - 0.025), 0.013, 'acc', 'none', 12, rec=False)
-            top_z = 0.17 + (n - 1) * P_ + lift + 0.035; zr = 0.17 + (n - 1) * P_ + 0.40 + 0.2
+            top_z = 0.17 + (n - 1) * P_ + lift + 0.035; zr = 0.17 + (n - 1) * P_ + room + 0.06
             s.cyl((x, ys, top_z), (x, ys, top_z + 0.03), 0.02, 'steel', 'none', 12, rec=False)           # Seilaufnahme auf der obersten Platte
         s.cyl((x - 0.03, ys, 0.2), (x - 0.03, ys, zr), 0.007, 'chrome', 'none', 8, rec=False)   # Führungsstange
         s.cyl((x + 0.03, ys, 0.2), (x + 0.03, ys, zr), 0.007, 'chrome', 'none', 8, rec=False)
@@ -257,13 +257,13 @@ class Gear:
         s.box(c_p, (LP_PLATE[0], LP_PLATE[1], LP_PLATE[2]), Rm, 'steel', 'plate', 0.006)
         s.box(c_p - R * 0.021 + P * 0, (LP_PLATE[0] + 0.01, 0.012, 0.006), Rm, 'acc', 'none', 0.0, rec=False)
         # Schlitten: Querbalken hinter der Platte, Schienenläufer, Scheibenhörner
-        bc = c_p + R * 0.20; bc = bc.copy(); bc[0] = (LP_RAIL_X[0] + 0.12) / 2     # einseitige Bauform: Schiene nur auf der abgewandten Seite (−X)
-        wb = 0.12 - LP_RAIL_X[0] + 0.10
+        bc = c_p + R * 0.20; bc = bc.copy(); bc[0] = (LP_RAIL_X[0] - 0.12) / 2     # einseitige Bauform: Schiene nur auf der abgewandten Seite (+X)
+        wb = 0.12 + LP_RAIL_X[0] + 0.10
         s.box(bc, (wb, 0.09, 0.09), Rm, 'frame', 'sled', 0.008)
         s.box((c_p + bc) / 2 * np.array([0, 1, 1]) + np.array([LP_XW, 0, 0]), (0.09, 0.09, 0.19), Rm, 'frame', 'sled', 0.006)
         for x in LP_RAIL_X[:1]:
             q = bc.copy(); q[0] = x; s.box(q, (0.10, 0.12, 0.16), Rm, 'frame', 'sled', 0.008)
-        for sd, x in ((-1, LP_RAIL_X[0]),):
+        for sd, x in ((1, LP_RAIL_X[0]),):
             q = bc.copy(); q[0] = x
             s.cyl(q, q + X * sd * 0.42, 0.022, 'chrome', 'sled', 16)
             for k in range(3): s.cyl(q + X * sd * (0.07 + 0.045 * k), q + X * sd * (0.07 + 0.045 * k + 0.04), 0.225, 'plate', 'sled', 40)
@@ -281,8 +281,8 @@ class Gear:
         for _, x in sk:
             s.box((x, 0.10, 0.03), (0.08, 2.00, 0.06), None, 'frame', 'base', 0.008)
             s.box((x, 1.02, 0.014), (0.07, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False); s.box((x, -0.82, 0.014), (0.07, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False)
-        s.box((LP_RAIL_X[0] / 2, 0.98, 0.03), (-LP_RAIL_X[0], 0.08, 0.06), None, 'frame', 'base', 0.008)
-        s.box((LP_RAIL_X[0] / 2, -0.78, 0.03), (-LP_RAIL_X[0], 0.08, 0.06), None, 'frame', 'base', 0.008)
+        s.box((LP_RAIL_X[0] / 2, 0.98, 0.03), (LP_RAIL_X[0], 0.08, 0.06), None, 'frame', 'base', 0.008)
+        s.box((LP_RAIL_X[0] / 2, -0.78, 0.03), (LP_RAIL_X[0], 0.08, 0.06), None, 'frame', 'base', 0.008)
         # Rückenpolster + Sitz mit Gestell
         Bm = np.stack([X, LP_D, LP_BELLY], 1)
         s.box(LP_B0 + LP_D * 0.40 - LP_BELLY * 0.045, (0.36, 0.95, 0.09), Bm, 'pad', 'pad', 0.02)
