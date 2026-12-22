@@ -1125,6 +1125,10 @@ button.minirow{background:none;border-width:1px 0 0;border-radius:0;color:var(--
 html[data-theme="light"] .card.navy,html[data-theme="light"] .nextcard,html[data-theme="light"] .card.lime,html[data-theme="light"] .card.lav{background:linear-gradient(180deg,#E3ECFF,#F1F5FE);border-color:rgba(47,123,255,.3)}
 html[data-theme="light"] .seg{background:var(--ov)}
 .trainseg .progseg{margin-top:10px}.anastack{padding-top:8px}
+.trainseg{padding-top:calc(env(safe-area-inset-top,0px) + 24px)}
+.trainseg+.topbar{top:calc(env(safe-area-inset-top,0px) + 68px)}
+.card.musfig{padding-top:0;padding-bottom:12px;gap:8px}
+.musfig .mbig{gap:0}.musfig .mbig .bfig{margin:-8px 0 -14px}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
