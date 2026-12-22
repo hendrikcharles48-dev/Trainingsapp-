@@ -102,7 +102,7 @@ def _lat(t, C, cal, close, z0=None):
         if close:
             up = nrm(A3(0, LAT_PY, LAT_PZ) - B); v_grip(G, B, grips[0][2], up)
         else: lat_bar(G, B)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['lats'], view='side', az=-38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['lats'], view='side', az=38)
 def p_lat(t, C, cal): return _lat(t, C, cal, False)
 def p_latclose(t, C, cal): return _lat(t, C, cal, True)
 
@@ -127,7 +127,7 @@ def p_pullup(t, C, cal):
         for sd in (-1, 1):
             G.box((sd * 0.76, 0, PU_Z / 2 + 0.03), (0.07, 0.07, PU_Z + 0.06), None, 'frame', 'rack', 0.006); G.box((sd * 0.76, 0, 0.03), (0.08, 0.95, 0.06), None, 'frame', 'rack', 0.006)
             for e in (-1, 1): G.box((sd * 0.76, e * 0.46, 0.03), (0.084, 0.06, 0.064), None, 'acc', 'none', 0.0, rec=False)
-    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['lats'], view='side', az=-38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['lats'], view='side', az=38)
 
 # ================================================================================================ Pressen an der Maschine
 def _press(t, C, cal, lean, ang, on, start, perp, dist, gx=0.30, k_end=0.975, pole=(0.75, 0.35, -0.65), sty=0.62, az=38):
@@ -180,7 +180,7 @@ def p_mrow(t, C, cal):
             a = pv + X * sd * hx; g = B + X * sd * gx; ax = grips[0][2]; b = B + ax * 0.085 + X * sd * hx; tube(G, a, b, 0.020)
             G.cyl(a - X * 0.032, a + X * 0.032, 0.045, 'acc', 'none', 24, rec=False)
             tube(G, b, g + ax * 0.085, 0.013, 'steel'); G.cyl(g + ax * 0.09, g - ax * 0.07, 0.0175, 'rubber', 'grip', 16)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PAD, n=-Bn), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=-38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PAD, n=-Bn), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=38)
 
 # ================================================================================================ Rudern am Kabel (sitzend)
 def p_seatedrow(t, C, cal):
@@ -205,7 +205,7 @@ def p_seatedrow(t, C, cal):
         for sd in (-1, 1): G.box(c + X * sd * 0.13, (0.17, 0.32, 0.035), R, 'steel', 'footrest', 0.006)
         G.box(c - dor * 0.04, (0.46, 0.06, 0.04), R, 'frame', 'none', 0.004, rec=False); tube(G, c - dor * 0.04, A3(0, c[1] - 0.14, 0.05), 0.03)
         v_grip(G, B, grips[0][2], PUL - B)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, ST), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=-38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, ST), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=38)
 
 # ================================================================================================ Kniebeuge mit Langhantel
 def p_squat(t, C, cal):
@@ -247,7 +247,7 @@ def p_revpec(t, C, cal):
         for S in 'LR':       # Drehachse genau über der Schulter → Hebel immer gleich lang
             p = A3(sh[S][0], y0, TZ); e = A3(ends[S][0], ends[S][1], TZ); g = ends[S]
             G.cyl(p - UP * 0.03, p + UP * 0.04, 0.05, 'acc', 'none', 24, rec=False); tube(G, p, e, 0.022); tube(G, e + UP * 0.02, g + UP * 0.08, 0.017); G.cyl(g + UP * 0.085, g - UP * 0.075, 0.0175, 'rubber', 'grip', 16)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PAD, n=-Bn), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['rdelt'], view='side', az=-36)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PAD, n=-Bn), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['rdelt'], view='side', az=38)
 
 # ================================================================================================ Schulterdrücken mit Kurzhanteln
 def _dbp(t, C, cal, sit):
