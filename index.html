@@ -673,8 +673,8 @@ details.fold>summary::after{content:"";width:8px;height:8px;border-right:2px sol
 details.fold[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
 .sethead{margin:8px 2px -6px}
 .setsec{margin:22px 2px -4px;font-size:20px;font-weight:900;color:var(--ink)}
-.musrow{display:flex;align-items:center;gap:10px;min-height:48px}
-.musseg{flex:0 0 auto}
+.musrow{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px 0}
+.musseg{display:flex}.musseg button{flex:1}
 .musseg button{min-height:40px;padding:6px 7px;font-size:12px}
 .musn{min-width:0;font-size:14px;line-height:1.2}
 .toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}

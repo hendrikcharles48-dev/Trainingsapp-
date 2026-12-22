@@ -94,13 +94,13 @@ function runAll(max) {
         const X1 = S.startCalc({ swAll: true,  d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
       // 4.12: angenommene „+1 Satz“-Vorschläge müssen wirken (4.11.1 hatte sie versehentlich abgeschaltet)
       // 4.17 (Nutzerwunsch 21.12.): ohne Antwort wird keine Übung getauscht
-      { const U = S.startCalc({ d: di, l: loc, ti, acc: null, sg: {} }); const planned = new Set(pl.days[di].slots.map(sl => sl.id + ':' + sl.ex[loc]));
+      { const U = S.startCalc({ d: di, l: loc, ti, acc: null, sg: {} }); for (const it of U.items) if (String(it.slotId || '').startsWith('add-')) bad('Neue Übung ohne Frage dazu (Nutzerwunsch 22.12.)', ctx, it.ex.name); const planned = new Set(pl.days[di].slots.map(sl => sl.id + ':' + sl.ex[loc]));
         for (const it of U.items) if (it.slotId && !String(it.slotId).startsWith('add-') && !String(it.slotId).startsWith('tp') && pl.days[di].slots.some(sl => sl.id === it.slotId) && !planned.has(it.slotId + ':' + it.ex.id)) bad('Übung ohne Frage getauscht (Nutzerwunsch 21.12.)', ctx, it.ex.name); }
       const X0 = (() => { const sg = {}; for (const x of X.sug) sg[x.id] = false; return S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg }); })();
       for (const x of X.sug.filter(x => x.slotId && x.delta > 0 && !x.tech && !x.rr)) { const sl0 = X0.day.slots.find(q => q.id === x.slotId), sl1 = XA.day.slots.find(q => q.id === x.slotId); if (sl0 && sl1 && !(sl1.sets > sl0.sets)) bad('Vorschlag „+Satz“ wirkt nicht', ctx, x.text); }
       // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – wenn der Plan heute so viel vorsieht: Brust/Rücken/Beine/priorisierte ≥ 3, Arme/Schultern ≥ 2
       if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
-        const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = E.skipMuscles(pr);
+        const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = new Set([...E.skipMuscles(pr), ...E.lowMuscles(pr)]);
         const hit = (ex, ms) => ex && ex.prim.some(m => ms.includes(m)); const exOk = ex => !(ex.inj || []).some(t => strongInj.has(t));
         const groups = E.FLOOR_G.map(([l, ms, n]) => [l, ms, n]).concat([...E.prioMuscles(pr)].map(m => [m, [m], 3]));
         for (const [l, ms0, n] of groups) { const ms = ms0.filter(m => !skipS.has(m) && !((rd.sore[M2Gs[m]] || 0) >= 3)); if (!ms.length) continue;
@@ -173,8 +173,8 @@ function runAll(max) {
       if (E.effortOf(pr) === 'eff') for (const m in T) if (T[m] > 12) bad('80/20: Wochenziel über 12 Sätze', c0, m + ' ' + T[m]); // 3.44: effizienter Aufwand
       for (const Tq of [E.volTargets(pr, pl, false, { _eff: true }), E.volTargets(Object.assign({}, pr, { settings: Object.assign({}, pr.settings, { effort: 'eff' }) }), pl)]) for (const m in Tq) if (Tq[m] > 12) bad('80/20 (Knapp/eingestellt): Wochenziel über 12 Sätze', c0, m + ' ' + Tq[m]); // 3.46
       // 4.11 (Nutzerwunsch 20.12.: optimaler Bereich): Maximal, ≥ 2×/Woche → normal ≥ 12, Priorität ≥ 16
-      if (freq !== 1 && E.effortOf(pr) !== 'eff') { const pm = E.prioMuscles(pr); for (const m in T) { const lt = !!(pl.learn && pl.learn.low && pl.learn.low[m]); /* 4.13: gelernt wegen Erholung bis 10/12 erlaubt */ if (T[m] !== 0 && T[m] < (lt ? (pm.has(m) ? 12 : 10) : (pm.has(m) ? 16 : 12))) bad('Wiss.: Wochenziel unter dem optimalen Bereich', c0, m + ' ' + T[m]); } }
-      for (const m in T) { const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 11 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
+      if (freq !== 1 && E.effortOf(pr) !== 'eff') { const pm = E.prioMuscles(pr); for (const m in T) { if (E.lowMuscles(pr).has(m)) continue; const lt = !!(pl.learn && pl.learn.low && pl.learn.low[m]); /* 4.13: gelernt wegen Erholung bis 10/12 erlaubt */ if (T[m] !== 0 && T[m] < (lt ? (pm.has(m) ? 12 : 10) : (pm.has(m) ? 16 : 12))) bad('Wiss.: Wochenziel unter dem optimalen Bereich', c0, m + ' ' + T[m]); } }
+      for (const m in T) { if (E.lowMuscles(pr).has(m)) continue; const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 11 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
     pr.settings = orig;
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
     for (const m in T) if (T[m] > 0 && !(vol[m] > 0)) hint('Muskel hat ein Ziel, kommt im Plan aber nie vor (App schlägt dann eine Übung vor)', c0, m);

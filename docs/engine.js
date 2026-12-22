@@ -400,6 +400,9 @@
   const VOL_PAT = { chest: 'fly', lats: 'latiso', upperback: 'hpull', sdelt: 'side', rdelt: 'rear', biceps: 'biceps', triceps: 'triceps', quads: 'quadiso', hams: 'hamcurl', glutes: 'glute', calves: 'calf', abs: 'core' };
   const LOWER = ['quads', 'hams', 'glutes', 'calves'];
   // 3.31 (Nutzerwunsch 29.11.): Muskeln, die der Nutzer nicht trainieren will (Einstellung, Standard: Waden) → Ziel 0
+  // 4.18 (Nutzerwunsch 22.12.): „Wenig“ zwischen Normal und Nicht – wird trainiert, aber nachrangig: 6 Sätze/Woche, keine Mindestmenge, zuerst gekürzt
+  const LOW_SETS = 6;
+  function lowMuscles(profile) { const s = ((profile && profile.settings) || {}).lowM; const skip = skipMuscles(profile); return new Set((Array.isArray(s) ? s : []).filter(m => !skip.has(m))); }
   function skipMuscles(profile) { const s = ((profile && profile.settings) || {}).skipM; return new Set(Array.isArray(s) ? s : ['calves']); }
   // 3.41: Trainingshäufigkeit – eigene Wahl, sonst aus den Trainings erkannt (settings.freqAuto, app.js autoFreq)
   // 3.42 (Nutzerwunsch 10.12.): Antwort auf die Wochenfrage des Trainers („Wie oft kannst du diese Woche?“, profile.weekN) gilt für diese Woche zuerst
@@ -424,12 +427,12 @@
     'db-pullover', 'bss-bw', 'db-bss', 'deficit-pushup', 'sissy-squat', 'lean-lateral', 'cable-lateral', 'ring-fly']);
   function volTargets(profile, plan, raw, day) { // day: heutiger Tag (Knapp/Minimum → 80/20) // raw: ohne Deckel je Einheit (fürs Lernen, damit gelernte Werte bei mehr Einheiten erhalten bleiben)
     const pr = prioMuscles(profile);
-    const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile);
+    const L = plan && plan.learn && plan.learn.T; const skip = skipMuscles(profile); const low0 = lowMuscles(profile);
     // 3.31: gelernte Ziele immer 10–20 (alte, durch Muskelkater-Wochen abgerutschte Werte wie 2–4 erholen sich sofort; Schmerz/Muskelkater regelt die Tagesanpassung)
     const fq = freqOf(profile); // 3.35/3.42: wenige Einheiten → Deckel je Einheit (ca. 6 Sätze je Muskel, Schwerpunkt 8 – mehr bringt in einer Einheit kaum etwas)
     // 4.11 (Nutzerwunsch 20.12.: „in den optimalen Bereich“): Untergrenze im Modus Maximal = normal 12, Priorität 16 – gelernte Werte bewegen sich nur noch darüber (bis 20).
     // Belege (nur Abstracts/Vorabdrucke gelesen): Schoenfeld 2017 (≥ 10 Sätze/Woche > 5–9), Baz-Valle 2022 (12–20 für Trainierte), Pelland 2024/Remmert 2025 (Wachstum steigt weiter, flacher; ≈ 11 anteilige Sätze je Einheit).
-    const t = {}; for (const m in VOL_T) { const fl = pr.has(m) ? 16 : 12; const flL = pr.has(m) ? 12 : 10; /* 4.13: gelernt darf wegen schlechter Erholung bis 10 (Priorität 12) sinken – goldene Mitte: so viel, wie du regenerierst */ const lowOk = !!(plan && plan.learn && plan.learn.low && plan.learn.low[m]); t[m] = skip.has(m) ? 0 : L && L[m] != null ? Math.max(lowOk ? flL : fl, Math.min(20, L[m])) : fl; }
+    const t = {}; for (const m in VOL_T) { const fl = pr.has(m) ? 16 : 12; const flL = pr.has(m) ? 12 : 10; /* 4.13: gelernt darf wegen schlechter Erholung bis 10 (Priorität 12) sinken – goldene Mitte: so viel, wie du regenerierst */ const lowOk = !!(plan && plan.learn && plan.learn.low && plan.learn.low[m]); t[m] = skip.has(m) ? 0 : low0.has(m) ? LOW_SETS : L && L[m] != null ? Math.max(lowOk ? flL : fl, Math.min(20, L[m])) : fl; }
     // 3.43 (Remmert/Pelland 2025: je Einheit bis ≈ 11 anteilige Sätze je Muskel wirksam) → bei 1×/Woche 8, Schwerpunkt 10 (vorher 6/8)
     const eff = effortOf(profile, day) === 'eff';
     if (eff && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 12 : 10);
@@ -684,12 +687,13 @@
     // 3.42 (Nutzerwunsch 10.12.: „schaffe ich alles → mehr, schaffe ich nicht alles oder Muskelkater → weniger“): geplante gegen gemachte Sätze der letzten 3 Einheiten (workout.pl)
     const cP = {}, cD = {}; for (const w of recent.filter(w => Array.isArray(w.pl)).slice(-3)) for (const [id, ps, ds] of w.pl) { const ex = exOf(id); if (!ex || !(ps > 0)) continue; for (const m of ex.prim) { cP[m] = (cP[m] || 0) + ps; cD[m] = (cD[m] || 0) + Math.min(ps, ds || 0); } }
     const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
-    const skipM = skipMuscles(profile); const prioM = prioMuscles(profile);
+    const skipM = skipMuscles(profile); const prioM = prioMuscles(profile); const lowM = lowMuscles(profile);
     const order = Object.keys(VOL_T).sort((a, b) => prioM.has(b) - prioM.has(a));
     const low = {}; const lowP = L.low || {}; // 4.13: Muskeln, deren Ziel wegen schlechter Erholung unter dem optimalen Bereich liegt
     const flo = m => effM ? 10 : prioM.has(m) ? 16 : 12; // 4.11: Lernen bleibt im optimalen Bereich (normal 12–20, Priorität 16–20) // 4.10: priorisierte Muskeln bekommen die Test-Plätze zuerst
     for (const m of order) {
       if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
+      if (lowM.has(m)) { T[m] = LOW_SETS; why[m] = 'Wenig (Einstellung)'; delete exp[m]; continue; }
       const cur = T0[m]; const t = trN[m] >= 2 ? tr[m] / trN[m] : null;
       if (t != null && t <= -1) downs++;
       const tt = t == null ? '' : (t >= 0 ? 'Kraft +' : 'Kraft −') + Math.abs(Math.round(t * 10) / 10).toString().replace('.', ',') + ' %/Woche';
@@ -1520,7 +1524,7 @@
     const lastOf = pred => { for (let i = minis.length - 1; i >= 0; i--) for (const e of minis[i].exercises || []) { const x = exOf(e.exId); if (x && pred(x)) return { ex: x, sets: (e.sets || []).filter(q => q.done !== false) }; } return null; };
     for (const m of cfg.muscles) {
       const g = m === 'chest' ? 'brust' : m === 'biceps' ? 'bizeps' : m === 'sdelt' ? 'schultern' : null;
-      const Tm = m === 'biceps' && !ctx.eff ? Math.max(T[m] || 0, 14) : T[m];
+      const Tm = m === 'biceps' && !ctx.eff && !lowMuscles(profile).has(m) ? Math.max(T[m] || 0, 14) : T[m];
       if (skipM.has(m) || !(Tm > 0)) { skipped.push(m + ': weggelassen'); continue; }
       if (!ctx.force) { const ld = lastDateOf(m); if (ld && isoAdd(ld, GAP[m] || 2) > today) { const nd = isoAdd(ld, GAP[m] || 2); if (!nextDue || nd < nextDue) nextDue = nd; skipped.push(m + ': Pause'); continue; } }
       if (got[m] >= Tm) { skipped.push(m + ': Wochenziel erreicht'); continue; }
@@ -1685,7 +1689,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

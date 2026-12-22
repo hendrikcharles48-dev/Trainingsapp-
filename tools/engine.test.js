@@ -156,6 +156,7 @@ t('Ziele je Muskel 10–20, abgerutschte Werte erholen sich, Waden weglassbar (3
   assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, plan).chest, 16, '4.11: Priorität je Muskel → 16'); assert.equal(E.volTargets({ answers: {}, settings: { effort: 'max', prioM: ['chest'] } }, {}).chest, 16, 'Priorität ohne Gelerntes 16'); assert.equal(T.calves, 0, 'Waden Standard aus');
   const T2 = E.volTargets({ answers: {}, settings: { skipM: [], effort: 'max' } }, plan); assert.equal(T2.calves, 12, 'Waden wieder an');
   const T3 = E.volTargets({ answers: {}, settings: { skipM: ['abs'] } }, plan); assert.equal(T3.abs, 0);
+  const T4 = E.volTargets({ answers: {}, settings: { lowM: ['biceps', 'calves'], effort: 'max' } }, plan); assert.equal(T4.biceps, 6, '4.18: „Wenig“ = 6 Sätze'); assert.equal(T4.calves, 0, '„Nicht“ geht vor „Wenig“'); assert.equal(T4.chest >= 12, true);
 });
 t('Grundübung zweimal bis zum Versagen → heute 1 Wdh. weniger (3.31)', () => {
   const ex = D.byId['bench']; const presc = { role: 'main', rr: [6, 10], rir: 2, sets: 3, rest: 210 };
