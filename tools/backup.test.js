@@ -23,6 +23,7 @@ async function run(b, base, part, mode) {
     localStorage.setItem('satzwerk.meta', JSON.stringify({ schema: 2 })); localStorage.setItem('satzwerk.cloudState', JSON.stringify({ off: true, wOff: true })); }, [full.profile, part]);
   await pg.goto(base + '/', { waitUntil: 'load' }); await pg.waitForTimeout(600);
   await pg.evaluate(() => { const b = document.querySelector('[data-a="settings"]'); if (b) b.click(); });
+  await pg.waitForTimeout(400); await pg.evaluate(() => { const b = document.querySelector('[data-a="setSec"][data-sec="daten"]'); if (b) b.click(); }); // 4.24: Import liegt unter Einstellungen → Profil & Daten
   await pg.waitForTimeout(400);
   const inp = await pg.$('input[data-in="importFile"]');
   if (!inp) { await pg.evaluate(() => { const t = [...document.querySelectorAll('[data-a="tab"]')].find(x => /fortschritt|prog/i.test(x.dataset.k || x.textContent)); if (t) t.click(); }); await pg.waitForTimeout(300); await pg.evaluate(() => { const b = document.querySelector('[data-a="settings"]'); if (b) b.click(); }); await pg.waitForTimeout(400); }
