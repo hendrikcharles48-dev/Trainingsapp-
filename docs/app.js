@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.19'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.19.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1160,6 +1160,8 @@
       const ordIdx = id => { const i = day.slots.findIndex(q => q.id === id); return i < 0 ? 999 : i; }; const oi = it => it.pair ? ordIdx(it.pair) + 0.5 : ordIdx(it.slotId); if (items.some(it => it.back)) items.sort((a, b) => oi(a) - oi(b)); }
     // Supersatz-Partner weggefallen → wieder normale Pause
     for (const it of items) if (it.rest0 != null) { const g = (day.slots.find(q => q.id === it.slotId) || {}).ss; if (items.filter(o => o.slotId && (day.slots.find(q => q.id === o.slotId) || {}).ss === g).length < 2) it.rest = it.rest0; }
+    // Minimum bleibt ≤ 65 min: Pausen etwas kürzen, nie unter die Untergrenze je Übungsart
+    if (day._min) for (let g = 0; g < 60 && trainTime(items).total > 65; g++) { const c = items.filter(it => it.rest0 == null && it.rest - 15 >= E.restMin(it.role)).sort((a, b) => b.rest - a.rest)[0]; if (!c) break; c.rest -= 15; c.restCut = true; }
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
     return { swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }
@@ -1921,9 +1923,9 @@
       timeNote = { delta, minutes: tp.minutes, notes: tp.notes };
     } else exercises = day.slots.filter(s => s.ex[loc]).map(s => newEntry(s.ex[loc], s));
     // 3.46: Startfenster hat Sätze wegen Zeit-/Muskel-Deckel gekürzt oder Extra-Übungen gestrichen → genauso starten (nur kürzen, nie mehr)
-    if (rd && rd.items) { const by = {}; for (const it of rd.items) by[it.ex.id] = it; exercises = exercises.filter(e => by[e.exId]); for (const e of exercises) { const it = by[e.exId]; const n = it.sets; if (n >= 1 && (n < e.presc.sets || it.floor || it.up)) e.presc.sets = n; if (it.floor) e.floorTxt = it.adj && it.adj[it.adj.length - 1]; else if (it.up) e.floorTxt = it.up; }
+    if (rd && rd.items) { const by = {}; for (const it of rd.items) by[it.ex.id] = it; exercises = exercises.filter(e => by[e.exId]); for (const e of exercises) { const it = by[e.exId]; const n = it.sets; if (n >= 1 && (n < e.presc.sets || it.floor || it.up)) e.presc.sets = n; if (it.restCut) e.presc.rest = Math.min(e.presc.rest, it.rest); if (it.floor) e.floorTxt = it.adj && it.adj[it.adj.length - 1]; else if (it.up) e.floorTxt = it.up; }
       // 4.12: Übung, die nur wegen Zeit fehlte und für die Untergrenze zurückkommt
-      for (const it of rd.items) if (it.back && !exercises.some(e => e.exId === it.ex.id)) { const sl = it.slot || day.slots.find(q => q.id === it.slotId); const e = newEntry(it.ex.id, sl); e.presc.sets = it.sets; e.floorTxt = it.adj && it.adj[it.adj.length - 1]; exercises.push(e); }
+      for (const it of rd.items) if (it.back && !exercises.some(e => e.exId === it.ex.id)) { const sl = it.slot || day.slots.find(q => q.id === it.slotId); const e = newEntry(it.ex.id, sl); e.presc.sets = it.sets; if (it.restCut) e.presc.rest = Math.min(e.presc.rest, it.rest); e.floorTxt = it.adj && it.adj[it.adj.length - 1]; exercises.push(e); }
       const ord = rd.items.map(it => it.ex.id); exercises.sort((a, b) => { const x = ord.indexOf(a.exId), y = ord.indexOf(b.exId); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); }); }
     if (rd && rd.adj) { // Tagesanpassung (3.23): Zeile über der Übung, Gewicht −10 %, keine Steigerung
       const by = {}; for (const sl of day.slots) by[sl.id] = sl;

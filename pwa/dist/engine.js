@@ -983,7 +983,7 @@
         const hit = press || elbow || gs.some(g => BB_G.has(g));
         const overhead = ex.pat === 'vpush' && (ex.kind === 'load' || o.r === 'main');
         if (overhead && ok('bbo:' + o.id)) {
-          const nx = pick(Object.assign({}, o, { p: ['side', 'rear'], r: 'iso' }), false);
+          let nx = pick(Object.assign({}, o, { p: ['side', 'rear'], r: 'iso' }), false); if (nx && !groupsOfEx(nx).some(g => groupsOfEx(ex).includes(g))) nx = null; // nur gegen eine Schulterübung
           if (nx) { used.add(nx.id); out.changes.push({ id: 'bbo:' + o.id, kind: 'swap', slotId: o.id, text: ex.name + ' → ' + nx.name + ': gestern Baseball' }); out.any = true; o._adj.push('Ersetzt ' + ex.name + ': keine schweren Überkopf-Übungen nach Baseball'); o._from = o._from || ex.id; o.ex[loc] = nx.id; o.r = 'iso'; o.sets = Math.min(o.sets, 3); ex = nx; }
           else { out.removed.push({ ex, why: 'gestern Baseball', slotId: o.id }); out.changes.push({ id: 'bbo:' + o.id, kind: 'drop', slotId: o.id, text: 'Gestrichen: ' + ex.name + ' (gestern Baseball, Überkopf)' }); out.any = true; continue; }
         } else if (hit && ok('bb:' + o.id) && o.sets > 1) {
