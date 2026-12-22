@@ -33,10 +33,22 @@ def _make_on():
 if 'on' not in MAT: _make_on()
 mus = [o for o in bpy.data.objects if o.type == 'MESH' and o.get('src') == 'mus' and not o.hide_render]
 import muscle; muscle.bulge(mus, GROUPS, float(kv.get('mus', 1)))
+def sheath():
+    rec = np.concatenate([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in mus if o.name.startswith('Rectus abdominis')]); zs = np.linspace(rec[:, 2].min(), rec[:, 2].max(), 24)
+    w = np.array([np.abs(rec[np.abs(rec[:, 2] - z) < 0.02][:, 0]).max() for z in zs]); w = np.minimum(w, 0.074); out = {}
+    for o in mus:
+        if re.search('(External|Internal) abdominal oblique', o.name):
+            c = np.array([o.matrix_world @ p.center for p in o.data.polygons]); out[o.name] = ((np.abs(c[:, 0]) < np.interp(c[:, 2], zs, w)) & (c[:, 1] < 0.0)).astype(np.int32)
+    return out
+SHEATH = sheath()
 def set_on(groups, side=None):
     rx = [GROUPS[g] for g in groups if g in GROUPS]
+    ab = any(r.search('Rectus abdominis') for r in rx)
     for o in mus:
-        o.data.materials.clear(); o.data.materials.append(MAT['on'] if any(r.search(o.name) for r in rx) and not (side and o.name[-2:] in ('.l', '.r') and o.name[-1] != side) else MAT['off'])
+        on = any(r.search(o.name) for r in rx) and not (side and o.name[-2:] in ('.l', '.r') and o.name[-1] != side)
+        o.data.materials.clear(); o.data.materials.append(MAT['on' if on else 'off'])
+        if o.name in SHEATH:      # gerader Bauch liegt unter der Sehnenplatte der schrägen Bauchmuskeln: diese Flächen färben
+            o.data.materials.append(MAT['on' if on or ab else 'off']); o.data.polygons.foreach_set('material_index', SHEATH[o.name])
 # ---- Szene: Welt, Kamera, Licht (wie legacy/pose5.py)
 for o in [o for o in bpy.data.objects if o.type in ('CAMERA', 'LIGHT')]: bpy.data.objects.remove(o)
 cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; camo = bpy.data.objects.new('cam', cam); sc.collection.objects.link(camo); sc.camera = camo

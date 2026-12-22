@@ -61,7 +61,7 @@ def mountain(t, C, cal):
     for S in 'LR': flat(P, S, A3(SX[S] * 0.20, sh['L'][1], 0.036), (0, -1, 0), UP, X * SX[S] * 0.5 - D)
     for S, k in (('L', 1 - s), ('R', s)):
         sx = SX[S]; h = M['thigh' + S][:3, 3]; back = C.K.world(M, 'shin' + S); kn = h + nrm(D * 0.72 + B * 0.69 - X * sx * 0.03) * C.L['thighL']; fr = kn + nrm((0, 1.0, -0.12)) * C.L['shinL']
-        an = vlerp(back, fr, k) + UP * 0.09 * math.sin(math.pi * k) + B * 0.0; ph = lerp(0.42, 0.15, k); f = nrm(vlerp((0, -math.sin(ph), -math.cos(ph)), (0, 0.75, -0.66), k)); fz = nrm(orth(FW * math.cos(ph) + UP * 0.2, f)); P['leg' + S] = {'ankle': an, 'pole': B + D * 1.2 * k, 'foot': (f, fz), 'toe': (nrm(vlerp(TOE[0], f, smooth(0, 0.5, k))), nrm(vlerp(TOE[1], fz, smooth(0, 0.5, k))))}
+        an = vlerp(back, fr, k) + UP * 0.16 * math.sin(math.pi * k) + B * 0.0; ph = lerp(0.42, 0.15, k); f = nrm(vlerp((0, -math.sin(ph), -math.cos(ph)), (0, 0.75, -0.66), k)); fz = nrm(orth(FW * math.cos(ph) + UP * 0.2, f)); P['leg' + S] = {'ankle': an, 'pole': B + D * 1.2 * k, 'foot': (f, fz), 'toe': (nrm(vlerp(TOE[0], f, smooth(0, 0.5, k))), nrm(vlerp(TOE[1], fz, smooth(0, 0.5, k))))}
     return dict(P=P, gear=lambda G: None, grips=[])
 add('mountain', mountain)
 def bear(t, C, cal):
@@ -211,7 +211,7 @@ def lsit(t, C, cal, kind='par', legs='LL', gz=0.32):
     for S, q in zip('LR', legs):
         sx = SX[S]; e = lerp(-7, 1, s)
         if q == 'L': n = legd(e); leg(P, S, n - X * sx * 0.05, n - X * sx * 0.05, UP, 0.95)
-        else: leg(P, S, legd(lerp(38, 48, s) if legs == 'TT' else lerp(24, 32, s)) + X * sx * 0.03, nrm((0, lerp(0.12, 0.30, s), -1.0)), FW + UP * 0.3, 0.55)
+        else: leg(P, S, legd(lerp(27, 35, s) if legs == 'TT' else lerp(24, 32, s)) + X * sx * 0.03, nrm((0, lerp(0.12, 0.30, s), -1.0)), FW + UP * 0.3, 0.55)
         hold(C, P, S, sh[S], A3(sx * gx, 0, gz), rot_z(FW, sx * w_), RING_TUBE if ring else 0.018, (sx * 0.2, 1.0, 0.1), rot_z(X * sx, sx * w_), grips)
     def gear(G):
         if ring:
@@ -371,7 +371,7 @@ add('skater-jumps', skater)
 def burpee(t, C, cal):
     """0 = Strecksprung, 0,22 = Stand, 0,55 = Hocke mit Händen am Boden, 1 = Liegestütz."""
     s = t; ts = (0, 0.20, 0.52, 0.66, 1.0); W = C.ARM * 0.985; HY = -0.42; bod = lambda a: line_body(C, a, toe_ank(0, 0.42), neck=a * 0.88, phi=0.42, pr=0.18); a1 = bis(lambda a: mid(C.shoulders(bod(a))[0])[2] - 0.036 - W, R_(50), R_(89)); PP = bod(a1); sh1, M1 = C.shoulders(PP); off = HY - sh1['L'][1]; pel1 = PP['pelvis'][0] + BK * off * 1; an1 = C.K.world(M1, 'shinL') + BK * off; D1 = math.degrees(a1)
-    a = R_(float(spl(s, ts, (0, 4, 78, 84, D1)))); a2 = R_(float(spl(s, ts, (-3, 4, 84, 88, D1)))); P = C.torso(A3(0, 0, 0), a, (a + a2) / 2, a2, a2 * 0.75); pel = spl(s, ts, (C.PEL0 + UP * 0.16, C.PEL0 - UP * 0.03, (0, 0.12, 0.56), (0, 0.17, 0.60), pel1)); P['pelvis'] = (pel, *P['pelvis'][1:]); clav(P, a2, float(spl(s, ts, (0.45, 0.1, 0.0, 0.0, 0.0))), 0.12); sh, _ = C.shoulders(P)
+    a = R_(float(spl(s, ts, (0, 4, 78, 84, D1)))); a2 = R_(float(spl(s, ts, (-3, 4, 84, 88, D1)))); P = C.torso(A3(0, 0, 0), a, (a + a2) / 2, a2, a2 * 0.75); pel = spl(s, ts, (C.PEL0 + UP * 0.16, C.PEL0 - UP * 0.03, (0, 0.12, 0.585), (0, 0.17, 0.62), pel1)); P['pelvis'] = (pel, *P['pelvis'][1:]); clav(P, a2, float(spl(s, ts, (0.45, 0.1, 0.0, 0.0, 0.0))), 0.12); sh, _ = C.shoulders(P)
     for S in 'LR':
         sx = SX[S]; a0 = C.ANK[S].copy(); m = lambda v, x: A3(sx * x, v[1], v[2]); an = spl(s, ts, (a0 + UP * 0.21, a0, A3(sx * 0.13, 0.03, 0.11), A3(sx * 0.12, 0.35, 0.20), m(an1, 0.10))); ph = float(spl(s, ts, (0.35, 1.18, 0.75, 0.40, 0.42))); f = nrm((0, -math.sin(ph), -math.cos(ph))); fz = A3(0, -math.cos(ph), math.sin(ph)); toe = smooth(0.0, 0.18, s) * (1 - math.sin(math.pi * min(1, max(0, (s - 0.52) / 0.48))) * 0.7)
         P['leg' + S] = {'ankle': an, 'pole': FW + X * sx * 0.25 - UP * 0.5 * smooth(0.6, 1, s), 'foot': (f, fz), 'toe': (nrm(vlerp(f, FW, toe)), nrm(vlerp(fz, UP, toe)))}
