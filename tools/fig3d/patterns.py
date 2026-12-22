@@ -94,7 +94,7 @@ def p_legpress(t, C, cal):
         P['arm' + S] = {'grip': hb, 'hdir': nrm((0, -0.6, -0.8)), 'hz': np.array([sx, 0, 0.3]), 'pole': np.array([sx * 0.6, 0.6, 0.2])}
     def gear(G): G.legpress(ank)
     return dict(P=P, gear=gear, grips=[], contacts=[dict(mask='back', p0=LP_B0, n=LP_BELLY), dict(mask='pelvis', p0=LP_S0, n=LP_SEATN)],
-                measure=[], on=['quads', 'glutes'], view='side', az=52, plant=[('legR', ank, 0.04)])
+                measure=[], on=['quads', 'glutes'], view='side', az=18, plant=[('legR', ank, 0.04)])
 
 # ======================================================================================================== Trizepsdrücken am Kabel
 def p_pushdown(t, C, cal, _z0=None):
@@ -175,7 +175,7 @@ def p_highrow(t, C, cal):
     P = C.torso(H, HR_LEAN, HR_LEAN, HR_LEAN + 0.02, HR_LEAN + 0.12)
     for S in 'LR':
         sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.2, -0.36, 0.069]), 'pole': np.array([sx * 0.15, -1.0, 0.4]), 'foot': FOOT, 'toe': TOE}
-    psi = math.radians(lerp(-182, -141, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
+    psi = math.radians(lerp(-187, -156, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
     dd = np.array([0, math.cos(psi), math.sin(psi)]); nd = np.array([0, -math.sin(psi), math.cos(psi)])
     hands = []; gr_ = []
     for S in 'LR':
@@ -184,7 +184,7 @@ def p_highrow(t, C, cal):
     def gear(G): G.highrow(psi, hands)
     return dict(P=P, gear=gear, grips=gr_,
                 contacts=[dict(mask='chest', p0=HR_PADC, n=HR_PAD_N), dict(mask='pelvis', p0=np.array([0, 0, HR_SEAT_TOP]), n=UP)],
-                measure=[], on=['lats', 'upperback'], view='side', az=50)
+                measure=[], on=['lats', 'upperback'], view='side', az=-42)
 
 # ======================================================================================================== Seitheben am Kabel (einarmig, Front)
 def p_cablelat(t, C, cal):

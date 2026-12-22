@@ -102,7 +102,7 @@ def _lat(t, C, cal, close, z0=None):
         if close:
             up = nrm(A3(0, LAT_PY, LAT_PZ) - B); v_grip(G, B, grips[0][2], up)
         else: lat_bar(G, B)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['lats'], view='side', az=38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['lats'], view='side', az=-38)
 def p_lat(t, C, cal): return _lat(t, C, cal, False)
 def p_latclose(t, C, cal): return _lat(t, C, cal, True)
 
@@ -127,7 +127,7 @@ def p_pullup(t, C, cal):
         for sd in (-1, 1):
             G.box((sd * 0.76, 0, PU_Z / 2 + 0.03), (0.07, 0.07, PU_Z + 0.06), None, 'frame', 'rack', 0.006); G.box((sd * 0.76, 0, 0.03), (0.08, 0.95, 0.06), None, 'frame', 'rack', 0.006)
             for e in (-1, 1): G.box((sd * 0.76, e * 0.46, 0.03), (0.084, 0.06, 0.064), None, 'acc', 'none', 0.0, rec=False)
-    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['lats'], view='side', az=38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['lats'], view='side', az=-38)
 
 # ================================================================================================ Pressen an der Maschine
 def _press(t, C, cal, lean, ang, on, start, perp, dist, gx=0.30, k_end=0.975, pole=(0.75, 0.35, -0.65), sty=0.62, az=38):
@@ -141,7 +141,7 @@ def _press(t, C, cal, lean, ang, on, start, perp, dist, gx=0.30, k_end=0.975, po
         arm(P, S, g, hd, orth(-dn if ang < 1.0 else BK, hd), pl); grips.append((S, g, X, 0.0175))
     BP = A3(0, 0.15, SEAT + 0.105); lift = arc.path(s)
     def gear(G):
-        ys, tz = stack_tower(G, sty, 1, lift, 2.05); base(G, -0.42, sty); seat(G, 0.0, SEAT, 0.36)
+        ys, tz = stack_tower(G, sty, 1, lift, 2.05); base(G, -0.16, sty, 0.44); seat(G, 0.03, SEAT, 0.30)
         D, Bn = ld(lean); backrest(G, BP, lean, 0.70)
         q = BP + D * 0.45 - Bn * 0.11; tube(G, q, A3(0, sty - 0.03, q[2]), 0.028)
         # Drehachse mit Halter an der Säule, zwei starre Hebel mit Griffen nach innen
@@ -180,7 +180,7 @@ def p_mrow(t, C, cal):
             a = pv + X * sd * hx; g = B + X * sd * gx; ax = grips[0][2]; b = B + ax * 0.085 + X * sd * hx; tube(G, a, b, 0.020)
             G.cyl(a - X * 0.032, a + X * 0.032, 0.045, 'acc', 'none', 24, rec=False)
             tube(G, b, g + ax * 0.085, 0.013, 'steel'); G.cyl(g + ax * 0.09, g - ax * 0.07, 0.0175, 'rubber', 'grip', 16)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PAD, n=-Bn), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PAD, n=-Bn), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=-38)
 
 # ================================================================================================ Rudern am Kabel (sitzend)
 def p_seatedrow(t, C, cal):
@@ -205,7 +205,7 @@ def p_seatedrow(t, C, cal):
         for sd in (-1, 1): G.box(c + X * sd * 0.13, (0.17, 0.32, 0.035), R, 'steel', 'footrest', 0.006)
         G.box(c - dor * 0.04, (0.46, 0.06, 0.04), R, 'frame', 'none', 0.004, rec=False); tube(G, c - dor * 0.04, A3(0, c[1] - 0.14, 0.05), 0.03)
         v_grip(G, B, grips[0][2], PUL - B)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, ST), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, ST), n=UP)], measure=[], on=['upperback', 'lats'], view='side', az=-38)
 
 # ================================================================================================ Kniebeuge mit Langhantel
 def p_squat(t, C, cal):
@@ -219,10 +219,17 @@ def p_squat(t, C, cal):
     for S in 'LR':
         sx = SX[S]; ty = A3(sx * math.sin(yaw), -math.cos(yaw), 0)
         P['leg' + S] = {'ankle': ANK[S], 'pole': nrm(ty + A3(sx * 0.10, 0, 0.15)), 'foot': (nrm(ty * 0.93 - UP * 0.37), UP), 'toe': (ty, UP)}
+    zcup = zt + 0.52
     sh, M = C.shoulders(P); grips = []; cu = M['chest'][:3, 1]
     for S in 'LR':
         sx = SX[S]; g = B + X * sx * 0.40; pole = nrm(-cu * 1.0 + BK * 0.35 + X * sx * 0.25); hd = nrm(orth(foredir(C, sh[S], g, pole), X)); arm(P, S, g, hd, orth(BK, hd), pole); grips.append((S, g, X, BAR_R))
-    def gear(G): G.barbell(B)
+    def gear(G):
+        G.barbell(B)                                          # Ständer hinter der Person: zwei Säulen mit Ablagen in Schulterhöhe (Stange startet ausgehoben)
+        for sd in (-1, 1):
+            x = sd * 0.56; G.box((x, 0.62, 0.98), (0.07, 0.07, 1.96), None, 'frame', 'rack', 0.006); G.box((x, 0.50, 0.03), (0.07, 1.05, 0.06), None, 'frame', 'rack', 0.006)
+            for y in (0.0, 1.0): G.box((x, y, 0.03), (0.074, 0.06, 0.064), None, 'acc', 'none', 0.0, rec=False)
+            G.box((x, 0.55, zcup - 0.03), (0.05, 0.10, 0.03), None, 'steel', 'none', 0.0, rec=False); G.box((x, 0.505, zcup), (0.05, 0.012, 0.07), None, 'steel', 'none', 0.0, rec=False)
+        G.box((0, 0.62, 1.93), (1.19, 0.06, 0.06), None, 'frame', 'rack', 0.006); G.box((0, 0.98, 0.03), (1.05, 0.06, 0.06), None, 'frame', 'rack', 0.006)
     return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['quads', 'glutes'], view='side', az=52, plant=[('leg' + S, ANK[S], 0.02) for S in 'LR'])
 
 # ================================================================================================ Reverse Butterfly
@@ -256,7 +263,7 @@ def _dbp(t, C, cal, sit):
     def gear(G):
         for _, g, ax, _r in grips: G.dumbbell(g, ax)
         if sit:
-            base(G, -0.34, 0.50, 0.52); seat(G, 0.0, SEAT, 0.36); backrest(G, BP, lean, 0.70); Dn, Bn = ld(lean); q = BP + Dn * 0.40 - Bn * 0.11; tube(G, q, A3(0, 0.46, 0.06), 0.026)
+            base(G, -0.16, 0.50, 0.44); seat(G, 0.03, SEAT, 0.30); backrest(G, BP, lean, 0.70); Dn, Bn = ld(lean); q = BP + Dn * 0.40 - Bn * 0.11; tube(G, q, A3(0, 0.46, 0.06), 0.026)
     return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)] if sit else [], measure=[], on=['fdelt', 'triceps'], view='side', az=48)
 def p_dbpress(t, C, cal): return _dbp(t, C, cal, False)
 def p_dbpress_sit(t, C, cal): return _dbp(t, C, cal, True)
