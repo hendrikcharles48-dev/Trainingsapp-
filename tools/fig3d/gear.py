@@ -105,6 +105,7 @@ class Gear:
                'acc': mk('g_acc', (0.02, 0.12, 0.7), 0.2, 0.35, (0.03, 0.18, 0.8), 0.18), 'steel': mk('g_steel', (0.12, 0.13, 0.16), 0.8, 0.24, coat=0.4, edge=0.3),
                'chrome': mk('g_chrome', (0.55, 0.62, 0.74), 0.35, 0.32), 'rubber': mk('g_rubber', (0.035, 0.042, 0.065), 0.1, 0.55),
                'plate': mk('g_plate', (0.045, 0.052, 0.072), 0.25, 0.34, coat=0.45, edge=0.22), 'skin': (bpy.data.materials.get('skin') or mk('skin', (0.028, 0.044, 0.096), 0.2, 0.5)), 'cable': mk('g_cable', (0.5, 0.55, 0.65), 0.6, 0.3)}
+        w = mk('g_wall', (0.035, 0.042, 0.065), 0.0, 1.0); w.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0.0; s.M['wall'] = w      # matt: flacher Blick spiegelt sonst die Lampen
         s._shared = {}
     def _mesh(s, kind, v=24, extra=0.0):
         if not s.real: return None
