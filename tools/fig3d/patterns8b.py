@@ -56,12 +56,15 @@ def plank_tap(t, C, cal):
     return dict(P=P, gear=lambda G: None, grips=[])
 add('plank-tap', plank_tap)
 def mountain(t, C, cal):
+    """Bergsteiger: Hüfte leicht angehoben, Knie schwingt dicht über dem Boden unter den Bauch (Knie minimal nach außen)."""
     s = ease(t); W = C.ARM * 0.985; bod = lambda a: line_body(C, a, toe_ank(0, 0.42), neck=a * 0.88, phi=0.42, pr=0.18)
-    a = bis(lambda a: mid(C.shoulders(bod(a))[0])[2] - 0.036 - W, R_(50), R_(89)); P = bod(a); sh, M = C.shoulders(P); D, B = ld(a)
+    a = bis(lambda a: mid(C.shoulders(bod(a))[0])[2] - 0.036 - W, R_(50), R_(89)); P0 = bod(a); s0, M0 = C.shoulders(P0); a2 = a + R_(13); P = C.torso(A3(0, 0, 0), a2, a2, a2 - R_(3), a * 0.88); clav(P, a2 - R_(3), 0.0, 0.18); sh, _ = C.shoulders(P); shift(P, mid(s0) - mid(sh)); sh, M = C.shoulders(P); D, B = ld(a2)
     for S in 'LR': flat(P, S, A3(SX[S] * 0.20, sh['L'][1], 0.036), (0, -1, 0), UP, X * SX[S] * 0.5 - D)
+    dr = lambda g: A3(0, math.cos(R_(g)), -math.sin(R_(g)))        # Winkel: 0 = waagerecht nach hinten, 90 = senkrecht nach unten
     for S, k in (('L', 1 - s), ('R', s)):
-        sx = SX[S]; h = M['thigh' + S][:3, 3]; back = C.K.world(M, 'shin' + S); kn = h + nrm(D * 0.72 + B * 0.69 - X * sx * 0.03) * C.L['thighL']; fr = kn + nrm((0, 1.0, -0.12)) * C.L['shinL']
-        an = vlerp(back, fr, k) + UP * 0.16 * math.sin(math.pi * k) + B * 0.0; ph = lerp(0.42, 0.15, k); f = nrm(vlerp((0, -math.sin(ph), -math.cos(ph)), (0, 0.75, -0.66), k)); fz = nrm(orth(FW * math.cos(ph) + UP * 0.2, f)); P['leg' + S] = {'ankle': an, 'pole': B + D * 1.2 * k, 'foot': (f, fz), 'toe': (nrm(vlerp(TOE[0], f, smooth(0, 0.5, k))), nrm(vlerp(TOE[1], fz, smooth(0, 0.5, k))))}
+        sx = SX[S]; h = M['thigh' + S][:3, 3]; back = C.K.world(M0, 'shin' + S); v = back - h; gb = math.degrees(math.atan2(-v[2], v[1])); w = R_(20) * math.sin(math.pi * k); kn = h + (dr(lerp(gb, 141, k)) * math.cos(w) + X * sx * math.sin(w)) * C.L['thighL']
+        an = kn + dr(float(spl(k, (0, 0.25, 0.5, 0.75, 1), (gb, -12, -28, -15, 7)))) * C.L['shinL']; an = vlerp(back, an, smooth(0, 0.25, k)); q = smooth(0, 0.35, k); ph = lerp(0.42, 0.15, k); f = nrm(vlerp((0, -math.sin(ph), -math.cos(ph)), (0, 0.80, -0.60), q)); fz = nrm(orth(FW * math.cos(ph) + UP * 0.2, f))
+        P['leg' + S] = {'ankle': an, 'pole': kn - (h + an) / 2 + B * 0.03, 'foot': (f, fz), 'toe': (nrm(vlerp(TOE[0], f, q)), nrm(vlerp(TOE[1], fz, q)))}
     return dict(P=P, gear=lambda G: None, grips=[])
 add('mountain', mountain)
 def bear(t, C, cal):
@@ -371,7 +374,7 @@ add('skater-jumps', skater)
 def burpee(t, C, cal):
     """0 = Strecksprung, 0,22 = Stand, 0,55 = Hocke mit Händen am Boden, 1 = Liegestütz."""
     s = t; ts = (0, 0.20, 0.52, 0.66, 1.0); W = C.ARM * 0.985; HY = -0.42; bod = lambda a: line_body(C, a, toe_ank(0, 0.42), neck=a * 0.88, phi=0.42, pr=0.18); a1 = bis(lambda a: mid(C.shoulders(bod(a))[0])[2] - 0.036 - W, R_(50), R_(89)); PP = bod(a1); sh1, M1 = C.shoulders(PP); off = HY - sh1['L'][1]; pel1 = PP['pelvis'][0] + BK * off * 1; an1 = C.K.world(M1, 'shinL') + BK * off; D1 = math.degrees(a1)
-    a = R_(float(spl(s, ts, (0, 4, 78, 84, D1)))); a2 = R_(float(spl(s, ts, (-3, 4, 84, 88, D1)))); P = C.torso(A3(0, 0, 0), a, (a + a2) / 2, a2, a2 * 0.75); pel = spl(s, ts, (C.PEL0 + UP * 0.16, C.PEL0 - UP * 0.03, (0, 0.12, 0.585), (0, 0.17, 0.62), pel1)); P['pelvis'] = (pel, *P['pelvis'][1:]); clav(P, a2, float(spl(s, ts, (0.45, 0.1, 0.0, 0.0, 0.0))), 0.12); sh, _ = C.shoulders(P)
+    a = R_(float(spl(s, ts, (0, 4, 78, 84, D1)))); a2 = R_(float(spl(s, ts, (-3, 4, 84, 88, D1)))); P = C.torso(A3(0, 0, 0), a, (a + a2) / 2, a2, a2 * 0.75); pel = spl(s, ts, (C.PEL0 + UP * 0.16, C.PEL0 - UP * 0.03, (0, 0.12, 0.60), (0, 0.17, 0.635), pel1)); P['pelvis'] = (pel, *P['pelvis'][1:]); clav(P, a2, float(spl(s, ts, (0.45, 0.1, 0.0, 0.0, 0.0))), 0.12); sh, _ = C.shoulders(P)
     for S in 'LR':
         sx = SX[S]; a0 = C.ANK[S].copy(); m = lambda v, x: A3(sx * x, v[1], v[2]); an = spl(s, ts, (a0 + UP * 0.21, a0, A3(sx * 0.13, 0.03, 0.11), A3(sx * 0.12, 0.35, 0.20), m(an1, 0.10))); ph = float(spl(s, ts, (0.35, 1.18, 0.75, 0.40, 0.42))); f = nrm((0, -math.sin(ph), -math.cos(ph))); fz = A3(0, -math.cos(ph), math.sin(ph)); toe = smooth(0.0, 0.18, s) * (1 - math.sin(math.pi * min(1, max(0, (s - 0.52) / 0.48))) * 0.7)
         P['leg' + S] = {'ankle': an, 'pole': FW + X * sx * 0.25 - UP * 0.5 * smooth(0.6, 1, s), 'foot': (f, fz), 'toe': (nrm(vlerp(f, FW, toe)), nrm(vlerp(fz, UP, toe)))}

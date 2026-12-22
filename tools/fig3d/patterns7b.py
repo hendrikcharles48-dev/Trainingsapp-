@@ -599,7 +599,7 @@ def over(t, C, cal, kind='db', one=False, push=False, arnold=False):
     else:
         for S in 'LR':
             sx = SX[S]
-            if one and S == 'L': loose(P, S, (0.22, 0.02, -1.0), (0.10, -0.14, -1.0)); continue
+            if one and S == 'R': loose(P, S, (-0.22, 0.02, -1.0), (-0.10, -0.14, -1.0)); continue
             if arnold:
                 w = R_(180 * s); g0 = A3(sx * (0.08 + DB['L']), sh[S][1] - 0.235 - dR(), m0[2] + 0.03); mm = A3(sx * 0.37, m0[1] - 0.06, m0[2] + 0.22); gg = g0 * (1 - s) ** 2 + 2 * mm * s * (1 - s) + A3(sx * gx1, *g1[1:]) * s * s
                 hold(C, P, S, sh[S], gg, rot_z(X, -sx * w), DB_HANDLE_R, vlerp((sx * 0.15, -0.8, -1.0), (sx * 0.85, -0.10, -1.0), smooth(0.1, 0.7, s)), rot_z(FW, sx * w), grips)
@@ -607,7 +607,7 @@ def over(t, C, cal, kind='db', one=False, push=False, arnold=False):
     def gear(G):
         if kind == 'bb': G.barbell(g)
         else: [G.dumbbell(q, ax_) for _, q, ax_, _r in grips]
-    return dict(P=P, gear=gear, grips=grips, plant=[], **({'on_side': 'r'} if one else {}))
+    return dict(P=P, gear=gear, grips=grips, plant=[], **({'on_side': 'l'} if one else {}))
 reg('db-press-1arm', over, one=True)
 reg('arnold-press', over, arnold=True)
 reg('ohp', over, kind='bb')
@@ -701,7 +701,7 @@ def incline_curl(t, C, cal):
 reg('incline-curl', incline_curl)
 def cross_hammer(t, C, cal):
     s = ease(t); P = standing(C); sh, _ = C.shoulders(P); grips = []; put(P, 'L', sh['L'], (0.14, 0.02, -1.0), (0.06, -0.10, -1.0), X, C, grips)
-    u = nrm((-0.13 + 0.05 * s, -0.24 * s, -1.0)); ea = min(0.25, 11 * dR()); w = R_(lerp(6, 102 - 500 * dR(), s)); v = nrm(orth(FW + X * 0.85 * smooth(ea, 0.6 + ea, s), u)); f = u * math.cos(w) + v * math.sin(w); put(P, 'R', sh['R'], u, f, nrm(np.cross(v, u)) * (1 if np.cross(v, u) @ -X > 0 else -1), C, grips, pole=-v)
+    bo = dR() * math.sin(math.pi * s ** 0.62); u = nrm((-0.13 + 0.05 * s - 2.0 * bo, -0.24 * s - 4.5 * bo, -1.0)); ea = min(0.25, 11 * dR()); w = R_(lerp(6, 102 - 500 * dR(), s)); v = nrm(orth(FW + X * 0.85 * smooth(ea, 0.6 + ea, s), u)); f = u * math.cos(w) + v * math.sin(w); put(P, 'R', sh['R'], u, f, nrm(np.cross(v, u)) * (1 if np.cross(v, u) @ -X > 0 else -1), C, grips, pole=-v)
     return dict(P=P, gear=lambda G: dbs(G, grips), grips=grips, fixed_uarm=True)
 reg('cross-hammer', cross_hammer)
 def conc(t, C, cal):
