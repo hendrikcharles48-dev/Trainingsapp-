@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.24'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.25'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -1411,8 +1411,9 @@
     const tabs = [['overview', 'Kurz'], ['muscles', 'Muskeln'], ['power', 'Kraft'], ['history', 'Verlauf']];
     const body = { overview: progOverview, muscles: progMuscles, power: progPower, history: progHistory, records: progRecords, badges: progBadges, body: progBody }[seg]();
     if (PSUB[seg]) return `<div class="topbar"><button class="iconbtn" data-a="navBack" aria-label="Zurück">${I.back}</button><h1>${{ records: 'Rekorde', badges: 'Erfolge', body: 'Körpergewicht' }[seg]}</h1></div><div class="stack">${body}</div>`;
-    return `${trainSegHtml()}<div class="topbar"><h1>Analyse</h1></div>
-      <div class="stack"><div class="seg progseg">${tabs.map(([k, n]) => `<button data-a="progSeg" data-k="${k}" aria-pressed="${main === k}">${n}</button>`).join('')}</div>${body}</div>`;
+    // 4.25: beide Knopfreihen zusammen oben fest (vorher schob sich die untere beim Scrollen unter die obere); Titel „Analyse“ entfällt, steht schon auf dem Knopf
+    const sub = `<div class="seg progseg">${tabs.map(([k, n]) => `<button data-a="progSeg" data-k="${k}" aria-pressed="${main === k}">${n}</button>`).join('')}</div>`;
+    return `${trainSegHtml().replace(/<\/div>$/, sub + '</div>')}<div class="stack anastack">${body}</div>`;
   }
   function badgeList() {
     const W = st.workouts; const n = W.length;
