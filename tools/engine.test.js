@@ -480,6 +480,12 @@ t('Plateau: Nachprüfung erst nach 3 vergleichbaren Einheiten', () => {
   const a = l => E.plateauAfter(bench, b.concat(l), 80, base, isoD(15));
   assert.equal(a([W(20, 62.5, 9)]).done, false); assert.equal(a([W(20, 62.5, 8), W(25, 62.5, 8), W(30, 62.5, 9)]).up, true); assert.equal(a([W(20, 62.5, 8), W(25, 62.5, 8), W(30, 62.5, 8)]).up, false);
 });
+t('Hantelstufe: wächst mit dem besten Gewicht und schrumpft nie', () => {
+  const g = l => E.gearLevel('bench', l.map(([d, kg, r]) => W(d, kg, r)));
+  assert.equal(E.gearLevel('bench', []), 1); assert.equal(g([[0, 50, 8]]), 1); assert.equal(g([[0, 50, 8], [7, 55, 8]]), 1); assert.equal(g([[0, 50, 8], [7, 57.5, 8]]), 2);
+  assert.equal(g([[0, 50, 8], [7, 65, 8]]), 3); assert.equal(g([[0, 50, 8], [7, 75, 8]]), 4); assert.equal(g([[0, 50, 8], [7, 75, 8], [14, 40, 8]]), 4, 'leichte Woche');
+  assert.equal(g([[7, 75, 8], [0, 50, 8]]), 4, 'Reihenfolge egal'); assert.equal(g([[0, 50, 8], [7, 90, 1]]), 1, 'Einzelversuch zählt nicht');
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

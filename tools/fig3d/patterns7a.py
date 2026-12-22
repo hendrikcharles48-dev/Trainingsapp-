@@ -39,6 +39,9 @@ def hold(C, P, S, sh, g, pole, back, ax=None, r=0.0165, roll=0.4):
     hd = foredir(C, sh[S], g, pole)
     if ax is not None: hd = nrm(orth(hd, nrm(ax)))
     hz = orth(back, hd); ax = nrm(np.cross(hd, hz)) if ax is None else nrm(ax); arm(P, S, g, hd, hz, pole, roll); return (S, np.asarray(g, float), ax, r)
+def elb(u, f, pole):
+    """Seite der Ellbogenspitze aus Ober- und Unterarmrichtung (stetig, Unterarm verdreht sich nie); fast gestreckt zählt `pole`."""
+    return nrm((nrm(u) - nrm(f)) + orth(pole, nrm(u)) * 0.15)
 def hang(P, S, y=-0.06, out=0.16): sx = SX[S]; P['arm' + S] = {'uarm': nrm((sx * out, 0.04, -1.0)), 'farm': nrm((sx * 0.04, y * 3, -1.0)), 'hdir': nrm((0, y * 3, -1.0)), 'hz': X * sx, 'pole': BK}
 def hipkn(C, P, S='L'):
     M = C.K.solve(P); h = M['thigh' + S][:3, 3]; return h, h + M['thigh' + S][:3, 1] * C.L['thigh' + S], M
@@ -107,7 +110,7 @@ def p_push1(t, C, cal):
     TY = -0.80; PZ = 2.0; PU = pulY(TY, PZ, boom=0.14)
     def pose(s):
         P = stand(C, 3, 5, 7, 5, stag=0.10, q=8); sh, _ = C.shoulders(P); th = R_(lerp(102, 7, s)); u = nrm((-0.12, 0.08, -1.0)); f = nrm((-0.02, -math.sin(th), -math.cos(th)))
-        n = A3(0, -math.cos(th), math.sin(th)); a, g = arm_free(C, sh['R'], u, f, -n, pole=BK - UP * 0.2); a['fist'] = True; P['armR'] = a; hang(P, 'L'); return P, [('R', g, X, 0.0165)], dcon(g, PU)
+        n = A3(0, -math.cos(th), math.sin(th)); a, g = arm_free(C, sh['R'], u, f, -n, pole=elb(u, f, BK)); a['fist'] = True; P['armR'] = a; hang(P, 'L'); return P, [('R', g, X, 0.0165)], dcon(g, PU)
     P, gr, c = pose(ease(t)); lift = np.linalg.norm(c - PU) - np.linalg.norm(pose(0)[2] - PU)
     def gear(G): ctower(G, TY, PZ, [(0, c)], lift, boom=0.14); dgrip(G, gr[0][1], X, PU)
     return res(P, gear, gr, ['triceps'], on_side='r', fixed_uarm=True)
@@ -228,7 +231,7 @@ def p_cpull1(t, C, cal):
     return res(P, gear, gr, ['lats'], on_side='r')
 MX = A3(-1, 1, 1)
 def _fly2(t, C, U, pz, bend, on, ty=0.10, lean=(3, 6), press=None, f=1.0):
-    CX = 1.34
+    CX = 1.17
     def pose(s):
         a = lerp(lean[0], lean[1], s); P = stand(C, a * 0.6, a, a, a * 0.4, stag=0.12, w=0.14, q=14); sh, _ = C.shoulders(P); gr = []
         for S in 'LR':
@@ -244,15 +247,15 @@ def p_cfly(t, C, cal): return _fly2(t, C, lambda s: bez((0.93, -0.12, 0.10), (0.
 def p_cflylow(t, C, cal): return _fly2(t, C, lambda s: bez((0.72, -0.14, -0.66), (0.70, -1.0, -0.35), (-0.30, -0.92, 0.20), s), 0.30, 24, ['chest'], f=0.8)
 def p_cpress(t, C, cal): return _fly2(t, C, None, 1.32, 0, ['chest', 'triceps'], ty=0.30, lean=(4, 6), press=(A3(0.15, -0.09, -0.09), A3(-0.125, -0.535, -0.06)))
 PAT7A.update({'cable-pulldown': p_cpull, 'cable-1arm-pulldown': p_cpull1, 'cable-fly': p_cfly, 'cable-fly-low': p_cflylow, 'cable-press': p_cpress})
-def _one_front(t, C, U, pz, bend, on, back, sd=-1, f=0.8, pole=None):
-    CX = 1.32; PU = pulX(sd, CX, -0.10, pz)
+def _one_front(t, C, U, pz, bend, on, back, sd=-1, f=0.68, pole=None):
+    CX = 1.25; TYF = -0.36; PU = pulX(sd, CX, TYF, pz)
     def pose(s):
         P = stand(C, 1, 1, 1, 0, w=0.17); sh, _ = C.shoulders(P); u = U(s); tan = U(min(1, s + 0.02)) - U(max(0, s - 0.02)); g = sh['L'] + u * alen(C, bend); gr = [hold(C, P, 'L', sh, g, pole(s), back(tan, s))]; hang(P, 'R'); return P, gr, dcon(g, PU)
     P, gr, c = pose(ease(t)); lift = dist(c, PU) - dist(pose(0)[2], PU)
-    def gear(G): stower(G, sd, CX, -0.10, pz, c, lift, f); dgrip(G, gr[0][1], gr[0][2], PU)
+    def gear(G): stower(G, sd, CX, TYF, pz, c, lift, f); dgrip(G, gr[0][1], gr[0][2], PU)
     return res(P, gear, gr, on, view='front', on_side='l')
 def p_yraise(t, C, cal): return _one_front(t, C, lambda s: bez((-0.45, -0.52, -0.74), (0.55, -1.0, -0.15), (0.60, -0.32, 0.74), s), 0.30, 12, ['sdelt', 'rdelt'], lambda tan, s: A3(1, -0.25, 0.15), pole=lambda s: vlerp((0.9, 0.4, 0.2), (0.6, 0.8, -0.5), s))
-def p_crevfly(t, C, cal): return _one_front(t, C, lambda s: bez((-0.60, -0.74, 0.02), (0.40, -1.1, 0.0), (0.98, -0.02, -0.04), s), 1.55, 12, ['rdelt'], lambda tan, s: tan, pole=lambda s: vlerp((0.9, 0.2, -0.3), (0.1, 1.0, -0.4), s))
+def p_crevfly(t, C, cal): return _one_front(t, C, lambda s: bez((-0.60, -0.74, 0.02), (0.40, -1.1, 0.0), (0.97, -0.20, -0.04), s), 1.55, 12, ['rdelt'], lambda tan, s: tan, pole=lambda s: vlerp((0.9, 0.2, -0.3), (0.1, 1.0, -0.4), s))
 def p_facepull(t, C, cal):
     TY = -1.14; PZ = 1.70; PU = pulY(TY, PZ)
     def pose(s):
@@ -291,3 +294,288 @@ def _row(t, C, cal, wide):
 def p_row1(t, C, cal): return _row(t, C, cal, False)
 def p_rowwide(t, C, cal): return _row(t, C, cal, True)
 PAT7A.update({'cable-row-1arm': p_row1, 'wide-cable-row': p_rowwide})
+
+# ================================================================================================ Kabel, Gruppe 3: Bizeps und Trizeps
+def free(C, P, S, sh, u, f, back, r=0.0165, pole=None):
+    """Arm über Richtungen (Oberarm bleibt exakt stehen); Griffachse ergibt sich aus Unterarm × Handrücken."""
+    f = nrm(f); hz = orth(back, f); v = elb(u, f, BK - UP * 0.1 if pole is None else pole); a, g = arm_free(C, sh[S], u, f, hz, pole=v); a['fist'] = True; P['arm' + S] = a; return (S, g, nrm(np.cross(f, hz)), r)
+def fdir(th, x=0.0): th = R_(th); return nrm((x, -math.sin(th), -math.cos(th)))     # 0 = nach unten, 90 = nach vorn, 180 = nach oben
+def psup(th): th = R_(th); return -A3(0, -math.cos(th), math.sin(th))                # Handrücken bei Untergriff
+def p_ccurl(t, C, cal):
+    TY = -0.78; PZ = 0.20; PU = pulY(TY, PZ)
+    def pose(s):
+        P = stand(C, 0, 0, -1, 0, w=0.14, k=0.985); sh, _ = C.shoulders(P); th = lerp(10, 138, s); gr = [free(C, P, S, sh, nrm((SX[S] * 0.05, 0.03, -1)), fdir(th), psup(th), 0.0145) for S in 'LR']; return P, gr, (gr[0][1] + gr[1][1]) / 2
+    P, gr, B = pose(ease(t)); lift = dist(B, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, B + nrm(PU - B) * 0.05)], lift); bar(G, B, 0.62, PU)
+    return res(P, gear, gr, ['biceps'], fixed_uarm=True)
+def p_ccurlhigh(t, C, cal):
+    CX = 1.38; TYF = 0.02; PZ = 1.46; PU = pulX(1, CX, TYF, PZ)
+    def pose(s):
+        P = stand(C, 0, 0, 0, 0, w=0.17); sh, _ = C.shoulders(P); b = R_(lerp(6, 128, s)); f = A3(math.cos(b), -0.06, math.sin(b)); gr = [free(C, P, 'L', sh, nrm((1, -0.06, 0.02)), f, A3(math.sin(b), 0, -math.cos(b)), pole=-UP)]; hang(P, 'R'); return P, gr, dcon(gr[0][1], PU)
+    P, gr, c = pose(ease(t)); lift = dist(c, PU) - dist(pose(0)[2], PU)
+    def gear(G): stower(G, 1, CX, TYF, PZ, c, lift); dgrip(G, gr[0][1], gr[0][2], PU)
+    return res(P, gear, gr, ['biceps'], on_side='l', fixed_uarm=True)
+def p_ccurlrope(t, C, cal):
+    TY = 1.0; PZ = 1.15; DX = 0.36
+    def pose(s):
+        P = stand(C, 5, 6, 7, 3, stag=0.15, q=12); sh, _ = C.shoulders(P); th = lerp(-18, 108, s); gr = [free(C, P, S, sh, nrm((SX[S] * 0.20, math.sin(R_(27)), -math.cos(R_(27)))), fdir(th, SX[S] * 0.10), X * SX[S]) for S in 'LR']; return P, gr
+    P, gr = pose(ease(t)); PUs = [pulY(TY, PZ, 1, dx=SX[q[0]] * DX) for q in gr]; g0 = pose(0)[1]; lift = dist(gr[0][1], PUs[0]) - dist(g0[0][1], PUs[0])
+    def gear(G): ctower(G, TY, PZ, [(SX[q[0]] * DX, dcon(q[1], p)) for q, p in zip(gr, PUs)], lift, sgn=1); [dgrip(G, q[1], q[2], p) for q, p in zip(gr, PUs)]
+    return res(P, gear, gr, ['biceps', 'forearms'], fixed_uarm=True)
+def p_bayes(t, C, cal):
+    TY = 0.98; PZ = 0.34; TX = -0.24; PU = pulY(TY, PZ, 1, dx=TX)
+    def pose(s):
+        P = stand(C, 3, 4, 5, 2, stag=0.16, q=14); sh, _ = C.shoulders(P); th = lerp(-18, 112, s); k = smooth(-0.1, 0.95, s); back = nrm(X * -1 * (1 - k) + psup(th) * k) if k < 1 else psup(th); gr = [free(C, P, 'R', sh, nrm((-0.13, math.sin(R_(28)), -math.cos(R_(28)))), fdir(th, -0.04), back)]; hang(P, 'L'); return P, gr, dcon(gr[0][1], PU)
+    P, gr, c = pose(ease(t)); lift = dist(c, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, c)], lift, sgn=1, tx=TX); dgrip(G, gr[0][1], gr[0][2], PU)
+    return res(P, gear, gr, ['biceps'], on_side='r', fixed_uarm=True)
+def p_ropepd(t, C, cal):
+    TY = -0.80; PZ = 2.0; PU = pulY(TY, PZ, boom=0.14)
+    def pose(s):
+        P = stand(C, 5, 7, 9, 5, w=0.14, y=0.03, k=0.98); sh, _ = C.shoulders(P); th = lerp(98, 7, s); gr = [free(C, P, S, sh, nrm((SX[S] * 0.12, 0.08, -1)), fdir(th, SX[S] * lerp(-0.42, 0.12, smooth(0.1, 1, s))), X * SX[S]) for S in 'LR']; return P, gr, rjoin([q[1] for q in gr], PU, 0.29)
+    P, gr, j = pose(ease(t)); lift = dist(j, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, j)], lift, boom=0.14); rope(G, j, gr)
+    return res(P, gear, gr, ['triceps'], fixed_uarm=True)
+def p_ohext(t, C, cal):
+    TY = 1.02; PZ = 1.90; PU = pulY(TY, PZ, 1)
+    def pose(s):
+        P = stand(C, 24, 26, 27, 24, stag=0.20, q=16, y=0.04); sh, _ = C.shoulders(P); e = 48; u = adir(e); b = R_(e + lerp(122, 8, s)); gr = []
+        for S in 'LR': sx = SX[S]; f = A3(sx * lerp(-0.10, 0.02, s), -math.cos(b), math.sin(b)); gr.append(free(C, P, S, sh, nrm(u + X * sx * -0.10), f, X * sx, pole=nrm(orth(FW, u))))
+        return P, gr, rjoin([q[1] for q in gr], PU, 0.24)
+    P, gr, j = pose(ease(t)); lift = dist(j, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, j)], lift, sgn=1); rope(G, j, gr)
+    return res(P, gear, gr, ['triceps'], fixed_uarm=True)
+def p_ckick(t, C, cal):
+    TY = -1.05; PZ = 0.55; TX = -0.20; PU = pulY(TY, PZ, dx=TX)
+    def pose(s):
+        P = stand(C, 48, 48, 46, 30, stag=0.10, y=0.17, k=0.965, w=0.13); sh, _ = C.shoulders(P); a = R_(lerp(-8, 82, s)); gr = [free(C, P, 'R', sh, nrm((-0.12, 0.97, -0.24)), A3(-0.03, math.sin(a), -math.cos(a)), -X, pole=UP + BK)]; onthigh(C, P, 'L', 0.78); return P, gr, dcon(gr[0][1], PU)
+    P, gr, c = pose(ease(t)); lift = dist(c, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, c)], lift, tx=TX); dgrip(G, gr[0][1], gr[0][2], PU)
+    return res(P, gear, gr, ['triceps'], on_side='r', fixed_uarm=True)
+PAT7A.update({'cable-curl': p_ccurl, 'cable-curl-high': p_ccurlhigh, 'cable-curl-rope': p_ccurlrope, 'bayesian-curl': p_bayes, 'rope-pushdown': p_ropepd, 'cable-oh-ext': p_ohext, 'cable-kickback': p_ckick})
+
+# ================================================================================================ Maschinen, Gruppe 4
+def armlever(G, pv, tip, r=0.02, cap=True):
+    if cap: G.cyl(pv - X * 0.032, pv + X * 0.032, 0.045, 'acc', 'none', 24, rec=False)
+    tube(G, pv, tip, r)
+def side_tower(G, lift, zb, y=0.42, x=1.02, yb=0.30):
+    """Turm links neben der Person, Gewichtsblock vorn (für Vorderansichten), Träger in Höhe zb zur Maschine."""
+    G.tower(y, x, 2.05, stack_side=-1, lift=max(0, lift), up=5, n=12); G.box((x / 2 - 0.05, yb, zb), (x - 0.02, 0.06, 0.07), None, 'frame', 'none', 0.004, rec=False)
+    if abs(yb - y) > 0.05: G.box((x - 0.12, (y + yb) / 2, zb), (0.06, abs(y - yb) + 0.05, 0.06), None, 'frame', 'none', 0.004, rec=False)
+def p_pecdeck(t, C, cal):
+    s = ease(t); d = cal['d']; lean = R_(-6); H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.43, neck=-0.02); BP = A3(0, 0.15, SEAT + 0.105); sh, _ = C.shoulders(P); th = R_(lerp(92, 5, s)); L = alen(C, 24); TZ = 1.90; TY = 0.72; gr = []; ends = {}
+    for S in 'LR':
+        sx = SX[S]; r = nrm((sx * math.sin(th), -math.cos(th), -0.14)); tg = A3(sx * math.cos(th), math.sin(th), 0); g = sh[S] + r * L; hd = foredir(C, sh[S], g, tg - UP * 0.35); ax = nrm(orth(UP, hd)); arm(P, S, g, hd, orth(tg, hd), tg - UP * 0.35); gr.append((S, g, ax, 0.0175)); ends[S] = g
+    lift = R_(87) * s * 0.36
+    def gear(G):
+        ys, tz = stack_tower(G, TY, 1, lift, 2.05); base(G, -0.16, TY, 0.44); seat(G, 0.03, SEAT, 0.30); backrest(G, BP, lean, 0.70); D, Bn = ld(lean); q = BP + D * 0.45 - Bn * 0.11; tube(G, q, A3(0, TY - 0.03, q[2]), 0.028)
+        y0 = float(sh['L'][1]); zt = TZ + 0.075; G.box((0, (TY + y0) / 2, zt), (0.10, TY - y0 + 0.10, 0.08), None, 'frame', 'none', 0.006, rec=False); G.box((0, y0, zt), (2 * sh['L'][0] + 0.12, 0.09, 0.07), None, 'frame', 'none', 0.006, rec=False)
+        for S in 'LR':
+            g = ends[S]; p = A3(sh[S][0], y0, TZ); e = A3(g[0], g[1], TZ); G.cyl(p - UP * 0.03, p + UP * 0.04, 0.05, 'acc', 'none', 24, rec=False); tube(G, p, e, 0.022); tube(G, e + UP * 0.02, g + UP * 0.08, 0.017); G.cyl(g + UP * 0.085, g - UP * 0.075, 0.0175, 'rubber', 'grip', 16)
+    return res(P, gear, gr, ['chest'], contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)])
+def p_mlat(t, C, cal):
+    s = ease(t); d = cal['d']; lean = R_(-4); H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.43, ax=0.22, neck=0.0); BP = A3(0, 0.15, SEAT + 0.105); sh, _ = C.shoulders(P); ph = R_(lerp(16, 84, s)); gr = []; YL = 0.30; geo = []
+    for S in 'LR':
+        sx = SX[S]; u = A3(sx * math.sin(ph), 0, -math.cos(ph)); n = A3(sx * math.cos(ph), 0, math.sin(ph)); q = free(C, P, S, sh, u, FW, n, 0.0165, pole=BK); gr.append((S, q[1], u, 0.0165)); geo.append((sh[S], sh[S] + u * C.LU, u, n, q[1]))
+    lift = R_(68) * s * 0.36
+    def gear(G):
+        side_tower(G, lift, float(sh['L'][2]), yb=YL + 0.06); base(G, -0.16, 0.42, 0.44); seat(G, 0.03, SEAT, 0.30); backrest(G, BP, lean, 0.66, w=0.30); tube(G, A3(0, YL + 0.06, 0.05), A3(0, YL + 0.06, sh['L'][2] + 0.03), 0.032)
+        for p, e, u, n, g in geo:
+            o = A3(p[0], YL, p[2]); G.cyl(o - BK * 0.03, o + BK * 0.05, 0.045, 'acc', 'none', 24, rec=False); k = A3(e[0], YL, e[2]) - u * 0.03 + n * 0.10; k0 = A3(p[0], YL, p[2]); tube(G, k0, A3(e[0], YL, e[2]) - u * 0.03, 0.02); tube(G, A3(e[0], YL, e[2]) - u * 0.03, k, 0.018)
+            f = A3(k[0], g[1], k[2]); tube(G, k, f, 0.013, 'steel'); a = A3(k[0], e[1] + 0.07, k[2]); G.cyl(a, a + FW * 0.20, 0.045, 'pad', 'roll', 24); G.cyl(a + FW * 0.20, a + FW * 0.204, 0.046, 'acc', 'none', 24, rec=False)
+            tube(G, f, g + u * 0.07, 0.011, 'steel'); G.cyl(g - u * 0.06, g + u * 0.07, 0.0165, 'rubber', 'grip', 14)
+    return res(P, gear, gr, ['sdelt'], view='front', contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)])
+def p_preacher(t, C, cal):
+    s = ease(t); d = cal['d']; H = A3(0, 0.12 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, R_(9), R_(11), ay=-0.40, ax=0.23, neck=R_(8)); sh, _ = C.shoulders(P); a = 56; gr = []; th = lerp(a + 12, a + 126, s); TY = -1.10; HX = 0.31
+    for S in 'LR': sx = SX[S]; u = nrm((-sx * 0.06, -math.sin(R_(a)), -math.cos(R_(a)))); gr.append(free(C, P, S, sh, u, fdir(th), psup(th), 0.0165, pole=nrm(orth(-UP, u))))
+    u = A3(0, -math.sin(R_(a)), -math.cos(R_(a))); n = A3(0, -math.cos(R_(a)), math.sin(R_(a))); m = A3(0, *sh['L'][1:]); pv = m + u * C.LU; B = (gr[0][1] + gr[1][1]) / 2; lift = R_(114) * s * 0.29
+    def gear(G):
+        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.30, 0.56); seat(G, 0.13, SEAT, 0.32, 0.34)
+        R = np.stack([X, u, n], 1); c = m + u * 0.255 - n * 0.088; G.box(c, (0.52, 0.25, 0.07), R, 'pad', 'chestpad', 0.02); G.box(c - n * 0.05, (0.40, 0.20, 0.03), R, 'frame', 'seatframe', 0.004); b = c - n * 0.06 + u * 0.03; tube(G, b, A3(0, b[1] - 0.05, 0.06), 0.035); tube(G, A3(0, b[1] - 0.03, 0.62), A3(0, TY, 0.62), 0.028)
+        for sd in (-1, 1):
+            p = pv + X * sd * HX; tube(G, c - n * 0.05 + u * 0.04 + X * sd * 0.18, p - X * sd * 0.02, 0.018); armlever(G, p, B + X * sd * HX, 0.018)
+        G.cyl(B - X * HX, B + X * HX, 0.0125, 'steel', 'none', 14, rec=False)
+        for q in gr: G.cyl(q[1] - X * 0.07, q[1] + X * 0.07, 0.0165, 'rubber', 'grip', 14)
+    return res(P, gear, [(q[0], q[1], X, q[3]) for q in gr], ['biceps'], contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], fixed_uarm=True)
+def _dipseat(C, cal, lean=-6):
+    d = cal['d']; lean = R_(lean); H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.43, ax=0.17, neck=-0.02); BP = A3(0, 0.15, SEAT + 0.105); return P, BP, lean, [dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)]
+def seatframe(G, BP, lean, TY, L=0.66):
+    base(G, -0.16, TY, 0.44); seat(G, 0.03, SEAT, 0.30, 0.32); backrest(G, BP, lean, L, w=0.32); D, Bn = ld(lean); q = BP + D * 0.42 - Bn * 0.11; tube(G, q, A3(0, TY - 0.03, q[2]), 0.028)
+def p_mtri(t, C, cal):
+    s = ease(t); P, BP, lean, con = _dipseat(C, cal); sh, _ = C.shoulders(P); th = lerp(132, 26, s); gr = []; TY = 0.72; HX = 0.40
+    for S in 'LR': sx = SX[S]; q = free(C, P, S, sh, nrm((sx * 0.22, -0.33, -0.95)), fdir(th, sx * 0.02), -psup(th), 0.0165); gr.append((S, q[1], X, 0.0165))
+    M = C.K.solve(P); e = C.K.world(M, 'uarmL'); pv = A3(0, *e[1:]); lift = R_(106) * s * 0.29
+    def gear(G):
+        ys, tz = stack_tower(G, TY, 1, lift, 2.05); seatframe(G, BP, lean, TY)
+        for q in gr:
+            sd = SX[q[0]]; p = pv + X * sd * HX; g = q[1]; tube(G, A3(sd * 0.15, 0.27, p[2]), A3(sd * HX, 0.27, p[2]), 0.02); tube(G, A3(sd * HX, 0.27, p[2]), p, 0.02); armlever(G, p, A3(sd * HX, *g[1:]), 0.018); G.cyl(A3(sd * HX, *g[1:]), g - X * sd * 0.07, 0.0165, 'rubber', 'grip', 14)
+        G.box((0, 0.27, pv[2]), (0.34, 0.05, 0.05), None, 'frame', 'none', 0.004, rec=False)
+    return res(P, gear, gr, ['triceps'], contacts=con, fixed_uarm=True)
+def p_mdip(t, C, cal):
+    s = ease(t); P, BP, lean, con = _dipseat(C, cal, -8); sh, _ = C.shoulders(P); gx = 0.285; g0 = sh['L'] + A3(0, -0.10, -0.345); g1 = sh['L'] + A3(0, -0.10, -0.545); arc = Arc(g0, g1, BK, 0.56); B = arc.at(s); gr = []; TY = 0.80; HX = 0.35
+    for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, B + X * sx * gx, (sx * 0.30, 1.0, 0.0), X * sx, None, 0.0175))
+    lift = arc.path(s)
+    def gear(G):
+        ys, tz = stack_tower(G, TY, 1, lift, 2.05); seatframe(G, BP, lean, TY); pv = arc.piv; tube(G, pv - X * (HX + 0.02), pv + X * (HX + 0.02), 0.024, 'steel'); G.box((0, (TY + pv[1]) / 2, pv[2]), (0.09, abs(TY - pv[1]) + 0.05, 0.08), None, 'frame', 'none', 0.004, rec=False)
+        for q in gr:
+            sd = SX[q[0]]; g = q[1]; b = g + q[2] * (0.08 if q[2][1] > 0 else -0.08); k = A3(sd * HX, *b[1:]); armlever(G, pv + X * sd * HX, k, 0.02); tube(G, k, b, 0.014, 'steel'); G.cyl(b, 2 * g - b, 0.0175, 'rubber', 'grip', 14)
+    return res(P, gear, gr, ['triceps', 'chest'], contacts=con)
+PAT7A.update({'pec-deck': p_pecdeck, 'machine-lateral': p_mlat, 'preacher-machine': p_preacher, 'machine-triceps': p_mtri, 'machine-dip': p_mdip})
+
+# ================================================================================================ Maschinen, Gruppe 5: Beine
+def _press2(t, C, cal, calf):
+    """Beinpresse sitzend, beidbeinig: Platte gleitet waagerecht auf der Mittelschiene, Block im Turm. calf = nur die Fußballen drücken (Knie bleiben fast gestreckt)."""
+    s = ease(t); d = cal['d']; lean = R_(-26); H = A3(0, 0.10 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, neck=R_(-10)); BP = A3(0, 0.20, SEAT + 0.105); M = C.K.solve(P); hip = M['thighR'][:3, 3]; l1, l2 = C.L['thighR'], C.L['shinR']
+    leg = lambda deg: math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(R_(deg))); f = nrm((0, -0.12, 1.0)); n = nrm((0, 1.0, 0.12)); ax = 0.13; dx = ax - abs(hip[0])
+    if calf:
+        zb = 0.72
+        def fr(q):
+            a = R_(21.7 + q); fd = f * math.cos(a) - n * math.sin(a); z = zb - 0.131 * fd[2]; y = hip[1] - math.sqrt(leg(9) ** 2 - dx * dx - (z - hip[2]) ** 2); an = A3(0, y, z); return an, fd, n * math.cos(R_(q)) + f * math.sin(R_(q)), an + fd * 0.131
+        an, fd, dz, ball = fr(lerp(-22, 34, s)); b0 = fr(-22)[3]; b1 = fr(34)[3]; pc = ball - n * 0.0405 + f * 0.13; mv = float(b0[1] - ball[1]); ye = b1[1]
+    else:
+        z = 0.70; yy = lambda deg: hip[1] - math.sqrt(leg(deg) ** 2 - dx * dx - (z - hip[2]) ** 2); y0, y1 = yy(106), yy(14); y = lerp(y0, y1, s); an = A3(0, y, z); fd = f * 0.93 - n * 0.37; dz = n; pc = an + f * 0.05 - n * 0.091; mv = y0 - y; ye = y1 - 0.09
+    for S in 'LR': sx = SX[S]; P['leg' + S] = {'ankle': an + X * sx * ax, 'pole': A3(sx * 0.14, -0.3, 1.0), 'foot': (fd, dz), 'toe': (f, n)}
+    gr = sidegrips(C, P, -0.04, SEAT + 0.10); TY = ye - 0.30
+    def gear(G):
+        ys, tz = stack_tower(G, TY, -1, mv, 2.05); base(G, TY, 0.62, 0.50); seat(G, 0.06, SEAT, 0.32, 0.36); backrest(G, BP, lean, 0.74); Dn, Bn = ld(lean); q = BP + Dn * 0.42 - Bn * 0.11; tube(G, q, A3(0, 0.60, 0.06), 0.028)
+        R = np.stack([X, f, n], 1); G.box(pc, (0.50, 0.36, 0.04), R, 'steel', 'plate', 0.006)
+        rz = 0.34; G.box((0, (TY - 0.18) / 2, rz), (0.06, abs(TY + 0.18), 0.06), None, 'steel', 'rail', 0.004); G.box((0, -0.20, rz / 2), (0.06, 0.06, rz), None, 'frame', 'rail', 0.004)
+        cy = pc[1] - 0.07; G.box((0, cy, rz + 0.02), (0.12, 0.16, 0.11), None, 'frame', 'sled', 0.006); G.box((0, cy - 0.02, (rz + pc[2]) / 2), (0.07, 0.05, pc[2] - rz), None, 'frame', 'sled', 0.004)
+        draw_sidegrips(G, gr, 0.06, SEAT - 0.095)
+    return res(P, gear, gr, ['calves'] if calf else ['quads', 'glutes'], contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)])
+def p_legpress2(t, C, cal): return _press2(t, C, cal, False)
+def p_legpresscalf(t, C, cal): return _press2(t, C, cal, True)
+def p_seatcalf(t, C, cal):
+    d = cal['d']; ZB = 0.12; H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]); YA = H[1] - 0.425
+    def pose(s):
+        P = seated(C, H, R_(-2), R_(2), neck=0.03)
+        for S in 'LR': foot(P, S, 0.115, YA, lerp(-20, 33, s), 0.03, ZB, pole=FW + UP * 0.6)
+        h, kn, M = hipkn(C, P, 'L'); return P, A3(0, *kn[1:]), h
+    P, kn, h = pose(ease(t)); k0 = pose(0)[1]; k1 = pose(1)[1]; sh, _ = C.shoulders(P); TY = -1.08; pv = A3(0, TY + 0.16, (k0[2] + k1[2]) / 2 + 0.11); off = A3(0, 0.055, 0.108); rc = kn + off; v = nrm(rc - pv); L = float(np.linalg.norm(k0 + off - pv)); rc = pv + v * L; nn = nrm(np.cross(v, X)); nn = nn if nn[2] > 0 else -nn; gr = []
+    for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, rc + nn * 0.13 - v * 0.05 + X * sx * 0.13, (sx * 0.8, 0.6, -0.6), UP + BK * 0.3, X, 0.016))
+    lift = max(0.0, float(kn[2] - k0[2])) * 1.6
+    def gear(G):
+        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.26, 0.50); seat(G, 0.06, SEAT, 0.34, 0.36); yb = YA - 0.1217; G.box((0, yb - 0.03, ZB / 2), (0.46, 0.14, ZB), None, 'frame', 'footrest', 0.006); G.box((0, yb + 0.042, ZB * 0.6), (0.46, 0.005, 0.02), None, 'acc', 'none', 0.0, rec=False)
+        G.box((0, (TY + pv[1]) / 2, pv[2]), (0.10, 0.18, 0.06), None, 'frame', 'none', 0.004, rec=False); G.cyl(pv - X * 0.07, pv + X * 0.07, 0.04, 'acc', 'none', 24, rec=False); tube(G, pv, rc + nn * 0.045, 0.024); G.cyl(rc - X * 0.21, rc + X * 0.21, 0.05, 'pad', 'roll', 26); G.cyl(rc - X * 0.214, rc - X * 0.21, 0.051, 'acc', 'none', 26, rec=False)
+        a = rc + nn * 0.13 - v * 0.05; tube(G, rc + nn * 0.03 - v * 0.05, a, 0.014, 'steel'); G.cyl(a - X * 0.20, a + X * 0.20, 0.016, 'rubber', 'grip', 14)
+    return res(P, gear, gr, ['calves'], contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)])
+def p_abduct(t, C, cal):
+    s = ease(t); d = cal['d']; ST = 0.54; lean = R_(-14); H = A3(0, 0.10 + d[0], ST + 0.105 + d[1]); P = seated(C, H, lean, lean, neck=-0.03); BP = A3(0, 0.20, ST + 0.105); M = C.K.solve(P); a = R_(lerp(5, 40, s)); geo = []
+    for S in 'LR':
+        sx = SX[S]; hip = M['thigh' + S][:3, 3]; td = nrm((sx * math.sin(a), -math.cos(a), -0.03)); fw = A3(sx * math.sin(a), -math.cos(a), 0); P['leg' + S] = {'thigh': td, 'shin': nrm(-UP + fw * 0.06), 'pole': fw + UP * 0.2, 'foot': (nrm(fw * 0.93 - UP * 0.37), UP), 'toe': (fw, UP)}
+        kn = hip + td * C.L['thigh' + S]; geo.append((sx, hip, kn, fw, A3(sx * math.cos(a), math.sin(a), 0), kn + nrm(-UP + fw * 0.06) * C.L['shin' + S]))
+    gr = sidegrips(C, P, -0.02, ST + 0.09, 0.30); lift = R_(35) * s * 0.42
+    def gear(G):
+        side_tower(G, lift, 0.40, y=0.46, x=1.02, yb=0.40); base(G, -0.10, 0.46, 0.44); seatpost(G, 0.03, 0.28, ST, 0.10, 0.34); backrest(G, BP, lean, 0.70); Dn, Bn = ld(lean); q = BP + Dn * 0.35 - Bn * 0.11; tube(G, q, A3(0, 0.44, 0.06), 0.026); draw_sidegrips(G, gr, 0.0, ST - 0.095)
+        for sx, hip, kn, fw, o, an in geo:       # Hebel dreht genau unter dem Hüftgelenk, trägt Kniepolster und Fußraste
+            zl = ST - 0.15; p = A3(hip[0], hip[1], zl); w = 0.20; G.cyl(p - UP * 0.035, p + UP * 0.035, 0.045, 'acc', 'none', 24, rec=False); e = p + o * w; k = e + fw * 0.40; tube(G, p, e, 0.02); tube(G, e, k, 0.02); c = A3(k[0], k[1], kn[2]); tube(G, k, c, 0.018)
+            R = np.stack([o, fw, UP], 1); G.box(c - o * 0.075, (0.07, 0.22, 0.17), R, 'pad', 'pad', 0.02); G.box(c - o * 0.032, (0.012, 0.16, 0.10), R, 'acc', 'none', 0.0, rec=False)
+            u = an - UP * 0.069; b = A3(k[0], k[1], u[2] - 0.02); tube(G, k, b, 0.014, 'steel'); q = u + fw * 0.05 - UP * 0.016; tube(G, b, A3(q[0], q[1], b[2]), 0.014, 'steel'); G.box(q, (0.11, 0.20, 0.025), R, 'steel', 'footrest', 0.004)
+        G.box((0, float(geo[0][1][1]), ST - 0.15), (0.24, 0.07, 0.05), None, 'frame', 'none', 0.004, rec=False)
+    return res(P, gear, gr, ['glutes'], view='front', contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, ST), n=UP)])
+PAT7A.update({'leg-press': p_legpress2, 'leg-press-calf': p_legpresscalf, 'seated-calf': p_seatcalf, 'abduction': p_abduct})
+def p_backext(t, C, cal):
+    s = ease(t); A = 45; d = A3(0, math.sin(R_(A)), -math.cos(R_(A))); fr = A3(0, -math.cos(R_(A)), -math.sin(R_(A))); hip = A3(0, -0.02, 0.88)
+    tor = lambda H: C.torso(H, R_(lerp(A + 1, 112, s)), R_(lerp(A, 122, s)), R_(lerp(A - 1, 132, s)), R_(lerp(A - 4, 138, s))); M = C.K.solve(tor(A3(0, 0, 0))); P = tor(hip - A3(0, *M['thighL'][1:3, 3])); M = C.K.solve(P); c = M['chest']; cu, cf = c[:3, 1], c[:3, 2]; sh, _ = C.shoulders(P); m = (sh['L'] + sh['R']) / 2; ank = None
+    for S in 'LR':
+        sx = SX[S]; dd = nrm(d + X * sx * 0.05); P['leg' + S] = {'thigh': dd, 'shin': dd, 'pole': fr, 'foot': (nrm(fr * 0.93 + d * 0.37), -d), 'toe': (fr, -d)}; ank = hip + d * 0.797
+        g = m - X * sx * 0.075 - cu * (0.085 if S == 'R' else 0.045) + cf * (0.165 if S == 'R' else 0.135); palm(P, S, g, nrm(-X * sx * 0.9 + cu * 0.45), cf, nrm(-cu + X * sx * 0.75 + cf * 0.25))
+    def gear(G):
+        R = np.stack([X, d, fr], 1); q = hip + d * 0.19 + fr * 0.135
+        for sd in (-1, 1): G.box(q + X * sd * 0.10, (0.17, 0.26, 0.09), R, 'pad', 'pad', 0.02)
+        G.box(q + fr * 0.06, (0.36, 0.22, 0.03), R, 'frame', 'seatframe', 0.004); a = ank - d * 0.095 - fr * 0.108; G.cyl(a - X * 0.26, a + X * 0.26, 0.05, 'pad', 'roll', 26); G.cyl(a - X * 0.264, a - X * 0.26, 0.051, 'acc', 'none', 26, rec=False)
+        p = ank + d * 0.089 + fr * 0.05; G.box(p, (0.46, 0.035, 0.30), R, 'steel', 'footrest', 0.004); rl = p + d * 0.03; top = q + fr * 0.075
+        # Rahmen: schräger Träger unter den Beinen, Fuß vorn und hinten
+        b0 = p + d * 0.03 + fr * 0.13; b1 = top; tube(G, b0, b1, 0.032); y0 = -0.55; y1 = float(p[1]) + 0.16; G.box((0, (y0 + y1) / 2, 0.035), (0.09, y1 - y0, 0.07), None, 'frame', 'base', 0.006); tube(G, b1 + d * 0.05, A3(0, y0 + 0.05, 0.05), 0.032); tube(G, b0, A3(0, b0[1] + 0.02, 0.05), 0.032)
+        for y in (y0, y1):
+            G.box((0, y, 0.03), (0.56, 0.08, 0.06), None, 'frame', 'base', 0.006)
+            for e in (-1, 1): G.box((e * 0.26, y, 0.03), (0.062, 0.084, 0.064), None, 'acc', 'none', 0.0, rec=False)
+        for sd in (-1, 1): tube(G, p + X * sd * 0.2, a + X * sd * 0.2, 0.012, 'steel') if False else None
+        for sd in (-1, 1): e = a + X * sd * 0.245; tube(G, e, A3(sd * 0.245, *(p - fr * 0.13)[1:]), 0.013, 'steel')
+    return res(P, gear, [], ['lowback', 'glutes'])
+def p_mhip(t, C, cal):
+    Q = A3(0, 0.36, 0.52); K_ = 0.44; BO = 0.105; ZP = 0.10
+    def pose(s):
+        a = R_(lerp(-58, -89, s)); D, B = ld(a); H = Q - D * K_ + B * BO; P = C.torso(H, a, a, a, a + R_(lerp(20, 38, s)))
+        for S in 'LR': foot(P, S, 0.15, Q[1] - 0.86, 0, 0.12, ZP, pole=nrm(UP + FW * 0.5 + X * SX[S] * 0.15))
+        sh, _ = C.shoulders(P); rc = H + B * 0.198 + D * 0.055; gr = [hold(C, P, S, sh, rc + D * 0.06 + X * SX[S] * 0.265, X * SX[S] * 0.9 - B * 0.4, B, X, 0.0165) for S in 'LR']; return P, gr, rc, D, B
+    P, gr, rc, D, B = pose(ease(t)); TY = 1.0; HX = 0.36; lift = R_(31) * ease(t) * 0.50
+    def gear(G):
+        ys, tz = stack_tower(G, TY, 1, lift, 2.05); base(G, -0.70, TY, 0.60); G.box((0, Q[1] + 0.13, Q[2] - 0.05), (0.52, 0.30, 0.09), None, 'pad', 'pad', 0.02); G.box((0, Q[1] + 0.13, Q[2] - 0.11), (0.44, 0.24, 0.03), None, 'frame', 'seatframe', 0.004); G.box((0, Q[1] + 0.15, (Q[2] - 0.12) / 2), (0.09, 0.09, Q[2] - 0.12), None, 'frame', 'seatframe', 0.006)
+        G.box((0, Q[1] - 0.98, ZP / 2), (0.60, 0.40, ZP), None, 'steel', 'footrest', 0.006); pv = Q
+        for sd in (-1, 1):
+            p = pv + X * sd * HX; tube(G, A3(sd * 0.20, Q[1] + 0.13, Q[2] - 0.11), A3(sd * HX, Q[1] + 0.05, Q[2] - 0.11), 0.018); tube(G, A3(sd * HX, Q[1] + 0.05, Q[2] - 0.11), p, 0.018); r = rc + X * sd * HX; armlever(G, p, r, 0.02); h = rc + D * 0.06 + X * sd * 0.265; tube(G, r + D * 0.06, h, 0.013, 'steel'); G.cyl(h - X * 0.065, h + X * 0.065, 0.0165, 'rubber', 'grip', 14)
+        G.cyl(rc - X * HX, rc + X * HX, 0.014, 'steel', 'none', 14, rec=False); G.cyl(rc - X * 0.19, rc + X * 0.19, 0.055, 'pad', 'roll', 26)
+    return res(P, gear, gr, ['glutes'])
+PAT7A.update({'back-ext': p_backext, 'machine-hip-thrust': p_mhip})
+
+# ================================================================================================ Kabel, Gruppe 6: Gesäß und Rumpf
+def cuff(G, P, C, S, to, up=0.045):
+    """Fußmanschette mit Ring; Rückgabe: Seilpunkt."""
+    M = C.K.solve(P); k = M['shin' + S][:3, 3]; d = M['shin' + S][:3, 1]; a = k + d * C.L['shin' + S] - d * up; G and G.cyl(a - d * 0.03, a + d * 0.03, 0.049, 'rubber', 'none', 24, rec=False); G and G.cyl(a - d * 0.006, a + d * 0.006, 0.0505, 'acc', 'none', 24, rec=False)
+    h = nrm(orth(np.asarray(to, float) - a, d)); r = a + h * 0.075; G and G.cyl(a + h * 0.045, r, 0.009, 'steel', 'none', 10, rec=False); return r
+def p_cabd(t, C, cal):
+    CX = 1.00; TYF = -0.30; PZ = 0.16; PU = pulX(1, CX, TYF, PZ); hb = A3(CX - 0.37, -0.20, 1.10)
+    def pose(s):
+        P = stand(C, 1, 1, 1, 0, w=0.11, yaw=0.06); a = R_(lerp(-9, 34, s)); d = nrm((-math.sin(a), -0.10 * (1 - s), -math.cos(a))); P['legR'] = {'thigh': d, 'shin': d, 'pole': FW, 'foot': (nrm(orth(FW, d) * 0.96 + d * 0.27), nrm(orth(-d, nrm(orth(FW, d) * 0.96 + d * 0.27)))), 'toe': (nrm(orth(FW, d)), -d)}
+        sh, _ = C.shoulders(P); gr = [hold(C, P, 'L', sh, hb, (0.5, 0.6, -0.8), X, UP)]; P['armR'] = {'hand': A3(-0.165, -0.03, 0.975), 'hdir': nrm((0.55, -0.55, -0.5)), 'hz': nrm((-0.7, -0.6, 0.3)), 'pole': A3(-1, 0.35, 0.0), 'roll': 0.3}; return P, gr
+    P, gr = pose(ease(t)); c = cuff(None, P, C, 'R', PU); lift = dist(c, PU) - dist(cuff(None, pose(0)[0], C, 'R', PU), PU)
+    def gear(G):
+        stower(G, 1, CX, TYF, PZ, c, lift); cuff(G, P, C, 'R', PU); G.cyl(hb - UP * 0.10, hb + UP * 0.10, 0.0165, 'rubber', 'grip', 14)
+        for e in (-1, 1): z = hb[2] + e * 0.10; G.cyl(A3(hb[0], hb[1], z), A3(CX - 0.16, TYF + 0.02, z), 0.012, 'steel', 'none', 12, rec=False)
+    return res(P, gear, gr, ['glutes'], view='front', on_side='r')
+def p_gkick(t, C, cal):
+    TY = -0.98; PZ = 0.16; TX = -0.10; PU = pulY(TY, PZ, dx=TX); hz_ = 1.08; hy = TY + 0.40
+    def pose(s):
+        P = stand(C, 17, lerp(18, 20, s), lerp(18, 21, s), lerp(10, 8, s), y=0.05, w=0.10, k=0.992); a = R_(lerp(-14, 37, s)); b = a + R_(lerp(20, 7, s) + 12 * math.sin(math.pi * s)); d = nrm((-0.03, math.sin(a), -math.cos(a))); e = A3(0, math.sin(b), -math.cos(b)); f = nrm(np.cross(X, e)); f = f if f[1] < 0 else -f; w = nrm(f * 0.95 + e * 0.30)
+        P['legR'] = {'thigh': d, 'shin': e, 'pole': FW, 'foot': (w, nrm(orth(-e, w))), 'toe': (f, -e)}; sh, _ = C.shoulders(P); gr = [hold(C, P, S, sh, A3(SX[S] * 0.17, hy, hz_), (SX[S] * 0.5, 0.5, -1.0), UP, X, 0.0165) for S in 'LR']; return P, gr
+    P, gr = pose(ease(t)); c = cuff(None, P, C, 'R', PU); lift = dist(c, PU) - dist(cuff(None, pose(0)[0], C, 'R', PU), PU)
+    def gear(G):
+        ctower(G, TY, PZ, [(0, c)], lift, tx=TX); cuff(G, P, C, 'R', PU); G.cyl(A3(-0.27, hy, hz_), A3(0.27, hy, hz_), 0.0165, 'rubber', 'grip', 14)
+        for sd in (-1, 1): G.cyl(A3(sd * 0.25, hy, hz_), A3(TX + sd * 0.15, TY + 0.03, hz_), 0.013, 'steel', 'none', 12, rec=False)
+    return res(P, gear, gr, ['glutes'], on_side='r')
+def p_pullthru(t, C, cal):
+    TY = 1.10; PZ = 0.34; PU = pulY(TY, PZ, 1)
+    def pose(s):
+        P = stand(C, lerp(62, -2, s), lerp(60, -2, s), lerp(56, -2, s), lerp(40, 0, s), y=lerp(0.20, 0.0, s), w=0.23, yaw=0.30, k=lerp(0.955, 0.99, s)); sh, _ = C.shoulders(P); m = A3(0, *sh['L'][1:]); u = nrm(vlerp((0, 0.42, -0.90), (0, -0.21, -0.97), s)); gr = []
+        for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, m + u * 0.555 + X * sx * 0.05, (sx * 1.0, 0.3, 0.1), X * sx))
+        return P, gr, rjoin([q[1] for q in gr], PU, 0.20)
+    P, gr, j = pose(ease(t)); lift = dist(j, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, j)], lift, sgn=1); rope(G, j, gr)
+    return res(P, gear, gr, ['glutes', 'hams'])
+def p_ccrunch(t, C, cal):
+    TY = -1.25; PZ = 2.04; PU = pulY(TY, PZ)
+    def pose(s):
+        P = kneel(C, lerp(6, 24, s), lerp(9, 52, s), lerp(13, 92, s), lerp(18, 108, s), th=lerp(-4, -10, s)); sh, M = C.shoulders(P); h = M['head']; hu, hf = h[:3, 1], h[:3, 2]; o = h[:3, 3]; cu = M['chest'][:3, 1]; gr = []
+        for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, o + hu * 0.075 + hf * 0.135 + X * sx * 0.105, nrm(-cu * 0.8 + hf * 0.55 + X * sx * 0.35), X * sx * 1.0 + hf * 0.3))
+        return P, gr, rjoin([q[1] for q in gr], PU, 0.26)
+    P, gr, j = pose(ease(t)); lift = dist(j, PU) - dist(pose(0)[2], PU)
+    def gear(G): ctower(G, TY, PZ, [(0, j)], lift); rope(G, j, gr)
+    return res(P, gear, gr, ['abs'])
+def rz(v, w): c, s = math.cos(w), math.sin(w); return A3(c * v[0] - s * v[1], s * v[0] + c * v[1], v[2])
+def twist(P, wp, ws, wc, wh):
+    for b, w in (('spine', ws), ('chest', wc), ('neck', (wc + wh) / 2), ('head', wh)): d, z = P[b]; P[b] = (rz(d, w), rz(z, w))
+    h, d, z = P['pelvis']; P['pelvis'] = (h, rz(d, wp), rz(z, wp))
+def p_chop(t, C, cal):
+    CX = 1.45; TYF = -0.05; PZ = 1.98; PU = pulX(1, CX, TYF, PZ)
+    def pose(s):
+        P = stand(C, lerp(0, 9, s), lerp(0, 13, s), lerp(0, 18, s), lerp(0, 14, s), w=0.24, yaw=0.30, k=lerp(0.985, 0.955, s), y=lerp(0, 0.05, s)); twist(P, R_(lerp(12, -14, s)), R_(lerp(26, -26, s)), R_(lerp(42, -40, s)), R_(lerp(48, -34, s))); sh, _ = C.shoulders(P); m = (sh['L'] + sh['R']) / 2
+        az = lerp(56, -46, s); el = lerp(38, -50, s); u = adir(el, az); g = m + u * 0.515; ax = nrm(orth(PU - g, u)); gr = []
+        for S, k in (('L', 0.048), ('R', -0.048)): sx = SX[S]; gr.append(hold(C, P, S, sh, g + ax * k, vlerp((sx * 0.6, 0.2, -1.0), (sx * 1.0, 0.3, 0.2), s), nrm(np.cross(ax, u)) * (sx if np.cross(ax, u) @ X > 0 else -sx), ax, roll=0.2))
+        return P, gr, g + ax * 0.13, g, ax
+    P, gr, c, g, ax = pose(ease(t)); lift = dist(c, PU) - dist(pose(0)[2], PU)
+    def gear(G): stower(G, 1, CX, TYF, PZ, c + nrm(PU - c) * 0.05, lift, 0.6); G.cyl(g - ax * 0.115, g + ax * 0.115, 0.0165, 'rubber', 'grip', 14); G.cyl(g - ax * 0.125, g - ax * 0.115, 0.022, 'acc', 'none', 14, rec=False); G.cyl(g + ax * 0.112, c + nrm(PU - c) * 0.05, 0.011, 'steel', 'none', 10, rec=False)
+    return res(P, gear, gr, ['obliques'])
+def p_pallof(t, C, cal):
+    CX = 1.25; TYF = -0.34; PZ = 1.22; PU = pulX(1, CX, TYF, PZ)
+    def pose(s):
+        P = stand(C, 1, 1, 1, 0, w=0.18, k=0.975); sh, _ = C.shoulders(P); g = vlerp((0, -0.165, 1.20), (0, -0.535, 1.27), s); gr = []
+        for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, g + X * sx * 0.036, (sx * 1.0, 0.35, -0.55), X * sx, UP))
+        return P, gr, g
+    P, gr, g = pose(ease(t)); c = g + nrm(PU - g) * 0.17; g0 = pose(0)[2]; lift = dist(g, PU) - dist(g0, PU)
+    def gear(G):
+        stower(G, 1, CX, TYF, PZ, c, lift)
+        for sd in (-1, 1): G.cyl(g + X * sd * 0.036 - UP * 0.065, g + X * sd * 0.036 + UP * 0.065, 0.0165, 'rubber', 'grip', 14)
+        for e in (-1, 1): G.cyl(g + UP * e * 0.066 - X * 0.05, g + UP * e * 0.066 + X * 0.05, 0.010, 'steel', 'none', 10, rec=False); G.cyl(g + UP * e * 0.066 + X * 0.05, c, 0.006, 'steel', 'none', 8, rec=False)
+    return res(P, gear, gr, ['obliques', 'abs'], view='front')
+PAT7A.update({'cable-abduction': p_cabd, 'cable-glute-kick': p_gkick, 'cable-pull-through': p_pullthru, 'cable-crunch': p_ccrunch, 'cable-woodchop': p_chop, 'pallof': p_pallof})

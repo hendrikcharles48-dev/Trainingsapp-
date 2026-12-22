@@ -10,7 +10,9 @@ def wb_of(rgb): return np.clip((rgb[..., 2] - rgb[..., 0] * 1.8 - 10) / 40, 0, 1
 def grade(im, LUT, k=1.0):
     a = np.asarray(im.convert('RGBA')).astype(float); rgb = a[..., :3]; wb = wb_of(rgb)
     ob = np.stack([np.interp(rgb[..., c], *LUT['b'][c]) for c in range(3)], -1); og = np.stack([np.interp(rgb[..., c], *LUT['g'][c]) for c in range(3)], -1)
-    g = ob * wb[..., None] + og * (1 - wb[..., None]); a[..., :3] = rgb * (1 - k) + g * k
+    g = ob * wb[..., None] + og * (1 - wb[..., None])
+    L = g @ np.array([.2126, .7152, .0722]); g = g * np.maximum(0.80 + 0.20 * np.clip(L / 105, 0, 1), wb)[..., None]   # Schatten tiefer, Glanz bleibt (Angleich an die App-Bilder, 22.12.)
+    a[..., :3] = rgb * (1 - k) + g * k
     return Image.fromarray(a.clip(0, 255).astype(np.uint8))
 def union_bbox(raw, pad=6):
     bb = None

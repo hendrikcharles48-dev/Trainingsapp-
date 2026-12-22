@@ -1195,6 +1195,18 @@
     }
     return out;
   }
+  // Hantelgröße im Bild (Nutzerwunsch 22.12.): Stufe 1–4 nach dem eigenen Fortschritt – bestes Gewicht gegen das erste Gewicht der Übung.
+  // Das beste zählt, darum wird die Hantel nie wieder kleiner (leichte Woche, Tagesform). Nur Sätze ab 3 Wdh.
+  const GEAR_STEPS = [1.15, 1.3, 1.5];
+  function gearLevel(exId, workouts) {
+    let first = 0, ft = '', best = 0;
+    for (const w of workouts || []) for (const e of w.exercises || []) if (e.exId === exId) {
+      let m = 0; for (const s of e.sets || []) if (s.done !== false && s.w > 0 && s.reps >= 3 && s.w > m) m = s.w;
+      if (!m) continue; const t = (w.date || '') + '|' + (w.ts || '');
+      if (!first || t < ft) { first = m; ft = t; } if (m > best) best = m;
+    }
+    return first ? 1 + GEAR_STEPS.filter(k => best / first >= k - 1e-9).length : 1;
+  }
   function historyFor(exId, workouts) {
     const out = [];
     for (const w of workouts) for (const e of (w.exercises || [])) if (e.exId === exId && (e.sets || []).some(s => s.done !== false)) out.push({ date: w.date, bw: w.bw, entry: e, loc: w.loc });
@@ -1746,7 +1758,7 @@
   }
 
   window.ENGINE = {
-    Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
+    Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
     loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
