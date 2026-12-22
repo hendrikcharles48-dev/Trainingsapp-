@@ -6,8 +6,9 @@
    Speicher nur unter satzwerk.formwerk* (nie im Export, nie in Sicherungen). */
 (function () {
   'use strict';
-  const K = { cfg: 'satzwerk.formwerk', sync: 'satzwerk.formwerkSync', today: 'satzwerk.formwerkToday', coach: 'satzwerk.formwerkCoach', ready: 'satzwerk.formwerkReady' };
+  const K = { cfg: 'satzwerk.formwerk', del: 'satzwerk.formwerkDel', sync: 'satzwerk.formwerkSync', today: 'satzwerk.formwerkToday', coach: 'satzwerk.formwerkCoach', ready: 'satzwerk.formwerkReady' };
   const WINDOW_DAYS = 45;
+  const KEEP_DAYS = 395; // so lange behält der Worker Einheiten: nie Gesendetes wird bis dahin nachgeholt
   const MIN_WORKER = '2.21.0'; // älter kennt z. B. die Studio-Erinnerung nicht (Phase 2: Versionsprüfung)
   const vnum = v => String(v || '0').split('.').slice(0, 3).reduce((a, x) => a * 1000 + (parseInt(x, 10) || 0), 0);
   const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev'; // Adresse des Formwerk-Workers (kein Geheimnis)
@@ -53,23 +54,35 @@
     finally { clearTimeout(tm); }
   }
 
+  /* 4.28: im Worker wird nur gelöscht, was hier ausdrücklich gelöscht wurde. Vorher galt „fehlt auf diesem Gerät = gelöscht“ –
+     ein neues oder geleertes Handy hätte dort beim zweiten Abgleich alle Einheiten entfernt. */
+  const dayAgo = n => iso(new Date(Date.now() - n * 864e5));
+  function pendingDel(all) { const ids = new Set(all.map(w => String(w.id))); return (get(K.del, []) || []).filter(id => !ids.has(id)); }
+  function forget(list) { if (!list || !list.length) return; set(K.del, [...new Set((get(K.del, []) || []).concat(list.map(String)))].slice(-500)); clearTimeout(timer); if (cfg()) timer = setTimeout(sync, 4000); }
+
   async function sync() {
     if (!cfg() || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
     busy = true;
     const S = get(K.sync, { sent: {} });
     try {
       const all = opt.workouts() || [];
-      const min = iso(new Date(Date.now() - WINDOW_DAYS * 864e5));
-      const ids = new Set(all.map(w => String(w.id)));
-      const changed = all.filter(w => w.date >= min).map(payload).filter(p => S.sent[p.id] !== p.sig);
-      const deleted = Object.keys(S.sent).filter(id => !ids.has(id));
+      const sent0 = S.sent || {};
+      // letzte 45 Tage bei jeder Änderung; ältere, die noch nie angekommen sind, werden einmal nachgeholt
+      const min = dayAgo(WINDOW_DAYS), old = dayAgo(KEEP_DAYS);
+      const changed = all.filter(w => w.date >= old && (w.date >= min || !sent0[String(w.id)])).map(payload).filter(p => sent0[p.id] !== p.sig);
+      const deleted = pendingDel(all);
       if (!changed.length && !deleted.length && S.last && Date.now() - S.last < 24 * 3600e3) { busy = false; return; }
       let res = null;
       for (let i = 0; i < Math.max(1, changed.length); i += 50) res = await api('/v1/sessions', { method: 'POST', body: { sessions: changed.slice(i, i + 50), deleted: i === 0 ? deleted : [] } });
       // Einmalig: bisherige Gewichtseinträge aus Satzwerk an Formwerk geben (überschreibt dort nichts)
       let bwSent = S.bwSent;
       if (!bwSent) { const log = (opt.bwLog() || []).filter(x => x && x.d && x.kg); if (log.length) await api('/v1/weight', { method: 'POST', body: { entries: log.map(x => ({ date: x.d, kg: x.kg, ifMissing: true, src: 'satzwerk' })) } }); bwSent = Date.now(); }
-      set(K.sync, { sent: (res && res.have) || {}, last: Date.now(), err: null, fails: 0, bwSent, wv: S.wv, wvAt: S.wvAt });
+      // Der Worker meldet nur die letzten 60 Tage zurück (selbstheilend); für Älteres gilt der eigene Stand
+      const since = dayAgo(58); const now = {}; for (const p of changed) now[p.id] = p.sig;
+      const sent = {}; for (const w of all) { const id = String(w.id); if (w.date < since && (now[id] || sent0[id])) sent[id] = now[id] || sent0[id]; }
+      Object.assign(sent, res ? res.have || now : sent0);
+      set(K.sync, { sent, last: Date.now(), err: null, fails: 0, bwSent, wv: S.wv, wvAt: S.wvAt });
+      if (res) set(K.del, (get(K.del, []) || []).filter(id => !deleted.includes(id) && !all.some(w => String(w.id) === id)));
       await checkWorker();
       if (changed.some(p => p.date === iso(new Date()))) refreshToday(true);
     } catch (e) {
@@ -87,8 +100,8 @@
   function health() {
     const c = cfg(); if (!c) return { configured: false };
     const S = get(K.sync, {}); const all = (opt.workouts() || []); const min = iso(new Date(Date.now() - WINDOW_DAYS * 864e5));
-    const sent = S.sent || {}; const ids = new Set(all.map(w => String(w.id)));
-    const pending = all.filter(w => w.date >= min).map(payload).filter(p => sent[p.id] !== p.sig).length + Object.keys(sent).filter(id => !ids.has(id)).length;
+    const sent = S.sent || {};
+    const pending = all.filter(w => w.date >= min).map(payload).filter(p => sent[p.id] !== p.sig).length + pendingDel(all).length;
     const ageH = S.last ? (Date.now() - S.last) / 3600e3 : null;
     const outdated = !!S.wv && vnum(S.wv) < vnum(MIN_WORKER);
     const failing = !!S.err && ((S.fails || 0) >= 3 || ageH == null || ageH > 48);
@@ -235,6 +248,7 @@
     },
     // nach jeder Änderung an Trainings (speichern/löschen) – gebündelt nach 4 s
     changed() { if (!cfg()) return; clearTimeout(timer); timer = setTimeout(sync, 4000); },
+    forget,
     card, sheet,
     // Heutige Formwerk-Daten (nur wenn von heute) – Grundlage für Vorschläge in Satzwerk
     today() { const T = get(K.today, null); const d = T && T.data; return d && d.date === iso(new Date()) ? d : null; },

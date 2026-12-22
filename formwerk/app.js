@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.4.0';
+  const VERSION = '2.4.1';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -915,7 +915,7 @@
     spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
     suppEdit() { openSheet(suppSheet()); },
     suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
-      const cut = dLocal(-60); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); suppSync(); render(); },
+      const cut = dLocal(-400); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); suppSync(); render(); },
     suppRemind() { const on = LS.get('suppRemind', true) === false; LS.set('suppRemind', on); suppSync(true); openSheet(suppSheet()); toast(on ? 'Erinnerung um 06:45 an' : 'Erinnerung aus'); },
     suppAdd(t) { const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: t.dataset.n, dose: t.dataset.d || '' }); LS.set('supp', S); suppSync(); openSheet(suppSheet()); render(); },
     suppAddOwn() { const n = ($('#suppName') || {}).value || ''; if (!n.trim()) return toast('Bitte einen Namen eingeben'); const S = suppData(); S.list.push({ id: 's' + Date.now().toString(36), name: n.trim().slice(0, 40), dose: (($('#suppDose') || {}).value || '').trim().slice(0, 20) }); LS.set('supp', S); suppSync(); openSheet(suppSheet()); render(); },

@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.27'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.28'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -72,7 +72,7 @@
     }
   };
   /* ================= Sicherungen (IndexedDB „satzwerk“, Speicher „snap“) ================= */
-  const SNAP_LBL = { training: 'Nach Training', 'vor-uebung-loeschen': 'Vor Übung löschen', 'vor-wochenbericht': 'Vor Wochenbericht-Vorschlag', 'vor-pausen': 'Vor längeren Pausen', 'vor-uebung-umstellen': 'Vor Umstellung eigener Übung', 'vor-uebung-aendern': 'Vor Übung ändern', 'vor-import': 'Vor Import', 'vor-reset': 'Vor „Alle Daten löschen“', 'vor-plan': 'Vor Plan-Neuberechnung', 'vor-update': 'Vor automatischem Plan-Update', 'vor-restore': 'Vor Wiederherstellen', 'vor-loeschen': 'Vor Löschen eines Trainings', 'vor-plaene': 'Vor Umstellung auf mehrere Pläne', 'vor-planloeschen': 'Vor Löschen eines Plans', manuell: 'Von Hand' };
+  const SNAP_LBL = { training: 'Nach Training', 'vor-ueberschreiben': 'Stand aus der Sicherung (vor „trotzdem sichern“)', 'vor-uebung-loeschen': 'Vor Übung löschen', 'vor-wochenbericht': 'Vor Wochenbericht-Vorschlag', 'vor-pausen': 'Vor längeren Pausen', 'vor-uebung-umstellen': 'Vor Umstellung eigener Übung', 'vor-uebung-aendern': 'Vor Übung ändern', 'vor-import': 'Vor Import', 'vor-reset': 'Vor „Alle Daten löschen“', 'vor-plan': 'Vor Plan-Neuberechnung', 'vor-update': 'Vor automatischem Plan-Update', 'vor-restore': 'Vor Wiederherstellen', 'vor-loeschen': 'Vor Löschen eines Trainings', 'vor-plaene': 'Vor Umstellung auf mehrere Pläne', 'vor-planloeschen': 'Vor Löschen eines Plans', manuell: 'Von Hand' };
   const Backup = {
     p: null,
     open() {
@@ -91,9 +91,9 @@
     async list() { try { return ((await this.req('readonly', s => s.getAll())) || []).sort((a, b) => b.id - a.id); } catch (e) { return []; } },
     async get(id) { try { return await this.req('readonly', s => s.get(id)); } catch (e) { return null; } },
     // Kopie wird sofort (synchron) gezogen, gespeichert wird danach im Hintergrund
-    snapshot(reason) {
-      if (!st.profile && !st.workouts.length) return Promise.resolve();
-      const rec = { id: Date.now() + Math.random(), ts: Date.now(), reason, version: APP_VERSION, profile: clone(st.profile), workouts: clone(st.workouts), active: clone(st.active) };
+    snapshot(reason, src) {
+      const S = src || st; if (!S.profile && !(S.workouts || []).length) return Promise.resolve();
+      const rec = { id: Date.now() + Math.random(), ts: Date.now(), reason, version: APP_VERSION, profile: clone(S.profile), workouts: clone(S.workouts || []), active: clone(S.active || null) };
       return this.req('readwrite', s => s.put(rec)).then(() => this.prune()).catch(() => { });
     },
     async prune() {
@@ -145,11 +145,16 @@
       if (!this.cfg() && !this.state().off) { const k = this.kochwerk(); if (k) { const t = await this.test(k); if (t.ok) { LS.set('cloud', k); this.setState({ err: '' }); } } }
       this.soon(4000);
     },
-    soon(ms) { if (!this.usable() || !st.profile) return; clearTimeout(this.timer); this.timer = setTimeout(() => { this.timer = null; this.push(); }, ms == null ? 15000 : ms); },
+    // 4.28: ein früher angesetzter Termin wird nicht mehr nach hinten geschoben (nach dem Training wirklich nach 3 s)
+    soon(ms) {
+      if (!this.usable() || !st.profile) return; const at = Date.now() + (ms == null ? 15000 : ms); if (this.timer && this.due <= at) return;
+      clearTimeout(this.timer); this.due = at; this.timer = setTimeout(() => { this.timer = null; this.push(); }, at - Date.now());
+    },
     flush() { if (this.timer) { clearTimeout(this.timer); this.timer = null; this.push(); } },
     payload() { return { app: 'satzwerk', version: 2, appVersion: APP_VERSION, exported: new Date().toISOString(), profile: st.profile, workouts: st.workouts, active: null }; },
     async push(force) {
-      const c = this.cfg(); if (!c || Store.mode === 'db' || !st.profile || this.busy) return false;
+      const c = this.cfg(); if (!c || Store.mode === 'db' || !st.profile) return false;
+      if (this.busy) { this.again = true; return false; } // während des Hochladens geändert → danach noch einmal
       const sum = this.hash(JSON.stringify([st.profile, st.workouts]));
       if (!force && sum === this.state().sum) return true;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
@@ -159,7 +164,7 @@
         // Ab 3.28.1 bei JEDEM Hochladen prüfen, nicht nur beim ersten Mal: ein zweites Gerät kann in der Zwischenzeit Trainings hochgeladen haben.
         {
           const p = await this.pull();
-          if (p.d && Array.isArray(p.d.workouts)) { const have = new Set(st.workouts.map(w => w.id)); const miss = p.d.workouts.filter(w => w && !have.has(w.id)).length; if (miss) { this.setState({ conflict: miss, err: '' }); if (!st.ov && !st.sheet) render(); return false; } }
+          if (p.d && Array.isArray(p.d.workouts)) { const miss = missingHere(p.d.workouts).length; if (miss) { this.setState({ conflict: miss, err: '' }); if (!st.ov && !st.sheet) render(); return false; } }
           else if (p.error && !/Noch keine/.test(p.error)) { this.setState({ err: p.error, errAt: Date.now() }); return false; }
           this.setState({ checked: true, conflict: 0 });
         }
@@ -179,7 +184,7 @@
         }
         return false;
       } catch (e) { return false; } // offline: beim nächsten Mal
-      finally { this.busy = false; }
+      finally { this.busy = false; if (this.again) { this.again = false; this.soon(2000); } }
     },
     async pull() {
       const c = this.cfg(); if (!c) return { error: 'Nicht verbunden.' };
@@ -193,8 +198,12 @@
       } catch (e) { return { error: 'Keine Verbindung zu GitHub.' }; }
     }
   };
+  /* 4.28: bewusst gelöschte Trainings merken (profile.delW, nur IDs) – sonst hält die automatische Sicherung die Löschung für
+     Datenverlust und sichert nie wieder. Nur einzeln Gelöschtes (und „trotzdem sichern“); Zurücksetzen/Ersetzen schützt die Sicherung weiter. */
+  function noteDeleted(ids) { const p = st.profile; if (!p || !ids.length) return; p.delW = (p.delW || []).filter(x => !ids.includes(x.id)).concat(ids.map(id => ({ id, t: Date.now() }))).slice(-1000); }
+  function missingHere(list) { const have = new Set(st.workouts.map(w => w.id)); const dead = new Set(((st.profile && st.profile.delW) || []).map(x => x.id)); return (list || []).filter(w => w && !have.has(w.id) && !dead.has(w.id)); }
   // Formwerk-Anbindung (eigenes Modul formwerk-link.js, Schnittstelle formwerk/SCHNITTSTELLE.md) – fehlt es, passiert nichts
-  const FW = window.FormwerkLink || { init() { }, changed() { }, card: () => '', sheet: () => '', configured: () => false, nudge: () => '', statusLine: () => '', painHint: () => '', today: () => null, plan: () => null, tfPrefill: () => ({}), weekPrefill: () => null, signals: () => null, readiness: () => null, volSignals: () => null, readyData: () => null, fetchReadiness() { }, liveEnable: async () => ({ ok: false }), liveDisable() { }, live() { }, miniSync() { }, coach: () => null, refreshCoach() { } };
+  const FW = window.FormwerkLink || { init() { }, changed() { }, forget() { }, card: () => '', sheet: () => '', configured: () => false, nudge: () => '', statusLine: () => '', painHint: () => '', today: () => null, plan: () => null, tfPrefill: () => ({}), weekPrefill: () => null, signals: () => null, readiness: () => null, volSignals: () => null, readyData: () => null, fetchReadiness() { }, liveEnable: async () => ({ ok: false }), liveDisable() { }, live() { }, miniSync() { }, coach: () => null, refreshCoach() { } };
   // Baseball-Tage: mit Formwerk aus Formwerks festen Zeiten (eine Quelle), sonst Satzwerks eigene Einstellung
   function sportDaysEff() { const fp = FW.plan(); return fp && Array.isArray(fp.sportDays) ? fp.sportDays : (P() && P().sportDays) || []; }
   const Store = {
@@ -689,15 +698,17 @@
       const pt = prev.split('|')[0]; let kind = c.d > pd ? 'push' : c.d < pd ? 'pop' : (pt === c.t ? 'none' : 'fade');
       if (this.drag === 'done') { kind = 'popd'; this.drag = null; }
       if (kind === 'none') return null;
+      if (kind === 'fade') return { kind };
       const app = $('#app'); const g = document.createElement('div'); g.className = 'navghost'; g.setAttribute('aria-hidden', 'true');
       const inner = inert(app.cloneNode(true)); inner.removeAttribute('id'); inner.style.transform = `translateY(${-window.scrollY}px)`; g.appendChild(inner);
       return { kind, g };
     },
     after(n) {
-      if (!n) return; const app = $('#app'); const g = n.g; const T = { duration: n.kind === 'fade' ? 220 : 460, easing: EASE };
+      if (!n) return; const app = $('#app'); const g = n.g; const T = { duration: 460, easing: EASE };
+      // 4.28: beim Tab-Wechsel nur die neue Seite einblenden – alte und neue Schrift lagen sonst übereinander; der Schalter Plan/Analyse bleibt stehen
+      if (n.kind === 'fade') { for (const c of app.children) if (!c.classList.contains('trainseg')) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' }); return; }
       document.body.appendChild(g);
       const done = a => a.finished.then(() => g.remove(), () => g.remove());
-      if (n.kind === 'fade') { g.style.zIndex = 3; app.animate([{ opacity: 0.4 }, { opacity: 1 }], T); done(g.animate([{ opacity: 1 }, { opacity: 0 }], T)); return; }
       if (n.kind === 'push') {
         g.style.zIndex = 1; app.classList.add('navtop');
         const a = app.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], T); a.finished.then(() => app.classList.remove('navtop'), () => {});
@@ -2440,7 +2451,7 @@
       const restNote = learnRest(a);
       if (restNote.length) setTimeout(() => toast('Pause angepasst: ' + restNote.join(', '), 5000), 900);
       const bw = E.bodyweight(P());
-      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; return o; }); return { exId: e.exId, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
+      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
       const prs = [];
       for (const e of exs) {
         const ex = getEx(e.exId); if (!ex || !e.best) continue;
@@ -2466,6 +2477,7 @@
       }
     }
     st.active = null; st.rest = null; st.hold = null; st.undo = null; st.toast = null; st.toastAct = null; renderToast(); exCache.clear(); Store.saveActive(true); keepAwake(false);
+    if (save) Cloud.soon(3000);
     st.ov = null; st.tab = 'heute';
     if (save && st.summary) openSheet({ type: 'summary' }); else closeSheet();
     render();
@@ -2794,6 +2806,7 @@
         <div class="card stack" style="gap:4px"><div>Zuletzt gesichert: <b>${last}</b>${cs.n != null && cs.last ? ' · ' + cs.n + ' Trainings' : ''}</div>
         ${cs.conflict ? `<div class="small">In der Sicherung (${Cloud.where()}) liegen <b>${cs.conflict} Trainings, die hier fehlen</b>. Damit nichts verloren geht, wird sie nicht überschrieben. Bitte erst „Aus ${Cloud.where()} laden“ → Zusammenführen.</div>` : ''}
         ${cs.err ? `<div class="small" style="color:var(--rose)">${esc(cs.err)}</div>` : ''}</div>
+        ${cs.conflict ? `<button class="btn ghost danger" data-a="cloudForce">${s.force ? 'Wirklich: ' + cs.conflict + ' Trainings aus der Sicherung entfernen' : 'Die fehlen absichtlich – trotzdem sichern'}</button>` : ''}
         <div class="row"><button class="btn grow" data-a="cloudNow">${s.busy ? 'Sichere …' : 'Jetzt sichern'}</button><button class="btn grow ${cs.conflict ? 'primary' : ''}" data-a="cloudPull">Aus ${Cloud.where()} laden</button></div>
         <div class="small muted">Laden zeigt erst eine Vorschau (Zusammenführen oder Ersetzen), vorher wird hier gesichert.</div>
         <button class="btn ghost danger" data-a="cloudOff">Automatische Sicherung ausschalten</button></div>`;
@@ -3570,7 +3583,7 @@
     chartTip(t) { const el = $('#chartTip', t.closest('.card, .sheet')) || $('#chartTip'); if (el) el.textContent = t.dataset.t; },
     wDetail(t) { openSheet({ type: 'wDetail', id: t.dataset.id }); },
     wDel() { st.sheet.confirm = true; renderSheet(); },
-    wDelYes(t) { Backup.snapshot('vor-loeschen'); st.workouts = st.workouts.filter(w => w.id !== t.dataset.id); Store.deleteWorkout(t.dataset.id); closeSheet(); render(); toast('Training gelöscht'); },
+    wDelYes(t) { Backup.snapshot('vor-loeschen'); st.workouts = st.workouts.filter(w => w.id !== t.dataset.id); noteDeleted([t.dataset.id]); Store.saveProfile(); FW.forget([t.dataset.id]); Store.deleteWorkout(t.dataset.id); closeSheet(); render(); toast('Training gelöscht'); },
     bwSheet() { openSheet({ type: 'bw' }); },
     bwStep(t) { const i = $('#bwIn'); i.value = fmt((num(i.value) || 0) + +t.dataset.d, 1); },
     bwSave() { const v = num($('#bwIn').value); if (!(v > 25 && v < 300)) { toast('Bitte ein Gewicht zwischen 25 und 300 kg eingeben'); return; } const log = P().bwLog = P().bwLog || []; const today = E.todayISO(); const ex = log.find(x => x.d === today); if (ex) ex.kg = v; else log.push({ d: today, kg: v }); log.sort((a, b) => a.d < b.d ? -1 : 1); Store.saveProfile(); closeSheet(); render(); toast('Gespeichert: ' + fmt(v, 1) + ' kg'); },
@@ -3644,7 +3657,7 @@
       renderSheet();
     },
     miniSave() { const s = st.sheet; if (!s || s.type !== 'mini') return; closeSheet(); miniSave(s.items); },
-    miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.changed(); st.miniForce = false; miniSync(true); render(); toast('Mini zurückgenommen'); },
+    miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.forget([last.id]); FW.changed(); st.miniForce = false; miniSync(true); render(); toast('Mini zurückgenommen'); },
     miniGym() { const p = P(); p.mini = Object.assign({}, p.mini, { gym: miniGym() ? 'off:' + E.todayISO() : E.todayISO() }); Store.saveProfile(); render(); },
     miniForce() { st.miniForce = true; render(); },
     miniToggle(t) { P().settings = Object.assign(settings(), { mini: Object.assign({ muscles: ['chest', 'biceps'] }, settings().mini, { on: t.checked }) }); Store.saveProfile(); miniSync(true); renderSheet(); render(); },
@@ -3682,13 +3695,18 @@
     async cloudKw() { const k = Cloud.kochwerk(); if (!k) return; st.sheet.busy = true; renderSheet(); const r = await Cloud.connect(k); if (!st.sheet || st.sheet.type !== 'cloud') return; st.sheet.busy = false; st.sheet.err = r.ok ? '' : r.msg; renderSheet(); if (r.ok) { render(); toast('Automatische Sicherung an'); } },
     async cloudConnect() { const v = ($('#cl-code') || {}).value || ''; const k = Cloud.parse(v); if (!k) { st.sheet.err = 'Das ist kein Zugangscode. Er beginnt mit „kochwerk-zugang:“.'; renderSheet(); return; } st.sheet.busy = true; renderSheet(); const r = await Cloud.connect(k); if (!st.sheet || st.sheet.type !== 'cloud') return; st.sheet.busy = false; st.sheet.err = r.ok ? '' : r.msg; renderSheet(); if (r.ok) { render(); toast('Automatische Sicherung an'); } },
     async cloudNow() { st.sheet.busy = true; renderSheet(); const ok = await Cloud.push(true); if (st.sheet && st.sheet.type === 'cloud') { st.sheet.busy = false; renderSheet(); } toast(ok ? 'Gesichert' : Cloud.state().conflict ? 'Nicht gesichert – erst aus GitHub laden' : 'Nicht gesichert – ' + (Cloud.state().err || 'offline?')); },
+    async cloudForce() {
+      if (!st.sheet.force) { st.sheet.force = true; renderSheet(); return; }
+      st.sheet.force = false; const r = await Cloud.pull(); if (r.error || !r.d) { toast(r.error || 'Sicherung nicht lesbar'); return; }
+      await Backup.snapshot('vor-ueberschreiben', { profile: r.d.profile, workouts: r.d.workouts, active: null }); // der bisherige Stand bleibt unter „Sicherungen“
+      noteDeleted(missingHere(r.d.workouts).map(w => w.id)); Store.saveProfile(); const ok = await Cloud.push(true); if (st.sheet && st.sheet.type === 'cloud') renderSheet(); toast(ok ? 'Gesichert' : 'Sichern hat nicht geklappt'); },
     async cloudPull() { const r = await Cloud.pull(); if (r.error) { toast(r.error); return; } if (!validBackup(r.d)) { toast('Die Sicherung ist kein Satzwerk-Backup'); return; } openSheet({ type: 'importPreview', d: r.d }); },
     cloudOff() { Cloud.disconnect(); renderSheet(); render(); toast('Automatische Sicherung aus'); },
     exportData() { exportData(); },
     async lmCopy() { const r = _lm && _lm.r; if (!r) return; const names = {}; for (const id in r.exercises) { const e = getEx(id); if (e) names[id] = e.name; } const mus = {}; for (const m in r.muscles) mus[m] = (D.MUSCLES[m] && (D.MUSCLES[m].name || D.MUSCLES[m])) || m; try { await navigator.clipboard.writeText(window.MODEL.toText(r, names, mus, E.todayISO())); toast('Kopiert – füge es im Claude-Chat ein'); } catch (e) { toast('Kopieren hier nicht möglich'); } },
     async errCopy() { const l = ErrLog.list(); try { await navigator.clipboard.writeText(ErrLog.text()); toast(l.length ? 'Protokoll kopiert – füge es im Chat ein' : 'Kein Fehler protokolliert'); if (l.length) ErrLog.clear(); } catch (e) { toast('Kopieren hier nicht möglich'); } render(); },
     reset() { st.sheet.confirm = true; renderSheet(); },
-    async resetYes() { await Backup.snapshot('vor-reset'); for (const w of st.workouts) Store.deleteWorkout(w.id); st.workouts = []; st.active = null; st.profile = null; LS.set('profile', null); LS.set('workouts', []); Store.saveActive(true); if (Store.mode === 'db') Store.write('p', () => Store.pRef().delete()); closeSheet(); render(); toast('Alle Daten gelöscht'); },
+    async resetYes() { await Backup.snapshot('vor-reset'); FW.forget(allW().map(w => w.id)); for (const w of st.workouts) Store.deleteWorkout(w.id); st.workouts = []; st.active = null; st.profile = null; LS.set('profile', null); LS.set('workouts', []); Store.saveActive(true); if (Store.mode === 'db') Store.write('p', () => Store.pRef().delete()); closeSheet(); render(); toast('Alle Daten gelöscht'); },
     timerMode(t) { T.mode = t.dataset.k; render(); },
     restPreset(t) { T.restDur = +t.dataset.s; if (T.restEnd) T.restEnd = Date.now() + T.restDur * 1000; render(); },
     restToggle() { T.restEnd = T.restEnd ? null : Date.now() + (T.restDur || 90) * 1000; beep(880, 0.08); render(); },
@@ -3838,18 +3856,37 @@
     st.profile = clone(d.profile) || null; st.workouts = clone(d.workouts || []); st.active = clone(d.active) || null; st.rest = null; st.hold = null;
     afterDataLoad();
     if (st.profile) Store.saveProfile(true); else LS.set('profile', null);
-    for (const id of gone) Store.deleteWorkout(id);
+    FW.forget(gone); for (const id of gone) Store.deleteWorkout(id);
     if (Store.mode === 'db') for (const w of st.workouts) Store.saveWorkout(w); else { Store.wv++; LS.set('workouts', st.workouts); }
     Store.saveActive(true);
+  }
+  // 4.28: beim Zusammenführen nur ergänzen, was hier fehlt – Vorhandenes bleibt unverändert
+  function mergeProfile(mine, other) {
+    for (const k of ['exNotes', 'exW', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'gapNo', 'tagbNo', 'painLog']) {
+      if (!other[k] || typeof other[k] !== 'object') continue; mine[k] = mine[k] || {};
+      for (const id in other[k]) if (mine[k][id] === undefined) mine[k][id] = clone(other[k][id]);
+    }
+    const list = (get, set, key, order) => { const b = get(other) || []; if (!b.length) return; const a = (get(mine) || []).slice(); const seen = new Set(a.map(key)); for (const x of b) if (!seen.has(key(x))) { a.push(clone(x)); seen.add(key(x)); } if (order) a.sort(order); set(a); };
+    const by = f => (x, y) => String(f(x)).localeCompare(String(f(y)), 'de', { numeric: true });
+    list(p => p.favs, a => { mine.favs = a; }, x => x);
+    list(p => p.plans, a => { mine.plans = a; }, x => x.id);
+    list(p => p.bwLog, a => { mine.bwLog = a; }, x => x.d, by(x => x.d));
+    list(p => p.checkins, a => { mine.checkins = a; }, x => x.week, by(x => x.week));
+    list(p => p.recLog, a => { mine.recLog = a.slice(-400); }, x => x.id + '|' + x.date + '|' + x.sid, by(x => x.date));
+    list(p => p.decLog, a => { mine.decLog = a.slice(-300); }, x => x.t + '|' + x.rule + '|' + x.area, by(x => x.t));
+    list(p => p.mini && p.mini.log, a => { mine.mini = Object.assign({}, mine.mini, { log: a }); }, x => x.id, by(x => x.ts));
   }
   function mergeImport(d) {
     if (!st.profile) st.profile = clone(d.profile);
     else { // eigene Übungen ergänzen, damit importierte Trainings ihre Übungen finden
       const mine = st.profile.custom = st.profile.custom || []; const ids = new Set(mine.map(c => c.id));
       for (const c of d.profile.custom || []) if (!ids.has(c.id)) mine.push(c);
+      mergeProfile(st.profile, d.profile || {});
     }
     const have = new Set(st.workouts.map(w => w.id)); let n = 0;
     for (const w of d.workouts || []) if (!have.has(w.id)) { st.workouts.push(clone(w)); n++; }
+    if (st.profile.delW) { const back = new Set(st.workouts.map(w => w.id)); st.profile.delW = st.profile.delW.filter(x => !back.has(x.id)); } // wieder da = nicht mehr „gelöscht“
+    st.workouts.sort((x, y) => (x.ts || 0) - (y.ts || 0));
     afterDataLoad(); Store.saveProfile(true);
     if (Store.mode === 'db') { for (const w of st.workouts) if (!have.has(w.id)) Store.saveWorkout(w); } else { Store.wv++; LS.set('workouts', st.workouts); }
     return n;
@@ -4195,7 +4232,7 @@
     FW.init({ workouts: () => allW(), getEx, bwLog: () => (P() && P().bwLog) || [], onWeight: syncWeight, onChange(force) { try { if (st.profile && !st.active) weeklyLearn(); } catch (e) { } miniSync(); if (st.sheet && (st.sheet.type === 'formwerk' || st.sheet.type === 'time')) { if (force || st.sheet.type === 'time') renderSheet(); } else if (!st.ov && !st.sheet && (st.tab === 'heute' || st.tab === 'plan')) render(); } });
     setTimeout(() => { try { umbauAsk(); } catch (e) { } }, 900);
     setTimeout(() => miniSync(), 4000);
-    Cloud.auto(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Cloud.flush(); });
+    Cloud.auto(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Cloud.flush(); else Cloud.soon(5000); }); window.addEventListener('online', () => Cloud.soon(2000));
     // Daten beschädigt oder verschwunden? Sicherungen anbieten
     let missing = false; try { missing = !st.profile && localStorage.getItem('satzwerk.profile') === null; } catch (e) { }
     if (st.corrupt || missing) Backup.list().then(l => { if (l.length || st.corrupt) A.backups(); });

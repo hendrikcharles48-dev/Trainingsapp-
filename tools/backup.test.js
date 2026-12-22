@@ -1,6 +1,7 @@
 // Backup-Selbsttest (Phase 2): echte App im Browser, erfundene Daten (tools/make-fixture.js).
 // 1) Gerät hat nur einen Teil der Trainings → Sicherung „Zusammenführen“ → alle Trainings da, nichts doppelt.
 // 2) „Alles ersetzen“ → Trainings genau wie in der Sicherung. Vorher legt die App eine Sicherung „vor-import“ an.
+// 3) Automatische Sicherung läuft nach dem Löschen eines Trainings weiter.
 // Nutzung: node tools/backup.test.js [Ordner mit index.html, Standard pwa/dist]
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { execFileSync } = require('child_process');
@@ -39,6 +40,37 @@ async function run(b, base, part, mode) {
   });
   await ctx.close(); return Object.assign(res, { errs });
 }
+// 3) 4.28: ein gelöschtes Training darf die automatische Sicherung nicht für immer anhalten. Kleiner Ersatz-Worker im Speicher.
+async function autoBackupAfterDelete(b) {
+  let saved = null;
+  const w = http.createServer((q, r) => {
+    const url = q.url.split('?')[0];
+    const send = (code, body) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(body); };
+    if (url === '/v1/backup/satzwerk') {
+      if (q.method === 'PUT') { let t = ''; q.on('data', d => { t += d; }); q.on('end', () => { saved = t; send(200, '{"ok":true}'); }); return; }
+      return saved ? send(200, saved) : send(404, '{"message":"Noch keine Sicherung im Worker."}');
+    }
+    if (url.startsWith('/v1/')) return send(200, '{"ok":true,"have":{}}');
+    srv.emit('request', q, r);
+  });
+  await new Promise(r => w.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + w.address().port;
+  const ctx = await b.newContext({ serviceWorkers: 'block' }); const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+  await ctx.addInitScript(([p, wo, url]) => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', 1);
+    localStorage.setItem('satzwerk.profile', JSON.stringify(p)); localStorage.setItem('satzwerk.workouts', JSON.stringify(wo));
+    localStorage.setItem('satzwerk.meta', JSON.stringify({ schema: 2 })); localStorage.setItem('satzwerk.formwerk', JSON.stringify({ url, pw: 'test' })); }, [full.profile, full.workouts, base]);
+  await pg.goto(base + '/', { waitUntil: 'load' });
+  const count = () => saved ? JSON.parse(saved).workouts.length : -1;
+  const until = async n => { for (let i = 0; i < 40 && count() !== n; i++) await pg.waitForTimeout(500); return count(); };
+  ok(await until(full.workouts.length) === full.workouts.length, 'Automatische Sicherung: erster Stand mit ' + full.workouts.length + ' Trainings');
+  const tap = async s => { const hit = await pg.evaluate(s => { const x = document.querySelector(s); if (x) x.click(); return !!x; }, s); await pg.waitForTimeout(400); return hit; };
+  await tap('[data-a="tab"][data-k="plan"]'); await tap('[data-a="trainSeg"][data-k="fortschritt"]'); await tap('[data-a="progSeg"][data-k="history"]');
+  await tap('[data-a="wDetail"]'); await tap('[data-a="wDel"]'); const deleted = await tap('[data-a="wDelYes"]');
+  ok(deleted, 'Training im Verlauf gelöscht');
+  ok(await until(full.workouts.length - 1) === full.workouts.length - 1, 'Nach dem Löschen wird weiter gesichert (' + count() + ' Trainings)');
+  ok(!errs.length, 'Sicherung ohne Programmfehler' + (errs.length ? ': ' + errs[0] : ''));
+  await ctx.close(); w.close();
+}
 (async () => {
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); const base = 'http://127.0.0.1:' + srv.address().port; const b = await chromium.launch();
   const all = full.workouts.map(w => w.id).sort();
@@ -53,6 +85,7 @@ async function run(b, base, part, mode) {
     ok(r.ids.slice().sort().join() === all.join(), 'Alles ersetzen: Trainings wie in der Sicherung');
     ok(!r.errs.length, 'Ersetzen ohne Programmfehler' + (r.errs.length ? ': ' + r.errs[0] : ''));
   }
+  await autoBackupAfterDelete(b);
   await b.close(); srv.close(); fs.unlinkSync(tmp);
   console.log(bad ? bad + ' Fehler' : 'Backup: Alles ok'); process.exit(bad ? 1 : 0);
 })();
