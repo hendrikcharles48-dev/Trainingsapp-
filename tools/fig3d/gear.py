@@ -9,11 +9,11 @@ import numpy as np
 
 # ---------------------------------------------------------------- Maße (Meter) – nie je Bild ändern
 BAR_L, BAR_R, BAR_GRIP = 2.20, 0.014, 0.66          # Olympia-Stange: Schaft bis ±0,66, dann Hülse
-SLEEVE_R, SLEEVE_END = 0.025, 1.10
+SLEEVE_R, SLEEVE_END = 0.025, 1.00
 BB_LEVELS = {1: (0.225,) * 2, 2: (0.225,) * 3, 3: (0.225,) * 4, 4: (0.225,) * 5}   # Scheiben je Seite nach Fortschritt (Umgebungsvariable BBLVL), Radien von innen nach außen
 PLATE_R, PLATE_T, PLATE_X0 = 0.225, 0.036, 0.71     # Scheiben (zwei je Seite)
 BENCH_L, BENCH_W, BENCH_TOP, PAD_T = 1.30, 0.30, 0.45, 0.07
-RACK_X, RACK_H, CUP_X = 0.86, 1.35, 0.58            # Ständer außen, Auflage reicht bis ±0,58 nach innen
+RACK_X, RACK_H, CUP_X = 0.60, 1.20, 0.555            # Ständer außen, Auflage reicht bis ±0,58 nach innen
 DB_HANDLE_R, DB_HANDLE_L = 0.0175, 0.14
 DB_LEVELS = {1: (0.076, 0.084), 2: (0.088, 0.099), 3: (0.100, 0.115), 4: (0.112, 0.131)}   # Hantelgröße nach Fortschritt (Umgebungsvariable DBLVL)
 DB = {'R': 0.088, 'L': 0.099}
@@ -201,15 +201,15 @@ class Gear:
         for sd in (-1, 1):
             x = sd * RACK_X
             s.box((x, y, RACK_H / 2), (0.07, 0.07, RACK_H), None, 'frame', 'rack')
-            s.box((x, y, 0.02), (0.07, 1.10, 0.04), None, 'frame', 'rack')       # Standfuß längs
-            s.box((x, y + 0.5, 0.014), (0.06, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False)
-            s.box((x, y - 0.5, 0.014), (0.06, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False)
+            s.box((x, y, 0.02), (0.07, 0.62, 0.04), None, 'frame', 'rack')       # Standfuß längs
+            s.box((x, y + 0.28, 0.014), (0.06, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False)
+            s.box((x, y - 0.28, 0.014), (0.06, 0.06, 0.012), None, 'acc', 'none', 0.0, rec=False)
             # Auflage: Arm von der Säule nach innen bis ±CUP_X, Schale oben
             xa = sd * (RACK_X + CUP_X) / 2
             s.box((xa, y + cup_dy, cup_z - 0.03), (RACK_X - CUP_X, 0.05, 0.03), None, 'steel', 'rack')
             s.box((sd * CUP_X, y + cup_dy - 0.025, cup_z - 0.005), (0.04, 0.012, 0.05), None, 'steel', 'rack')
             s.box((sd * CUP_X, y + cup_dy + 0.025, cup_z - 0.005), (0.04, 0.012, 0.05), None, 'steel', 'rack')
-        s.box((0, y, RACK_H - 0.02), (2 * RACK_X + 0.07, 0.06, 0.05), None, 'frame', 'rack')  # Querstrebe oben (über der Stange)
+        s.box((0, y, 0.02), (2 * RACK_X, 0.06, 0.04), None, 'frame', 'rack')  # Querstrebe am Boden (Blick auf Hände und Stange bleibt frei)
     def ring(s, top, strap_len, normal=(1, 0, 0), grip_ang=None):
         """Turnring an Gurt: `top` = Aufhängepunkt (Balken), Gurt hängt senkrecht, Ring unten (Ebene ⟂ normal)."""
         top = np.asarray(top, float); n = nrm(normal)
@@ -239,10 +239,10 @@ class Gear:
                 s.box((x, ys, z), (STACK_W, STACK_D, 0.046), None, 'steel' if k % 5 else 'frame', tag, 0.003)
             zr = STACK_H + 0.1
         else:
-            P_ = 0.085
+            P_ = 0.066; room_ = min(room, h - 0.17 - (n - 1) * P_ - 0.16); lift = lift * room_ / room; room = room_   # flache Platten, Turm nur so hoch wie nötig (Figur bleibt groß im Bild)
             for k in range(n):
                 dz = lift if k >= n - up else 0.0; z = 0.17 + k * P_ + dz
-                s.box((x, ys, z), (STACK_W - 0.04, STACK_D - 0.03, 0.07), None, 'steel' if k % 5 else 'frame', tag, 0.004)
+                s.box((x, ys, z), (STACK_W - 0.04, STACK_D - 0.03, 0.054), None, 'steel' if k % 5 else 'frame', tag, 0.004)
                 if k == n - up:                                     # Wahlstift steckt in der ersten gehobenen Platte, ragt zum Betrachter (+X)
                     s.cyl((x - 0.05, ys, z), (x + STACK_W / 2 + 0.09, ys, z), 0.011, 'acc', 'none', 12, rec=False)
                     s.cyl((x + STACK_W / 2 + 0.09, ys, z), (x + STACK_W / 2 + 0.09, ys, z - 0.025), 0.013, 'acc', 'none', 12, rec=False)

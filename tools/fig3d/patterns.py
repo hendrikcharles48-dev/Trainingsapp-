@@ -58,17 +58,17 @@ def p_bench(t, C, cal):
     reach = math.sqrt(C.ARM ** 2 * 0.985 - (gx - 0.185) ** 2)
     top = np.array([0, shm[1] - 0.02, shm[2] + reach + 0.05])
     front = m.get('chest_front', ax[2] + 0.165)
-    bot = np.array([0, shm[1] - 0.20, front + BAR_R + 0.004])
+    bot = np.array([0, shm[1] - 0.20, front + BAR_R + 0.015])   # +11 mm: kräftigere Brust (muscle.py)
     B = vlerp(top, bot, s)
     for S in 'LR':
         sx = SX[S]; g = B + np.array([sx * gx, 0, 0])
-        P['arm' + S] = {'grip': g, 'hdir': nrm((0, -0.15, 1.0)), 'hz': BK, 'pole': np.array([sx * 0.55, -0.1, -1.0]), 'roll': 0.4}
+        P['arm' + S] = {'fist': True, 'grip': g, 'hdir': nrm((0, 0.0, 1.0)), 'hz': BK, 'pole': np.array([sx * 0.55, -0.1, -1.0]), 'roll': 0.4}
     yb0 = ax[1] - 0.40 - 0.0
     def gear(G):
         G.bench(yb0, yb0 + BENCH_L); G.rack(top[1] + 0.20, top[2] - 0.045); G.barbell(B)
     return dict(P=P, gear=gear, grips=[('L', B + np.array([gx, 0, 0])), ('R', B - np.array([gx, 0, 0]))],
                 contacts=[dict(mask='back', p0=np.array([0, 0, BENCH_TOP]), n=UP)],
-                measure=[('chest_front', 'chest', np.array([0, 0, 0.0]), UP, 'max')], on=['chest', 'triceps', 'fdelt'], view='side', az=38)
+                measure=[('chest_front', 'chest', np.array([0, 0, 0.0]), UP, 'max')], on=['chest', 'triceps', 'fdelt'], view='side', az=142)   # Kopf rechts, Füße links wie im App-Bild (Nutzerwunsch 22.12.: Ausrichtung bleibt)
 
 # ======================================================================================================== Beinpresse einbeinig
 def p_legpress(t, C, cal):
@@ -264,6 +264,6 @@ PAT = {'hack-squat': p_hack, 'bench': p_bench, 'leg-press-single': p_legpress, '
 # Figuren 6 (22.12.): weitere Muster in patterns6.py
 import patterns6 as _P6
 PAT.update(_P6.PAT6)
-for _m, _d in (('patterns7a', 'PAT7A'), ('patterns7b', 'PAT7B'), ('patterns8a', 'PAT8A')):
+for _m, _d in (('patterns7a', 'PAT7A'), ('patterns7b', 'PAT7B'), ('patterns8a', 'PAT8A'), ('patterns8b', 'PAT8B')):
     try: PAT.update({k: v for k, v in getattr(__import__(_m), _d).items() if k not in _P6.PAT6})
     except ImportError as _e: print('Muster nicht geladen:', _m, _e)

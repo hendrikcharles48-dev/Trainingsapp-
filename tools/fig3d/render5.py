@@ -32,6 +32,7 @@ def _make_on():
     MAT['on'] = m
 if 'on' not in MAT: _make_on()
 mus = [o for o in bpy.data.objects if o.type == 'MESH' and o.get('src') == 'mus' and not o.hide_render]
+import muscle; muscle.bulge(mus, GROUPS, float(kv.get('mus', 1)))
 def set_on(groups, side=None):
     rx = [GROUPS[g] for g in groups if g in GROUPS]
     for o in mus:
