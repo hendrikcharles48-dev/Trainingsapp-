@@ -285,4 +285,25 @@ def p_cablelat(t, C, cal):
         G.cyl(g - ax * 0.065, g + ax * 0.065, 0.0165, 'rubber', 'grip', 14)
         for e in (-1, 1): G.cyl(g + ax * e * 0.065, c, 0.006, 'rubber', 'none', 8, rec=False)
     return dict(P=P, gear=gear, grips=[('R', g, ax, 0.0165)], contacts=[], measure=[], on=['sdelt'], view='side', az=38)
-PAT6['cable-lateral'] = p_cablelat
+# nicht in PAT6: Kabel-Seitheben behält seine Ansicht aus der App (Nutzerwunsch 22.12.)
+
+# ================================================================================================ Beinpresse sitzend, einbeinig: Platte gleitet waagerecht nach vorn, Gewichtsblock im Turm; Arbeitsbein rechts (vorn im Bild), linker Fuß steht am Boden
+def p_legseat(t, C, cal):
+    s = ease(t); d = cal['d']; lean = math.radians(-22); H = A3(0, 0.10 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.40, neck=math.radians(-8)); BP = A3(0, 0.20, SEAT + 0.105)
+    hip = C.K.solve(P)['thighR'][:3, 3]; l1, l2 = C.L['thighR'], C.L['shinR']; dist = lambda deg: math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(math.radians(deg)))
+    z = 0.70; dx = -0.11 - hip[0]; yy = lambda deg: hip[1] - math.sqrt(dist(deg) ** 2 - dx * dx - (z - hip[2]) ** 2)
+    y0, y1 = yy(108), yy(12); y = lerp(y0, y1, s); ank = A3(-0.11, y, z); f = nrm((0, -0.12, 1.0)); n = nrm((0, 1.0, 0.12))
+    P['legR'] = {'ankle': ank, 'pole': A3(-0.10, -0.3, 1.0), 'foot': (f, n), 'toe': (f, n)}
+    P['legL'] = {'ankle': A3(0.20, H[1] - 0.44, 0.069), 'pole': A3(0.24, -1.0, 0.5), 'foot': FOOT, 'toe': TOE}
+    for S in 'LR': sx = SX[S]; arm(P, S, A3(sx * 0.27, -0.04, SEAT + 0.10), (0, -0.5, -0.86), X * sx, A3(sx * 0.6, 0.8, 0.1))
+    grips = [(S, A3(SX[S] * 0.27, -0.04, SEAT + 0.10), nrm(orth(FW, nrm((0, -0.5, -0.86)))), 0.016) for S in 'LR']; TY = y1 - 0.34; lift = y0 - y
+    def gear(G):
+        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.62, 0.50); seat(G, 0.06, SEAT, 0.32, 0.36); backrest(G, BP, lean, 0.74); Dn, Bn = ld(lean); q = BP + Dn * 0.42 - Bn * 0.11; tube(G, q, A3(0, 0.60, 0.06), 0.028)
+        # Platte + Schlitten: starr verbunden, gleiten auf der festen Schiene unter dem Bein
+        R = np.stack([X, f, n], 1); pc = ank + f * 0.05 - n * (0.069 + 0.022); pc[0] = -0.05; G.box(pc, (0.28, 0.40, 0.04), R, 'steel', 'plate', 0.006)
+        rz = 0.34; rx = 0.02; G.box((rx, (TY - 0.02 - 0.16) / 2, rz), (0.06, abs(TY + 0.16), 0.06), None, 'steel', 'rail', 0.004); G.box((rx, -0.20, rz / 2), (0.06, 0.06, rz), None, 'frame', 'rail', 0.004)
+        cy = pc[1] - 0.05; G.box((rx, cy, rz + 0.02), (0.12, 0.16, 0.11), None, 'frame', 'sled', 0.006); G.box((rx, cy - 0.02, (rz + pc[2]) / 2), (0.07, 0.06, pc[2] - rz), None, 'frame', 'sled', 0.004)
+        for _, g, ax, r in grips:
+            G.cyl(g - ax * 0.065, g + ax * 0.065, r, 'rubber', 'grip', 14); tube(G, g + ax * 0.06 * (1 if ax[1] > 0 else -1), A3(np.sign(g[0]) * 0.16, 0.06, SEAT - 0.09), 0.012, 'steel')
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=['quads', 'glutes'], on_side='r', view='side', az=38)
+PAT6['leg-press-single'] = p_legseat

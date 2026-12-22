@@ -184,7 +184,7 @@ def p_highrow(t, C, cal):
     def gear(G): G.highrow(psi, hands)
     return dict(P=P, gear=gear, grips=gr_,
                 contacts=[dict(mask='chest', p0=HR_PADC, n=HR_PAD_N), dict(mask='pelvis', p0=np.array([0, 0, HR_SEAT_TOP]), n=UP)],
-                measure=[], on=['lats', 'upperback'], view='side', az=38)
+                measure=[], on=['lats', 'upperback'], view='side', az=50)
 
 # ======================================================================================================== Seitheben am Kabel (einarmig, Front)
 def p_cablelat(t, C, cal):

@@ -32,10 +32,10 @@ def _make_on():
     MAT['on'] = m
 if 'on' not in MAT: _make_on()
 mus = [o for o in bpy.data.objects if o.type == 'MESH' and o.get('src') == 'mus' and not o.hide_render]
-def set_on(groups):
+def set_on(groups, side=None):
     rx = [GROUPS[g] for g in groups if g in GROUPS]
     for o in mus:
-        o.data.materials.clear(); o.data.materials.append(MAT['on'] if any(r.search(o.name) for r in rx) else MAT['off'])
+        o.data.materials.clear(); o.data.materials.append(MAT['on'] if any(r.search(o.name) for r in rx) and not (side and o.name[-2:] in ('.l', '.r') and o.name[-1] != side) else MAT['off'])
 # ---- Szene: Welt, Kamera, Licht (wie legacy/pose5.py)
 for o in [o for o in bpy.data.objects if o.type in ('CAMERA', 'LIGHT')]: bpy.data.objects.remove(o)
 cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; camo = bpy.data.objects.new('cam', cam); sc.collection.objects.link(camo); sc.camera = camo
@@ -103,7 +103,7 @@ for eid in IDS:
     cal = calibrate(fn); frs = [fn(k / (N - 1), C, cal) for k in range(N)]
     view = kv.get('view') or frs[0].get('view', 'side')
     if 'alt' in flags: view = 'side' if frs[0].get('view') == 'front' else 'front'
-    set_on(frs[0].get('on', []))
+    set_on(frs[0].get('on', []), frs[0].get('on_side'))
     lo, hi = frame_bounds(frs, BOXTAGS if 'box' in kv else None); aim(view, lo, hi, float(kv['az']) if 'az' in kv else frs[0].get('az', 38))
     ref = None; errs = {}
     for k, fr in enumerate(frs):
