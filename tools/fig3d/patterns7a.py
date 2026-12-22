@@ -453,7 +453,7 @@ def p_seatcalf(t, C, cal):
         P = seated(C, H, R_(-2), R_(2), neck=0.03)
         for S in 'LR': foot(P, S, 0.115, YA, lerp(-20, 33, s), 0.03, ZB, pole=FW + UP * 0.6)
         h, kn, M = hipkn(C, P, 'L'); return P, A3(0, *kn[1:]), h
-    P, kn, h = pose(ease(t)); k0 = pose(0)[1]; k1 = pose(1)[1]; sh, _ = C.shoulders(P); TY = -1.08; pv = A3(0, TY + 0.16, (k0[2] + k1[2]) / 2 + 0.11); off = A3(0, 0.055, 0.108); rc = kn + off; v = nrm(rc - pv); L = float(np.linalg.norm(k0 + off - pv)); rc = pv + v * L; nn = nrm(np.cross(v, X)); nn = nn if nn[2] > 0 else -nn; gr = []
+    P, kn, h = pose(ease(t)); k0 = pose(0)[1]; k1 = pose(1)[1]; sh, _ = C.shoulders(P); TY = -1.08; pv = A3(0, TY + 0.16, (k0[2] + k1[2]) / 2 + 0.11); off = A3(0, 0.055, 0.126); rc = kn + off; v = nrm(rc - pv); L = float(np.linalg.norm(k0 + off - pv)); rc = pv + v * L; nn = nrm(np.cross(v, X)); nn = nn if nn[2] > 0 else -nn; gr = []
     for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, rc + nn * 0.13 - v * 0.05 + X * sx * 0.13, (sx * 0.8, 0.6, -0.6), UP + BK * 0.3, X, 0.016))
     lift = max(0.0, float(kn[2] - k0[2])) * 1.6
     def gear(G):

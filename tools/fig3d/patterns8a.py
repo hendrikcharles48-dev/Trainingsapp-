@@ -236,7 +236,7 @@ def p_rdl(t, C, cal, kind='bb'):
     return res(P, (lambda G: G.barbell(c)) if kind == 'bb' else (lambda G: [G.dumbbell(q[1], q[2]) for q in gr]), gr, ['hams', 'glutes'])
 reg('bb-rdl', p_rdl); reg('db-rdl', p_rdl, kind='db'); reg('good-morning', p_rdl, kind='gm')
 def p_slrdl(t, C, cal, db=False):
-    s = ease(t); a = lerp(3, 76, s); hy = lerp(-0.005, 0.16, s); k = lerp(0.988, 0.965, s); P = hipat(C, (a, a, a, a - 14 * s), (hy, legz(hy, A3(0, 0.02, 0.069), k)), -0.03); foot(P, 'R', 0.10, 0.02, 0, 0.06, pole=A3(-0.1, -1, 0.1)); freeleg(P, 'L', lerp(8, -80, s), lerp(30, 7, s), ft=lerp(82, 60, s)); sh, _ = C.shoulders(P); gr = []
+    s = ease(t); a = lerp(3, 76, s); hy = lerp(-0.005, 0.16, s); k = lerp(0.988, 0.965, s); P = hipat(C, (a, a, a, a - 14 * s), (hy, legz(hy, A3(0, 0.02, 0.069), k)), -0.03); foot(P, 'R', 0.10, 0.02, 0, 0.06, pole=A3(-0.1, -1, 0.1)); freeleg(P, 'L', lerp(14, -80, s), lerp(50, 7, s), ft=lerp(88, 60, s)); sh, _ = C.shoulders(P); gr = []
     for S in 'LR': sx = SX[S]; o = lerp(0.16, 0.05, s); P['arm' + S] = {'uarm': nrm((sx * o, 0.03, -1)), 'farm': nrm((sx * 0.03, -0.05, -1)), 'hdir': nrm((0, -0.05, -1)), 'hz': X * sx, 'pole': BK}
     if db: gr = [side_db(C, P, 'L', sh, r=lerp(DB['R'], 0.02, smooth(0.35, 1, s)))]
     return res(P, (lambda G: G.dumbbell(gr[0][1], gr[0][2])) if db else NOG, gr, ['hams', 'glutes'], on_side='r')
@@ -250,8 +250,9 @@ def twohand(C, P, c, u, sh, pole=None):
 def p_dl(t, C, cal, kind='conv'):
     s = ease(t); sumo = kind != 'conv'; db = kind == 'db'; L = C.ARM * 0.985 + C.K.GR; ax, yaw = (0.36, R_(38)) if sumo else (0.13, 0.14); gx = 0.16 if kind == 'sumo' else 0.285; f = s ** 1.25
     a = lerp(54 if not sumo else (46 if not db else 44), 1.5, f); by = -0.062 if not sumo else (-0.03 if not db else -0.02); z0 = 0.2255 if not db else DBH() + 0.012; gx = gx if not db else DB['R'] * 0.88 + 0.024; e = DB_HANDLE_L / 2 + 0.004 + DB['L'] * 0.98
+    ex_ = max(0.0, DB['R'] - 0.055) * 2.45 if db else 0.0                 # große Hantel bleibt oben vor den Oberschenkeln
     def pose(bz):
-        g = A3(0, by - (0.03 * f if not sumo else 0.055 * f), bz); hz = g + UP * e if db else g; L_ = C.ARM * 0.985 if db else L; P = tors(C, (a, a, a, a - 14 * (1 - s)), 0, 0); sh, _ = C.shoulders(P); m = mids(sh); oy = lerp(-0.045, 0.055, smooth(0.2, 1, s)); dx = abs(gx - abs(sh['L'][0])); tgt = hz + A3(0, oy, math.sqrt(L_ * L_ - dx * dx - oy * oy)); d = tgt - m
+        g = A3(0, by - (0.03 * f if not sumo else (0.055 + ex_) * f), bz); hz = g + UP * e if db else g; L_ = C.ARM * 0.985 if db else L; P = tors(C, (a, a, a, a - 14 * (1 - s)), 0, 0); sh, _ = C.shoulders(P); m = mids(sh); oy = lerp(-0.045, 0.055 + ex_, smooth(0.2, 1, s)); dx = abs(gx - abs(sh['L'][0])); tgt = hz + A3(0, oy, math.sqrt(L_ * L_ - dx * dx - oy * oy)); d = tgt - m
         P = tors(C, (a, a, a, a - 14 * (1 - s)), d[1], d[2]); pl = (lambda sx: A3(sx * math.sin(yaw) + sx * 0.05, -math.cos(yaw), 0.1)) if sumo else (lambda sx: A3(sx * 0.12, -1, 0.1)); an = {S: foot(P, S, ax, 0.02, 0, yaw, pole=pl(SX[S])) for S in 'LR'}; M = C.K.solve(P); return P, g, max(np.linalg.norm(M['thigh' + S][:3, 3] - an[S]) for S in 'LR')
     f0, s0, a_ = f, s, a                                      # Endhöhe: Beine gestreckt
     s, f, a = 1.0, 1.0, 1.5; lo, hi = 0.3, 1.1
@@ -269,59 +270,64 @@ def p_dl(t, C, cal, kind='conv'):
     return res(P, (lambda G: G.dumbbell(g, UP)) if db else (lambda G: G.barbell(g)), gr, {'conv': ['glutes', 'hams', 'lowback'], 'sumo': ['glutes', 'quads'], 'db': ['glutes', 'hams']}[kind])
 reg('deadlift', p_dl); reg('sumo-dl', p_dl, kind='sumo'); reg('db-sumo-dl', p_dl, kind='db')
 def p_swing(t, C, cal):
-    s = ease(t); h = smooth(0.0, 0.62, s); P = hinged(C, lerp(62, 0, h), lerp(0.20, -0.012, h), lerp(0.93, 0.989, h), ax=0.25, yaw=0.35); sh, _ = C.shoulders(P); m = mids(sh); el = lerp(-122, -4, s ** 1.15); d = adir(el); x = DB['R'] * 0.88 + 0.024; dx = abs(x - abs(sh['L'][0])); l = math.sqrt((C.ARM * 0.985) ** 2 - dx * dx); top = m + d * l; c = top + d * (DB_HANDLE_L / 2 + 0.004 + DB['L'] * 0.98); twohand(C, P, c, d, sh, None)
+    s = ease(t); h = smooth(0.0, 0.62, s); P = hinged(C, lerp(62, 0, h), lerp(0.20, -0.012, h), lerp(0.93, 0.989, h), ax=0.31, yaw=0.45); sh, _ = C.shoulders(P); m = mids(sh); el = lerp(-114, -4, s ** 1.15); d = adir(el); x = DB['R'] * 0.88 + 0.024; dx = abs(x - abs(sh['L'][0])); l = math.sqrt((C.ARM * 0.985) ** 2 - dx * dx); top = m + d * l; c = top + d * (DB_HANDLE_L / 2 + 0.004 + DB['L'] * 0.98); twohand(C, P, c, d, sh, None)
     for S in 'LR': P['arm' + S]['pole'] = nrm(orth(X * SX[S] * 0.9 + nrm(np.cross(X, d)) * (1 if np.cross(X, d)[1] > 0 else -1) * 0.3, d))
     return res(P, lambda G: G.dumbbell(c, d), [], ['glutes', 'hams'])
 PAT8A['db-swing'] = p_swing; PAT8A['swing-int'] = p_swing
 
 # ================================================================================================ Brücken und Hip Thrust (Rückenlage, Kopf nach hinten)
-def on_hip(C, P, H, D, B):
+def on_hip(C, P, H, D, B, s=0.0):
     """Kurzhantel quer auf der Hüfte, Hände halten die Köpfe von außen fest."""
-    c = H + B * (0.098 + DB['R']) + D * 0.045; sh, _ = C.shoulders(P)
+    c = H + B * (lerp(0.105, 0.098, s) + DB['R']) + D * lerp(0.045 + max(0.0, DB['R'] - 0.05) * 0.95, 0.045, s);          # unten (Hüfte gebeugt) etwas höher am Becken, oben genau auf der Hüfte
+    sh, _ = C.shoulders(P)
     for S in 'LR': sx = SX[S]; g = c + X * sx * (0.074 + DB['L'] * 0.45) + nrm(B * 0.8 + D * 0.6) * (DB['R'] * 0.93 + 0.020); palm(P, S, g, nrm(-D * 0.8 + B * 0.5), nrm(B * 0.8 + D * 0.6), X * sx * 0.9 - B * 0.4)
     return c
 def floorarms(C, P):
     sh, _ = C.shoulders(P)
-    for S in 'LR': sx = SX[S]; palm(P, S, sh[S] * A3(1, 1, 0) + A3(sx * 0.15, -0.575, 0.030), nrm((sx * 0.05, -1, -0.02)), UP, (sx * 0.8, 0.0, 0.5))
+    for S in 'LR': sx = SX[S]; palm(P, S, sh[S] * A3(1, 1, 0) + A3(sx * 0.075, -0.585, 0.036), nrm((sx * 0.05, -1, -0.02)), UP, (sx * 0.8, 0.0, 0.5))
+def supine(C, a, ys, z=0.0):
+    """Rückenlage/Brücke: Schultern bleiben am Boden, Kopf liegt flach, Brustkorb rollt leicht auf (a = Beckenwinkel in Grad, ys = Schulterblatt)."""
+    H0 = A3(0, ys + 0.47 * -1, 0.116 + z); P = C.torso(H0, *[R_(v) for v in (-90, -90, -90, -87)]); ref = mids(C.shoulders(P)[0]); f = max(0.0, (-90 - a) / 22)
+    P = C.torso(H0, *[R_(v) for v in (a, a + 1.5 * f, a + 6 * f, -87)]); d = ref - mids(C.shoulders(P)[0]); H = H0 + A3(0, d[1], d[2] + 0.004 * f); return C.torso(H, *[R_(v) for v in (a, a + 1.5 * f, a + 6 * f, -87)]), H
 def p_bridge(t, C, cal, kind='bw'):
-    s = ease(t); Q = A3(0, 0.45, 0.0); K_ = 0.47; BO = 0.108; frog = kind == 'frog'; a = lerp(-90, -108 if frog else -112, s); D, B = ld(R_(a)); H = Q - D * K_ + B * BO; P = C.torso(H, R_(a), R_(a), R_(a), R_(lerp(-88, -94, s))); g = []
+    s = ease(t); Q = A3(0, 0.45, 0.0); K_ = 0.47; BO = 0.108; frog = kind == 'frog'; a = lerp(-90, -111 if frog else -115, s); D, B = ld(R_(a)); P, H = supine(C, a, Q[1]); g = []
     if frog:
-        for S in 'LR': sx = SX[S]; f = nrm((0, -0.93, 0.0)); n = X * sx; b = R_(21.7); P['leg' + S] = {'ankle': A3(sx * 0.074, Q[1] - 0.47 - 0.36, 0.055), 'pole': A3(sx * 1.0, -0.25, 0.42), 'foot': (nrm(f * math.cos(b) - n * math.sin(b)), nrm(n * math.cos(b) + f * math.sin(b))), 'toe': (f, n)}
+        for S in 'LR': sx = SX[S]; f = nrm((0, -0.93, 0.0)); n = X * sx; b = R_(21.7); P['leg' + S] = {'ankle': A3(sx * 0.074, Q[1] - 0.47 - 0.36, 0.066), 'pole': A3(sx * 1.0, -0.25, 0.42), 'foot': (nrm(f * math.cos(b) - n * math.sin(b)), nrm(n * math.cos(b) + f * math.sin(b))), 'toe': (f, n)}
     else:
         for S in 'LR': foot(P, S, 0.13, Q[1] - 0.86, 0, 0.08, pole=nrm(UP + FW * 0.4 + X * SX[S] * 0.10))
-    if kind == 'db': c = on_hip(C, P, H, D, B); g.append(lambda G: G.dumbbell(c, X))
+    if kind == 'db': c = on_hip(C, P, H, D, B, s); g.append(lambda G: G.dumbbell(c, X))
     else: floorarms(C, P)
     return res(P, lambda G: (G.box((0, 0.05, 0.004), (0.72, 1.75, 0.008), None, 'rubber', 'none', 0.002, rec=False), [f(G) for f in g]), [], ['glutes'])
 reg('glute-bridge', p_bridge); reg('db-glute-bridge', p_bridge, kind='db'); reg('frog-pump', p_bridge, kind='frog')
 def legdir(P, S, d, e, ft=80):
     d, e = nrm(d), nrm(e); fr = nrm(np.cross(e, X)); f = nrm(fr * SIN(ft) + e * COS(ft)); f1 = nrm(fr * SIN(ft - 12) + e * COS(ft - 12)); P['leg' + S] = {'thigh': d, 'shin': e, 'pole': fr, 'foot': (f1, nrm(orth(-e, f1))), 'toe': (f, nrm(orth(-e, f)))}
 def p_hthrust(t, C, cal, kind='db'):
-    s = ease(t); Q = A3(0, 0.36, 0.41); K_ = 0.44; BO = 0.105; a = R_(lerp(-57, -89, s)); D, B = ld(a); H = Q - D * K_ + B * BO; P = C.torso(H, a, a, a, a + R_(lerp(20, 38, s))); gr = []; g = [lambda G: xbench(G, Q[1] - 0.02, Q[1] + 0.30, Q[2])]
+    s = ease(t); Q = A3(0, 0.36, 0.41); K_ = 0.44; BO = 0.105; a = R_(lerp(-57, -89, s)); D, B = ld(a); H = Q - D * K_ + B * BO; P = C.torso(H, a, a, a, a + R_(lerp(20, 38, s))); gr = []; g = [lambda G: xbench(G, Q[1] - 0.02, Q[1] + 0.30, Q[2], 0.72 if kind == 'db' else 1.15)]
     for S in 'LR': foot(P, S, 0.14 if kind != 'sl' else 0.09, Q[1] - 0.86, 0, 0.10, pole=nrm(UP + FW * 0.5 + X * SX[S] * 0.12))
     sh, _ = C.shoulders(P)
     if kind == 'sl':
         legdir(P, 'L', B * 0.95 - D * 0.30, -D * 0.95 - B * 0.10)
         for S in 'LR': sx = SX[S]; palm(P, S, H + B * 0.128 + D * 0.16 + X * sx * 0.075, nrm(-X * sx * 0.8 - D * 0.6), B, X * sx - B * 0.12)
-    elif kind == 'db': c = on_hip(C, P, H, D, B); g.append(lambda G: G.dumbbell(c, X))
+    elif kind == 'db': c = on_hip(C, P, H, D, B, s); g.append(lambda G: G.dumbbell(c, X))
     else:
         rc = H + B * 0.180 + D * 0.055; gr = [hold(C, P, S, sh, rc + X * SX[S] * 0.275, X * SX[S] * 0.9 - B * 0.4, B, X, BAR_R) for S in 'LR']; g += [lambda G: G.barbell(rc), lambda G: G.cyl(rc - X * 0.19, rc + X * 0.19, 0.040, 'pad', 'roll', 26)]
     return res(P, lambda G: [f(G) for f in g], gr, ['glutes'], **({'on_side': 'r'} if kind == 'sl' else {}))
 reg('db-hip-thrust', p_hthrust); reg('bb-hip-thrust', p_hthrust, kind='bb'); reg('sl-hip-thrust', p_hthrust, kind='sl')
 def p_slide(t, C, cal, ring=False):
-    s = ease(t); s = 1 - s if ring else s; Q = A3(0, 0.55, 0.0); K_ = 0.47; BO = 0.108; hz = lerp(0.355, 0.235, s) if not ring else lerp(0.42, 0.30, s)
+    s = ease(t); s = 1 - s if ring else s; Q = A3(0, 0.55, 0.0); K_ = 0.47; BO = 0.108; hz = lerp(0.355, 0.235, s) if not ring else lerp(0.40, 0.29, s)
     lo, hi = -140.0, -90.0                                    # Rumpfwinkel aus Hüfthöhe
     for _ in range(30):
-        m = (lo + hi) / 2; D, B = ld(R_(m)); z = (Q - D * K_ + B * BO)[2]
+        m = (lo + hi) / 2; z = supine(C, m, Q[1])[1][2]
         if z > hz: lo = m
         else: hi = m
-    a = (lo + hi) / 2; D, B = ld(R_(a)); H = Q - D * K_ + B * BO; P = C.torso(H, R_(a), R_(a), R_(a), R_(-93)); M = C.K.solve(P); hip = M['thighL'][:3, 3]; ez = 0.095 if not ring else 0.375; dist_ = lerp(0.46, LEG * 0.972, s); y = hip[1] - math.sqrt(dist_ ** 2 - (hip[2] - ez) ** 2); w = {}
+    a = (lo + hi) / 2; P, H = supine(C, a, Q[1]); M = C.K.solve(P); hip = M['thighL'][:3, 3]; ez = 0.095 if not ring else 0.375; dist_ = lerp(0.46, LEG * 0.972, s); y = hip[1] - math.sqrt(dist_ ** 2 - (hip[2] - ez) ** 2); w = {}
     for S in 'LR':
         x = 0.10; e = 62; an = toeup(P, S, x, 0, e); P['leg' + S]['ankle'] = A3(SX[S] * x, y, ez); P['leg' + S]['pole'] = nrm(UP + FW * 0.3); w[S] = A3(SX[S] * x, y, ez)
     floorarms(C, P)
     def gear(G):
         G.box((0, 0.55, 0.004), (0.72, 0.95, 0.008), None, 'rubber', 'none', 0.002, rec=False)
         if ring:
-            for S in 'LR': g = w[S] - UP * 0.047 + BK * 0.045; ring_t(G, g, X, A3(0, (0.55 - 1.05 - g[1]) * 0.35, 1.0), 0.75)
+            for S in 'LR': g = w[S] - UP * 0.047 + BK * 0.045; ring_t(G, g, X, A3(0, (0.55 - 1.05 - g[1]) * 0.35, 1.0), 0.45)
         else: G.box((0, y + 0.0, 0.007), (0.42, 0.20, 0.014), None, 'acc', 'none', 0.004, rec=False)
     return res(P, gear, [], ['hams'])
 def ring_t(G, g, ax, up, vis):
