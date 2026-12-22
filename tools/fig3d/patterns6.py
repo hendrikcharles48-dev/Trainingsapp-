@@ -27,7 +27,9 @@ def backrest(G, p0, a, L=0.72, start=-0.02, w=0.34):
     G.box(p0 + D * (start + L / 2) - B * 0.045, (w, L, 0.09), R, 'pad', 'pad', 0.02)
     G.box(p0 + D * (start + L / 2) - B * 0.105, (0.12, L * 0.92, 0.03), R, 'frame', 'seatframe', 0.004)
 def tube(G, a, b, r=0.024, mat='frame', tag='none'): G.cyl(a, b, r, mat, tag, 18, rec=tag != 'none')
-def stack_tower(G, y, side, lift, h=2.25): return G.tower(y, 0.0, h, stack_side=side, lift=lift, up=6, n=12)
+def stack_tower(G, y, side, lift, h=2.25):
+    if h == 2.05: h = 1.66      # 22.12.: niedriger Turm wie in der App, sonst wird die Figur im Bild klein
+    return G.tower(y, 0.0, h, stack_side=side, lift=lift, up=6, n=12)
 class Arc:
     """Starrer Hebel in der Seitenebene: Griff läuft auf dem Kreisbogen g0 → g1; Drehpunkt liegt `dist` von der Sehne entfernt in Richtung perp."""
     def __init__(s, g0, g1, perp, dist):
@@ -66,6 +68,7 @@ def v_grip(G, c, axis, back):
         for e in (-1, 1): G.cyl(q + ax * e * 0.065, c + b * 0.115 + X * sd * 0.012, 0.007, 'chrome', 'none', 10, rec=False)
     G.cyl(c + b * 0.105, c + b * 0.145, 0.012, 'steel', 'none', 12, rec=False)
 def lat_machine(G, bar, lift, top_off, pady, padz):
+    padz = padz + 0.022      # kräftigere Oberschenkel (muscle.py)
     base(G, LAT_TY, 0.22); ys, tz = stack_tower(G, LAT_TY, -1, lift)
     G.box((0, (LAT_TY + LAT_PY) / 2, 2.22), (0.09, LAT_PY - LAT_TY + 0.14, 0.08), None, 'frame', 'none', 0.006, rec=False)
     G.box((0, (LAT_TY + ys) / 2, 2.22), (0.09, abs(ys - LAT_TY) + 0.10, 0.08), None, 'frame', 'none', 0.006, rec=False)
@@ -123,10 +126,8 @@ def p_pullup(t, C, cal):
         sx = SX[S]; g = A3(sx * gx, 0, PU_Z); pole = vlerp((sx * 0.8, -0.3, -0.5), (sx * 0.55, 0.12, -1.0), smooth(0, 0.6, s))
         hd = nrm(orth(foredir(C, sh[S], g, pole), X)); arm(P, S, g, hd, orth(BK, hd), pole); grips.append((S, g, X, 0.016))
     def gear(G):
-        G.cyl(A3(-0.74, 0, PU_Z), A3(0.74, 0, PU_Z), 0.016, 'chrome', 'grip', 18)
-        for sd in (-1, 1):
-            G.box((sd * 0.76, 0, PU_Z / 2 + 0.03), (0.07, 0.07, PU_Z + 0.06), None, 'frame', 'rack', 0.006); G.box((sd * 0.76, 0, 0.03), (0.08, 0.95, 0.06), None, 'frame', 'rack', 0.006)
-            for e in (-1, 1): G.box((sd * 0.76, e * 0.46, 0.03), (0.084, 0.06, 0.064), None, 'acc', 'none', 0.0, rec=False)
+        G.cyl(A3(-0.60, 0, PU_Z), A3(0.60, 0, PU_Z), 0.018, 'chrome', 'grip', 18)      # nur Stange mit Halterung wie im App-Bild
+        for sd in (-1, 1): G.box((sd * 0.60, 0, PU_Z + 0.03), (0.05, 0.07, 0.12), None, 'frame', 'rack', 0.006)
     return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['lats'], view='side', az=38)
 
 # ================================================================================================ Pressen an der Maschine
@@ -170,7 +171,7 @@ def p_mrow(t, C, cal):
         ax = nrm(orth(ld_, hd)); arm(P, S, g, hd, X * sx, pole); grips.append((S, g, ax, 0.0175))
     PAD = A3(0, -0.075, 0.99); Dn, Bn = ld(lean); TY = -1.02; lift = arc.path(s)
     def gear(G):
-        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.30); seat(G, 0.09, SEAT, 0.32, 0.32)
+        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.30); seat(G, 0.09, SEAT - 0.022, 0.32, 0.32)
         R = np.stack([X, Dn, Bn], 1); G.box(PAD + Bn * 0.045, (0.24, 0.34, 0.09), R, 'pad', 'chestpad', 0.02)
         q = PAD + Bn * 0.09; tube(G, q, A3(0, TY, q[2]), 0.028)
         pv = arc.piv
@@ -198,7 +199,7 @@ def p_seatedrow(t, C, cal):
         ax = nrm(orth(UP, hd)); arm(P, S, g, hd, X * sx, pole); grips.append((S, g, ax, 0.0165))
     lift = float(np.linalg.norm(B - PUL) - np.linalg.norm(g0 - PUL))
     def gear(G):
-        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.52); G.pulley(PUL, 0); G.cable(PUL + UP * 0.05, B + nrm(PUL - B) * 0.14); G.cable(A3(0, ys, 1.95), A3(0, ys, tz + 0.03))
+        ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.52); G.pulley(PUL, 0); G.cable(PUL + UP * 0.05, B + nrm(PUL - B) * 0.14); G.cable(A3(0, ys, 1.58), A3(0, ys, tz + 0.03))
         G.box((0, 0.24, ST - 0.04), (0.34, 0.62, 0.08), None, 'pad', 'seat', 0.02); G.box((0, 0.14, ST - 0.105), (0.10, 0.80, 0.05), None, 'frame', 'seatframe', 0.004)
         for y in (0.42, -0.18): G.box((0, y, (ST - 0.13) / 2), (0.09, 0.08, ST - 0.13), None, 'frame', 'seatframe', 0.006)
         R = np.stack([X, rot(FW), dor], 1); c = ank + rot(FW) * 0.07 - dor * (0.069 + 0.02)
@@ -224,18 +225,13 @@ def p_squat(t, C, cal):
     for S in 'LR':
         sx = SX[S]; g = B + X * sx * 0.40; pole = nrm(-cu * 1.0 + BK * 0.35 + X * sx * 0.25); hd = nrm(orth(foredir(C, sh[S], g, pole), X)); arm(P, S, g, hd, orth(BK, hd), pole); grips.append((S, g, X, BAR_R))
     def gear(G):
-        G.barbell(B)                                          # Ständer hinter der Person: zwei Säulen mit Ablagen in Schulterhöhe (Stange startet ausgehoben)
-        for sd in (-1, 1):
-            x = sd * 0.56; G.box((x, 0.62, 0.98), (0.07, 0.07, 1.96), None, 'frame', 'rack', 0.006); G.box((x, 0.50, 0.03), (0.07, 1.05, 0.06), None, 'frame', 'rack', 0.006)
-            for y in (0.0, 1.0): G.box((x, y, 0.03), (0.074, 0.06, 0.064), None, 'acc', 'none', 0.0, rec=False)
-            G.box((x, 0.55, zcup - 0.03), (0.05, 0.10, 0.03), None, 'steel', 'none', 0.0, rec=False); G.box((x, 0.505, zcup), (0.05, 0.012, 0.07), None, 'steel', 'none', 0.0, rec=False)
-        G.box((0, 0.62, 1.93), (1.19, 0.06, 0.06), None, 'frame', 'rack', 0.006); G.box((0, 0.98, 0.03), (1.05, 0.06, 0.06), None, 'frame', 'rack', 0.006)
+        G.barbell(B)   # ohne Ständer wie im App-Bild (Figur groß)
     return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['quads', 'glutes'], view='side', az=38, plant=[('leg' + S, ANK[S], 0.02) for S in 'LR'])
 
 # ================================================================================================ Reverse Butterfly
 def p_revpec(t, C, cal):
     s = ease(t); d = cal['d']; lean = math.radians(3); H = A3(0, 0.06 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.34, ax=0.24, neck=0.0)
-    sh, _ = C.shoulders(P); PAD = A3(0, -0.075, 0.99); Dn, Bn = ld(lean); th = math.radians(lerp(4, 94, s)); R_ = C.ARM * 0.975 + C.K.GR; grips = []; TZ = 1.92; TY = -0.98; ends = {}
+    sh, _ = C.shoulders(P); PAD = A3(0, -0.075, 0.99); Dn, Bn = ld(lean); th = math.radians(lerp(4, 94, s)); R_ = C.ARM * 0.975 + C.K.GR; grips = []; TZ = 1.52; TY = -0.98; ends = {}
     for S in 'LR':
         sx = SX[S]; r = A3(sx * math.sin(th), -math.cos(th), -0.06); tg = A3(sx * math.cos(th), math.sin(th), 0); g = sh[S] + nrm(r) * R_; pole = tg + UP * -0.25
         arm(P, S, g, nrm(r), orth(tg, nrm(r)), pole); ax = nrm(orth(UP, nrm(r))); grips.append((S, g, ax, 0.0175)); ends[S] = g

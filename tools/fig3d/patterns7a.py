@@ -49,22 +49,24 @@ def hipkn(C, P, S='L'):
 # ================================================================================================ Helfer: Türme, Griffe
 def _cab(G, pul, att, hint, r=0.05, axis=X):
     u = nrm(att - pul); n = nrm(np.cross(axis, u)); n = n if n @ hint > 0 else -n; G.cable(pul + n * r, att)
-def ctower(G, ty, pz, atts, lift, sgn=-1, tx=0.0, h=2.12, f=1.0, boom=0.0):
+def ctower(G, ty, pz, atts, lift, sgn=-1, tx=0.0, h=None, f=1.0, boom=0.0):
     """Kabelturm vor (sgn −1) oder hinter (+1) der Person, Rolle am Schlitten in Höhe pz; atts = [(x-Versatz der Rolle, Seilende)]. Block hebt sich um lift·f."""
+    h = h or max(1.66, pz + 0.13)          # Turm nur so hoch wie nötig (Figur bleibt groß im Bild)
     ys, tz = G.tower(ty, tx, h, stack_side=sgn, lift=max(0.0, lift) * f, up=5, n=12); yp = ty - sgn * (0.12 + boom); w = max(abs(d) for d, _ in atts)
     G.box((tx, ty, pz), (0.25, 0.115, 0.12), None, 'steel', 'none', 0.006, rec=False); G.box((tx, (ty + yp) / 2, pz), (0.05, abs(yp - ty), 0.045), None, 'steel', 'none', 0.004, rec=False)
     if w > 0.02: G.box((tx, ty - sgn * 0.07, pz), (2 * w + 0.05, 0.045, 0.045), None, 'steel', 'none', 0.004, rec=False)
     for d, a in atts:
         c = A3(tx + d, yp, pz); G.pulley(c, 0); _cab(G, c, np.asarray(a, float), A3(0, sgn, 0.4))
         if w > 0.02: G.box((tx + d, (ty - sgn * 0.07 + yp) / 2, pz), (0.03, abs(yp - ty) - 0.07, 0.03), None, 'steel', 'none', 0.0, rec=False)
-    G.cable(A3(tx, ty, pz + 0.06), A3(tx, ty, h - 0.05)); G.cable(A3(tx, ys, tz + 0.03), A3(tx, ys, h - 0.05)); G.box((tx, (ty + ys) / 2, h - 0.03), (0.10, abs(ys - ty) + 0.06, 0.06), None, 'frame', 'none', 0.004, rec=False)
+    pz + 0.12 < h - 0.05 and G.cable(A3(tx, ty, pz + 0.06), A3(tx, ty, h - 0.05)); G.cable(A3(tx, ys, tz + 0.03), A3(tx, ys, h - 0.05)); G.box((tx, (ty + ys) / 2, h - 0.03), (0.10, abs(ys - ty) + 0.06, 0.06), None, 'frame', 'none', 0.004, rec=False)
 def pulY(ty, pz, sgn=-1, boom=0.0, dx=0.0): return A3(dx, ty - sgn * (0.12 + boom), pz)
-def stower(G, sd, cx, ty, pz, att, lift, f=1.0, h=2.12):
+def stower(G, sd, cx, ty, pz, att, lift, f=1.0, h=None):
     """Kabelturm seitlich der Person (sd = +1 links der Person), Rolle an der inneren Säule, Gewichtsblock hinten zwischen den Säulen."""
+    h = h or max(1.66, pz + 0.13)
     ys, tz = G.tower(ty, sd * cx, h, stack_side=1, lift=max(0.0, lift) * f, up=5, n=12); c = pulX(sd, cx, ty, pz)
     G.box((sd * (cx - 0.15), ty, pz), (0.10, 0.12, 0.12), None, 'steel', 'none', 0.006, rec=False); G.box((sd * (cx - 0.21), ty, pz), (0.08, 0.04, 0.04), None, 'steel', 'none', 0.0, rec=False)
     G.pulley(c, 0, 0.05, axis=(0, 1, 0)); _cab(G, c, np.asarray(att, float), A3(sd, 0, 0.4), axis=A3(0, 1, 0))
-    G.cable(A3(sd * (cx - 0.105), ty - 0.05, pz + 0.05), A3(sd * (cx - 0.105), ty - 0.05, h - 0.05)); G.cable(A3(sd * cx, ys, tz + 0.03), A3(sd * cx, ys, h - 0.05))
+    pz + 0.11 < h - 0.05 and G.cable(A3(sd * (cx - 0.105), ty - 0.05, pz + 0.05), A3(sd * (cx - 0.105), ty - 0.05, h - 0.05)); G.cable(A3(sd * cx, ys, tz + 0.03), A3(sd * cx, ys, h - 0.05))
 def pulX(sd, cx, ty, pz): return A3(sd * (cx - 0.25), ty, pz)
 def dcon(g, to): return np.asarray(g, float) + nrm(np.asarray(to, float) - g) * 0.11
 def dgrip(G, g, ax, to):
@@ -360,10 +362,10 @@ def armlever(G, pv, tip, r=0.02, cap=True):
     tube(G, pv, tip, r)
 def side_tower(G, lift, zb, y=0.42, x=1.02, yb=0.30):
     """Turm links neben der Person, Gewichtsblock vorn (für Vorderansichten), Träger in Höhe zb zur Maschine."""
-    G.tower(y, x, 2.05, stack_side=-1, lift=max(0, lift), up=5, n=12); G.box((x / 2 - 0.05, yb, zb), (x - 0.02, 0.06, 0.07), None, 'frame', 'none', 0.004, rec=False)
+    G.tower(y, x, 1.66, stack_side=-1, lift=max(0, lift), up=5, n=12); G.box((x / 2 - 0.05, yb, zb), (x - 0.02, 0.06, 0.07), None, 'frame', 'none', 0.004, rec=False)
     if abs(yb - y) > 0.05: G.box((x - 0.12, (y + yb) / 2, zb), (0.06, abs(y - yb) + 0.05, 0.06), None, 'frame', 'none', 0.004, rec=False)
 def p_pecdeck(t, C, cal):
-    s = ease(t); d = cal['d']; lean = R_(-6); H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.43, neck=-0.02); BP = A3(0, 0.15, SEAT + 0.105); sh, _ = C.shoulders(P); th = R_(lerp(92, 5, s)); L = alen(C, 24); TZ = 1.90; TY = 0.72; gr = []; ends = {}
+    s = ease(t); d = cal['d']; lean = R_(-6); H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]); P = seated(C, H, lean, lean, ay=-0.43, neck=-0.02); BP = A3(0, 0.15, SEAT + 0.105); sh, _ = C.shoulders(P); th = R_(lerp(92, 5, s)); L = alen(C, 24); TZ = 1.55; TY = 0.72; gr = []; ends = {}
     for S in 'LR':
         sx = SX[S]; r = nrm((sx * math.sin(th), -math.cos(th), -0.14)); tg = A3(sx * math.cos(th), math.sin(th), 0); g = sh[S] + r * L; hd = foredir(C, sh[S], g, tg - UP * 0.35); ax = nrm(orth(UP, hd)); arm(P, S, g, hd, orth(tg, hd), tg - UP * 0.35); gr.append((S, g, ax, 0.0175)); ends[S] = g
     lift = R_(87) * s * 0.36
@@ -527,7 +529,7 @@ def p_cabd(t, C, cal):
 def p_gkick(t, C, cal):
     TY = -0.98; PZ = 0.16; TX = -0.10; PU = pulY(TY, PZ, dx=TX); hz_ = 1.08; hy = TY + 0.40
     def pose(s):
-        P = stand(C, 17, lerp(18, 20, s), lerp(18, 21, s), lerp(10, 8, s), y=0.05, w=0.10, k=0.992); a = R_(lerp(-14, 37, s)); b = a + R_(lerp(20, 7, s) + 12 * math.sin(math.pi * s)); d = nrm((-0.03, math.sin(a), -math.cos(a))); e = A3(0, math.sin(b), -math.cos(b)); f = nrm(np.cross(X, e)); f = f if f[1] < 0 else -f; w = nrm(f * 0.95 + e * 0.30)
+        P = stand(C, 17, lerp(18, 20, s), lerp(18, 21, s), lerp(10, 8, s), y=0.05, w=0.10, k=0.992); a = R_(lerp(-14, 37, s)); b = a + R_(lerp(20, 7, s) + 26 * math.sin(math.pi * s ** 0.8)); d = nrm((-0.03, math.sin(a), -math.cos(a))); e = A3(0, math.sin(b), -math.cos(b)); f = nrm(np.cross(X, e)); f = f if f[1] < 0 else -f; w = nrm(f * 0.95 + e * 0.30)
         P['legR'] = {'thigh': d, 'shin': e, 'pole': FW, 'foot': (w, nrm(orth(-e, w))), 'toe': (f, -e)}; sh, _ = C.shoulders(P); gr = [hold(C, P, S, sh, A3(SX[S] * 0.17, hy, hz_), (SX[S] * 0.5, 0.5, -1.0), UP, X, 0.0165) for S in 'LR']; return P, gr
     P, gr = pose(ease(t)); c = cuff(None, P, C, 'R', PU); lift = dist(c, PU) - dist(cuff(None, pose(0)[0], C, 'R', PU), PU)
     def gear(G):
