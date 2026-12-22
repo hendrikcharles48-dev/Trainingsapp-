@@ -76,8 +76,30 @@ await t('geänderte Einheit ersetzt die alte (neue Prüfsumme), nichts doppelt',
 
 await t('gelöschte Einheit wird auch im Worker gelöscht', async () => {
   const w = makeWorld(); const list = [mk(1), mk(2), mk(3)]; const c = makeClient(w, list);
-  await c.FW._sync(); list.splice(1, 1); await c.FW._sync();
+  await c.FW._sync(); list.splice(1, 1); c.FW.forget(['w-test-2']); await c.FW._sync();
   const s = await stored(w); assert.deepEqual(s.map(x => x.id).sort(), ['w-test-1', 'w-test-3']);
+  assert.equal(c.ls.get('satzwerk.formwerkDel'), '[]'); assert.equal(c.FW.health().pending, 0);
+});
+
+await t('neues oder geleertes Gerät löscht im Worker nichts (auch nicht beim zweiten Abgleich)', async () => {
+  const w = makeWorld(); const c = makeClient(w, [mk(1), mk(2), mk(3)]); await c.FW._sync();
+  const list = []; const fresh = makeClient(w, list);
+  await fresh.FW._sync(); list.push(mk(9)); await fresh.FW._sync(); await fresh.FW._sync();
+  assert.deepEqual((await stored(w)).map(x => x.id).sort(), ['w-test-1', 'w-test-2', 'w-test-3', 'w-test-9']);
+});
+
+await t('nie Gesendetes von vor über 45 Tagen wird einmal nachgeholt und nicht bei jedem Abgleich neu geschickt', async () => {
+  const w = makeWorld(); const list = [mk(1), mk(2, { date: isoDay(90), ts: Date.now() - 90 * 864e5 })]; const c = makeClient(w, list);
+  await c.FW._sync();
+  const all = await (await w.fetchImpl('https://w.example/v1/sessions?days=200', { headers: { Authorization: 'Bearer testpw' } })).json();
+  assert.equal(all.sessions.length, 2); assert.equal(Object.keys(c.state().sent).length, 2);
+  w.net.calls.length = 0; await c.FW._sync(); assert.equal(w.net.calls.filter(x => x === 'POST /v1/sessions').length, 0);
+});
+
+await t('Löschen ohne Netz: wird beim nächsten Abgleich nachgeholt', async () => {
+  const w = makeWorld(); const list = [mk(1), mk(2)]; const c = makeClient(w, list); await c.FW._sync();
+  w.net.online = false; list.splice(0, 1); c.FW.forget(['w-test-1']); await c.FW._sync(); assert.equal(c.FW.health().pending, 1);
+  w.net.online = true; await c.FW._sync(); assert.deepEqual((await stored(w)).map(x => x.id), ['w-test-2']);
 });
 
 await t('mehr als 50 Einheiten: mehrere Pakete, alles kommt an', async () => {
