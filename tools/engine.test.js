@@ -482,8 +482,8 @@ t('Plateau: Nachprüfung erst nach 3 vergleichbaren Einheiten', () => {
 });
 t('Hantelstufe: wächst mit dem besten Gewicht und schrumpft nie', () => {
   const g = l => E.gearLevel('bench', l.map(([d, kg, r]) => W(d, kg, r)));
-  assert.equal(E.gearLevel('bench', []), 1); assert.equal(g([[0, 50, 8]]), 1); assert.equal(g([[0, 50, 8], [7, 55, 8]]), 1); assert.equal(g([[0, 50, 8], [7, 57.5, 8]]), 2);
-  assert.equal(g([[0, 50, 8], [7, 65, 8]]), 3); assert.equal(g([[0, 50, 8], [7, 75, 8]]), 4); assert.equal(g([[0, 50, 8], [7, 75, 8], [14, 40, 8]]), 4, 'leichte Woche');
+  assert.equal(E.gearLevel('bench', []), 1); assert.equal(g([[0, 50, 8]]), 1); assert.equal(g([[0, 50, 8], [7, 54, 8]]), 1); assert.equal(g([[0, 50, 8], [7, 55, 8]]), 2);
+  assert.equal(g([[0, 50, 8], [7, 60, 8]]), 3); assert.equal(g([[0, 50, 8], [7, 67.5, 8]]), 4); assert.equal(g([[0, 50, 8], [7, 75, 8], [14, 40, 8]]), 4, 'leichte Woche');
   assert.equal(g([[7, 75, 8], [0, 50, 8]]), 4, 'Reihenfolge egal'); assert.equal(g([[0, 50, 8], [7, 90, 1]]), 1, 'Einzelversuch zählt nicht');
 });
 

@@ -99,7 +99,7 @@ def aim(view, lo, hi, azd=38):
     set_lights(math.atan2(camo.location.y, camo.location.x) + math.pi / 2, ctr.tolist())
 report = {}
 for eid in IDS:
-    fn = PT.PAT[eid]; t0 = time.time()
+    fn = PT.PAT[eid]; t0 = time.time(); GRM.set_db(eid)
     cal = calibrate(fn); frs = [fn(k / (N - 1), C, cal) for k in range(N)]
     view = kv.get('view') or frs[0].get('view', 'side')
     if 'alt' in flags: view = 'side' if frs[0].get('view') == 'front' else 'front'

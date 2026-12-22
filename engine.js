@@ -1197,7 +1197,7 @@
   }
   // Hantelgröße im Bild (Nutzerwunsch 22.12.): Stufe 1–4 nach dem eigenen Fortschritt – bestes Gewicht gegen das erste Gewicht der Übung.
   // Das beste zählt, darum wird die Hantel nie wieder kleiner (leichte Woche, Tagesform). Nur Sätze ab 3 Wdh.
-  const GEAR_STEPS = [1.15, 1.3, 1.5];
+  const GEAR_STEPS = [1.1, 1.2, 1.35];   // Nutzer 22.12.: +50 % ist für ihn schwer erreichbar
   function gearLevel(exId, workouts) {
     let first = 0, ft = '', best = 0;
     for (const w of workouts || []) for (const e of w.exercises || []) if (e.exId === exId) {
