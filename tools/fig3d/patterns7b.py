@@ -122,10 +122,10 @@ def hang(t, C, cal, kind='over', gx=0.33, end=(0.215, -0.075), lean=(0, -9, -14)
         sx = SX[S]; f = nrm((0, 0.35, -0.95)); fz = nrm((0, -0.95, -0.3)); th = nrm((sx * 0.05, -0.16 - sw, -1.0)); sn = nrm((0, 0.75 - sw, -0.8))
         if legs == 'straight': th = nrm((sx * 0.05, -0.04 - sw, -1.0)); sn = nrm((sx * 0.02, 0.10 - sw, -1.0)); f = nrm((0, -0.25, -0.97)); fz = nrm((0, -0.97, 0.25))
         if legs == 'L': th = nrm((sx * 0.06, -1.0, 0.03)); sn = nrm((0, -1.0, 0.02)); f = nrm((0, -0.97, 0.12)); fz = UP
-        if legs == 'band' and S == 'R': th = nrm((sx * 0.02, -0.62, -0.8)); sn = nrm((0.02, 0.62, -0.72)); f = nrm((0, -0.55, -0.80)); fz = nrm((0, -0.8, 0.55))
+        if legs == 'band' and S == 'R': th = nrm((sx * 0.02, -0.66, -0.8)); sn = nrm((0.10, -0.14, -0.85)); f = nrm((0, -0.80, -0.55)); fz = nrm((0, -0.55, 0.80))
         P['leg' + S] = {'thigh': th, 'shin': sn, 'pole': UP if legs == 'L' else FW, 'foot': (f, fz), 'toe': (f, fz)}
     clav(P, a2, lerp(el[0], el[1], s)); sh, _ = C.shoulders(P); zt = PU_Z
-    y0 = 0.03; D = C.ARM * 0.987 + C.K.GR; top = A3(0, y0, zt - math.sqrt(D * D - (gx - sh['L'][0]) ** 2 - y0 * y0))
+    y0 = 0.07 if legs == 'band' else 0.03; D = C.ARM * 0.987 + C.K.GR * (0.6 if kind == 'false' else 1); top = A3(0, y0, zt - math.sqrt(D * D - (gx - sh['L'][0]) ** 2 - y0 * y0))
     # Schulterhöhe folgt dem Schulterblatt: gleiche Armlänge bei gestrecktem Arm
     T = top if end is None else vlerp(top, A3(0, end[0], zt + end[1]), s); shift(P, T - mid(sh)); sh, M = C.shoulders(P); grips = []
     for S in 'LR':
@@ -147,8 +147,8 @@ def hang(t, C, cal, kind='over', gx=0.33, end=(0.215, -0.075), lean=(0, -9, -14)
                 x = sd * gx; G.cyl(A3(x, -0.09, zt), A3(x, 0.09, zt), 0.0165, 'rubber', 'grip', 16)
                 for e in (-1, 1): G.cyl(A3(x, e * 0.09, zt), A3(x, 0, zt + 0.10), 0.010, 'chrome', 'none', 10, rec=False)
         if legs == 'band':
-            q = ft + A3(0, 0.02, -0.03)
-            for e in (-1, 1): G.cyl(A3(0.0 + e * 0.03, 0, zt - 0.01), q + X * e * 0.055, 0.0085, 'cable', 'none', 10, rec=False)
+            q = ft + A3(0, -0.04, -0.075)
+            for e in (-1, 1): G.cyl(A3(0.0 + e * 0.03, -0.022, zt - 0.01), q + X * e * 0.055, 0.0085, 'cable', 'none', 10, rec=False)
             G.cyl(q - X * 0.055, q + X * 0.055, 0.0085, 'cable', 'none', 10, rec=False); G.cyl(A3(-0.03, 0, zt), A3(0.03, 0, zt), 0.024, 'cable', 'none', 16, rec=False)
     return dict(P=P, gear=gear, grips=grips, view=view, az=az)
 reg('dead-hang', hang, end=None, el=(0.32, 0.26), legs='straight', lean=(1, -2, -2), sway=0.05)
@@ -166,7 +166,7 @@ reg('false-grip-hang', hang, kind='false', gx=0.22, end=None, el=(0.32, 0.24), l
 # ================================================================================================ Rudern rücklings (Ringe, Stange, Tisch, Tür): Körper dreht als Brett um die Fersen
 def sup_row(t, C, cal, a1=-58, gx=0.24, L=1.7, pull=(0.135, -0.17), kind='ring', turn=(30, 0), foot_z=0.0, w1=0.0, el=(0.0, 0.0), pr=(0.18, -0.12), swing=0.05, r=RING_TUBE, over=True, az=142, pole1=(0.32, -0.9), vis=0.55, lateral=False, reach_k=0.985):
     """a1 = Körperneigung oben (Grad), pull = Griff relativ zur Schulter am Ende (Bauchseite, Körperlängsachse), L = Gurtlänge ab Griff."""
-    s = ease(t); ank = A3(0, 0, foot_z + 0.062); A1 = R_(a1); flat_ = kind == 'door'
+    s = ease(t); ank = A3(0, 0, foot_z + 0.086); A1 = R_(a1); flat_ = kind == 'door'
     def bod(a, k): return line_body(C, a, ank if not flat_ else A3(0, 0, 0.069), neck=a * 0.80 if a < -1 else a * 0.7, feet='flat' if flat_ else 'heel', el=lerp(el[0], el[1], k), pr=lerp(pr[0], pr[1], k))
     P1 = bod(A1, 1); s1, _ = C.shoulders(P1); D1, B1 = ld(A1); m1 = mid(s1); g1 = m1 + B1 * pull[0] + D1 * pull[1]
     fixed = kind in ('bar', 'table'); u1 = nrm((0, w1, 1.0)); anc = g1 + u1 * L
@@ -179,7 +179,7 @@ def sup_row(t, C, cal, a1=-58, gx=0.24, L=1.7, pull=(0.135, -0.17), kind='ring',
     for S in 'LR':
         sx = SX[S]; q = g + X * sx * gx; w_ = R_(lerp(turn[0], turn[1], s)); pole = vlerp(X * sx * 0.8 - D * 0.6, X * sx * pole1[0] - B * 0.6 + D * pole1[1], smooth(0, 0.7, s))
         if fixed: hold(C, P, S, sh[S], q, X, r, pole, D * 1.0 - B * 0.2, grips)
-        else: hold(C, P, S, sh[S], q, nrm(orth(-D * math.cos(w_) - X * sx * math.sin(w_), u1)) if kind == 'ring' else UP, r, pole, X * sx, grips)
+        else: hold(C, P, S, sh[S], q, nrm(orth(-D * math.cos(w_) + X * sx * math.sin(w_), u1)) if kind == 'ring' else UP, r, pole, X * sx * math.cos(w_) + D * math.sin(w_), grips)
     def gear(G):
         if kind == 'ring':
             for S, q, ax, _r in grips: ring_at(G, q, ax, nrm(anc - g), vis)
@@ -244,3 +244,155 @@ reg('decline-pushup', pushup, fz=0.40)
 reg('diamond-pushup', pushup, gx=0.055, fdir=(-0.55, -1, 0), pole=(0.75, 0.9), deep=0.20, ahead=0.12)
 reg('deficit-pushup', pushup, kind='par', hz_=0.17, gx=0.28, deep=0.10)
 reg('ring-pushup', pushup, kind='ring', hz_=0.19, gx=0.26, deep=0.13, turn=(28, 5))
+# ================================================================================================ Einarmig / Archer an der Stange
+def archer_pullup(t, C, cal):
+    s = ease(t); a = R_(lerp(0, -8, s)); P = C.torso(A3(0, 0, 0), a, a, R_(lerp(0, -12, s)), 0.0); gx = 0.52; zt = PU_Z
+    for S in 'LR': sx = SX[S]; f = nrm((0, -0.25, -0.97)); fz = nrm((0, -0.97, 0.25)); P['leg' + S] = {'thigh': nrm((sx * 0.05, -0.05, -1.0)), 'shin': nrm((sx * 0.02, 0.14, -1.0)), 'pole': FW, 'foot': (f, fz), 'toe': (f, fz)}
+    clav(P, a, lerp(0.25, 0.02, s)); sh, _ = C.shoulders(P); D = C.ARM * 0.987 + C.K.GR; z0 = math.sqrt(D * D - (gx - sh['L'][0]) ** 2)
+    shift(P, vlerp((0, 0.02, zt - z0), (-0.165, 0.17, zt - 0.06), s) - mid(sh)); sh, _ = C.shoulders(P); grips = []
+    hold(C, P, 'R', sh['R'], A3(-gx, 0, zt), X, 0.016, vlerp((-0.8, -0.3, -0.5), (-0.55, 0.12, -1.0), smooth(0, 0.6, s)), BK, grips); hold(C, P, 'L', sh['L'], A3(gx, 0, zt), X, 0.016, (0.3, 0.2, -1.0), BK, grips)
+    return dict(P=P, gear=lambda G: pu_rack(G, 0.80), grips=grips, view='front', on_side='r')
+reg('archer-pullup', archer_pullup)
+def oap(t, C, cal):
+    s = ease(1 - t); a = R_(lerp(0, -9, s)); P = C.torso(A3(0, 0, 0), a, a, R_(lerp(0, -14, s)), R_(-4)); zt = PU_Z
+    for S in 'LR': sx = SX[S]; f = nrm((0, 0.35, -0.95)); fz = nrm((0, -0.95, -0.3)); P['leg' + S] = {'thigh': nrm((sx * 0.05, -0.16, -1.0)), 'shin': nrm((0, 0.6, -0.85)), 'pole': FW, 'foot': (f, fz), 'toe': (f, fz)}
+    clav(P, a, lerp(0.28, 0.0, s), sides='R'); clav(P, a, 0.0, sides='L'); sh, _ = C.shoulders(P); g = A3(-0.10, 0, zt); D = C.ARM * 0.987 + C.K.GR
+    shift(P, vlerp((-0.12, 0.03, zt - math.sqrt(D * D - 0.02 ** 2 - 0.03 ** 2)), (-0.18, 0.20, zt - 0.09), s) - sh['R']); sh, _ = C.shoulders(P); grips = []
+    hold(C, P, 'R', sh['R'], g, X, 0.016, vlerp((-0.8, -0.3, -0.5), (-0.45, 0.0, -1.0), smooth(0, 0.6, s)), BK, grips); loose(P, 'L', (0.10, -0.06, -1.0), (0.03, -0.22, -1.0))
+    return dict(P=P, gear=pu_rack, grips=grips, on_side='r')
+reg('oap-neg', oap)
+
+# ================================================================================================ Brett mit Ringen: Arm fest zum Körper vorgegeben, Neigung folgt aus der Gurtlänge (Curl, Trizeps, Fly)
+def ringboard(t, C, cal, sup, a0, arm_, L=1.6, u1=(0, 0, 1.0), az=38, vis=0.5, neck=0.85, rng=(-40, 40), phi=0.35, swing=None):
+    """arm_(s, B, D, sx) → (Oberarm, Unterarm, Griffachse, Handrücken, Pol). Ringe pendeln um feste Aufhängepunkte."""
+    s = ease(t); ank = A3(0, 0, 0.086) if sup else toe_ank(0, phi)
+    def cfgn(a, k):
+        P = line_body(C, a, ank, neck=a * neck, feet='heel' if sup else 'toes', phi=phi, pr=0.15 if not sup else 0.05); sh, _ = C.shoulders(P); D, B = ld(a); o = {}
+        for S in 'LR':
+            u, f, ax, hz, pl = arm_(k, B, D, SX[S]); u = nrm(u); f = nrm(f); o[S] = (sh[S] + u * C.LU + f * (C.LF + C.K.GR), u, f, ax, hz, pl)
+        return P, sh, o
+    _, _, o0 = cfgn(R_(a0), 0.0); anc = o0['L'][0] + nrm(u1) * L; f = lambda a: np.linalg.norm(cfgn(a, s)[2]['L'][0] - anc) - L
+    if s < 1e-4: a = R_(a0)
+    else:
+        xs = [R_(a0 + d) for d in np.linspace(0, rng[1], 40)] ; ys = [f(x) for x in xs]; a = None
+        for i in range(39):
+            if (ys[i] > 0) != (ys[i + 1] > 0) and (i or abs(ys[0]) > 1e-6): a = bis(f, xs[i], xs[i + 1], 24); break
+        if a is None: a = xs[int(np.argmin(np.abs(ys)))]
+    ringboard.info = (math.degrees(a), f(a)); P, sh, o = cfgn(a, s); grips = []
+    for S in 'LR': g, u, f_, ax, hz, pl = o[S]; setarm(P, S, fist=True, uarm=u, farm=f_, hdir=f_, hz=orth(hz, f_), pole=pl, roll=0.45); grips.append((S, g, nrm(ax), RING_TUBE))
+    def gear(G):
+        for S, g, ax, _r in grips: q = anc * A3(SX[S], 1, 1); ring_at(G, g, ax, nrm(q - g), vis)
+    return dict(P=P, gear=gear, grips=grips, az=az)
+def _arm_curl(k, B, D, sx):
+    u = nrm(B * 0.97 + D * 0.24 + X * sx * 0.02); v = orth(D, u); th = R_(lerp(6, 122, k)); f = u * math.cos(th) + v * math.sin(th); return u, f, X, -(v * math.cos(th) - u * math.sin(th)), -v
+reg('ring-curl', ringboard, sup=True, a0=-56, arm_=_arm_curl, L=1.5, u1=(0, -0.20, 1.0), az=142, rng=(0, 40))
+def _arm_tri(k, B, D, sx):
+    u = nrm(B * 0.84 + D * 0.54 + X * sx * 0.03); v = orth(D, u); th = R_(lerp(6, 104, k)); f = u * math.cos(th) + v * math.sin(th); return u, f, X, v * math.cos(th) - u * math.sin(th), -v
+reg('ring-tri-ext', ringboard, sup=False, a0=50, arm_=_arm_tri, L=1.5, rng=(0, 38))
+def _arm_fly(k, B, D, sx):
+    ph = R_(lerp(8, 74, k)); r = B * math.cos(ph) + X * sx * math.sin(ph); tg = B * math.sin(ph) - X * sx * math.cos(ph); e = R_(13); r = nrm(r - D * 0.10)
+    u = r * math.cos(e) - tg * math.sin(e); f = r * math.cos(e) + tg * math.sin(e); return u, f, D, -tg, -tg
+reg('ring-fly', ringboard, sup=False, a0=58, arm_=_arm_fly, L=1.8, rng=(0, 38))
+
+# ================================================================================================ Archer-Ring-Rudern: linker Arm (vorn im Bild) zieht, rechter öffnet gestreckt zur Seite
+def archer_row(t, C, cal):
+    d = sup_row(t, C, cal, a1=-52); P = d['P']; s = ease(t); sh, _ = C.shoulders(P); gl = d['grips'][0][1]; L = 1.7; x0 = -0.24
+    anc = A3(x0, gl[1], gl[2] + L); RD = C.ARM * 0.985 + C.K.GR
+    pos = lambda x: A3(x, gl[1], anc[2] - math.sqrt(L * L - (x - x0) ** 2))
+    f = lambda x: np.linalg.norm(pos(x) - sh['R']) - RD; x = x0 if f(x0) > -1e-3 else bis(f, x0, -1.0); g = pos(x); grips = [d['grips'][0]]; Db = nrm(P['chest'][0]); Bb = P['chest'][1]
+    k = smooth(0, 0.7, s); hold(C, P, 'R', sh['R'], g, nrm(Db), RING_TUBE, -X * (1 - k) * 0.6 - Bb * k - Db * 0.4, vlerp(-X, -Bb * -1.0 * 0 - X * 0.2 + Bb * 0.9, k), grips)
+    def gear(G):
+        ring_at(G, gl, grips[0][2], UP, 0.55); ring_at(G, g, grips[1][2], nrm(anc - g), 0.55)
+    return {**d, 'gear': gear, 'grips': grips, 'on_side': 'l'}
+reg('ring-archer-row', archer_row)
+def face_pull(t, C, cal):
+    return sup_row(t, C, cal, a1=-34, gx=lerp(0.20, 0.36, ease(t)), pull=(0.17, 0.12), turn=(75, 15), pole1=(1.0, 0.25), w1=-0.12, pr=(0.18, -0.15))
+reg('ring-face-pull', face_pull)
+
+# ================================================================================================ Liegestütz-Sonderformen
+def yawP(P, w, c):
+    o = {}; r = lambda v: rot_z(v, w)
+    for k, v in P.items():
+        if k == 'pelvis': o[k] = (c + r(v[0] - c), r(v[1]), r(v[2]))
+        elif isinstance(v, tuple): o[k] = tuple(r(x) for x in v)
+        else: o[k] = {q: (tuple(r(x) for x in y) if isinstance(y, tuple) else r(y)) for q, y in v.items()}
+    return o
+def archer_pu(t, C, cal):
+    s = ease(t); hx = 0.43; phi = lerp(0.42, 0.10, s); zt = 0.165; W = C.ARM * 0.985
+    def bod(a, k): p = lerp(0.42, 0.10, k); P = line_body(C, a, toe_ank(0, p), tx=0.09, neck=a * 0.86, phi=p, pr=lerp(0.25, 0.0, k)); return yawP(P, R_(-10.5) * k, A3(0, 0, 0))
+    A1 = bis(lambda a: mid(C.shoulders(bod(a, 1))[0])[2] - zt, R_(20), R_(120)); s1, _ = C.shoulders(bod(A1, 1)); hy = float(s1['R'][1]) + 0.05
+    A0 = bis(lambda a: np.linalg.norm(C.shoulders(bod(a, 0))[0]['L'] - A3(hx, hy, 0.036)) - W, A1, R_(10)); P = bod(lerp(A0, A1, s), s); sh, _ = C.shoulders(P)
+    if t in (0, 1): archer_pu.info = (sh, hy, np.linalg.norm(sh['L'] - A3(hx, hy, 0.036)) / C.ARM)
+    flat(P, 'R', A3(-hx, hy, 0.036), (-0.15, -1, 0), UP, A3(-0.35, 1.0, 0.1)); flat(P, 'L', A3(hx, hy, 0.036), (lerp(0.15, 0.7, s), -1, 0), UP, A3(0.3, 0.9, 0.5))
+    return dict(P=P, gear=lambda G: None, grips=[], on_side='r')
+reg('archer-pushup', archer_pu)
+reg('pseudo-planche-pu', pushup, gx=0.25, fdir=(0.95, -0.35, 0), ahead=0.27, deep=0.18, phi=(0.75, 0.55), pole=(0.35, 1.0))
+def wall_pu(t, C, cal):
+    s = ease(t); yw = -0.62; zh = 1.24; gx = 0.25; dep = 0.235; bod = lambda a, k: line_body(C, a, toe_ank(0, lerp(1.15, 0.95, k)), neck=a * 0.35, phi=lerp(1.15, 0.95, k), pr=lerp(0.25, 0.0, k))
+    A1 = bis(lambda a: yw + dep - mid(C.shoulders(bod(a, 1))[0])[1], R_(1), R_(60)); W = C.ARM * 0.985; w = A3(gx, yw + 0.036, zh)
+    A0 = bis(lambda a: np.linalg.norm(C.shoulders(bod(a, 0))[0]['L'] - w) - W, A1, R_(-10)); P = bod(lerp(A0, A1, s), s)
+    if t in (0, 1): wall_pu.info = (math.degrees(A0), math.degrees(A1))
+    for S in 'LR': sx = SX[S]; flat(P, S, A3(sx * gx, yw + 0.036, zh), (sx * 0.1, 0, 1), BK, A3(sx * 0.62, 0.2, -1.0))
+    def gear(G): G.box((0, yw - 0.06, 0.95), (1.1, 0.12, 1.90), None, 'plate', 'plate', 0.004); G.box((0, yw - 0.06, 0.03), (1.12, 0.135, 0.06), None, 'acc', 'none', 0.0, rec=False)
+    return dict(P=P, gear=gear, grips=[])
+reg('wall-pushup', wall_pu)
+def pike(t, C, cal, a=(134, 142), sh0=(0.33, 0.43), sh1=(0.0, 0.275), ay=0.835, az_=0.0, gx=0.25, phi=0.30):
+    s = ease(t); A = R_(lerp(a[0], a[1], s)); P = C.torso(A3(0, 0, 0), A, A, A + 0.03, A - R_(lerp(0, 14, s))); D, B = ld(A); clav(P, A, lerp(0.30, 0.12, s), 0.1); ank = toe_ank(ay, phi, az_)
+    for S in 'LR': sx = SX[S]; P['leg' + S] = {'ankle': ank + X * sx * 0.12, 'pole': A3(sx * 0.1, -1.0, -0.3), 'foot': (A3(0, -math.sin(phi), -math.cos(phi)), A3(0, -math.cos(phi), math.sin(phi))), 'toe': TOE}
+    sh, _ = C.shoulders(P); shift(P, vlerp((0, *sh0), (0, *sh1), s) - mid(sh)); sh, M = C.shoulders(P)
+    for S in 'LR': sx = SX[S]; flat(P, S, A3(sx * gx, 0, 0.036), (sx * -0.1, -1, 0), UP, A3(sx * 0.65, 0.9, 0.2))
+    if t in (0, 1): pike.info = (np.linalg.norm(sh['L'] - A3(gx, 0, 0.036)) / C.ARM, np.linalg.norm(M['thighL'][:3, 3] - ank - X * 0.12) / (C.L['thighL'] + C.L['shinL']), C.K.world(M, 'head'))
+    def gear(G):
+        if az_ > 0.1: pbox(G, ay - 0.16, ay + 0.30, az_, 0.62)
+    return dict(P=P, gear=gear, grips=[])
+reg('pike-pushup', pike)
+reg('pike-pushup-elev', pike, a=(160, 166), sh0=(0.14, 0.51), sh1=(-0.03, 0.31), ay=0.79, az_=0.42)
+def bench_dip(t, C, cal):
+    s = ease(t); top = 0.45; w = A3(0, 0, top + 0.036); a = R_(lerp(3, 6, s)); P = C.torso(A3(0, 0, 0), a, a, a, 0.0); clav(P, a, lerp(0.0, 0.22, s), 0.0); sh, _ = C.shoulders(P); gx = 0.23
+    shift(P, vlerp((0, -0.10, w[2] + math.sqrt((C.ARM * 0.985) ** 2 - 0.10 ** 2 - (gx - 0.185) ** 2)), (0, -0.235, w[2] + 0.235), s) - mid(sh))
+    for S in 'LR': sx = SX[S]; f = nrm((0, -0.55, 0.84)); P['leg' + S] = {'ankle': A3(sx * 0.12, -0.775, 0.084), 'pole': A3(sx * 0.1, -0.2, 1.0), 'foot': (f, nrm((0, 0.84, 0.55))), 'toe': (f, nrm((0, 0.84, 0.55)))}; flat(P, S, A3(sx * gx, 0, w[2]), (0, -0.92, -0.30), UP, A3(sx * 0.12, 1.0, 0.1))
+    def gear(G):
+        yc = 0.115; G.box((0, yc, top - 0.035), (1.20, 0.30, 0.07), None, 'pad', 'bench', 0.012); G.box((0, yc, top - 0.09), (1.10, 0.12, 0.04), None, 'frame', 'bench', 0.004)
+        for sd in (-1, 1): G.box((sd * 0.46, yc, (top - 0.11) / 2), (0.07, 0.07, top - 0.11), None, 'frame', 'bench', 0.004); G.box((sd * 0.46, yc, 0.015), (0.08, 0.46, 0.03), None, 'frame', 'bench', 0.004); [G.box((sd * 0.46, yc + e * 0.2, 0.032), (0.084, 0.05, 0.006), None, 'acc', 'none', 0.0, rec=False) for e in (-1, 1)]
+    return dict(P=P, gear=gear, grips=[])
+reg('bench-dip', bench_dip)
+
+# ================================================================================================ Tuck L-Sit, Pistol an Ringen, Bulgarische Kniebeuge
+def tuck(t, C, cal):
+    s = ease(t); gz = 0.32; gx = 0.25; a = R_(lerp(8, 14, s)); P = C.torso(A3(0, 0, 0), a, a, a + R_(6), R_(2)); clav(P, a, lerp(0.18, -0.10, s), 0.08); sh, _ = C.shoulders(P); D = C.ARM * lerp(0.975, 0.99, s) + C.K.GR; y0 = lerp(-0.02, -0.07, s)
+    shift(P, A3(0, y0, gz + math.sqrt(D * D - y0 * y0 - (gx - 0.185) ** 2)) - mid(sh)); sh, M = C.shoulders(P); grips = []
+    for S in 'LR':
+        sx = SX[S]; hip = M['thigh' + S][:3, 3]; a0 = A3(sx * 0.10, hip[1] - 0.36, 0.10); th = nrm((sx * 0.03, -0.80, 0.62)); kn = hip + th * C.L['thighL']; a1 = kn + nrm((0, 0.42, -1.0)) * C.L['shinL']; k = s; an = vlerp(a0, a1 * A3(0, 1, 1) + X * sx * 0.09, k); f = nrm(vlerp((0, -0.75, -0.66), (0, -0.85, -0.50), k)); fz = nrm(orth(UP * 0.8 + FW * 0.4, f))
+        P['leg' + S] = {'ankle': an, 'pole': A3(sx * 0.12, -0.5, 1.0), 'foot': (f, fz), 'toe': (nrm(vlerp(FW, f, k)), UP if k < 0.05 else fz)}; hold(C, P, S, sh[S], A3(sx * gx, 0, gz), FW, 0.018, (sx * 0.2, 1.0, 0.1), X * sx, grips)
+    def gear(G):
+        for sd in (-1, 1):
+            x = sd * gx; G.cyl(A3(x, -0.20, gz), A3(x, 0.20, gz), 0.018, 'chrome', 'grip', 16)
+            for e in (-1, 1): G.cyl(A3(x, e * 0.16, 0.02), A3(x, e * 0.16, gz), 0.014, 'frame', 'none', 12, rec=False); G.box((x, e * 0.16, 0.012), (0.24, 0.06, 0.024), None, 'frame', 'none', 0.004, rec=False); G.box((x, e * 0.16, 0.012), (0.03, 0.064, 0.026), None, 'acc', 'none', 0.0, rec=False)
+    return dict(P=P, gear=gear, grips=grips)
+reg('tuck-lsit', tuck)
+def ring_pistol(t, C, cal):
+    s = ease(t); an = A3(-0.07, 0.0, 0.069); a = R_(lerp(3, 40, s)); Hh = vlerp((0, 0.035, 0.845), (0, 0.245, 0.345), s); P = C.torso(A3(0, 0, 0), a, a, a + R_(3) * s, a * 0.45); clav(P, a, 0, 0.2); shift(P, Hh)
+    P['legR'] = {'ankle': an, 'pole': A3(-0.12, -1.0, 0.1), 'foot': FOOT, 'toe': TOE}; th = nrm(vlerp((0.03, -0.60, -0.80), (0.02, -1.0, 0.05), s)); f = nrm(np.cross(X, th)); f = f if f @ (UP + FW) > 0 else -f; ft = nrm(f + th * 0.35); P['legL'] = {'thigh': th, 'shin': nrm(th + UP * 0.04), 'pole': f, 'foot': (ft, nrm(orth(-th, ft))), 'toe': (ft, nrm(orth(-th, ft)))}
+    sh, _ = C.shoulders(P); grips = []; gp = A3(0, -0.49, 1.10)
+    if t in (0, 1): ring_pistol.info = np.linalg.norm(gp + X * 0.2 - sh['L']) / (C.ARM + C.K.GR)
+    for S in 'LR': sx = SX[S]; hold(C, P, S, sh[S], gp + X * sx * 0.20, nrm((sx * 0.5, -0.85, 0)), RING_TUBE, (sx * 0.5, 0.25, -1.0), X * sx * 0.85 + BK * -0.5, grips)
+    def gear(G):
+        for S, g, ax, _r in grips: ring_at(G, g, ax, UP, 0.45)
+    return dict(P=P, gear=gear, grips=grips, on_side='r', plant=[('legR', an, 0.02)])
+reg('ring-pistol', ring_pistol)
+def cross_bench(G, yc, top=0.45, x=0.0, L=1.10, w=0.30):
+    """Flachbank quer (lange Seite entlang X)."""
+    G.box((x, yc, top - 0.035), (L, w, 0.07), None, 'pad', 'bench', 0.012); G.box((x, yc, top - 0.09), (L * 0.92, 0.12, 0.04), None, 'frame', 'bench', 0.004)
+    for sd in (-1, 1):
+        G.box((x + sd * L * 0.4, yc, (top - 0.11) / 2), (0.07, 0.07, top - 0.11), None, 'frame', 'bench', 0.004); G.box((x + sd * L * 0.4, yc, 0.015), (0.08, 0.46, 0.03), None, 'frame', 'bench', 0.004)
+        for e in (-1, 1): G.box((x + sd * L * 0.4, yc + e * 0.2, 0.032), (0.084, 0.05, 0.006), None, 'acc', 'none', 0.0, rec=False)
+def bss(t, C, cal):
+    s = ease(t); top = 0.43; an = A3(-0.10, -0.42, 0.069); al = A3(0.10, 0.47, top + 0.055); a = R_(lerp(6, 20, s)); P = C.torso(vlerp((0, -0.12, 0.785), (0, -0.015, 0.47), s), a, a, a, a * 0.35)
+    P['legR'] = {'ankle': an, 'pole': A3(-0.10, -1.0, 0.15), 'foot': FOOT, 'toe': TOE}; f = nrm((0, 0.97, -0.12)); P['legL'] = {'ankle': al, 'pole': A3(0.05, -0.8, -0.75), 'foot': (f, nrm((0, -0.12, -0.97))), 'toe': (f, nrm((0, -0.12, -0.97)))}
+    sh, _ = C.shoulders(P); grips = []
+    for S in 'LR': sx = SX[S]; g = sh[S] + nrm((sx * 0.17, 0.0, -1.0)) * (C.ARM * 0.985 + C.K.GR); hold(C, P, S, sh[S], g, FW, DB_HANDLE_R, (sx * 0.3, 1.0, 0), X * sx, grips)
+    def gear(G):
+        cross_bench(G, 0.58, top, 0.0, 1.0, 0.32)
+        for _, g, ax, _r in grips: G.dumbbell(g, ax)
+    return dict(P=P, gear=gear, grips=grips, on_side='r', plant=[('legR', an, 0.02)])
+reg('db-bss', bss)
