@@ -41,14 +41,25 @@ def sheath():
             c = np.array([o.matrix_world @ p.center for p in o.data.polygons]); out[o.name] = ((np.abs(c[:, 0]) < np.interp(c[:, 2], zs, w)) & (c[:, 1] < 0.0)).astype(np.int32)
     return out
 SHEATH = sheath()
+def tract():      # Sehnenplatte der Oberschenkelseite: Flächen direkt über dem großen Gesäßmuskel (werden mit ihm blau)
+    from mathutils.kdtree import KDTree
+    out = {}
+    for S in 'lr':
+        g = bpy.data.objects.get('Gluteus maximus muscle.' + S); o = bpy.data.objects.get('Iliotibial tract.' + S)
+        if not g or not o: continue
+        kd = KDTree(len(g.data.vertices)); [kd.insert(g.matrix_world @ v.co, i) for i, v in enumerate(g.data.vertices)]; kd.balance()
+        out[o.name] = np.array([kd.find(o.matrix_world @ q.center)[2] < 0.016 for q in o.data.polygons]).astype(np.int32)
+    return out
+TRACT = tract()
 def set_on(groups, side=None):
     rx = [GROUPS[g] for g in groups if g in GROUPS]
-    ab = any(r.search('Rectus abdominis') for r in rx)
+    ab = any(r.search('Rectus abdominis') for r in rx); gl = any(r.search('Gluteus maximus muscle.l') for r in rx)
     for o in mus:
         on = any(r.search(o.name) for r in rx) and not (side and o.name[-2:] in ('.l', '.r') and o.name[-1] != side)
         o.data.materials.clear(); o.data.materials.append(MAT['on' if on else 'off'])
         if o.name in SHEATH:      # gerader Bauch liegt unter der Sehnenplatte der schrägen Bauchmuskeln: diese Flächen färben
             o.data.materials.append(MAT['on' if on or ab else 'off']); o.data.polygons.foreach_set('material_index', SHEATH[o.name])
+        if o.name in TRACT: o.data.materials.append(MAT['on' if on or (gl and not (side and o.name[-1] != side)) else 'off']); o.data.polygons.foreach_set('material_index', TRACT[o.name])
 # ---- Szene: Welt, Kamera, Licht (wie legacy/pose5.py)
 for o in [o for o in bpy.data.objects if o.type in ('CAMERA', 'LIGHT')]: bpy.data.objects.remove(o)
 cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; camo = bpy.data.objects.new('cam', cam); sc.collection.objects.link(camo); sc.camera = camo

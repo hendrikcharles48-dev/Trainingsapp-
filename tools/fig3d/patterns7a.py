@@ -278,7 +278,8 @@ def p_facepull(t, C, cal):
     P, gr, j = pose(ease(t)); lift = dist(j, PU) - dist(pose(0)[2], PU)
     def gear(G): ctower(G, TY, PZ, [(0, j)], lift); rope(G, j, gr)
     return res(P, gear, gr, ['rdelt', 'upperback'])
-PAT7A.update({'cable-y-raise': p_yraise, 'cable-reverse-fly': p_crevfly, 'face-pull': p_facepull})
+def p_clat(t, C, cal): return _one_front(t, C, lambda s: bez((0.10, -0.24, -0.97), (0.80, -0.32, -0.80), (0.97, -0.20, 0.02), s), 0.30, 14, ['sdelt'], lambda tan, s: tan, pole=lambda s: vlerp((0.5, 0.9, -0.2), (0.1, 0.9, -0.5), s), xi=0.56)
+PAT7A.update({'cable-lateral': p_clat, 'cable-y-raise': p_yraise, 'cable-reverse-fly': p_crevfly, 'face-pull': p_facepull})
 def _row(t, C, cal, wide):
     s = ease(t); d = cal['d']; ST = 0.42; H = A3(0, 0.22 + d[0], ST + 0.105 + d[1])
     def tor(k): return C.torso(H, R_(lerp(8, -4, k)), R_(lerp(11, -4, k)), R_(lerp(14, -6, k)), R_(lerp(5, -2, k)))
