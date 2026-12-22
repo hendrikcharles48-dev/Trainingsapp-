@@ -3,13 +3,14 @@
 // - Speicher: Durable Object „FormwerkStore“ (SQLite, Free-Plan). Schnittstelle: formwerk/SCHNITTSTELLE.md
 import { Garmin, PATHS, chunks, addDays } from './garmin.js';
 import { mergeDays, list, activityFrom, hrFrom } from './normalize.js';
-import { sleepPerf, weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
+import { recoveryCheck, sleepPerf, weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
 const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS.map(a => a.k));
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.28.0';
+export const WORKER_VERSION = '2.29.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
+const INS_VERSION = 2; // Langzeit-Auswertungen (Cache ins:sp); 2: id/kg gelesen + Erholungswert-Check
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
 const HISTORY_DAYS = 120;          // 90 Tage Verlauf + 30 Tage Basis
 const AUTO_REFRESH_MIN = 30;       // ohne Ziehen höchstens alle 30 min zu Garmin
@@ -285,11 +286,17 @@ export class FormwerkStore {
         vol: volumeSignals({ checkins, sessions, history: sum.history, today }),
         week: sum.week, signals: sum.signals, prefill: sum.prefill, plan: { sportDays: settings.sportDays || [], baseballToday: !!sum.body.baseball.today.on, strengthDays: sum.body.insights.strengthDays.idx || [] } };
     }
-    // 2.27: Schlaf/HRV ↔ Leistung über bis zu 365 Tage (Garmin-Tage bleiben gespeichert, Einheiten 400 Tage); höchstens einmal am Tag neu gerechnet
+    // 2.27: Schlaf/HRV ↔ Leistung, 2.29: Erholungswert-Check – bis zu 365 Tage (Garmin-Tage bleiben gespeichert, Einheiten 400 Tage);
+    // höchstens einmal am Tag neu gerechnet; INS_VERSION erhöhen, wenn sich die Rechnung ändert (Altes wird dann neu gerechnet)
     try {
-      const c = await this.st.get('ins:sp');
-      if (c && c.date === today && c.v) sum.insights.sleepPerf = c.v;
-      else { const long = await this.range('d:', addDays(today, -365), today); const v = sleepPerf({ days: long, sessions: await this.sessions(365), today }); sum.insights.sleepPerf = v; await this.st.put('ins:sp', { date: today, v }); }
+      let c = await this.st.get('ins:sp');
+      if (!c || c.date !== today || c.ver !== INS_VERSION) {
+        // Tage zusätzlich 37 Tage weiter zurück: Basis (30) und Schätzung (7) für die ältesten Einheiten
+        const long = await this.range('d:', addDays(today, -402), today), ses = await this.sessions(365);
+        c = { date: today, ver: INS_VERSION, v: sleepPerf({ days: Object.fromEntries(Object.entries(long).filter(([d]) => d >= addDays(today, -365))), sessions: ses, today }), rc: recoveryCheck({ days: long, sessions: ses, checkins: await this.checkins(400), today }) };
+        await this.st.put('ins:sp', c);
+      }
+      sum.insights.sleepPerf = c.v; sum.insights.recCheck = c.rc;
     } catch (e) { /* kurze Auswertung aus buildSummary bleibt */ }
     return Object.assign(sum, { status, settings, vol: volumeSignals({ checkins, sessions, history: sum.history, today }) });
   }
@@ -514,6 +521,7 @@ export class FormwerkStore {
   async putCheckin(b) {
     const date = b && /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : this.today();
     if (date > this.today()) return { ok: false, error: 'Datum in der Zukunft' };
+    await this.st.delete('ins:sp'); // 2.29: Erholungswert-Check nutzt den Morgen-Check (Befinden, krank, Schlafangabe)
     const lv = (o, max, keys) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => keys.has(k) && Number.isInteger(v) && v >= 1 && v <= max));
     const old = normCheckin(await this.st.get('c:' + date));
     // nur die Baseball-Frage beantwortet: kein vollständiger Check (Muskelkater/Schmerz bleiben offen)
@@ -629,7 +637,7 @@ export class FormwerkStore {
     const put = {}; let n = 0;
     for (const s of inS) { const c = cleanSession(s); if (c) { put['s:' + c.id] = c; n++; } }
     if (n) await this.st.put(put);
-    if (n || del.length) await this.st.delete('ins:sp'); // 2.27: Langzeit-Auswertung neu rechnen
+    if (n || del.length) await this.st.delete('ins:sp'); // 2.27: Langzeit-Auswertungen neu rechnen
     const delKeys = del.filter(id => typeof id === 'string' && id.length <= 80).map(id => 's:' + id);
     if (delKeys.length) await this.st.delete(delKeys);
     // aufräumen: sehr alte Einheiten
@@ -694,7 +702,7 @@ function cleanSession(s) {
   const id = str(s.id, 80); const date = str(s.date, 10);
   if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const exercises = (Array.isArray(s.exercises) ? s.exercises : []).slice(0, 40).map(e => ({
-    id: str(e.id, 80), name: str(e.name, 80),
+    id: str(e.id, 80), name: str(e.name, 80), rd: e.rd === 1 ? 1 : undefined, // 2.29: heute wegen Erholung/Schmerz leichter
     muscles: {
       primary: (e.muscles && Array.isArray(e.muscles.primary) ? e.muscles.primary : []).filter(m => MUSCLE_KEYS.has(m)).slice(0, 6),
       secondary: (e.muscles && Array.isArray(e.muscles.secondary) ? e.muscles.secondary : []).filter(m => MUSCLE_KEYS.has(m)).slice(0, 8)
@@ -703,5 +711,8 @@ function cleanSession(s) {
   })).filter(e => e.sets.length);
   const out = { id, date, start: num(s.start, 0, 9e15), end: num(s.end, 0, 9e15), name: str(s.name, 80), source: str(s.source, 20) || 'satzwerk', sig: str(s.sig, 40), exercises };
   if (s.mini) out.mini = 1;
+  // 2.29: Kennzeichen für den Erholungswert-Check – nur diese vier, nur 1
+  // leer = normale Einheit (kein Schätzen); fehlt ganz = ältere Einheit ohne Angabe
+  if (s.flags && typeof s.flags === 'object') { out.flags = {}; for (const k of ['deload', 'reduced', 'aborted', 'reentry']) if (s.flags[k] === 1) out.flags[k] = 1; }
   return out;
 }

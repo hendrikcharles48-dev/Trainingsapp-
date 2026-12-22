@@ -1431,6 +1431,64 @@
     if (need && net) why.push('9 harte Wochen am Stück');
     return { need, load, P, why, low: !load && P > 0 };
   }
+  /* ================= 4.19 (Auftrag 22.12.): Plateau-Finder – reine Rechnung, app.js liefert die Daten =================
+     Vergleichbar = keine leichte Woche, nicht wegen Erholung reduziert, nicht abgebrochen, nicht die ersten 2 Einheiten nach ≥ 10 Tagen Pause.
+     Ab 4.19 steht das am Training (workout.flags {deload, reduced, aborted, reentry}, entry.rd = Übung reduziert); ältere werden vorsichtig geschätzt, Unklares zählt nicht mit. */
+  const PLAT = { n: 3, gapAvg: 10, gapMax: 14, rec: 10, sleep: 0.75, setsPart: 0.7, reentry: 10, reentryN: 2, minDays: 20 };
+  const dDiff = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  function wFlags(workouts) { // Map Training → {deload, reduced, aborted, reentry, est}
+    const W = workouts.filter(w => !w.mini).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0)); const out = new Map(); let left = 0;
+    W.forEach((w, i) => {
+      if (i && dDiff(W[i - 1].date, w.date) >= PLAT.reentry) left = PLAT.reentryN;
+      const f = Object.assign({}, w.flags || {}); if (left > 0) { f.reentry = 1; left--; }
+      if (!w.flags) { f.est = 1; const R = (w.exercises || []).filter(e => e.rirT != null);
+        if (R.length >= 2 && R.every(e => +e.rirT >= 3)) f.deload = 1;                                                      // leichtere Woche = überall Reserve 3
+        const pl = (w.pl || []).reduce((t, x) => [t[0] + x[1] + (x[3] || 0), t[1] + x[2]], [0, 0]); if (pl[0] >= 4 && pl[1] < pl[0] / 2) f.aborted = 1; }
+      out.set(w, f); });
+    return out;
+  }
+  const platSets = (ex, entry) => (entry.sets || []).filter(s => s.done !== false && (ex.kind === 'hold' ? +s.sec > 0 : +s.reps > 0));
+  // Leistung eines Satzes nur aus Gewicht × Wdh. (ohne Reserve); Körpergewicht immer mit demselben Wert, damit nur Wdh. und Zusatzgewicht zählen
+  function platVal(ex, s, bw) { if (ex.kind === 'hold') return +s.sec || 0; if (ex.kind === 'bw' && !(ex.bwf > 0)) return (+s.reps || 0) * 1 + (+s.w || 0) * 0.5; const L = effLoad(ex, s, bw); return L > 0 ? EPL(L, +s.reps || 0) : +s.reps || 0; }
+  function comparable(ex, workouts, bw) {
+    const fl = wFlags(workouts); const all = [];
+    for (const [w, f] of fl) for (const e of w.exercises || []) { if (e.exId !== ex.id) continue; const S = platSets(ex, e); if (!S.length) continue;
+      const v = S.map(s => platVal(ex, s, bw)); const k = v.indexOf(Math.max(...v)); const w1 = s => ex.kind === 'hold' ? 0 : ex.kind === 'bw' ? (+s.w || 0) - bandKg(s.band) : +s.w || 0;
+      all.push({ date: w.date, f, rd: e.rd, rr: e.rr, val: v[k], top: S[k], maxW: Math.max(...S.map(w1)), maxWr: Math.max(...S.filter(s => w1(s) === Math.max(...S.map(w1))).map(s => +s.reps || 0)), ok: !(f.deload || f.reduced || f.aborted || f.reentry || e.rd) }); }
+    // alte Einheiten ohne Angabe: klar leichter als sonst (≤ 93 % des üblichen Gewichts, ohne mehr Leistung) → vermutlich reduziert, zählt nicht mit
+    if (ex.kind === 'load') all.forEach((h, i) => { if (!h.ok || !h.f.est) return; const p = all.slice(0, i).filter(x => x.ok).slice(-3); if (p.length < 2) return; const m = p.map(x => x.maxW).sort((a, b) => a - b)[Math.floor(p.length / 2)]; if (h.maxW <= m * 0.93 && h.val < Math.max(...p.map(x => x.val))) { h.ok = false; h.guess = 1; } });
+    return all;
+  }
+  // Steigerung = mehr Leistung (Gewicht × Wdh.) als je zuvor oder mehr Gewicht bei Wdh. im Zielbereich
+  function platUp(h, prev) { if (!prev.length) return true; const bv = Math.max(...prev.map(x => x.val)), bw = Math.max(...prev.map(x => x.maxW)); return h.val > bv * 1.005 || (h.maxW > bw && h.maxWr >= ((h.rr || [5])[0])); }
+  /* Plateau: die letzten 3 vergleichbaren Einheiten ohne Steigerung, mind. 1 davor. null = kein Plateau. */
+  function plateauFind(ex, workouts, bw, today) {
+    if (!ex || ex.kind === 'int') return null; const all = comparable(ex, workouts, bw), C = all.filter(h => h.ok); if (C.length < PLAT.n + 1) return null;
+    const i0 = C.length - PLAT.n; for (let i = i0; i < C.length; i++) if (platUp(C[i], C.slice(0, i))) return null;
+    const last = C[C.length - 1]; if (today && dDiff(last.date, today) > 21) return null; const prev = C.slice(0, i0); const best = prev.reduce((a, b) => b.val >= a.val ? b : a);
+    const span = all.filter(h => h.date >= C[i0 - 1].date && h.date <= last.date).map(h => h.date);
+    return { dates: C.slice(i0).map(h => h.date), from: C[i0 - 1].date, span, best: { date: best.date, w: best.top.w, reps: best.top.reps, sec: best.top.sec, val: best.val, maxW: Math.max(...prev.map(x => x.maxW)) }, last: { w: last.top.w, reps: last.top.reps, sec: last.top.sec } };
+  }
+  const medOf = a => { const x = a.filter(v => v != null).sort((p, q) => p - q), n = x.length; return n ? (n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2) : null; };
+  /* Wahrscheinlichster Grund, feste Reihenfolge: selten → Erholung/Schlaf → zu wenige Sätze → kein klarer Grund.
+     day = {JJJJ-MM-TT: {rec, sleep}} aus Formwerk, sets = Sätze/Woche des Hauptmuskels (Schnitt 4 Wochen), target = Wochenziel */
+  function plateauReason(pf, i) {
+    const g = pf.span.slice(1).map((d, k) => dDiff(pf.span[k], d)); const avg = g.reduce((a, b) => a + b, 0) / Math.max(1, g.length), max = Math.max(0, ...g);
+    if (g.length && (avg > PLAT.gapAvg || max > PLAT.gapMax)) return { cause: 'rare', avg: Math.round(avg), max };
+    const lo = isoAdd(pf.dates[pf.dates.length - 1], -60), D = Object.entries(i.day || {}).filter(([d]) => d >= lo && d <= pf.dates[pf.dates.length - 1]).map(x => x[1]);
+    const mr = D.filter(x => x.rec != null).length >= PLAT.minDays ? medOf(D.map(x => x.rec)) : null, ms = D.filter(x => x.sleep != null).length >= PLAT.minDays ? medOf(D.map(x => x.sleep)) : null;
+    const T = pf.dates.map(d => (i.day || {})[d] || {}); const badR = T.filter(x => mr != null && x.rec != null && x.rec <= mr - PLAT.rec), badS = T.filter(x => ms != null && x.sleep != null && x.sleep <= ms - PLAT.sleep);
+    if (T.filter(x => badR.includes(x) || badS.includes(x)).length >= 2) { const sl = badS.length >= badR.length; const av = k => { const v = T.map(x => x[k]).filter(x => x != null); return v.reduce((a, b) => a + b, 0) / v.length; };
+      return sl ? { cause: 'rec', what: 'sleep', val: Math.round(av('sleep') * 10) / 10, usual: Math.round(ms * 10) / 10, days: badS.length } : { cause: 'rec', what: 'rec', val: Math.round(av('rec')), usual: Math.round(mr), days: badR.length }; }
+    if (i.target > 0 && i.sets != null && i.sets < i.target * PLAT.setsPart) return { cause: 'sets', sets: Math.round(i.sets * 10) / 10, target: i.target };
+    return { cause: 'none', noRec: mr == null && ms == null };
+  }
+  /* Nachprüfung: vergleichbare Einheiten nach der Übernahme gegen den Stand davor. null = noch keine 3. */
+  function plateauAfter(ex, workouts, bw, base, since) {
+    const C = comparable(ex, workouts, bw).filter(h => h.ok && h.date > since); if (C.length < PLAT.n) return { n: C.length, done: false };
+    const X = C.slice(0, PLAT.n); const up = X.some(h => h.val > base.val * 1.005 || (h.maxW > base.maxW && h.maxWr >= ((h.rr || [5])[0]))); const b = X.reduce((a, q) => q.val > a.val ? q : a);
+    return { n: PLAT.n, done: true, up, best: { w: b.top.w, reps: b.top.reps, sec: b.top.sec }, pct: base.val > 0 ? Math.round((b.val / base.val - 1) * 1000) / 10 : null };
+  }
   /* 4.8: Plateau-Leiter je Übung. cur = {stage, since} oder null; in = {stalled, sessions28, sessionsSince, skip, today}.
      Stufe 1 = Stillstand bei regelmäßigem Training (Hinweis Pause/Reserve) · 2 = weitere 3 Einheiten ohne Bestwert (Wdh.-Bereich wechseln) · 3 = weitere 3 (Variante tauschen).
      Springt nur mit neuen Einheiten vor, nie zurück außer durch einen neuen Bestwert (Stufe 0). skip (Deload, Wiedereinstieg, rot) ändert nichts. */
@@ -1689,7 +1747,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

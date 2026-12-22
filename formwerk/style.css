@@ -333,6 +333,24 @@ h1 { font-size: 32px; letter-spacing: -.03em; }
 .goalrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .goalrow:first-child { border-top: 0; }
 
+/* Erholungswert-Check (2.4) */
+.rcheck .rcnum { font-size: 24px; font-weight: 800; }
+.rcheck .rcsay { margin: 0 0 14px; }
+.rcbar { height: 6px; border-radius: 3px; background: var(--line); margin: 10px 0 14px; overflow: hidden; }
+.rcbar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.rccols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; text-align: center; }
+.rccols > div { display: flex; flex-direction: column; gap: 4px; }
+.rccols b { font-size: 17px; white-space: nowrap; }
+.rccols span { font-size: 13px; color: var(--muted); }
+.rcplot { position: relative; height: 100px; }
+.rcplot::after { content: ""; position: absolute; left: -5px; right: -5px; top: 50%; height: 1px; background: var(--muted); opacity: .6; }
+.rcplot i { position: absolute; left: 22%; right: 22%; border-radius: 4px; background: var(--accent); }
+.rcplot i.neg { background: var(--muted); }
+.rcheck details { margin-top: 10px; border-top: 1px solid var(--line); }
+.rcheck summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); font-weight: 700; font-size: 14px; }
+.rcrow { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; }
+.rcrow span:last-child { text-align: right; }
+
 /* Heller Modus (Mehr → Darstellung; Standard dunkel) */
 /* ===== Design 2.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage – tiefes Navy, elektrisches Blau, Verläufe Blau → Cyan → Grün, 3D-Figur) ===== */
 :root {

@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { loadSpike, sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { recoveryCheck, loadSpike, sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -235,7 +235,10 @@ await t('Worker: Zusammenfassung lädt Verlauf und rechnet', async () => {
   assert.ok(j.recovery.score != null, 'Erholung ' + JSON.stringify(j.recovery));
   assert.ok(counter.calls < 50, 'Garmin-Abrufe ' + counter.calls);
   assert.equal(j.history.length, 90); assert.ok(j.load.activities.length === 1);
-  assert.ok(j.insights && j.insights.sleepPerf && typeof j.insights.sleepPerf.sessions === 'number', 'Langzeit-Auswertung vorhanden'); assert.ok(j.insights.loadSpike, 'Belastungsspitze vorhanden');
+  assert.ok(j.insights && j.insights.sleepPerf && typeof j.insights.sleepPerf.sessions === 'number', 'Langzeit-Auswertung vorhanden');
+  assert.equal(j.insights.recCheck.enough, false); assert.equal(j.insights.recCheck.need, 15);
+  await storage.put('ins:sp', { date: j.date, v: { sessions: 99 } }); // Cache ohne Version (alter Worker) wird neu gerechnet
+  const j2 = await (await call('/v1/summary')).json(); assert.ok(j2.insights.recCheck && j2.insights.sleepPerf.sessions !== 99); assert.ok(j.insights.loadSpike, 'Belastungsspitze vorhanden');
 });
 await t('Worker: Tageswerte v2 (verschachtelt) werden gelesen', async () => {
   const j = await (await call('/v1/summary')).json();
@@ -602,6 +605,83 @@ await t('Schlaf ↔ Leistung: zu wenig Daten, dann klarer Unterschied', () => {
   const r = sleepPerf({ days, sessions, today });
   assert.equal(r.sleep.enough, true); assert.ok(r.sleep.diffPct > 2, 'kurz schlechter'); assert.equal(r.sleep.clear, true);
   assert.equal(sleepPerf({ days: {}, sessions: [], today }).sleep.enough, false);
+});
+
+/* Erholungswert-Check: erfundene Daten. HRV steuert die Erholung (tief → rot, mittel → gelb, hoch → grün), Training jeden 3. Tag. */
+const rcStart = addDays(today, -200);
+function rcWorld(levels, kgFor, extra = () => ({})) {
+  const days = {}, sessions = [];
+  for (let k = 40; k >= 0; k--) days[addDays(rcStart, -k)] = { hrv: k % 2 ? 48 : 52, rhr: k % 2 ? 49 : 51, sleep: { total: 8 * 3600, score: 75 } };
+  const hrv = { red: 30, yellow: 41, green: 62 };
+  for (let k = 0; k < levels.length * 3; k++) { const d = addDays(rcStart, k); days[d] = { hrv: k % 2 ? 48 : 52, rhr: k % 2 ? 49 : 51, sleep: { total: 8 * 3600, score: 75 } }; }
+  // erste 2 Einheiten = Vergleichsbasis (nicht auswertbar)
+  ['yellow', 'yellow', ...levels].forEach((l, i) => {
+    const d = addDays(rcStart, i * 3); days[d] = { hrv: hrv[l], rhr: l === 'red' ? 56 : l === 'green' ? 47 : 51, sleep: { total: (l === 'red' ? 5.5 : l === 'green' ? 8.5 : 7.4) * 3600 + i, score: 75 } };
+    const kg = kgFor(l, i);
+    sessions.push(Object.assign({ id: 's' + i, date: d, end: 1, exercises: ['a', 'b'].map(id => ({ id, sets: [{ kg: id === 'a' ? kg : kg / 2, reps: 8, rir: 2 }] })) }, extra(l, i)));
+  });
+  return { days, sessions, today };
+}
+const mix = n => Array.from({ length: n }, (_, i) => ['red', 'yellow', 'green'][i % 3]);
+const good = l => ({ red: 95, yellow: 100, green: 105 })[l];
+const wiggle = (l, i) => good(l) + (i % 2) * 0.2;
+
+await t('Erholungswert-Check: zu wenig Daten → kein Ergebnis', () => {
+  const r = recoveryCheck(rcWorld(mix(14), wiggle));
+  assert.equal(r.enough, false); assert.equal(r.n, 14); assert.equal(r.need, 15);
+  assert.equal(r.verdict, undefined); assert.equal(r.levels[0].pct, undefined); assert.equal(r.singles, undefined);
+  assert.equal(recoveryCheck({ today }).n, 0);
+});
+await t('Erholungswert-Check: 15 Einheiten, aber eine Stufe < 4 → kein Ergebnis', () => {
+  const r = recoveryCheck(rcWorld([...Array(3).fill('red'), ...Array(6).fill('yellow'), ...Array(6).fill('green')], wiggle));
+  assert.equal(r.n, 15); assert.equal(r.enough, false); assert.deepEqual(r.levels.map(l => l.n), [3, 6, 6]);
+});
+await t('Erholungswert-Check: klarer Zusammenhang → passt gut, Einzelwerte', () => {
+  const r = recoveryCheck(rcWorld(mix(21), wiggle));
+  assert.equal(r.enough, true); assert.equal(r.verdict, 'good'); assert.deepEqual(r.levels.map(l => l.n), [7, 7, 7]);
+  assert.ok(r.levels[2].pct > r.levels[0].pct + 2); assert.ok(r.rho >= 0.5 && r.diffPct >= 2);
+  const by = Object.fromEntries(r.singles.map(x => [x.k, x]));
+  assert.equal(by.sleep.level, 'good'); assert.equal(by.rhr.level, 'good', 'Ruhepuls: niedriger = besser');
+  assert.equal(by.bb.enough, false); assert.equal(by.bb.n, 0); assert.equal(by.feel.enough, false);
+  assert.ok(['sleep', 'rhr', 'hrv'].includes(r.best));
+});
+await t('Erholungswert-Check: kein Zusammenhang → passt bisher nicht', () => {
+  // Gewicht hängt nicht an der Erholung: je Stufe dieselbe Folge
+  const r = recoveryCheck(rcWorld(mix(24), (l, i) => [100, 100, 100, 104, 104, 104, 97, 97, 97][Math.max(0, i - 2) % 9]));
+  assert.equal(r.enough, true); assert.equal(r.verdict, 'none', 'rho ' + r.rho);
+});
+await t('Erholungswert-Check: reduzierte, leichte, abgebrochene, Wiedereinstieg, Mini und nach Pause zählen nicht (auch nicht als Vergleich)', () => {
+  const base = recoveryCheck(rcWorld(mix(21), wiggle));
+  for (const flag of ['reduced', 'deload', 'reentry', 'aborted']) {
+    const r = recoveryCheck(rcWorld(mix(21), (l, i) => i === 10 ? 40 : wiggle(l, i), (l, i) => i === 10 ? { flags: { [flag]: 1 } } : {}));
+    assert.equal(r.n, base.n - 1, flag);
+  }
+  const mini = recoveryCheck(rcWorld(mix(21), wiggle, (l, i) => i === 10 ? { mini: 1 } : {}));
+  assert.equal(mini.n, base.n - 1, 'mini');
+  const w = rcWorld(mix(21), wiggle); w.sessions.splice(6, 4); // 15 Tage Pause → die ersten 2 danach zählen nicht
+  assert.equal(recoveryCheck(w).n, 21 - 4 - 2);
+  // alt, ohne Kennzeichen: nur absichtlich leicht (Reserve ≥ 3) fällt weg, ein schwacher Tag bleibt drin (sonst verschwände genau der Zusammenhang)
+  const weak = recoveryCheck(rcWorld(mix(21), (l, i) => i === 11 ? 70 : wiggle(l, i))); assert.equal(weak.skipped, 0); assert.equal(weak.n, base.n);
+  const ew = rcWorld(mix(21), wiggle); ew.sessions[11].exercises.forEach(e => { e.sets = [0, 1, 2, 3].map(() => Object.assign({}, e.sets[0], { rir: 3 })); });
+  const easy = recoveryCheck(ew); assert.equal(easy.skipped, 1); assert.equal(easy.n, base.n - 1);
+  ew.sessions[11].flags = {}; assert.equal(recoveryCheck(ew).n, base.n, 'mit Angabe „normal“ wird nicht geschätzt');
+});
+await t('Erholungswert-Check: Band, Halten und Wdh. werden nicht gemischt', () => {
+  const w = rcWorld(mix(21), wiggle);
+  w.sessions.forEach((s, i) => { s.exercises = [{ id: 'p', sets: [i % 2 ? { reps: 12, band: 'rot' } : { reps: 6 }] }, { id: 'h', sets: [{ sec: 30 }] }]; });
+  const r = recoveryCheck(w);
+  assert.equal(r.enough, true); assert.deepEqual(r.levels.map(l => Math.round(l.pct)), [0, 0, 0], 'gleiche Art verglichen'); assert.equal(r.verdict, 'none');
+});
+await t('Gespeichertes Format (id/kg) liefert Daten; Kennzeichen werden übernommen, Cache wird neu gerechnet', async () => {
+  const st = new FakeStorage(); const o = new FormwerkStore({ storage: st }, { GARMIN_API_KEY: 'k', TZ: 'Europe/Berlin' });
+  const d = o.today();
+  const mk = i => ({ id: 'x' + i, date: addDays(d, -40 + i * 2), flags: i === 3 ? { deload: 1, reduced: 0, other: 1 } : i === 4 ? { aborted: true } : undefined, exercises: [{ id: 'a', sets: [{ reps: 8, kg: 100 + i, rir: 1 }] }] });
+  await o.putSessions({ sessions: Array.from({ length: 16 }, (_, i) => mk(i)) });
+  const stored = await o.sessions(365);
+  assert.deepEqual(stored.find(s => s.id === 'x3').flags, { deload: 1 }); assert.deepEqual(stored.find(s => s.id === 'x4').flags, {}); assert.equal(stored.find(s => s.id === 'x5').flags, undefined);
+  const days = Object.fromEntries(stored.map(s => [s.date, { sleep: { total: 7 * 3600 + Number(s.id.slice(1)) * 60 } }]));
+  assert.equal(sleepPerf({ days, sessions: stored, today: d }).sleep.enough, true, 'sleepPerf liest id/kg');
+  assert.ok(recoveryCheck({ days, sessions: stored, today: d }).singles === undefined);
 });
 
 await t('Belastungsspitze: zu wenig Daten, normal, Spitze', () => {

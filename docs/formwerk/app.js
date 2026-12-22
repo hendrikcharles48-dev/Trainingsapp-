@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.3.9';
+  const VERSION = '2.4.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -649,7 +649,7 @@
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
       ${trendCard(d)}
       ${weekLoadCard(d)}
-      ${perfCard(d)}
+      ${recCheckCard(d)}
       ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
   }
@@ -680,18 +680,39 @@
       <table class="wtab"><thead><tr><th>Woche</th><th>Kraft · Sätze</th><th>Belastung Ø</th><th>Erholung Ø</th><th>Schlaf Ø</th></tr></thead><tbody>${rows}</tbody></table>
       ${(() => { const ls = d.insights && d.insights.loadSpike; if (!ls || !ls.enough || ls.level === 'normal') return ''; return `<div class="small" style="margin-top:8px">${ls.level === 'spike' ? 'Letzte 7 Tage deutlich mehr Belastung als sonst (' + fmt(ls.ratio * 100) + ' % deines Wochenschnitts) – auf Erholung achten.' : 'Letzte 7 Tage deutlich weniger Belastung als sonst (' + fmt(ls.ratio * 100) + ' % deines Wochenschnitts).'}</div>`; })()}<div class="tiny muted" style="margin-top:6px">Kraft aus Satzwerk, Belastung, Erholung und Schlaf aus Garmin. Laufende Woche ist noch nicht vollständig.</div></div>`;
   }
-  /* 1.28: Schlaf/HRV ↔ Satzleistung (Worker 2.25, insights.sleepPerf). Nur Anzeige, ab 6 Einheiten je Hälfte. */
-  function perfCard(d) {
-    const sp = d.insights && d.insights.sleepPerf; if (!sp) return '';
-    const line = (x, name, cutTxt) => {
-      if (!x || !x.enough) return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0"><span>${name}</span><span class="muted">noch zu wenig Daten (${x ? x.n : 0} Einheiten)</span></div>`;
-      const txt = !x.clear ? 'kein klarer Unterschied' : (x.diffPct > 0 ? 'ca. ' + fmt(x.diffPct, 1) + ' % stärker nach mehr' : 'ca. ' + fmt(-x.diffPct, 1) + ' % stärker nach weniger');
-      return `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:6px 0;gap:10px"><span>${name}</span><span class="muted" style="text-align:right">${txt}<br><span class="tiny">Grenze ${cutTxt} · ${x.nLow} + ${x.nHigh} Einheiten</span></span></div>`;
-    };
-    return `<div class="card"><div class="ctitle"><h3>Schlaf, HRV und Kraft</h3></div>
-      ${line(sp.sleep, 'Schlaf', sp.sleep && sp.sleep.cut != null ? hm(sp.sleep.cut * 3600) + ' h' : '–')}
-      ${line(sp.hrv, 'HRV', sp.hrv && sp.hrv.cut != null ? fmt(sp.hrv.cut) + ' ms' : '–')}
-      <div class="tiny muted" style="margin-top:6px">Vergleicht deine Satzleistung nach Nächten unter und über deinem üblichen Wert. Ein Zusammenhang, kein Beweis und kein medizinischer Befund.</div></div>`;
+  /* 2.4: Passt der Erholungswert zu dir? (Worker 2.29, insights.recCheck). Nur Anzeige; fehlt die Auswertung (alter Worker), keine Karte. */
+  const RC_LVL = { low: 'niedrig', mid: 'mittel', high: 'hoch' };
+  const RC_KEY = { sleep: 'Schlafdauer', rhr: 'Ruhepuls', hrv: 'HRV', bb: 'Body Battery', feel: 'Dein Befinden' };
+  const RC_WORD = { good: 'passt gut', some: 'passt etwas', none: 'passt bisher nicht' };
+  const RC_TEXT = {
+    good: 'Bisher passt er gut: An Tagen mit hoher Erholung warst du stärker.',
+    some: 'Bisher passt er etwas: Bei hoher Erholung warst du eher stärker.',
+    none: 'Bisher passt er nicht: Deine Leistung folgt dem Wert nicht erkennbar.'
+  };
+  function recCheckCard(d) {
+    const rc = d.insights && d.insights.recCheck; if (!rc) return '';
+    const head = '<div class="ctitle"><h3>Passt der Erholungswert zu dir?</h3></div>';
+    if (!rc.enough) {
+      const full = rc.n >= rc.need;
+      return `<div class="card rcheck">${head}<div class="rcnum">${full ? rc.n + ' Trainings' : rc.n + ' von ' + rc.need + ' Trainings'}</div>
+        <div class="rcbar"><i style="width:${Math.min(100, Math.round(rc.n / rc.need * 100))}%"></i></div>
+        <div class="rccols">${rc.levels.map(l => `<div><b>${l.n}</b><span>${RC_LVL[l.k]}</span></div>`).join('')}</div>
+        <div class="tiny muted" style="margin-top:10px">Ein Ergebnis gibt es ab ${rc.need} Trainings, davon mindestens ${rc.perLevel || 4} je Erholungsstufe.</div></div>`;
+    }
+    const max = Math.max(2, ...rc.levels.map(l => Math.abs(l.pct || 0)));
+    const pct = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v), 1) + ' %';
+    const cols = rc.levels.map(l => {
+      const v = l.pct || 0, h = Math.max(2, Math.round(Math.abs(v) / max * 46));
+      return `<div><b>${pct(v)}</b><div class="rcplot"><i class="${v < 0 ? 'neg' : ''}" style="height:${h}px;${v < 0 ? 'top' : 'bottom'}:50%"></i></div><span>${RC_LVL[l.k]}</span><span class="tiny">${l.n}×</span></div>`;
+    }).join('');
+    const rows = rc.singles.map(x => `<div class="rcrow"><span>${RC_KEY[x.k]}</span><span class="muted">${x.enough ? RC_WORD[x.level] : 'zu wenig Daten (' + Math.min(x.n, rc.need) + ' von ' + rc.need + ')'}</span></div>`).join('');
+    return `<div class="card rcheck">${head}<p class="rcsay">${RC_TEXT[rc.verdict]}</p>
+      <div class="rccols">${cols}</div>
+      <div class="tiny muted" style="text-align:center;margin-top:6px">Leistung je Erholung, gegen deine letzten Trainings</div>
+      <div class="small" style="margin-top:12px">${rc.best ? 'Am besten passt bisher: <b>' + RC_KEY[rc.best] + '</b>' : 'Noch passt kein einzelner Wert erkennbar.'}</div>
+      <details><summary>Einzelne Werte und Erklärung</summary>${rows}
+        <p class="tiny muted">Verglichen wird dein bester Satz je Übung mit deinen letzten drei Trainings dieser Übung. Leichtere oder abgebrochene Einheiten, Mini-Einheiten und der Wiedereinstieg zählen nicht.${rc.skipped ? ' ' + rc.skipped + '× absichtlich leicht trainiert zählt ebenfalls nicht.' : ''}</p>
+        <p class="tiny muted" style="margin-bottom:0">${rc.n} Trainings aus höchstens einem Jahr. Ein Zusammenhang, kein Beweis. An der Berechnung der Erholung ändert sich nichts.</p></details></div>`;
   }
   // Glatte Linie (Catmull-Rom → Bézier), Lücken (null) trennen Abschnitte
   function smoothSegs(pts) {

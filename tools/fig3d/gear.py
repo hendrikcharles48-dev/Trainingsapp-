@@ -204,7 +204,7 @@ class Gear:
         s.box(((x0 + x1) / 2, y, z + 0.05), (x1 - x0, 0.12, 0.10), None, 'frame', 'none', 0.01, rec=False)
     def cable(s, a, b):
         s.cyl(a, b, CABLE_R, 'cable', 'none', 6, rec=False)
-    def tower(s, y, x=0.0, h=2.2, face=-1, tag='tower', stack_side=+1, lift=None, up=6, n=15, room=0.6):
+    def tower(s, y, x=0.0, h=2.2, face=-1, tag='tower', stack_side=+1, lift=None, up=6, n=15, room=0.74):
         """Kabelturm: zwei Säulen, Gewichtsblock dahinter (stack_side: +1 = hinten, +Y), Umlenkrollen oben/unten.
         face: −1 = Turm steht vor der Person (−Y) und ist ihr zugewandt.
         lift (m) != None: Block mit n Platten (Teilung 0,085 m); die obersten `up` Platten sind gesteckt (Stift sichtbar) und heben sich um `lift`

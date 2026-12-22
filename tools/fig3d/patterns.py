@@ -263,3 +263,6 @@ PAT = {'hack-squat': p_hack, 'bench': p_bench, 'leg-press-single': p_legpress, '
 # Figuren 6 (22.12.): weitere Muster in patterns6.py
 import patterns6 as _P6
 PAT.update(_P6.PAT6)
+for _m, _d in (('patterns7a', 'PAT7A'), ('patterns7b', 'PAT7B')):
+    try: PAT.update({k: v for k, v in getattr(__import__(_m), _d).items() if k not in _P6.PAT6})
+    except ImportError as _e: print('Muster nicht geladen:', _m, _e)

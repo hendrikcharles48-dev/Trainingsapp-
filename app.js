@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.18'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.19'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -975,7 +975,7 @@
       const c = slots.filter(sl => getEx(sl.ex[loc]).prim.includes(m) && !usedSlot.has(sl.id));
       const proj = Math.round((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0));
       if (gap >= 2 && !day._re && !day._min && !(sore[g] >= 1)) { const sl = c.filter(x => x.sets < cap(x) && room(getEx(x.ex[loc]), 1)).sort((a, b) => (a.r === 'main') - (b.r === 'main') || a.sets - b.sets)[0]; if (sl) { usedSlot.add(sl.id); const dl = gap >= 4 && sl.sets + 2 <= cap(sl) && room(getEx(sl.ex[loc]), 2) ? 2 : 1; take(getEx(sl.ex[loc]), dl); out.push({ id: 'sg:' + sl.id + ':+' + dl, r: proj / T[m], slotId: sl.id, delta: dl, text: '+' + dl + (dl > 1 ? ' Sätze ' : ' Satz ') + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche erst ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
-      else if (gap <= -3) { const sl = c.filter(x => x.sets > 2).sort((a, b) => b.sets - a.sets || (b.r === 'iso') - (a.r === 'iso'))[0]; if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':-1', slotId: sl.id, delta: -1, text: '−1 Satz ' + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche schon ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
+      else if (gap <= -3) { const sl = c.filter(x => x.sets > 2 && !platKeep().has(x.id)).sort((a, b) => b.sets - a.sets || (b.r === 'iso') - (a.r === 'iso'))[0]; if (sl) { usedSlot.add(sl.id); out.push({ id: 'sg:' + sl.id + ':-1', slotId: sl.id, delta: -1, text: '−1 Satz ' + getEx(sl.ex[loc]).name, why: D.MUSCLES[m] + ': Woche schon ≈ ' + proj + ' von ' + T[m] + ' Sätzen' }); } }
     }
     // 3.28 (Nutzerwunsch 24.11.): Dropsatz / Myo-Reps nur bei Isolation/Rumpf, wenn ein Muskel klar unter Ziel ist (≥ 3 Sätze),
     // Erholung gut (nicht gelb/rot), kein Muskelkater/Schmerz dort, keine leichtere Woche – höchstens 2, zählt als 1,5 Sätze
@@ -1023,26 +1023,6 @@
         if (c) { take(c, 3); out.push({ id: 'add:' + m, r: projM(m) / T[m], add: { m, exId: c.id }, text: '+ ' + c.name + ' (3 Sätze)', why: D.MUSCLES[m] + (w21[m] > 0 ? ': Woche erst ≈ ' + Math.round(projM(m)) + ' von ' + T[m] + ' Sätzen, heute keine eigene Übung' : ': seit 3 Wochen kein Satz') + ' – kurze Übung am Ende' }); break; }
       }
     }
-    // 3.72 (Phase 4, Lernmodell): Übung steht seit Wochen still (Sicherheit mindestens mittel) und ihr Muskel bleibt unter dem Wochenziel → höchstens 1 Vorschlag „+1 Satz“.
-    // Nie in leichterer Woche, Wiedereinstieg, Minimum, bei Muskelkater oder rot; nur innerhalb der bestehenden Grenzen (room/cap); im Modus „Bestätigen“ nur auf Tipp, „Vollautomatisch“ wählt vor, wenn es in die übliche Zeit passt.
-    try {
-      const lm = learnModel(); const rdy = rd || {};
-      if (lm && lm.enough && out.length < 4 && !E.weekInfo(p, P()).deload && !day._re && !day._min && !(rdy.color === 'red' || rdy.sick)) {
-        const cand = slots.filter(sl => !usedSlot.has(sl.id) && sl.sets < cap(sl)).map(sl => ({ sl, ex: getEx(sl.ex[loc]), t: lm.exercises[sl.ex[loc]] }))
-          .filter(x => x.t && x.t.status === 'plateau' && x.t.conf >= 0.35 && x.ex.prim[0] && T[x.ex.prim[0]] > 0 && !(sore[M2G[x.ex.prim[0]]] >= 1) && room(x.ex, 1))
-          .filter(x => { const m = x.ex.prim[0]; return (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0) + (addM[m] || 0) < T[m]; })
-          .sort((a, b) => b.t.conf - a.t.conf)[0];
-        if (cand) { usedSlot.add(cand.sl.id); take(cand.ex, 1); out.push({ id: 'sg:' + cand.sl.id + ':+1l', slotId: cand.sl.id, delta: 1, lm: true, text: '+1 Satz ' + cand.ex.name, why: 'Stillstand seit ' + cand.t.n + ' Einheiten (Sicherheit ' + cand.t.confLabel + '), ' + D.MUSCLES[cand.ex.prim[0]] + ' unter Wochenziel' }); }
-      }
-    } catch (e) { /* Lernmodell darf das Startfenster nie stören */ }
-    // 4.8 Plateau Stufe 2: anderer Wdh.-Bereich als Reiz – einmalig, nur auf Tipp; nie in leichterer Woche, Wiedereinstieg, Minimum, rot
-    try {
-      if (out.length < 4 && !E.weekInfo(p, P()).deload && !day._re && !day._min && !((rd || {}).color === 'red' || (rd || {}).sick)) {
-        for (const sl of slots) { const ex = getEx(sl.ex[loc]); const x = ex && (P().plateau || {})[ex.id]; if (!x || x.stage !== 2 || x.rrDone || (sl.r !== 'main' && sl.r !== 'sec')) continue;
-          const cur = sl.custRR || E.prescription(sl, ex, P(), p).rr; const nr = E.plateauRR(sl.r, cur, ex);
-          out.push({ id: 'pl:' + sl.id, slotId: sl.id, rr: nr, exId: ex.id, from: cur, text: ex.name + ': ' + nr.join('–') + ' Wdh.', why: 'Kein neuer Bestwert seit mehreren Einheiten – anderer Wdh.-Bereich als frischer Reiz' }); break; }
-      }
-    } catch (e) { }
     return out;
   }
   // Alles fürs Startfenster: Tagesanpassung → bestätigte Vorschläge → eigene Satz-Änderungen → Zeit (kürzer/länger)
@@ -1143,16 +1123,16 @@
     // 3.37.1: Extra-Übungen aus „Zeit: Viel“ nie an einer Stelle mit starkem Schmerz (gefunden von tools/sanity.js)
     { const rdy = A && A.rd; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
       if (sInj.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && (items[i].ex.inj || []).some(t => sInj.has(t))) items.splice(i, 1); }
-    { const ssOf = id => (day.slots.find(q => q.id === id) || {}).ss; const seen = new Set(); for (const it of items) { const g = it.slotId && ssOf(it.slotId); if (g && /^ssa/.test(g) && !seen.has(g) && items.filter(o => o.slotId && ssOf(o.slotId) === g).length > 1) { seen.add(g); it.rest = 15; } } } // Supersatz: nach dem ersten Partner nur 15 s
+    { const ssOf = id => (day.slots.find(q => q.id === id) || {}).ss; const seen = new Set(); for (const it of items) { const g = it.slotId && ssOf(it.slotId); if (g && /^ssa/.test(g) && !seen.has(g) && items.filter(o => o.slotId && ssOf(o.slotId) === g).length > 1) { seen.add(g); it.rest0 = it.rest; it.rest = 15; } } } // Supersatz: nach dem ersten Partner nur 15 s
     // 3.46: mit den höheren Zielen (Maximal) bleibt eine Einheit trotzdem ≤ 140 min – zuerst fallen Extra-Übungen aus „Zeit: Viel“ weg
     { const ti0 = tiOf(s), capT = ti0 === 2 ? 130 : 115; /* 4.13 (Nutzerwunsch 21.12.): Normal ≈ 90–100 min, höchstens 115 wenn Volumen fehlt; Viel höchstens 130 (nie über 2 h + Aufwärmen) */ const extra = it => !it.slotId || /^add-/.test(it.slotId);
       for (let i = items.length - 1; i >= 0 && trainTime(items).total > capT; i--) if (extra(items[i])) items.splice(i, 1);
-      const KR = { iso: 0, core: 0, sec: 1, skill: 2, main: 3 }; const pmT = E.prioMuscles(P()), lmT = E.lowMuscles(P()); const rank = m => pmT.has(m) ? 2 : lmT.has(m) ? 0 : 1;
-      for (let g = 0; g < 40 && trainTime(items).total > capT; g++) { const c = items.filter(it => it.sets > 2 && !(day._min)).sort((a, b) => (rank(a.ex.prim[0]) - rank(b.ex.prim[0])) || (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; /* 3.68: erst nicht priorisierte Muskeln kürzen */ if (!c) break; c.sets--; }
+      const KR = { iso: 0, core: 0, sec: 1, skill: 2, main: 3 }; const pmT = E.prioMuscles(P()), lmT = E.lowMuscles(P()); const rank = m => pmT.has(m) ? 2 : lmT.has(m) ? 0 : 1; const plS = platKeep(); const keepP = (a, b) => plS.has(a.slotId) - plS.has(b.slotId); // 4.19: übernommener Zusatzsatz (Plateau) wird zuletzt gekürzt
+      for (let g = 0; g < 40 && trainTime(items).total > capT; g++) { const c = items.filter(it => it.sets > 2 && !(day._min)).sort((a, b) => keepP(a, b) || (rank(a.ex.prim[0]) - rank(b.ex.prim[0])) || (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; /* 3.68: erst nicht priorisierte Muskeln kürzen */ if (!c) break; c.sets--; }
       // höchstens 12 anteilige Sätze je Muskel und Einheit (Remmert/Pelland 2025: mehr bringt in einer Einheit kaum etwas) – zuerst Isolation/Ergänzung kürzen, nie unter 2 Sätze
       const msOf = () => { const v = {}; for (const it of items) { for (const m of it.ex.prim) v[m] = (v[m] || 0) + it.sets; for (const m of it.ex.sec || []) v[m] = (v[m] || 0) + it.sets / 2; } return v; };
       for (let g = 0; g < 40; g++) { const v = msOf(); const m = Object.keys(v).find(k => v[k] > 12); if (!m) break;
-        const c = items.filter(it => it.sets > 2 && it.ex.prim.includes(m)).sort((a, b) => (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (!c) break; c.sets--; } }
+        const c = items.filter(it => it.sets > 2 && it.ex.prim.includes(m)).sort((a, b) => keepP(a, b) || (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (!c) break; c.sets--; } }
     // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – nach allen Kürzungen mind. 3 Sätze für priorisierte Muskeln, Brust, Rücken, Beine, 2 für Arme/Schultern,
     // Grundübung 3 (wenn so geplant), nie mehr als der Plan vorsieht; starker Muskelkater/Schmerz und krank bleiben geschützt (E.sessionFloor)
     // 4.13 (Nutzerwunsch 21.12.: „bei 80/20 nur eine Übung je Muskel“): Knapp/Minimum/„Immer 80/20“ → je Hauptmuskel nur die wichtigste Übung (Grund vor Ergänzung vor Isolation,
@@ -1178,6 +1158,8 @@
       floorNotes = r.notes;
       for (const it of items) if (it.floor) it.adj = (it.adj || []).concat(it.pair ? 'Direkt danach, gleiches Gerät: ' + it.sets + (it.sets > 1 ? ' Sätze' : ' Satz') + ' für die Mindestmenge' : it.back ? 'Wieder drin: Mindestmenge, damit sich das Training lohnt' : '+' + it.floor + (it.floor > 1 ? ' Sätze' : ' Satz') + ': Mindestmenge, damit sich das Training lohnt');
       const ordIdx = id => { const i = day.slots.findIndex(q => q.id === id); return i < 0 ? 999 : i; }; const oi = it => it.pair ? ordIdx(it.pair) + 0.5 : ordIdx(it.slotId); if (items.some(it => it.back)) items.sort((a, b) => oi(a) - oi(b)); }
+    // Supersatz-Partner weggefallen → wieder normale Pause
+    for (const it of items) if (it.rest0 != null) { const g = (day.slots.find(q => q.id === it.slotId) || {}).ss; if (items.filter(o => o.slotId && (day.slots.find(q => q.id === o.slotId) || {}).ss === g).length < 2) it.rest = it.rest0; }
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
     return { swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }
@@ -1343,7 +1325,7 @@
   const locDormant = loc => { if (!st.workouts.length) return false; const cut = E.todayISO(new Date(Date.now() - 28 * 864e5)); return !st.workouts.some(w => w.loc === loc && w.date >= cut); };
   /* 4.13 (Nutzerwunsch 21.12.: „Übungen wechseln wirklich nur, wenn es muss – über längere Zeit, mehrere Trainings keine Steigerung“):
      Stillstand = Plateau-Leiter Stufe ≥ 2 (mind. 2 × 3 Einheiten ohne Bestwert, ≥ 3 Einheiten in 28 Tagen). Ohne Verlauf (neue Übung) wird nie getauscht. */
-  function stuckEx(id) { const x = (P().plateau || {})[id]; return !!(x && x.stage >= 2); }
+  function stuckEx(id) { const x = (P().plat || {})[id]; return !!(x && x.after && x.after.done && !x.after.up); } // 4.19: Plateau, und die übernommene Änderung hat nicht geholfen
   function betterList(p, loc) {
     const no = P().betterNo || {}; const out = []; if (locDormant(loc)) return out;
     p.days.forEach((d, di) => d.slots.forEach((sl, si) => { const id = sl.ex && sl.ex[loc]; if (!id || no[sl.id + '@' + loc] === id || !stuckEx(id)) return; const o = E.betterOptions(d, si, loc, P()); if (o.length) out.push({ d, di, sl, si, cur: getEx(id), o }); }));
@@ -1543,31 +1525,57 @@
     const p = plan(), pr = P(); if (!p || !pr) return; const t = E.todayISO();
     if (p.deloadUntil && p.deloadUntil <= t && pr.decDlEnd !== p.deloadUntil) { pr.decDlEnd = p.deloadUntil; decLog('deload-ende', 'Deload', 'Deload-Woche', 'normal', 'Leichte Woche ist um – die Wochen zählen neu', { exs: decMainIds(), expect: 'Leistung steigt wieder' }); }
   }
-  /* 4.8: Plateau-Leiter (profile.plateau[exId] = {stage, since, rrDone?, hide?}) – nur Grund-/Ergänzungsübungen, nach jedem gespeicherten Training.
-     Stufe 1: Hinweis in der Übung · 2: Startfenster-Vorschlag „Wdh.-Bereich wechseln“ (einmalig, bestätigen) · 3: Karte „Variante tauschen?“ */
-  function plateauUpdate(a) {
-    const pr = P(); if (!pr || !a) return; const t = E.todayISO(); const bw = E.bodyweight(pr); const PL = pr.plateau = pr.plateau || {}; let ch = false;
-    const skip0 = !!((a.adj && a.adj.noUp) || a.exercises.some(e => e.presc && e.presc.deload));
-    const c28 = E.todayISO(new Date(Date.now() - 28 * 864e5));
-    for (const e of a.exercises) {
-      const ex = getEx(e.exId); if (!ex || ex.role !== 'c' || ex.kind === 'hold' || ex.kind === 'int' || !e.sets.some(x => x.done)) continue;
-      const h = histOf(e.exId); const cur = PL[e.exId] || null;
-      const nx = E.plateauStep(cur, { stalled: E.stalled(ex, h, bw), sessions28: h.filter(x => x.date >= c28).length, sessionsSince: cur ? h.filter(x => x.date > cur.since).length : 0, skip: skip0 || !!(e.presc && e.presc.noUp), today: t });
-      if (nx && (!cur || nx.stage !== cur.stage)) { PL[e.exId] = Object.assign({}, cur && nx.stage > 0 ? { rrDone: cur.rrDone } : {}, nx); ch = true;
-        if (nx.stage > 0) decLog('plateau', 'Stillstand ' + ex.name, 'Stufe ' + (cur ? cur.stage : 0), 'Stufe ' + nx.stage, ['', 'Hinweis zu Pause und Reserve', 'Wdh.-Bereich wechseln vorgeschlagen', 'Andere Variante vorgeschlagen'][nx.stage], { exs: [e.exId], expect: 'Neuer Bestwert in den nächsten Einheiten' }); } }
+  /* 4.19 (Auftrag 22.12.): Plateau-Finder. Erst den Grund suchen, dann genau EINE Änderung vorschlagen; ersetzt die feste Stufenleiter aus 4.8 (profile.plateau bleibt nur noch liegen).
+     profile.plat[exId] = {st: 'open'|'yes'|'no'|'done', d, pf (Belege), why (Grund mit Zahlen), kind, base {val, maxW, w, reps, sec}, at, slotId, planId, old, after, tried[]}
+     kind: rhythm (regelmäßiger) · hold (Gewicht halten) · set (+1 Satz) · rr (Wdh.-Bereich) · swap (Variante, fragt beim nächsten Trainingsstart) · tip (nur Hinweis) */
+  const platKeep = () => new Set(Object.values((P() || {}).plat || {}).filter(x => x.st === 'yes' && x.kind === 'set').map(x => x.slotId)); // Plätze mit übernommenem Zusatzsatz: keine Gegenempfehlung, solange geprüft wird
+  const platBw = () => E.bodyweight(P());
+  function platSlot(exId) { const p = plan(); if (!p) return null; const L = [defLoc()].concat((p.locs || []).filter(l => l !== defLoc())); for (const loc of L) for (let di = 0; di < p.days.length; di++) { if (p.days[di].off) continue; const sl = p.days[di].slots.find(x => x.ex && x.ex[loc] === exId); if (sl) return { p, di, day: p.days[di], sl, loc }; } return null; }
+  function platKind(ex, why, tried) {
+    if (why.cause === 'rare') return { kind: 'rhythm' }; if (why.cause === 'rec') return { kind: 'hold' };
+    const S = platSlot(ex.id); if (!S) return { kind: 'tip' }; const c = E.prescription(S.sl, ex, P(), S.p); const has = k => tried.includes(k);
+    if (why.cause === 'sets' && !has('set') && (S.sl.sets || 0) < (S.sl.r === 'main' || S.sl.r === 'sec' ? 5 : 4)) { const m = ex.prim[0]; const day = E.planVolume(S.p, P(), S.loc).perDay[S.di] || {}; if ((day[m] || 0) + 1 <= 11) return { kind: 'set', slotId: S.sl.id, planId: S.p.id, old: S.sl.sets, neu: S.sl.sets + 1 }; }
+    if (!has('rr') && ex.kind !== 'hold' && S.sl.r !== 'skill' && S.sl.r !== 'core' && S.sl.r !== 'cond') return { kind: 'rr', slotId: S.sl.id, planId: S.p.id, old: c.rr, oldCust: S.sl.custRR || null, neu: E.plateauRR(S.sl.r, c.rr, ex) };
+    if (!has('swap')) { const a = swapAlts(ex, S.sl, S.loc, S.day.slots.map(x => x.ex[S.loc]))[0]; if (a) return { kind: 'swap', slotId: S.sl.id, planId: S.p.id, dayId: S.day.id, loc: S.loc, old: ex.id, neu: a.ex.id }; }
+    return { kind: 'tip' };
+  }
+  function platScan() {
+    const pr = P(); const p = plan(); if (!pr || !p || !st.workouts.length) return; const t = E.todayISO(); const PL = pr.plat = pr.plat || {}; let ch = false; const W = allW(), bw = platBw();
+    const ids = new Set(Object.keys(PL)); for (const d of p.days) if (!d.off) for (const sl of d.slots) for (const l in sl.ex || {}) if (sl.ex[l]) ids.add(sl.ex[l]);
+    const c28 = E.todayISO(new Date(Date.now() - 28 * 864e5)); const first = st.workouts.reduce((m, w) => w.date < m ? w.date : m, t); const wk = Math.max(1, Math.min(4, (Date.now() - new Date(first + 'T12:00:00')) / (7 * 864e5)));
+    let vol = null, T = null;
+    for (const id of ids) {
+      const ex = getEx(id); if (!ex || ex.hidden) continue; const x = PL[id]; const isNew = h => !x || !x.at || h.date > x.at;
+      if (x && x.st === 'yes') { if (x.after && x.after.done) continue; const a = E.plateauAfter(ex, W, bw, x.base, x.at); if (!x.after || a.n !== x.after.n) { x.after = a; ch = true; if (a.done) { x.st = 'res'; decLog('plateau', 'Plateau ' + ex.name, 'Änderung übernommen', a.up ? 'hat geholfen' : 'hat nicht geholfen', 'Nachgeprüft nach 3 Einheiten', { exs: [id] }); } } continue; }
+      if (x && x.st === 'res') continue;
+      const pf = E.plateauFind(ex, W, bw, t);
+      if (!pf) { if (x && x.st === 'open') { x.st = 'gone'; ch = true; } continue; }
+      if (x && (x.st === 'no' || x.st === 'done') && pf.dates.some(d => d <= x.at)) continue;                  // nach Ignorieren/Ergebnis erst wieder nach 3 neuen Einheiten
+      if (x && x.st === 'open' && x.pf.dates.join() === pf.dates.join() && (x.why.cause !== 'none' || !x.why.noRec)) continue;
+      vol = vol || E.weeklyMuscleSets(W, c28); T = T || E.volTargets(pr, p) || {}; const m = ex.prim[0];
+      const why = E.plateauReason(pf, { day: FW.dayHist ? FW.dayHist() : {}, sets: (vol[m] || 0) / wk, target: T[m] || 0 }); const tried = (x && x.tried) || [];
+      PL[id] = Object.assign({ st: 'open', d: t, pf, why, base: pf.best, tried }, platKind(ex, why, tried)); ch = true;
+    }
     if (ch) Store.saveProfile();
   }
-  function plHint(exId) {
-    const x = ((P() && P().plateau) || {})[exId]; if (!x || x.stage !== 1) return '';
-    const h = histOf(exId).slice(-3); const rirs = h.flatMap(q => (q.entry.sets || []).map(s => s.rir).filter(v => v != null)); const avg = rirs.length ? rirs.reduce((t, v) => t + v, 0) / rirs.length : null;
-    return `<div class="adjline">Kein neuer Bestwert seit einigen Einheiten: ${avg != null && avg >= 3 ? 'geh näher ans Limit (1–2 Wdh. Reserve).' : 'nimm die volle Pause zwischen den Sätzen.'}</div>`;
+  const platSet = (ex, s) => ex.kind === 'hold' ? fmt(s.sec) + ' s' : (s.w ? fmt(s.w) + ' kg × ' : '') + fmt(s.reps) + (s.w ? '' : ' Wdh.');
+  function platCard(exId) {
+    const x = ((P() && P().plat) || {})[exId]; const ex = getEx(exId); if (!x || !ex || !['open', 'yes', 'res'].includes(x.st)) return ''; const f = v => String(v).replace('.', ',');
+    const wrap = (h, sub, btn, more) => `<div class="card flat stack platcard" style="gap:8px"><div><b>${h}</b><div class="small muted" style="margin-top:2px">${sub}</div></div>${btn ? `<div class="row" style="gap:8px">${btn}</div>` : ''}${more ? `<details class="fold"><summary class="small">Warum?</summary><div class="small muted stack" style="gap:6px;margin-top:8px">${more}</div></details>` : ''}</div>`;
+    const what = { rhythm: 'Mindestens einmal pro Woche trainieren.', hold: 'Gewicht halten und ausgeruht nochmal versuchen.', set: '1 Satz mehr (' + x.old + ' → ' + x.neu + ').', rr: 'Andere Wiederholungen: ' + (x.kind === 'rr' ? x.neu.join('–') + ' statt ' + x.old.join('–') : '') + '.', swap: x.kind === 'swap' ? 'Stattdessen „' + esc((getEx(x.neu) || {}).name || '') + '“ probieren.' : '', tip: 'Nichts umbauen, volle Pausen und 1–2 Wdh. Reserve.' }[x.kind];
+    if (x.st === 'yes') return wrap('Plateau: Änderung läuft', what + ' ' + ((x.after && x.after.n) || 0) + ' von 3 Einheiten geprüft.');
+    if (x.st === 'res') { const a = x.after; return wrap(a.up ? 'Hat geholfen' : 'Hat bisher nicht geholfen', what + ' Vorher ' + platSet(ex, x.base) + ', danach bester Satz ' + platSet(ex, a.best) + '.', (!a.up && (x.kind === 'set' || x.kind === 'rr') ? `<button class="btn sm grow" data-a="platBack" data-id="${exId}">Rückgängig machen</button>` : '') + `<button class="btn sm grow" data-a="platDone" data-id="${exId}">${a.up ? 'Ok' : 'So lassen'}</button>`); }
+    const rd = FW.readyData && FW.readyData(); const hurt = ((rd && rd.pain) || []).find(q => +q.lvl >= 1 && q.inj && (ex.inj || []).includes(q.inj));
+    const y = x.why; const cause = { rare: 'Vermutlich zu selten trainiert.', rec: y.what === 'sleep' ? 'Vermutlich zu wenig Schlaf.' : 'Vermutlich zu wenig erholt.', sets: 'Vermutlich zu wenige Sätze.', none: 'Kein klarer Grund in deinen Daten.' }[y.cause];
+    const facts = { rare: `Im Schnitt ${y.avg} Tage zwischen den Einheiten, längste Lücke ${y.max} Tage. Gut wären höchstens ${E.PLAT.gapAvg}.`, rec: y.what === 'sleep' ? `An diesen Tagen im Schnitt ${f(y.val)} h Schlaf, sonst ${f(y.usual)} h.` : `An diesen Tagen Erholung im Schnitt ${y.val}, sonst ${y.usual}.`, sets: `${esc(D.MUSCLES[ex.prim[0]])}: im Schnitt ${f(y.sets)} Sätze pro Woche, dein Ziel ist ${y.target}.`, none: 'Abstand, Erholung und Sätze sehen normal aus.' + (y.noRec ? ' Für Schlaf und Erholung fehlen noch Daten.' : '') }[y.cause];
+    const more = `<div>${facts}</div><div>Bestwert: ${platSet(ex, x.pf.best)} (${dateDE(x.pf.best.date)}). Danach 3 Einheiten ohne Steigerung (${x.pf.dates.map(d => dateDE(d)).join(', ')}).</div><div>Das ist eine Vermutung aus deinen Daten. Leichte Wochen, gekürzte Trainings und die ersten Einheiten nach einer Pause zählen nicht mit.</div>`;
+    if (hurt && x.kind !== 'rhythm' && x.kind !== 'hold') return wrap('Steht seit 3 Einheiten', esc(hurt.label || 'Eine Stelle') + ' tut heute weh. Darum kein Vorschlag, mehr zu machen.', '', more);
+    if (x.kind === 'tip') return wrap('Steht seit 3 Einheiten', cause + ' ' + what, `<button class="btn sm grow" data-a="platNo" data-id="${exId}">Ok</button>`, more);
+    return wrap('Steht seit 3 Einheiten', cause + ' Vorschlag: ' + what, `<button class="btn primary sm grow" data-a="platYes" data-id="${exId}">Übernehmen</button><button class="btn sm grow" data-a="platNo" data-id="${exId}">Ignorieren</button>`, more);
   }
-  function plateauCard() {
-    const p = plan(); const pr = P(); if (!p || st.active || !pr.plateau) return ''; const loc = st.homeLoc || defLoc(); const t = E.todayISO();
-    for (let di = 0; di < p.days.length; di++) for (let si = 0; si < p.days[di].slots.length; si++) { const sl = p.days[di].slots[si]; const id = sl.ex[loc]; const x = id && pr.plateau[id]; if (!x || x.stage !== 3 || (x.hide && x.hide > t) || (sl.r !== 'main' && sl.r !== 'sec')) continue; const ex = getEx(id); if (!ex) continue;
-      return `<div class="card stack" style="gap:10px"><b>${esc(ex.name)}: Variante tauschen?</b><div class="small muted">Seit ein paar Wochen kein neuer Bestwert, auch mit anderem Wdh.-Bereich. Eine ähnliche Übung setzt einen frischen Reiz.</div><div class="row" style="gap:8px"><button class="btn primary sm grow" data-a="slotSheet" data-d="${di}" data-s="${si}">Varianten ansehen</button><button class="btn ghost sm" data-a="plHide" data-id="${id}">Später</button></div></div>`; }
-    return '';
-  }
+  const platUI = () => { if (st.sheet) renderSheet(); else if (st.ov) renderOverlay(); else render(); };
+  // übernommene Änderung „regelmäßiger“: kleine Zeile auf Heute, wenn die Übung ≥ 7 Tage her ist
+  function platDue() { const PL = (P() || {}).plat || {}; if (st.active) return ''; for (const id in PL) { const x = PL[id]; if (x.st !== 'yes' || x.kind !== 'rhythm') continue; const ex = getEx(id), h = histOf(id); if (!ex || !h.length) continue; const n = Math.round((new Date(E.todayISO() + 'T12:00:00') - new Date(h[h.length - 1].date + 'T12:00:00')) / 864e5); if (n >= 7) return `<div class="small muted" style="padding:2px 4px">${esc(ex.name)} ist wieder dran: letztes Mal vor ${n} Tagen.</div>`; } return ''; }
   // 4.8: Arzt-Hinweis nur bei „stark“ an derselben Stelle an ≥ 3 Tagen in Folge (nur Tage + Stellen, lokal im Profil, 14 Tage)
   function physioHint() {
     const pr = P(); const rd = FW.readyData && FW.readyData(); if (!pr || !rd || rd.prev) return ''; const t = E.todayISO();
@@ -1925,7 +1933,7 @@
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }
     for (const e of exercises) if (e.floorTxt) { e.adj = (e.adj || []).concat(e.floorTxt); delete e.floorTxt; } // 4.12: Untergrenze sichtbar
     const counts = !rd || rd.counts; // angepasst und weniger als die Hälfte übrig → Plan-Tag bleibt als Nächstes dran
-    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote };
+    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, reentry: rd && rd.reentry ? 1 : undefined };
     st.homeDay = null;
     Store.saveActive(true); openWorkout();
   }
@@ -2097,7 +2105,7 @@
       else rows += `<tr><td class="setno">${i + 1}</td>${pv}${isHold ? `<td class="muted num">${fmt(rec.sec)}</td>` : `${showW ? `<td class="muted num">${fmt(rec.w)}</td>` : ''}<td class="muted num">${fmt(rec.reps)}</td>`}<td class="muted small">${rirLabel(rec.rir, ex)}</td><td></td></tr>`;
     }
     const isBB = ex.eq.includes('bb') && ex.kind === 'load';
-    return `${presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}${plHint(entry.exId)}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
+    return `${entry.test && !done.length ? '<div class="adjline">Testsatz: nimm ein leichtes Gewicht, mit dem ' + fmt(rec.reps) + ' Wdh. locker gehen. Danach passt die App das Gewicht an.</div>' : presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
       ${target}
       ${(() => { const L = ssLabels(st.active.exercises)[idx]; if (!L) return ''; const partners = st.active.exercises.filter((x, k) => k !== idx && x.ss === entry.ss).map(x => getEx(x.exId).name); return `<div class="sschip">⇄ Supersatz ${L} · mit ${esc(partners.join(', '))}<span class="tiny muted"> – nach jedem Satz direkt weiter</span></div>`; })()}
       ${bandRow(entry, idx, ex)}
@@ -2109,6 +2117,7 @@
       <div class="exfoot">${isHold && !finished && kind === 'hold' ? `<button class="btn sm primary" data-a="holdStart" data-i="${idx}">${I.play} Halten starten</button>` : ''}${kind === 'int' && !finished ? `<button class="btn sm primary" data-a="intStart" data-i="${idx}">${I.play} Intervall</button>` : ''}
       </div>
       ${tRest}
+      ${platCard(entry.exId)}
       <div class="card flat howcard"><button class="howtgl" data-a="howToggle" aria-expanded="${!!st.howOpen}"><span>${I.info} So geht's: ${esc(ex.name)}</span><span class="chev" style="transform:rotate(${st.howOpen ? -90 : 90}deg)">${I.chev}</span></button>${st.howOpen ? `<div class="stack" style="gap:12px;margin-top:10px">${howtoHTML(ex, true)}</div>` : ''}</div>
       <div class="toolbar"><button data-a="setPlus" data-i="${idx}">${I.plus}<span>Satz</span></button><button data-a="swapWorkout" data-i="${idx}">${I.swap}<span>Tauschen</span></button><button data-a="exLater" data-i="${idx}" ${!finished && st.active.exercises.some((x, k) => k !== idx && !(entry.ss && x.ss === entry.ss) && !exState(x).finished) ? '' : 'disabled'}>${I.later}<span>Später</span></button><button data-a="cutSet" data-i="${idx}" ${finished ? 'disabled' : ''}>${I.timer}<span>Zeit knapp</span></button><button data-a="exMenu" data-i="${idx}">${I.more}<span>Mehr</span></button></div>`;
   }
@@ -2254,6 +2263,7 @@
       if (!sl.ex[loc]) continue;
       const es = (bySlot.get(sl.id) || []); const done = es.filter(e => nDone(e) > 0);
       const old = getEx(sl.ex[loc]);
+      if (es.some(e => e.swapped)) continue; // 4.19: im Training getauscht (Gerät besetzt) gilt nur für heute
       if (!done.length) {
         if (free && !es.length) continue; // durch „kürzer“ weggefallen
         if ((a.adjRemoved || []).includes(sl.id) && !es.length) continue; // heute wegen Formwerk gestrichen
@@ -2467,7 +2477,7 @@
       const restNote = learnRest(a);
       if (restNote.length) setTimeout(() => toast('Pause angepasst: ' + restNote.join(', '), 5000), 900);
       const bw = E.bodyweight(P());
-      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; return o; }); return { exId: e.exId, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
+      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; return o; }); return { exId: e.exId, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
       const prs = [];
       for (const e of exs) {
         const ex = getEx(e.exId); if (!ex || !e.best) continue;
@@ -2481,9 +2491,11 @@
       const pl = a.exercises.filter(e => !(e.extra && !e.cut) && e.presc && e.presc.sets > 0).map(e => { const S = exState(e); const nd = e.sets.filter(x => x.done && !x.nc).length, nn = e.sets.filter(x => x.done && x.nc).length;
         const open = a.openFail || S.cutAll ? 0 : Math.max(0, S.planned - S.done.length); const cut = (e.cut || 0) + open;
         return [e.exId, Math.max(0, e.presc.sets - cut - nn), nd, cut, nn]; }).filter(x => x[1] > 0);
-      const w = { pl, id: a.id, planId: a.planId || undefined, ts: Date.now(), date: E.todayISO(new Date(a.start)), name: a.name, dayId: a.dayId || null, loc: a.loc, dur: Math.round(((endTs || Date.now()) - a.start) / 1000), bw, exercises: exs, prs, vol: Math.round(vol) };
+      // 4.19: Merker fürs Vergleichen (Plateau-Finder, Erholungswert-Check in Formwerk); leer = normale Einheit
+      const flags = {}; { const X = a.exercises.filter(e => e.presc && !e.closed); const pn = pl.reduce((t, x) => t + x[1] + x[3], 0), dn = pl.reduce((t, x) => t + x[2], 0); if (X.some(e => e.presc.deload)) flags.deload = 1; if (a.reentry) flags.reentry = 1; if (pn >= 4 && dn < pn / 2) flags.aborted = 1; const rn = X.filter(e => e.presc.loadF < 1 || e.presc.noUp === 'red').length; if (rn && rn >= X.length / 2) flags.reduced = 1; }
+      const w = { pl, flags, id: a.id, planId: a.planId || undefined, ts: Date.now(), date: E.todayISO(new Date(a.start)), name: a.name, dayId: a.dayId || null, loc: a.loc, dur: Math.round(((endTs || Date.now()) - a.start) / 1000), bw, exercises: exs, prs, vol: Math.round(vol) };
       if (exs.length) {
-        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training'); autoFreq(); try { plateauUpdate(a); } catch (er) { }
+        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training'); autoFreq(); try { platScan(); } catch (er) { }
         try { const pr = P(); pr.prog = pr.prog || {}; const bw0 = E.bodyweight(pr); for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; const pg = E.progProfile(ex, E.historyFor(e.exId, st.workouts), e.rr || ex.rr, bw0); pr.prog[e.exId] = { speed: pg.speed, rate: pg.rate, ok: pg.ok, fail: pg.fail, n: pg.n, d: w.date }; } Store.saveProfile(); } catch (err) { }
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
         if (a.dayIdx != null && plan() && (!a.planId || a.planId === plan().id)) { const di = a.dayId ? plan().days.findIndex(d => d.id === a.dayId) : a.dayIdx; plan().next = ((di >= 0 ? di : a.dayIdx) + 1) % plan().days.length; Store.saveProfile(); }
@@ -2654,6 +2666,7 @@
       return `<div class="stack"><div class="stage" style="aspect-ratio:1/0.82"><div class="over"><div class="eyebrow">${esc(D.PATTERNS[ex.pat] || '')}</div><h2>${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" style="gap:4px">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= ex.lvl ? 'on' : ''}"></i>`).reverse().join('')}<b>Lvl ${ex.lvl}</b></div></div>
         <div class="row" style="gap:10px;align-items:flex-start"><div class="row wrap grow" style="gap:6px;min-width:0">${ex.prim.map(m => `<span class="chip on">${D.MUSCLES[m]}</span>`).join('')}${(ex.sec || []).map(m => `<span class="chip">${D.MUSCLES[m]}</span>`).join('')}</div><button class="favbtn inl ${isFav(ex.id) ? 'on' : ''}" data-a="favToggle" data-id="${ex.id}" aria-label="${isFav(ex.id) ? 'Favorit entfernen' : 'Als Favorit markieren'}" aria-pressed="${isFav(ex.id)}">★</button></div>
         ${noteChip(ex.id)}
+        ${platCard(ex.id)}
         ${(() => { const pg = E.progProfile(ex, h, ex.rr, bw); if (pg.n < 3) return ''; const sp = { fast: 'Du steigerst dich hier schnell – größere Sprünge', slow: 'Hier geht es langsamer – erst 2× oben, dann kleinste Stufe', normal: 'Normales Tempo' }[pg.speed];
           return `<div class="card flat small"><b>Dein Tempo</b><div class="muted">${sp}${pg.rate != null ? ' · ≈ ' + (pg.rate > 0 ? '+' : '') + String(pg.rate).replace('.', ',') + ' % pro Woche' : ''}${pg.ok + pg.fail ? ' · Steigerungen ' + pg.ok + ' von ' + (pg.ok + pg.fail) + ' geklappt' : ''}</div></div>`; })()}
         ${ex.kind === 'load' || (ex.kind === 'bw' && ex.addw) ? `<button class="btn sm" style="align-self:flex-start" data-a="wOpen" data-id="${ex.id}">⚖ Verfügbare Gewichte${ownW(ex, st.active ? st.active.loc : defLoc()) ? ': ' + ownW(ex, st.active ? st.active.loc : defLoc()).map(x => fmt(x)).join(', ') + ' kg' : ' festlegen'}</button>` : ''}
@@ -3003,14 +3016,16 @@
         <div class="stack" style="gap:10px">${card('harder', nb.harder, '▲ Schwerer')}${card('cur', ex, '● Aktuell')}${card('easier', nb.easier, '▼ Leichter')}</div>
         <div class="tiny muted">Bereits gemachte Sätze bleiben gespeichert. Der Plan ändert sich nicht.</div></div>`;
     },
+    /* 4.19 (Auftrag 22.12.): Gerät besetzt – „Später machen“ oder tauschen, höchstens 3 Vorschläge mit letzten Werten und Startgewicht. Gilt nur für heute, Plan bleibt. */
     swapWorkout(s) {
-      const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId);
-      const slot = findSlot(entry) || { p: [ex.pat], r: entry.presc.role };
-      const alts = swapAlts(ex, slot, st.active.loc, st.active.exercises.map(e => e.exId)).slice(0, 12);
-      return `<div class="stack"><div><div class="eyebrow">Tauschen</div><h2>${esc(ex.name)}</h2></div>
-        ${entry.slotId ? `<label class="row small"><input type="checkbox" id="swapPlan" data-a="swapPlanToggle" ${s.plan ? 'checked' : ''}> Auch dauerhaft im Plan tauschen</label>` : ''}
-        <div class="list">${alts.map(x => `<button class="li" data-a="swapDo" data-id="${x.ex.id}"><div class="grow"><div style="font-weight:600">${esc(x.ex.name)}</div><div class="small muted">${x.ex.eq.map(e => D.EQUIP[e]).join(' + ')}</div>${x.reasons.length ? `<div class="why" style="margin-top:3px">${x.reasons.map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}</div></button>`).join('')}</div>
-        <div class="row wrap"><button class="btn grow" data-a="pickEx" data-mode="swapWorkout" data-i="${s.i}">Aus allen Übungen wählen</button><button class="btn grow" data-a="customFrom">${I.plus} Eigene Übung anlegen</button></div></div>`;
+      const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry); const left = Math.max(1, S.planned - S.done.length);
+      const later = !S.finished && st.active.exercises.some((x, k) => k !== s.i && !(entry.ss && x.ss === entry.ss) && !exState(x).finished);
+      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
+      const alts = swapBusy(entry); return `<div class="stack"><div><div class="eyebrow">Gerät besetzt?</div><h2>${esc(ex.name)}</h2></div>
+        ${later ? `<button class="btn" data-a="exLater" data-i="${s.i}">${I.later} Später machen</button>` : ''}
+        <div class="small muted">Oder tauschen, nur für heute${S.done.length ? ` (${S.done.length} ${S.done.length === 1 ? 'Satz bleibt' : 'Sätze bleiben'}, noch ${left})` : ''}:</div>
+        <div class="list">${alts.length ? alts.map(row).join('') : '<div class="small muted" style="padding:12px">Keine passende Übung an diesem Ort.</div>'}</div>
+        <button class="btn ghost sm" data-a="pickEx" data-mode="swapWorkout" data-i="${s.i}">Andere Übung wählen</button></div>`;
     },
     exMenu(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId);
@@ -3314,8 +3329,7 @@
         for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
         Store.saveProfile(); }
       closeSheet(); try { recLogAdd(X, s); } catch (e) { }
-      try { for (const x of X.sug.filter(q => q.rr && X.sgOn(q.id))) { const sl = plan().days[s.d].slots.find(q => q.id === x.slotId); const pr = P(); if (!sl) continue; Backup.snapshot('vor-plateau'); sl.custRR = x.rr; pr.plateau[x.exId].rrDone = true; touchPlan(); decLog('plateau-rr', 'Wdh.-Bereich ' + (getEx(x.exId) || {}).name, x.from.join('–'), x.rr.join('–'), x.why, { exs: [x.exId], expect: 'Neuer Bestwert in den nächsten Einheiten' }); } } catch (e) { }
-      startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items }); },
+      startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), reentry: !!X.reentry, rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items }); },
     setDelta(t) { const s = st.sheet; s.dm = Object.assign({}, s.dm); s.dm[t.dataset.id] = (s.dm[t.dataset.id] || 0) + +t.dataset.d; renderSheet(); },
     sgTog(t) { const s = st.sheet; const id = t.dataset.id; const cur = startCalc(s).sgOn(id); s.sg = Object.assign({}, s.sg, { [id]: !cur }); renderSheet(); },
     accTog(t) { const a = st.sheet.acc; if (!a) return; const id = t.dataset.id; if (a.has(id)) a.delete(id); else a.add(id); renderSheet(); },
@@ -3434,7 +3448,6 @@
     levelOpen(t) { openSheet({ type: 'level', i: +t.dataset.i }); },
     levelPick(t) { const i = st.sheet.i; closeSheet(); doSwapWorkout(i, t.dataset.id, false); },
     swapWorkout(t) { openSheet({ type: 'swapWorkout', i: +t.dataset.i, plan: false }); },
-    swapPlanToggle(t) { st.sheet.plan = t.checked; },
     swapDo(t) { doSwapWorkout(st.sheet.i, t.dataset.id, st.sheet.plan); },
     exMenu(t) { openSheet({ type: 'exMenu', i: +t.dataset.i }); },
     exMove(t) { const a = st.active; const i = +t.dataset.i, j = i + +t.dataset.dir; if (j < 0 || j >= a.exercises.length) return; [a.exercises[i], a.exercises[j]] = [a.exercises[j], a.exercises[i]]; a.cur = j; Store.saveActive(); closeSheet(); renderOverlay(); },
@@ -3537,8 +3550,15 @@
     gapOk() { const ga = P().gapAuto; if (ga) { ga.seen = true; Store.saveProfile(); render(); } },
     gapUndo() { const ga = P().gapAuto; if (!ga) return; let n = 0; for (const a of ga.added || []) { const pl = (P().plans || []).find(x => x.id === a.planId) || plan(); const d = pl && pl.days.find(x => x.id === a.dayId); if (!d) continue; const i = d.slots.findIndex(x => x.id === a.slotId); if (i >= 0) { d.slots.splice(i, 1); n++; } } ga.seen = true; ga.undone = true; touchPlan(); Store.saveProfile(true); render(); toast(n + (n === 1 ? ' Übung' : ' Übungen') + ' wieder entfernt'); },
     gapHide(t) { P().gapNo = Object.assign({}, P().gapNo, { [t.dataset.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) }); Store.saveProfile(); render(); toast('Vorschlag für 14 Tage ausgeblendet'); },
-    plHide(t) { const x = P().plateau[t.dataset.id]; if (x) { x.hide = E.todayISO(new Date(Date.now() + 14 * 864e5)); Store.saveProfile(); render(); } },
-    decOpen() { openSheet({ type: 'decLog' }); },
+    platYes(t) { const id = t.dataset.id; const pr = P(); const x = (pr.plat || {})[id]; const ex = getEx(id); if (!x || x.st !== 'open' || !ex) return;
+      const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
+      if (['set', 'rr', 'swap'].includes(x.kind)) { if (!sl) { x.st = 'gone'; Store.saveProfile(); platUI(); toast('Übung ist nicht mehr im Plan'); return; } Backup.snapshot('vor-plateau'); if (x.kind === 'set') sl.sets = x.neu; if (x.kind === 'rr') sl.custRR = x.neu.slice(); if (x.kind === 'swap') queueSwap(x.planId, x.dayId, x.slotId, x.loc, x.old, x.neu); else touchPlan(); }
+      x.at = E.todayISO(); x.tried = [...new Set((x.tried || []).concat(x.kind))]; x.st = x.kind === 'swap' ? 'done' : 'yes'; decLog('plateau', 'Plateau ' + ex.name, x.kind === 'set' ? x.old + ' Sätze' : x.kind === 'rr' ? x.old.join('–') + ' Wdh.' : 'wie bisher', x.kind === 'set' ? x.neu + ' Sätze' : x.kind === 'rr' ? x.neu.join('–') + ' Wdh.' : x.kind === 'swap' ? (getEx(x.neu) || {}).name : x.kind === 'hold' ? 'Gewicht halten' : 'regelmäßiger', 'Von dir übernommen', { exs: [id], expect: 'Steigerung in den nächsten 3 Einheiten' });
+      Store.saveProfile(); platUI(); toast(x.kind === 'swap' ? 'Frage kommt beim nächsten Trainingsstart' : x.kind === 'set' || x.kind === 'rr' ? 'Gilt ab dem nächsten Training' : 'Gemerkt, wird nach 3 Einheiten geprüft'); },
+    platNo(t) { const x = (P().plat || {})[t.dataset.id]; if (!x) return; x.st = 'no'; x.at = E.todayISO(); Store.saveProfile(); platUI(); },
+    platDone(t) { const x = (P().plat || {})[t.dataset.id]; if (!x) return; x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); },
+    platBack(t) { const pr = P(); const x = (pr.plat || {})[t.dataset.id]; if (!x) return; const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
+      if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
     slotMove(t) { const s = st.sheet; const d = plan().days[s.d]; const j = s.s + +t.dataset.dir; if (j < 0 || j >= d.slots.length) return; [d.slots[s.s], d.slots[j]] = [d.slots[j], d.slots[s.s]]; s.s = j; touchPlan(); Store.saveProfile(); renderSheet(); render(); },
@@ -3712,11 +3732,34 @@
     day.slots.push(sl); touchPlan(); Store.saveProfile(); if (!silent) { closeSheet(); render(); toast(ex.name + ' zu ' + day.name + ' hinzugefügt'); }
     return { planId: p.id, dayId: day.id, slotId: sl.id, exId: id, name: ex.name, day: day.name };
   }
+  // höchstens 3: gleicher Hauptmuskel, ähnliche Bewegung, am Ort da, heute noch nicht drin; gleiche Bauart (zweimal Kabel/Langhantel/Bank) nach hinten, weil das Gerät besetzt ist
+  function swapBusy(entry) {
+    const ex = getEx(entry.exId); const slot = findSlot(entry) || { p: [ex.pat], r: entry.presc.role }; const inW = new Set(st.active.exercises.map(e => e.exId)); const rd = FW.readyData && FW.readyData(); const hurt = new Set(((rd && rd.pain) || []).filter(q => +q.lvl >= 1 && q.inj).map(q => q.inj));
+    const m = ex.prim[0]; const same = q => q.eq.some(e => ['gcable', 'bb', 'rack'].includes(e) && ex.eq.includes(e));
+    const L = swapAlts(ex, slot, st.active.loc, [...inW]).filter(x => !inW.has(x.ex.id) && (x.ex.prim || []).includes(m) && !(x.ex.inj || []).some(q => hurt.has(q)));
+    return L.map((x, k) => ({ x, k, r: (x.ex.prim[0] === m ? 0 : 2) + (x.ex.pat === ex.pat ? 0 : 1.5) + (x.ex.kind === ex.kind ? 0 : 1) + (same(x.ex) ? 1 : 0) - (histOf(x.ex.id).length ? 1 : 0) })).sort((a, b) => a.r - b.r || a.k - b.k).slice(0, 3).map(o => o.x);
+  }
+  // letzte Werte und Startgewicht; ohne Verlauf nie ein Gewicht erfinden → Testsatz
+  function swapStart(entry, nx) {
+    const h = histOf(nx.id); const e = swapEntry(entry, nx.id); const l = h[h.length - 1]; const last = l ? (l.entry.sets || []).filter(q => q.done !== false).slice(0, 3).map(q => shortSet0(nx, q)).join(', ') + ' · ' + dateDE(l.date) : '';
+    if (!h.length) return { last: '', start: nx.kind === 'load' ? 'Start mit leichtem Testsatz' : 'Start: ' + rrText(e.presc.rr, nx) + (nx.kind === 'hold' ? '' : ' Wdh.') };
+    const r = E.recommend(nx, e.presc, [], h, { profile: P(), loc: st.active.loc, band: null }); const up = r.up && adjMode() === 'confirm'; const w = up ? r.up.from : r.w, reps = up ? r.up.reps0 : r.reps;
+    return { last, start: 'Heute: ' + (nx.kind === 'hold' || nx.kind === 'int' ? fmt(r.sec) + ' s' : (w ? (nx.kind === 'bw' ? '+' : '') + fmt(w) + ' kg × ' : '') + fmt(reps) + (w ? '' : ' Wdh.')) };
+  }
+  // neue Übung auf dem Platz der alten: Satzzahl und Tagesanpassung (leichter, keine Steigerung) bleiben, der Rest kommt von der neuen Übung
+  function swapEntry(e, id) {
+    const n = newEntry(id, findSlot(e)); const p0 = e.presc || {}; n.presc.sets = Math.max(1, p0.sets || n.presc.sets); for (const k of ['loadF', 'noUp', 'deload']) if (p0[k]) n.presc[k] = p0[k]; if (p0.deload) n.presc.rir = p0.rir;
+    if (e.ss) n.ss = e.ss; else delete n.ss; n.swapped = e.exId; if (!histOf(id).length && (getEx(id) || {}).kind === 'load') n.test = true; return n;
+  }
   function doSwapWorkout(i, id, alsoPlan) {
     const e = st.active.exercises[i]; const ex = getEx(id);
     const slot = findSlot(e);
-    if (e.sets.some(s => s.done)) { const n = newEntry(id, slot); const nd = e.sets.filter(s => s.done).length; e.closed = true; n.extra = -nd; st.active.exercises.splice(i + 1, 0, n); st.active.cur = i + 1; }
-    else { e.exId = id; e.presc = E.prescription(slot, ex, P(), plan()); e.draft = null; }
+    if (!ex || id === e.exId) { closeSheet(); return; }
+    const nd = e.sets.filter(s => s.done).length; const left = Math.max(1, exState(e).planned - nd); const n = swapEntry(e, id);
+    // 4.19: erledigte Sätze bleiben bei der alten Übung (nicht „nicht geschafft“: Rest zählt als gestrichen), nur die restlichen wechseln
+    if (nd) { e.closed = true; e.cut = Math.max(0, (e.presc.sets || 0) - nd); n.presc.sets = left; delete e.draft; st.active.exercises.splice(i + 1, 0, n); st.active.cur = i + 1; if (e.ss) delete e.ss; }
+    else { n.presc.sets = left; n.extraEx = e.extraEx; n.tpx = e.tpx; if (e.adj) n.adj = e.adj; st.active.exercises[i] = n; }
+    st.active.pin = false;
     if (alsoPlan && slot) { slot.ex[st.active.loc] = id; slot.why[st.active.loc] = ['Von dir gewählt']; slot.locked = Object.assign({}, slot.locked, { [st.active.loc]: true }); touchPlan(); Store.saveProfile(); }
     Store.saveActive(); closeSheet(); renderOverlay(); toast('Getauscht: ' + ex.name);
   }
@@ -3920,7 +3963,7 @@
     const g = (p.answers || {}).goal;
     if (!(p.seen || {}).recomp && ['muscle', 'fit', 'health'].includes(g)) out += `<div class="card stack" style="gap:10px"><b>Neues Ziel: Fett weg & Muskeln aufbauen</b><div class="small muted">Für die Zeit, in der du Körperfett verlierst: gleiche Übungen, etwas weniger Zusatzvolumen, Fokus darauf, die Kraft zu halten. Dein Plan bleibt, wie er ist.</div><div class="row"><button class="btn primary grow" data-a="recompYes">Umstellen</button><button class="btn grow" data-a="recompNo">Nein danke</button></div></div>`;
     out += gapAutoCard() + (tagbInfo() ? tagbCard() : gapHome());
-    out += sportHint() + physioHint() + cutHint() + plateauCard();
+    out += sportHint() + physioHint() + cutHint() + platDue();
     if (deloadNeeded()) out += `<div class="card stack" style="gap:10px"><b>Leichtere Woche empfohlen</b><ul class="difflist">${(st.dlList || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="small muted">Eine leichtere Woche (−40 % Sätze, mehr Reserve) bringt dich danach meist stärker zurück.</div><div class="row"><button class="btn primary grow" data-a="dlYes">Deload starten</button><button class="btn grow" data-a="dlNo">Nein</button></div></div>`;
     else if (st.dlLow) out += `<div class="small muted" style="padding:2px 4px">Kein Deload nötig – zu wenig Belastung, eher mehr Reiz.</div>`;
     const since = p.lastExport || ''; const nNew = st.workouts.filter(w => w.date > since).length;
@@ -4153,6 +4196,8 @@
     if (st.profile && st.profile.plan && (st.profile.plan.v || 1) < E.PLAN_VERSION) { st.profile.plan.v = E.PLAN_VERSION; Store.saveProfile(true); } // 4.18: nie ungefragt neu bauen
     restoreTimers();
     render();
+    // 4.19: Plateau-Finder – einmal beim Start, nochmal wenn Schlaf/Erholung aus Formwerk da sind
+    setTimeout(() => { try { platScan(); } catch (e) { } if (FW.fetchHist) Promise.resolve(FW.fetchHist()).then(d => { if (d) try { platScan(); } catch (e) { } }); }, 3000);
     FW.init({ workouts: () => allW(), getEx, bwLog: () => (P() && P().bwLog) || [], onWeight: syncWeight, onChange(force) { try { if (st.profile && !st.active) weeklyLearn(); } catch (e) { } miniSync(); if (st.sheet && (st.sheet.type === 'formwerk' || st.sheet.type === 'time')) { if (force || st.sheet.type === 'time') renderSheet(); } else if (!st.ov && !st.sheet && (st.tab === 'heute' || st.tab === 'plan')) render(); } });
     setTimeout(() => miniSync(), 4000);
     Cloud.auto(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Cloud.flush(); });
@@ -4176,5 +4221,5 @@
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
   // Plausibilitäts-Prüfer (tools/sanity.js): nur mit ?sanity=1 – macht interne Rechnungen von außen prüfbar, ändert nichts
-  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest };
+  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout };
 })();

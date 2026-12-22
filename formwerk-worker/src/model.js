@@ -938,10 +938,11 @@ export function sleepPerf({ days = {}, sessions = [], today }) {
   for (const s of sessions.filter(x => !x.mini && x.date && (!today || x.date <= today)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) {
     const rel = [];
     for (const e of s.exercises || []) {
-      let best = 0; for (const z of e.sets || []) { const w = +z.w || 0, r = +z.reps || 0; const v = w > 0 ? w * (1 + r / 30) : r; if (v > best) best = v; }
-      if (!best || !e.exId) continue; const p = prev[e.exId] || [];
+      const id = e.id || e.exId; // gespeichert: id/kg (cleanSession), Satzwerk-Form: exId/w
+      let best = 0; for (const z of e.sets || []) { const w = +(z.kg ?? z.w) || 0, r = +z.reps || 0; const v = w > 0 ? w * (1 + r / 30) : r; if (v > best) best = v; }
+      if (!best || !id) continue; const p = prev[id] || [];
       if (p.length >= 2) { const b = med(p.slice(-3)); if (b > 0) rel.push(best / b); }
-      p.push(best); prev[e.exId] = p;
+      p.push(best); prev[id] = p;
     }
     if (!rel.length) continue; const d = days[s.date] || {};
     rows.push({ date: s.date, perf: med(rel), sleep: d.sleep && d.sleep.total ? d.sleep.total / 3600 : null, hrv: d.hrv ?? null });
@@ -955,6 +956,99 @@ export function sleepPerf({ days = {}, sessions = [], today }) {
     return Object.assign(out, { nLow: lo.length, nHigh: hi.length, diffPct: round((ph - pl) / pl * 100, 1), clear: Math.abs((ph - pl) / pl) >= 0.02 });
   };
   return { sessions: rows.length, sleep: split('sleep'), hrv: split('hrv') };
+}
+
+/* =====================================================================
+   ERHOLUNGSWERT-CHECK (Worker 2.29, Nutzerwunsch 22.12.): Passt die Erholungszahl vom Trainingstag zur Leistung?
+   Nur Auswertung – die Erholungszahl selbst wird nicht verändert.
+   Leistung je Einheit = Median über Übungen von (bester Satz heute / Median der besten Sätze der letzten 3 vergleichbaren
+   Einheiten, mind. 2) − 1. Bester Satz: Gewicht × (1 + (Wdh. + Reserve ≤ 3)/30), ohne Gewicht Wdh. bzw. Sekunden.
+   Vergleichbar = gleiche Übung, gleiche Art (Gewicht / Wdh. / Halten) und gleiches Band.
+   Nicht gewertet (auch nicht als Vergleich): Mini, leichtere Woche, reduziert, abgebrochen, Wiedereinstieg, die ersten
+   2 Einheiten nach ≥ 10 Tagen Pause; einzelne reduzierte Übungen (e.rd). Alte Einheiten ohne Kennzeichen gelten als absichtlich
+   leicht, wenn ≥ 60 % der Sätze mit Reserve ≥ 3 endeten – nie nach der Leistung selbst aussortieren, das würde das Ergebnis verfälschen. Urteil: Rangkorrelation Erholung ↔ Leistung und Unterschied hoch − niedrig.
+   ===================================================================== */
+export const CHECK = { need: 15, perLevel: 4, pauseDays: 10, after: 2, easyRir: 3, easyShare: 0.6, good: 0.5, some: 0.25, goodDiff: 2 };
+const median = a => { const x = a.slice().sort((p, q) => p - q), n = x.length; return n ? (n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2) : null; };
+const ranks = a => { const o = a.map((v, i) => [v, i]).sort((p, q) => p[0] - q[0]); const r = []; for (let i = 0; i < o.length;) { let j = i; while (j < o.length && o[j][0] === o[i][0]) j++; for (let k = i; k < j; k++) r[o[k][1]] = (i + j - 1) / 2; i = j; } return r; };
+export function spearman(x, y) {
+  if (x.length < 3) return null;
+  const a = ranks(x), b = ranks(y), ma = mean(a), mb = mean(b);
+  let ab = 0, aa = 0, bb = 0; for (let i = 0; i < a.length; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) ** 2; bb += (b[i] - mb) ** 2; }
+  return aa && bb ? ab / Math.sqrt(aa * bb) : null;
+}
+// Beste Sätze einer Einheit je vergleichbarer Art: Schlüssel → {id, v, kg, reps} (kg/reps = schwerster Gewichtssatz)
+function bestSets(s) {
+  const out = new Map();
+  for (const e of s.exercises || []) {
+    const id = e.id || e.exId; if (!id || e.rd) continue;
+    for (const z of e.sets || []) {
+      const w = +(z.kg ?? z.w) || 0, reps = +z.reps || 0, sec = +z.sec || 0;
+      const mode = reps > 0 ? (w > 0 ? 'kg' : 'reps') : sec > 0 ? 'sec' : null; if (!mode) continue;
+      const v = mode === 'kg' ? w * (1 + (reps + clamp(+z.rir || 0, 0, 3)) / 30) : mode === 'reps' ? reps : sec;
+      // Halten mit Zusatzgewicht bzw. Wdh. mit Unterstützung (negatives Gewicht) nur bei gleichem Gewicht vergleichen
+      const key = [id, mode, z.band || '', mode !== 'kg' && w ? w : ''].join('|');
+      const c = out.get(key) || { id, mode, v: 0, kg: 0, reps: 0 };
+      if (v > c.v) c.v = v;
+      if (mode === 'kg' && (w > c.kg || (w === c.kg && reps > c.reps))) { c.kg = w; c.reps = reps; }
+      out.set(key, c);
+    }
+  }
+  return out;
+}
+export function recoveryCheck({ days = {}, sessions = [], checkins = [], today }) {
+  const ckBy = {}; for (const c of checkins || []) if (c && c.date) ckBy[c.date] = normCheckin(c);
+  // kranke Tage zählen nicht zur Basis (wie buildSummary)
+  if (Object.values(ckBy).some(c => c.sick)) { days = Object.assign({}, days); for (const c of Object.values(ckBy)) if (c.sick) days[c.date] = Object.assign({ date: c.date }, days[c.date], { sick: true }); }
+  const list = (sessions || []).filter(s => s && !s.mini && s.date && (!today || s.date <= today)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.end || 0) - (b.end || 0));
+  const prev = {}; const rows = []; let last = null, afterPause = 0, skipped = 0;
+  for (const s of list) {
+    if (last && s.date >= addDays(last, CHECK.pauseDays)) afterPause = CHECK.after;
+    last = s.date;
+    const pause = afterPause > 0; if (pause) afterPause--;
+    const f = s.flags || {};
+    if (pause || f.deload || f.reduced || f.aborted || f.reentry) continue;
+    if (!s.flags) { const R = (s.exercises || []).flatMap(e => e.sets || []).filter(z => z.rir != null); if (R.length >= 4 && R.filter(z => +z.rir >= CHECK.easyRir).length >= R.length * CHECK.easyShare) { skipped++; continue; } }
+    const rec = recovery(days, s.date, { ck: ckBy[s.date], settled: true });
+    const score = rec ? rec.score : null;
+    const best = bestSets(s); const rel = {};
+    for (const [key, c] of best) {
+      const p = (prev[key] || []).slice(-3); if (p.length < 2) continue;
+      (rel[c.id] = rel[c.id] || []).push(c.v / median(p.map(x => x.v)));
+    }
+    for (const [key, c] of best) (prev[key] = prev[key] || []).push(c);
+    const per = Object.values(rel).map(median); if (!per.length) continue;
+    rows.push({ date: s.date, perf: median(per) - 1, score });
+  }
+  const scored = rows.filter(r => r.score != null);
+  const levels = [['low', 'red'], ['mid', 'yellow'], ['high', 'green']].map(([k, c]) => {
+    const r = scored.filter(x => color(x.score) === c);
+    return { k, n: r.length, m: r.length ? median(r.map(x => x.perf)) * 100 : null };
+  });
+  const n = scored.length;
+  if (n < CHECK.need || levels.some(l => l.n < CHECK.perLevel)) return { enough: false, n, need: CHECK.need, perLevel: CHECK.perLevel, levels: levels.map(l => ({ k: l.k, n: l.n })), skipped };
+  const rho = spearman(scored.map(r => r.score), scored.map(r => r.perf));
+  const diff = levels[2].m - levels[0].m;
+  const word = (r, d) => r != null && r >= CHECK.good && d >= CHECK.goodDiff ? 'good' : r != null && r >= CHECK.some && d > 0 ? 'some' : 'none';
+  const day = r => days[r.date] || {};
+  const singles = [
+    ['sleep', r => day(r).sleep && day(r).sleep.total, 1],
+    ['rhr', r => rhrValid(days[r.date]), -1], // niedriger = besser
+    ['hrv', r => day(r).hrv, 1],
+    ['bb', r => day(r).bbWake ?? day(r).bbHigh, 1],
+    ['feel', r => ckBy[r.date] && !ckBy[r.date].partial ? ckBy[r.date].feel : null, 1]
+  ].map(([k, get, sign]) => {
+    const p = rows.map(r => [get(r), r.perf]).filter(x => x[0] != null && x[0] > 0);
+    const r = p.length >= CHECK.need ? spearman(p.map(x => x[0] * sign), p.map(x => x[1])) : null;
+    return { k, n: p.length, enough: r != null, rho: r };
+  });
+  const top = singles.filter(x => x.enough && x.rho >= CHECK.some).sort((a, b) => b.rho - a.rho)[0];
+  return {
+    enough: true, n, need: CHECK.need, skipped, verdict: word(rho, diff), rho: round(rho, 2), diffPct: round(diff, 1),
+    levels: levels.map(l => ({ k: l.k, n: l.n, pct: round(l.m, 1) })),
+    singles: singles.map(x => ({ k: x.k, n: x.n, enough: x.enough, level: !x.enough ? null : x.rho >= CHECK.good ? 'good' : x.rho >= CHECK.some ? 'some' : 'none' })),
+    best: top ? top.k : null
+  };
 }
 
 /* 2.26 (Phase 5): Belastungsspitze – Summe der letzten 7 Tage gegen den Wochenschnitt der 28 Tage davor (akut : chronisch).
