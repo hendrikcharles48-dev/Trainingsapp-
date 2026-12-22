@@ -484,7 +484,7 @@ def prone_ex(t, C, cal, a=50, H=(0.16, 0.62), mode='row', pad=(0.36, 0.17)):
     pr0, pr1 = {'row': (0.30, -0.15), 'rear': (0.30, -0.10), 'curl': (0.25, 0.15), 'ytw': (0.0, -0.18)}[mode]; el = 0.0 if mode != 'ytw' else lerp(0.25, -0.10, s); clav(P, A, el, lerp(pr0, pr1, s)); sh, _ = C.shoulders(P); grips = []; PADP = A3(0, H[1], H[2]) * 0 + A3(0, -0.24, 0.98) if not fl else A3(0, -0.30, 0.78)
     for S in 'LR':
         sx = SX[S]; q0, _ = C.shoulders(clav({**P, 'arm' + S: {}}, A, 0, pr0, S)); q1, _ = C.shoulders(clav({**P, 'arm' + S: {}}, A, 0, pr1, S)); g0 = reach(C, q0[S], (0, 0, -1.0), 0.02, 0.985) + X * sx * 0.02
-        if mode == 'row': g = vlerp(g0, q1[S] + A3(sx * 0.07, 0.17, -0.265), s); hold(C, P, S, sh[S], g, FW, DB_HANDLE_R, vlerp(BK + X * sx * 0.3, A3(sx * 0.25, 0.8, 0.5), s), X * sx, grips)
+        if mode == 'row': g = vlerp(g0, q1[S] + A3(sx * (0.07 + 1.4 * dR()), 0.17 - 0.9 * dR(), -0.265), s); hold(C, P, S, sh[S], g, FW, DB_HANDLE_R, vlerp(BK + X * sx * 0.3, A3(sx * 0.25, 0.8, 0.5), s), X * sx, grips)
         elif mode == 'rear': w = R_(70) * smooth(0, 0.8, s); g = vlerp(g0, q1[S] + A3(sx * 0.25, 0.04, -0.275), s) + X * sx * 0.05 * math.sin(math.pi * s); hold(C, P, S, sh[S], g, rot_z(FW, sx * -w * -1), DB_HANDLE_R, vlerp(BK + X * sx * 0.6, A3(sx * 1.0, 0.25, 0.5), smooth(0, 0.5, s)), rot_z(X * sx, sx * w) * 1.0, grips)
         elif mode == 'curl':
             th = R_(lerp(4, 128, s)); u = nrm((sx * 0.05, 0.0, -1.0)); f = nrm((sx * 0.0, -math.sin(th), -math.cos(th))); n = A3(0, -math.cos(th), math.sin(th)); g = sh[S] + u * C.LU + f * (C.LF + C.K.GR); setarm(P, S, fist=True, uarm=u, farm=f, hdir=f, hz=-n, pole=A3(sx * 0.2, 1.0, -0.1), roll=0.45); grips.append((S, g, X, DB_HANDLE_R))
@@ -517,11 +517,11 @@ def ez_grip(sd, n, u=X):
 def bed(C, cal, kind):
     """kind: 'flat' | 'floor' | Lehnenwinkel in Grad über der Waagerechten (Schrägbank)."""
     d = cal['d']
-    if kind == 'flat': H = A3(0, 0.0 + d[0], BENCH_TOP + 0.085 + d[1]); P = C.torso(H, R_(-88), R_(-87), R_(-85), R_(-78)); an = lambda sx: A3(sx * 0.25, -0.52, 0.069); con = [dict(mask='back', p0=A3(0, 0, BENCH_TOP), n=UP)]; A = R_(-87)
+    if kind == 'flat': H = A3(0, 0.0 + d[0], BENCH_TOP + 0.085 + d[1]); P = C.torso(H, R_(-88), R_(-87), R_(-85), R_(-78)); an = lambda sx: A3(sx * 0.25, -0.36, 0.069); con = [dict(mask='back', p0=A3(0, 0, BENCH_TOP), n=UP)]; A = R_(-87)
     elif kind == 'floor': H = A3(0, 0.0, 0.10 + d[1]); P = C.torso(H, R_(-90), R_(-89), R_(-88), R_(-82)); an = lambda sx: A3(sx * 0.15, -0.46, 0.069); con = [dict(mask='back', p0=A3(0, 0, 0.0), n=UP)]; A = R_(-89)
     else:
         A = R_(kind - 90); H = A3(0, 0.05 + d[0], 0.45 + 0.105 + d[1]); P = C.torso(H, A, A, A, A + R_(8)); an = lambda sx: A3(sx * 0.24, -0.42, 0.069); con = [dict(mask='back', p0=A3(0, 0.13, 0.45 + 0.085), n=ld(A)[1]), dict(mask='pelvis', p0=A3(0, 0, 0.45), n=UP)]
-    for S in 'LR': sx = SX[S]; P['leg' + S] = {'ankle': an(sx) + (A3(0, H[1], 0) if kind == 'floor' else 0), 'pole': A3(sx * (0.45 if kind == 'flat' else 0.25), -0.4, 1.0), 'foot': FOOT, 'toe': TOE}
+    for S in 'LR': sx = SX[S]; P['leg' + S] = {'ankle': an(sx) + (A3(0, H[1], 0) if kind == 'floor' else 0), 'pole': A3(sx * 0.35, -0.8, 1.0) if kind == 'flat' else A3(sx * 0.25, -0.4, 1.0), 'foot': FOOT, 'toe': TOE}
     def gear(G, y1=None):
         if kind == 'flat': G.bench(-0.40, -0.40 + BENCH_L)
         elif kind != 'floor':
@@ -599,15 +599,15 @@ def over(t, C, cal, kind='db', one=False, push=False, arnold=False):
     else:
         for S in 'LR':
             sx = SX[S]
-            if one and S == 'L': loose(P, S, (0.22, 0.02, -1.0), (0.10, -0.14, -1.0)); continue
+            if one and S == 'R': loose(P, S, (-0.22, 0.02, -1.0), (-0.10, -0.14, -1.0)); continue
             if arnold:
                 w = R_(180 * s); g0 = A3(sx * (0.08 + DB['L']), sh[S][1] - 0.235 - dR(), m0[2] + 0.03); mm = A3(sx * 0.37, m0[1] - 0.06, m0[2] + 0.22); gg = g0 * (1 - s) ** 2 + 2 * mm * s * (1 - s) + A3(sx * gx1, *g1[1:]) * s * s
                 hold(C, P, S, sh[S], gg, rot_z(X, -sx * w), DB_HANDLE_R, vlerp((sx * 0.15, -0.8, -1.0), (sx * 0.85, -0.10, -1.0), smooth(0.1, 0.7, s)), rot_z(FW, sx * w), grips)
-            else: gg = A3(sx * (gx1 + 0.135 * math.cos(s * math.pi / 2)), lerp(m0[1] - 0.075, g1[1], s), lerp(m0[2] + 0.075, g1[2], s)); hold(C, P, S, sh[S], gg, X, DB_HANDLE_R, (sx * 0.75, -0.33, -1.0), BK, grips)
+            else: gg = A3(sx * (gx1 + (0.135 + 1.1 * dR()) * math.cos(s * math.pi / 2)), lerp(m0[1] - 0.075, g1[1], s), lerp(m0[2] + 0.075 + 1.5 * dR(), g1[2], s)); hold(C, P, S, sh[S], gg, X, DB_HANDLE_R, (sx * 0.75, -0.33, -1.0), BK, grips)
     def gear(G):
         if kind == 'bb': G.barbell(g)
         else: [G.dumbbell(q, ax_) for _, q, ax_, _r in grips]
-    return dict(P=P, gear=gear, grips=grips, plant=[], **({'on_side': 'r'} if one else {}))
+    return dict(P=P, gear=gear, grips=grips, plant=[], **({'on_side': 'l'} if one else {}))
 reg('db-press-1arm', over, one=True)
 reg('arnold-press', over, arnold=True)
 reg('ohp', over, kind='bb')
@@ -649,19 +649,19 @@ reg('lean-lateral', lean_lat)
 def stool(G, y=0.03, w=0.34): base(G, -0.16, 0.26, 0.46); seat(G, y, SEAT, 0.32, w)
 def lat_sit(t, C, cal):
     s = ease(t); d = cal['d']; P = seated(C, A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]), 0.0, 0.0, ay=-0.42, ax=0.165, neck=0.0); sh, _ = C.shoulders(P); grips = []
-    for S in 'LR': u, f = _al(C, S, lerp(18, 88, s)); put(P, S, sh[S], u, f, UP + X * SX[S] * 0.3, C, grips, pole=(0, 0.6, -0.8))
+    for S in 'LR': u, f = _al(C, S, lerp(18 + 350 * dR(), 88, s)); put(P, S, sh[S], u, f, UP + X * SX[S] * 0.3, C, grips, pole=(0, 0.6, -0.8))
     return dict(P=P, gear=lambda G: (stool(G), dbs(G, grips)), grips=grips, view='front', contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)])
 reg('db-lateral-seated', lat_sit)
 def upright(t, C, cal):
     s = ease(t); P = standing(C); clav(P, 0.0, lerp(0.0, 0.10, s), 0.05); sh, _ = C.shoulders(P); grips = []
     for S in 'LR':
-        sx = SX[S]; g0 = reach(C, sh[S], (sx * 0.05, -0.26, -1.0), 0, 0.97); g1 = sh[S] + A3(sx * 0.12, -0.15 - dR(), -0.275); g = vlerp(g0, g1, s) + X * sx * dL() - A3(0, dR() * (1 - s), 0); hold(C, P, S, sh[S], g, X, DB_HANDLE_R, vlerp(X * sx + BK * 0.4, X * sx * 1.0 + UP * 0.45 + FW * 0.05, smooth(0, 0.5, s)), FW, grips)
+        sx = SX[S]; g0 = reach(C, sh[S], (sx * 0.05, -0.26, -1.0), 0, 0.97); g1 = sh[S] + A3(sx * 0.12, -0.15 - dR(), -0.275); g = vlerp(g0, g1, s) + X * sx * dL() - A3(0, dR() * (1 - s + 3.5 * math.sin(math.pi * s)), 0); hold(C, P, S, sh[S], g, X, DB_HANDLE_R, vlerp(X * sx + BK * 0.4, X * sx * 1.0 + UP * 0.45 + FW * 0.05, smooth(0, 0.5, s)), FW, grips)
     return dict(P=P, gear=lambda G: dbs(G, grips), grips=grips, view='front')
 reg('db-upright-row', upright)
 def rev_fly(t, C, cal):
     s = ease(t); A = R_(70); P = hinge(C, A, 0.33, 0.755, ay=-0.0); clav(P, A, 0.0, lerp(0.25, -0.18, s)); sh, _ = C.shoulders(P); D, B = ld(A); grips = []
     for S in 'LR':
-        sx = SX[S]; ph = R_(lerp(3, 86, s)); r = A3(0, 0, -1) * math.cos(ph) + X * sx * math.sin(ph); tg = X * sx * math.cos(ph) + UP * math.sin(ph); r = nrm(r + FW * 0.10 * s); e = R_(11); u = r * math.cos(e) + tg * math.sin(e); f = r * math.cos(e) - tg * math.sin(e); put(P, S, sh[S], u, f, tg, C, grips, ax=FW, pole=tg)
+        sx = SX[S]; ph = R_(lerp(3 + 500 * dR(), 86, s)); r = A3(0, -1.5 * dR() * (1 - s), -1) * math.cos(ph) + X * sx * math.sin(ph); tg = X * sx * math.cos(ph) + UP * math.sin(ph); r = nrm(r + FW * 0.10 * s); e = R_(11); u = r * math.cos(e) + tg * math.sin(e); f = r * math.cos(e) - tg * math.sin(e); put(P, S, sh[S], u, f, tg, C, grips, ax=FW, pole=tg)
     return dict(P=P, gear=lambda G: dbs(G, grips), grips=grips)
 reg('db-reverse-fly', rev_fly)
 def pull_apart(t, C, cal):
@@ -690,24 +690,24 @@ def curl_arm(C, P, S, sh, u, th, grips, neutral=False, sup=1.0, side=None):
     hz = nrm(X * sx * (1 - k) + back * k); return put(P, S, sh, u, f, hz, C, grips, pole=-v)
 def curl_sit(t, C, cal, neutral=False):
     s = ease(t); d = cal['d']; P = seated(C, A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]), 0.0, 0.0, ay=-0.42, neck=0.0); sh, _ = C.shoulders(P); grips = []
-    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.17, 0.02, -1.0), lerp(6, 130, s), grips, neutral, side=X * SX[S] * 0.24)
+    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * (0.17 + (0 if neutral else 1.5 * dR())), 0.02, -1.0), lerp(6, 130, s), grips, neutral, side=X * SX[S] * (0.24 + (0 if neutral else (0.45 + 6 * dR()) * (1 - smooth(0.35, 0.75, s)))))
     return dict(P=P, gear=lambda G: (stool(G), dbs(G, grips)), grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], fixed_uarm=True)
 reg('db-curl-seated', curl_sit)
 reg('hammer-curl-seated', curl_sit, neutral=True)
 def incline_curl(t, C, cal):
     s = ease(t); A, H, P, con, bg = bed(C, cal, 52); clav(P, A, 0.0, -0.05); sh, _ = C.shoulders(P); grips = []
-    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.21, 0.02, -1.0), lerp(4, 122, s), grips, side=X * SX[S] * 0.36)
+    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.21, 0.02, -1.0), lerp(4, 122 - 200 * dR(), s), grips, side=X * SX[S] * (0.36 + 11 * dR()))
     return dict(P=P, gear=lambda G: (bg(G), dbs(G, grips)), grips=grips, contacts=con, fixed_uarm=True)
 reg('incline-curl', incline_curl)
 def cross_hammer(t, C, cal):
     s = ease(t); P = standing(C); sh, _ = C.shoulders(P); grips = []; put(P, 'L', sh['L'], (0.14, 0.02, -1.0), (0.06, -0.10, -1.0), X, C, grips)
-    u = nrm((-0.13 + 0.05 * s, -0.24 * s, -1.0)); w = R_(lerp(6, 102, s)); v = nrm(orth(FW + X * 0.85 * smooth(0, 0.6, s), u)); f = u * math.cos(w) + v * math.sin(w); put(P, 'R', sh['R'], u, f, nrm(np.cross(v, u)) * (1 if np.cross(v, u) @ -X > 0 else -1), C, grips, pole=-v)
+    bo = dR() * math.sin(math.pi * s ** 0.62); u = nrm((-0.13 + 0.05 * s - 2.0 * bo, -0.24 * s - 4.5 * bo, -1.0)); ea = min(0.25, 11 * dR()); w = R_(lerp(6, 102 - 500 * dR(), s)); v = nrm(orth(FW + X * 0.85 * smooth(ea, 0.6 + ea, s), u)); f = u * math.cos(w) + v * math.sin(w); put(P, 'R', sh['R'], u, f, nrm(np.cross(v, u)) * (1 if np.cross(v, u) @ -X > 0 else -1), C, grips, pole=-v)
     return dict(P=P, gear=lambda G: dbs(G, grips), grips=grips, fixed_uarm=True)
 reg('cross-hammer', cross_hammer)
 def conc(t, C, cal):
     s = ease(t); d = cal['d']; A = R_(42); H = A3(0, 0.08 + d[0], SEAT - 0.03 + 0.105 + d[1]); P = C.torso(H, A - 0.12, A, A + 0.10, A - 0.15); clav(P, A + 0.10, 0.0, 0.25, 'R'); sh, _ = C.shoulders(P); grips = []
     for S in 'LR': sx = SX[S]; ty = A3(sx * 0.55, -0.9, 0); P['leg' + S] = {'ankle': A3(sx * 0.36, H[1] - 0.43, 0.069), 'pole': A3(sx * 0.52, -1.0, 0.5), 'foot': (nrm(nrm(ty) * 0.93 - UP * 0.37), UP), 'toe': (nrm(ty), UP)}
-    u = nrm((0.17, 0.05, -1.0)); w = R_(lerp(6, 130, s)); v = nrm(orth(FW * 0.75 + X * 0.55, u)); f = u * math.cos(w) + v * math.sin(w); k2 = smooth(0, 0.6, s); put(P, 'R', sh['R'], u, f, nrm(-X * (1 - k2) - (v * math.cos(w) - u * math.sin(w)) * k2), C, grips, pole=-v, roll=0.45)
+    u = nrm((0.17, 0.05, -1.0)); w = R_(lerp(6, 130 - 600 * dR(), s)); v = nrm(orth(FW * 0.75 + X * 0.55, u)); f = u * math.cos(w) + v * math.sin(w); k2 = smooth(0, 0.6, s); put(P, 'R', sh['R'], u, f, nrm(-X * (1 - k2) - (v * math.cos(w) - u * math.sin(w)) * k2), C, grips, pole=-v, roll=0.45)
     M = C.K.solve(P); k = M['thighL'][:3, 3] * 0.42 + C.K.world(M, 'thighL') * 0.58; flat(P, 'L', k + A3(-0.03, 0.05, 0.095), (-0.35, -0.9, -0.05), UP, A3(1.0, 0.5, 0.3))
     if t == 0: conc.info = (C.K.world(M, 'uarmR'), M['thighR'][:3, 3], C.K.world(M, 'thighR'))
     return dict(P=P, gear=lambda G: (base(G, -0.10, 0.30, 0.46), seat(G, 0.06, SEAT - 0.03, 0.32, 0.34), dbs(G, grips)), grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT - 0.03), n=UP)], on_side='r', fixed_uarm=True)

@@ -250,7 +250,7 @@ def twohand(C, P, c, u, sh, pole=None):
 def p_dl(t, C, cal, kind='conv'):
     s = ease(t); sumo = kind != 'conv'; db = kind == 'db'; L = C.ARM * 0.985 + C.K.GR; ax, yaw = (0.36, R_(38)) if sumo else (0.13, 0.14); gx = 0.16 if kind == 'sumo' else 0.285; f = s ** 1.25
     a = lerp(54 if not sumo else (46 if not db else 44), 1.5, f); by = -0.062 if not sumo else (-0.03 if not db else -0.02); z0 = 0.2255 if not db else DBH() + 0.012; gx = gx if not db else DB['R'] * 0.88 + 0.024; e = DB_HANDLE_L / 2 + 0.004 + DB['L'] * 0.98
-    ex_ = max(0.0, DB['R'] - 0.055) * 2.45 if db else 0.0                 # große Hantel bleibt oben vor den Oberschenkeln
+    ex_ = DB['R'] + 0.075 if db else 0.0                 # große Hantel bleibt oben vor den Oberschenkeln
     def pose(bz):
         g = A3(0, by - (0.03 * f if not sumo else (0.055 + ex_) * f), bz); hz = g + UP * e if db else g; L_ = C.ARM * 0.985 if db else L; P = tors(C, (a, a, a, a - 14 * (1 - s)), 0, 0); sh, _ = C.shoulders(P); m = mids(sh); oy = lerp(-0.045, 0.055 + ex_, smooth(0.2, 1, s)); dx = abs(gx - abs(sh['L'][0])); tgt = hz + A3(0, oy, math.sqrt(L_ * L_ - dx * dx - oy * oy)); d = tgt - m
         P = tors(C, (a, a, a, a - 14 * (1 - s)), d[1], d[2]); pl = (lambda sx: A3(sx * math.sin(yaw) + sx * 0.05, -math.cos(yaw), 0.1)) if sumo else (lambda sx: A3(sx * 0.12, -1, 0.1)); an = {S: foot(P, S, ax, 0.02, 0, yaw, pole=pl(SX[S])) for S in 'LR'}; M = C.K.solve(P); return P, g, max(np.linalg.norm(M['thigh' + S][:3, 3] - an[S]) for S in 'LR')
@@ -278,7 +278,7 @@ PAT8A['db-swing'] = p_swing; PAT8A['swing-int'] = p_swing
 # ================================================================================================ Brücken und Hip Thrust (Rückenlage, Kopf nach hinten)
 def on_hip(C, P, H, D, B, s=0.0):
     """Kurzhantel quer auf der Hüfte, Hände halten die Köpfe von außen fest."""
-    c = H + B * (lerp(0.105, 0.098, s) + DB['R']) + D * lerp(0.045 + max(0.0, DB['R'] - 0.05) * 0.95, 0.045, s);          # unten (Hüfte gebeugt) etwas höher am Becken, oben genau auf der Hüfte
+    c = H + B * (lerp(0.105, 0.092, s) + DB['R']) + D * lerp(0.045 + max(0.0, DB['R'] - 0.05) * 0.95, -0.015, s);          # unten (Hüfte gebeugt) etwas höher am Becken, oben genau auf der Hüfte
     sh, _ = C.shoulders(P)
     for S in 'LR': sx = SX[S]; g = c + X * sx * (0.074 + DB['L'] * 0.45) + nrm(B * 0.8 + D * 0.6) * (DB['R'] * 0.93 + 0.020); palm(P, S, g, nrm(-D * 0.8 + B * 0.5), nrm(B * 0.8 + D * 0.6), X * sx * 0.9 - B * 0.4)
     return c
@@ -335,7 +335,7 @@ def ring_t(G, g, ax, up, vis):
 reg('sliding-curl', p_slide); reg('ring-leg-curl', p_slide, ring=True)
 def p_dblc(t, C, cal):
     s = ease(t); top = 0.45; d = cal['d']; H = A3(0, 0.10 + d[0], top + 0.112 + d[1]); a = R_(90); P = C.torso(H, a, a, a, R_(74)); b = lerp(6, 98, s); th = nrm((0, 1, -0.035)); e = nrm((0, COS(b), SIN(b))); M = C.K.solve(P); k = M['thighL'][:3, 3] + th * 0.43; R = DB['R']; fr = nrm(np.cross(e, X))
-    for S in 'LR': sx = SX[S]; legdir(P, S, th + X * sx * -0.02, e + X * sx * -0.02, ft=88); P['leg' + S]['pole'] = -UP
+    for S in 'LR': sx = SX[S]; legdir(P, S, th + X * sx * -0.02, e + X * sx * -0.02, ft=88); P['leg' + S]['pole'] = nrm(nrm(th - e) - UP * 0.15)
     M = C.K.solve(P); an = (M['footL'][:3, 3] + M['footR'][:3, 3]) / 2
     for S in 'LR': sx = SX[S]; l = P['leg' + S]; q = an + X * sx * 0.066; l['shin'] = nrm(q - M['shin' + S][:3, 3])
     c = an + fr * (R + 0.040) + e * 0.032; sh, _ = C.shoulders(P)
