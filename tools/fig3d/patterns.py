@@ -75,7 +75,13 @@ def p_legpress(t, C, cal):
     s = ease(t); d = cal['d']
     H = LP_H0 + np.array([0, d[0], d[1]])
     P = C.torso(H, LP_TORSO, LP_TORSO, LP_TORSO + math.radians(2), LP_TORSO + math.radians(14))
-    sw = 0.27 * s                                              # Weg der Platte entlang der Schiene (m)
+    hip = C.K.solve(P)['thighR'][:3, 3]; k_ = math.radians(10); l1, l2 = C.L['thighR'], C.L['shinR']; dmax = math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * math.cos(k_)); A0 = LP_ANK0.copy(); A0[0] = LP_XW
+    lo, hi = 0.0, 0.9                                          # Endstellung: Knie noch 10° gebeugt (fast gestreckt)
+    for _ in range(50):
+        m_ = (lo + hi) / 2
+        if np.linalg.norm(A0 + LP_R * m_ - hip) < dmax: lo = m_
+        else: hi = m_
+    sw = lo * s                                                # Weg der Platte entlang der Schiene (m)
     ank = LP_ANK0 + LP_R * sw; ank = ank.copy(); ank[0] = LP_XW
     fdir = nrm(LP_P * math.cos(math.radians(10)) + LP_R * math.sin(math.radians(10)))
     P['legR'] = {'ankle': ank, 'pole': nrm(LP_P * 1.0 + np.array([-0.12, 0, 0])), 'foot': (fdir, -LP_R), 'toe': (fdir, -LP_R)}
@@ -88,7 +94,7 @@ def p_legpress(t, C, cal):
         P['arm' + S] = {'grip': hb, 'hdir': nrm((0, -0.6, -0.8)), 'hz': np.array([sx, 0, 0.3]), 'pole': np.array([sx * 0.6, 0.6, 0.2])}
     def gear(G): G.legpress(ank)
     return dict(P=P, gear=gear, grips=[], contacts=[dict(mask='back', p0=LP_B0, n=LP_BELLY), dict(mask='pelvis', p0=LP_S0, n=LP_SEATN)],
-                measure=[], on=['quads', 'glutes'], view='side', plant=[('legR', ank, 0.04)])
+                measure=[], on=['quads', 'glutes'], view='side', az=52, plant=[('legR', ank, 0.04)])
 
 # ======================================================================================================== Trizepsdrücken am Kabel
 def p_pushdown(t, C, cal, _z0=None):
@@ -169,7 +175,7 @@ def p_highrow(t, C, cal):
     P = C.torso(H, HR_LEAN, HR_LEAN, HR_LEAN + 0.02, HR_LEAN + 0.12)
     for S in 'LR':
         sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.2, -0.36, 0.069]), 'pole': np.array([sx * 0.15, -1.0, 0.4]), 'foot': FOOT, 'toe': TOE}
-    psi = math.radians(lerp(-180, -154, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
+    psi = math.radians(lerp(-182, -141, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
     dd = np.array([0, math.cos(psi), math.sin(psi)]); nd = np.array([0, -math.sin(psi), math.cos(psi)])
     hands = []; gr_ = []
     for S in 'LR':
@@ -253,3 +259,7 @@ def p_hack(t, C, cal):
     return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=S0, n=HK_BL)], rest=rest, plant=plant, measure=[], on=['quads', 'glutes'], view='side', u=float(u), elbows=True)
 
 PAT = {'hack-squat': p_hack, 'bench': p_bench, 'leg-press-single': p_legpress, 'gym-pushdown': p_pushdown, 'db-curl': p_dbcurl, 'hammer-curl': p_hammer, 'db-lateral': p_dblat, 'machine-high-row': p_highrow, 'cable-lateral': p_cablelat}
+
+# Figuren 6 (22.12.): weitere Muster in patterns6.py
+import patterns6 as _P6
+PAT.update(_P6.PAT6)

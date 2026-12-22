@@ -13,9 +13,9 @@ cfgp, OUTB = sys.argv[-2], sys.argv[-1]
 src = open(os.path.join(HERE, 'legacy/pose5.py')).read()
 pre = src.split('# ================= Pose + Geräte')[0]
 # Knochenmodell direkt nach dem Laden mit importieren, damit die Körperbau-Anpassung es mit verformt
-hook = "bpy.ops.wm.open_mainfile(filepath='/tmp/claude-0/s/195161051944/scratchpad/r3d/base.blend')"
+hook = "sc = bpy.context.scene\n"
 assert hook in pre
-pre = pre.replace(hook, hook + "\n    _b = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=Z + 'SkeletalSystem100.fbx')\n    for _o in set(bpy.data.objects) - _b: _o['src'] = 'skel'")
+pre = pre.replace(hook, hook + "_b = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=Z + 'SkeletalSystem100.fbx')\nfor _o in set(bpy.data.objects) - _b: _o['src'] = 'skel'\n", 1)
 pre = pre.replace("if o.type != 'MESH' or o.hide_render: continue", "if o.type != 'MESH' or (o.hide_render and o.get('src') != 'skel'): continue")
 pre = pre.replace("/tmp/claude-0/s/195161051944/scratchpad/", WS.rstrip('/') + '/')
 sys.argv = [sys.argv[0], cfgp]
