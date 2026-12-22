@@ -52,7 +52,7 @@ def p_bench(t, C, cal):
     ax = np.array([0, 0.0 + d[0], BENCH_TOP + 0.085 + d[1]])
     P = C.torso(ax, math.radians(-88), math.radians(-87), math.radians(-85), math.radians(-78))
     for S in 'LR':
-        sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.25, -0.52, 0.069]), 'pole': np.array([sx * 0.45, -0.2, 1.0]), 'foot': FOOT, 'toe': TOE}
+        sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.25, -0.36, 0.069]), 'pole': np.array([sx * 0.35, -0.8, 1.0]), 'foot': FOOT, 'toe': TOE}
     sh, _ = C.shoulders(P)
     gx = 0.32; shm = (sh['L'] + sh['R']) / 2
     reach = math.sqrt(C.ARM ** 2 * 0.985 - (gx - 0.185) ** 2)
@@ -176,7 +176,7 @@ def p_highrow(t, C, cal):
     P = C.torso(H, HR_LEAN, HR_LEAN, HR_LEAN + 0.02, HR_LEAN + 0.12)
     for S in 'LR':
         sx = SX[S]; P['leg' + S] = {'ankle': np.array([sx * 0.2, -0.36, 0.069]), 'pole': np.array([sx * 0.15, -1.0, 0.4]), 'foot': FOOT, 'toe': TOE}
-    psi = math.radians(lerp(-187, -156, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
+    psi = math.radians(lerp(-185.5, -156, s))                     # Balken kippt vorn nach unten (Kreisbogen um den Drehpunkt)
     dd = np.array([0, math.cos(psi), math.sin(psi)]); nd = np.array([0, -math.sin(psi), math.cos(psi)])
     hands = []; gr_ = []
     for S in 'LR':
