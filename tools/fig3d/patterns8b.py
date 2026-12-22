@@ -111,7 +111,7 @@ def side_plank(t, C, cal, drop=0.02, d0=0.0, bench=False):
         for y in (-0.36, 0.46): G.box((xk, y, (HB - 0.10) / 2), (0.06, 0.06, HB - 0.10), None, 'frame', 'none'); G.box((xk, y, 0.015), (0.40, 0.07, 0.03), None, 'frame', 'none'); [G.box((xk + e * 0.18, y, 0.02), (0.05, 0.075, 0.03), None, 'acc', 'none', 0.0, rec=False) for e in (-1, 1)]
     return dict(P=P, gear=gear, grips=[], view='front')
 add('side-plank', side_plank, drop=0.03)
-add('side-plank-hip', side_plank, d0=-0.06, drop=0.045)
+add('side-plank-hip', side_plank, d0=-0.22, drop=0.045)
 add('copenhagen', side_plank, drop=0.05, bench=True)
 
 # ================================================================================================ Rückenlage am Boden (Kopf links, Füße rechts)
