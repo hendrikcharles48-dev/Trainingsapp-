@@ -68,7 +68,7 @@ def p_bench(t, C, cal):
         G.bench(yb0, yb0 + BENCH_L); G.rack(top[1] + 0.20, top[2] - 0.045); G.barbell(B)
     return dict(P=P, gear=gear, grips=[('L', B + np.array([gx, 0, 0])), ('R', B - np.array([gx, 0, 0]))],
                 contacts=[dict(mask='back', p0=np.array([0, 0, BENCH_TOP]), n=UP)],
-                measure=[('chest_front', 'chest', np.array([0, 0, 0.0]), UP, 'max')], on=['chest', 'triceps', 'fdelt'], view='side', az=64)
+                measure=[('chest_front', 'chest', np.array([0, 0, 0.0]), UP, 'max')], on=['chest', 'triceps', 'fdelt'], view='side', az=38)
 
 # ======================================================================================================== Beinpresse einbeinig
 def p_legpress(t, C, cal):
@@ -166,7 +166,7 @@ def p_dblat(t, C, cal):
         P['arm' + S] = a; grips.append((S, g)); dbs.append((g, nrm(np.cross(f, n))))
     def gear(G):
         for g, ax in dbs: G.dumbbell(g, ax)
-    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['sdelt'], view='front')
+    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['sdelt'], view='side', az=38)
 
 # ======================================================================================================== Hohes Rudern (Maschine)
 def p_highrow(t, C, cal):
@@ -184,7 +184,7 @@ def p_highrow(t, C, cal):
     def gear(G): G.highrow(psi, hands)
     return dict(P=P, gear=gear, grips=gr_,
                 contacts=[dict(mask='chest', p0=HR_PADC, n=HR_PAD_N), dict(mask='pelvis', p0=np.array([0, 0, HR_SEAT_TOP]), n=UP)],
-                measure=[], on=['lats', 'upperback'], view='side', az=50)
+                measure=[], on=['lats', 'upperback'], view='side', az=38)
 
 # ======================================================================================================== Seitheben am Kabel (einarmig, Front)
 def p_cablelat(t, C, cal):
@@ -205,7 +205,7 @@ def p_cablelat(t, C, cal):
         G.grip_handle(g, axis, 0.13)
         G.cable(PUL + np.array([0.04, 0, 0]), g)
         G.prims.append(('cyl', PUL, g, 0.012, 'cable'))
-    return dict(P=P, gear=gear, grips=[('L', g)], contacts=[], measure=[], on=['sdelt'], view='front')
+    return dict(P=P, gear=gear, grips=[('L', g)], contacts=[], measure=[], on=['sdelt'], view='side', az=38)
 
 # ======================================================================================================== Hackenschmidt-Kniebeuge
 HK_LEAN = -HK_A      # Lean-Winkel: nach hinten

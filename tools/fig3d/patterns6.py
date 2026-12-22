@@ -230,7 +230,7 @@ def p_squat(t, C, cal):
             for y in (0.0, 1.0): G.box((x, y, 0.03), (0.074, 0.06, 0.064), None, 'acc', 'none', 0.0, rec=False)
             G.box((x, 0.55, zcup - 0.03), (0.05, 0.10, 0.03), None, 'steel', 'none', 0.0, rec=False); G.box((x, 0.505, zcup), (0.05, 0.012, 0.07), None, 'steel', 'none', 0.0, rec=False)
         G.box((0, 0.62, 1.93), (1.19, 0.06, 0.06), None, 'frame', 'rack', 0.006); G.box((0, 0.98, 0.03), (1.05, 0.06, 0.06), None, 'frame', 'rack', 0.006)
-    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['quads', 'glutes'], view='side', az=52, plant=[('leg' + S, ANK[S], 0.02) for S in 'LR'])
+    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['quads', 'glutes'], view='side', az=38, plant=[('leg' + S, ANK[S], 0.02) for S in 'LR'])
 
 # ================================================================================================ Reverse Butterfly
 def p_revpec(t, C, cal):
@@ -264,9 +264,25 @@ def _dbp(t, C, cal, sit):
         for _, g, ax, _r in grips: G.dumbbell(g, ax)
         if sit:
             base(G, -0.16, 0.50, 0.44); seat(G, 0.03, SEAT, 0.30); backrest(G, BP, lean, 0.70); Dn, Bn = ld(lean); q = BP + Dn * 0.40 - Bn * 0.11; tube(G, q, A3(0, 0.46, 0.06), 0.026)
-    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)] if sit else [], measure=[], on=['fdelt', 'triceps'], view='side', az=48)
+    return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)] if sit else [], measure=[], on=['fdelt', 'triceps'], view='side', az=38)
 def p_dbpress(t, C, cal): return _dbp(t, C, cal, False)
 def p_dbpress_sit(t, C, cal): return _dbp(t, C, cal, True)
 
 PAT6 = {'lat-pulldown': p_lat, 'neutral-pulldown': p_latclose, 'pullup': p_pullup, 'machine-chest': p_chest, 'incline-machine': p_incline, 'machine-shoulder': p_shoulder,
         'machine-row': p_mrow, 'seated-row': p_seatedrow, 'back-squat': p_squat, 'reverse-pec': p_revpec, 'db-press': p_dbpress, 'seated-db-press': p_dbpress_sit}
+
+# ================================================================================================ Seitheben am Kabel: Turm auf der abgewandten Seite (+X), Arbeitsarm rechts (vorn im Bild), Kabel läuft vor dem Körper
+def p_cablelat(t, C, cal):
+    s = ease(t); P = C.torso(C.PEL0 + A3(0, -0.005, -0.004), 0.0, 0.0, 0.0, 0.0); C.legs_flat(P, pole={S: FW for S in 'LR'}); sh, _ = C.shoulders(P)
+    phi = math.radians(lerp(-20, 86, s)); u = nrm((-math.sin(phi), -math.cos(phi) * 0.24 - 0.10, -math.cos(phi))); g = sh['R'] + u * (C.ARM * 0.975 + C.K.GR)
+    PUL = A3(0.78, -0.30, 0.20); ax = nrm(orth(FW, u)); up = nrm(np.cross(u, ax)); up = up if up @ A3(-math.cos(phi), 0, math.sin(phi)) > 0 else -up
+    arm(P, 'R', g, u, up, BK * 0.8 - UP * 0.5); P['armL'] = {'uarm': nrm((0.2, 0.0, -1.0)), 'farm': nrm((0.1, -0.1, -1.0)), 'hdir': nrm((0.05, -0.1, -1.0)), 'hz': X, 'pole': BK}
+    g0 = sh['R'] + nrm((-math.sin(math.radians(-20)), -math.cos(math.radians(-20)) * 0.24 - 0.10, -math.cos(math.radians(-20)))) * (C.ARM * 0.975 + C.K.GR)
+    lift = float(np.linalg.norm(g - PUL) - np.linalg.norm(g0 - PUL))
+    def gear(G):
+        G.tower(-0.10, 0.98, 2.1, stack_side=1, lift=max(0, lift) * 0.5, up=4, n=12); G.box((0.88, -0.22, 0.20), (0.05, 0.26, 0.05), None, 'frame', 'none', 0.004, rec=False)
+        G.pulley(PUL, 0, 0.05, axis=(0, 1, 0)); c = g + nrm(PUL - g) * 0.10; G.cable(PUL, c)
+        G.cyl(g - ax * 0.065, g + ax * 0.065, 0.0165, 'rubber', 'grip', 14)
+        for e in (-1, 1): G.cyl(g + ax * e * 0.065, c, 0.006, 'rubber', 'none', 8, rec=False)
+    return dict(P=P, gear=gear, grips=[('R', g, ax, 0.0165)], contacts=[], measure=[], on=['sdelt'], view='side', az=38)
+PAT6['cable-lateral'] = p_cablelat
