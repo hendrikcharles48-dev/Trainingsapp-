@@ -337,13 +337,13 @@ def archer_pu(t, C, cal):
 reg('archer-pushup', archer_pu)
 reg('pseudo-planche-pu', pushup, gx=0.25, fdir=(0.95, -0.35, 0), ahead=0.27, deep=0.18, phi=(0.75, 0.55), pole=(0.35, 1.0))
 def wall_pu(t, C, cal):
-    s = ease(t); yw = -0.76; zh = 1.20; gx = 0.25; dep = 0.235; bod = lambda a, k: line_body(C, a, toe_ank(0, lerp(1.15, 0.95, k)), neck=a * 0.35, phi=lerp(1.15, 0.95, k), pr=lerp(0.25, 0.0, k))
+    s = ease(t); yw = -0.76; zh = 1.20; gx = 0.185; dep = 0.29; bod = lambda a, k: line_body(C, a, toe_ank(0, lerp(1.15, 0.95, k)), neck=a * 0.35, phi=lerp(1.15, 0.95, k), pr=lerp(0.25, 0.0, k))
     A1 = bis(lambda a: yw + dep - mid(C.shoulders(bod(a, 1))[0])[1], R_(1), R_(60)); W = C.ARM * 0.985; w = A3(gx, yw + 0.036, zh)
     A0 = bis(lambda a: np.linalg.norm(C.shoulders(bod(a, 0))[0]['L'] - w) - W, A1, R_(-10)); P = bod(lerp(A0, A1, s), s)
     if t in (0, 1): wall_pu.info = (math.degrees(A0), math.degrees(A1))
     for S in 'LR': sx = SX[S]; flat(P, S, A3(sx * gx, yw + 0.036, zh), (sx * 0.1, 0, 1), BK, A3(sx * 0.62, 0.2, -1.0))
-    def gear(G): G.box((0.29, yw - 0.06, 0.95), (1.24, 0.12, 1.90), None, 'plate', 'plate', 0.004); G.box((0.29, yw - 0.06, 0.03), (1.26, 0.135, 0.06), None, 'acc', 'none', 0.0, rec=False)
-    return dict(P=P, gear=gear, grips=[], az=20)   # flacherer Winkel als sonst: bei 38° verdeckt die Wand Kopf und Brust
+    def gear(G): G.box((0.38, yw - 0.06, 0.95), (1.24, 0.12, 1.90), None, 'rubber', 'plate', 0.004); G.box((0.38, yw - 0.06, 0.03), (1.26, 0.135, 0.06), None, 'acc', 'none', 0.0, rec=False)
+    return dict(P=P, gear=gear, grips=[])   # Wand beginnt direkt neben der rechten Hand, sonst verdeckt sie Kopf und Brust
 reg('wall-pushup', wall_pu)
 def pike(t, C, cal, a=(126, 138), sh0=(0.32, 0.44), sh1=(0.06, 0.275), ay=0.965, az_=0.0, gx=0.25, phi=0.30):
     s = ease(t); A = R_(lerp(a[0], a[1], s)); P = C.torso(A3(0, 0, 0), A, A, A + 0.03, A - R_(lerp(0, 14, s))); D, B = ld(A); clav(P, A, lerp(0.30, 0.12, s), 0.1); ank = toe_ank(ay, phi, az_)
@@ -689,18 +689,18 @@ def curl_arm(C, P, S, sh, u, th, grips, neutral=False, sup=1.0, side=None):
     hz = nrm(X * sx * (1 - k) + back * k); return put(P, S, sh, u, f, hz, C, grips, pole=-v)
 def curl_sit(t, C, cal, neutral=False):
     s = ease(t); d = cal['d']; P = seated(C, A3(0, 0.05 + d[0], SEAT + 0.105 + d[1]), 0.0, 0.0, ay=-0.42, neck=0.0); sh, _ = C.shoulders(P); grips = []
-    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.17, 0.02, -1.0), lerp(6, 132, s), grips, neutral, side=X * SX[S] * 0.18)
+    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.17, 0.02, -1.0), lerp(6, 130, s), grips, neutral, side=X * SX[S] * 0.24)
     return dict(P=P, gear=lambda G: (stool(G), dbs(G, grips)), grips=grips, contacts=[dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], fixed_uarm=True)
 reg('db-curl-seated', curl_sit)
 reg('hammer-curl-seated', curl_sit, neutral=True)
 def incline_curl(t, C, cal):
     s = ease(t); A, H, P, con, bg = bed(C, cal, 52); clav(P, A, 0.0, -0.05); sh, _ = C.shoulders(P); grips = []
-    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.21, 0.02, -1.0), lerp(4, 130, s), grips, side=X * SX[S] * 0.22)
+    for S in 'LR': curl_arm(C, P, S, sh[S], (SX[S] * 0.21, 0.02, -1.0), lerp(4, 122, s), grips, side=X * SX[S] * 0.36)
     return dict(P=P, gear=lambda G: (bg(G), dbs(G, grips)), grips=grips, contacts=con, fixed_uarm=True)
 reg('incline-curl', incline_curl)
 def cross_hammer(t, C, cal):
     s = ease(t); P = standing(C); sh, _ = C.shoulders(P); grips = []; put(P, 'L', sh['L'], (0.14, 0.02, -1.0), (0.06, -0.10, -1.0), X, C, grips)
-    u = nrm((-0.13 + 0.05 * s, -0.16 * s, -1.0)); w = R_(lerp(6, 112, s)); v = nrm(orth(FW + X * 0.85 * smooth(0, 0.6, s), u)); f = u * math.cos(w) + v * math.sin(w); put(P, 'R', sh['R'], u, f, nrm(np.cross(v, u)) * (1 if np.cross(v, u) @ -X > 0 else -1), C, grips, pole=-v)
+    u = nrm((-0.13 + 0.05 * s, -0.24 * s, -1.0)); w = R_(lerp(6, 102, s)); v = nrm(orth(FW + X * 0.85 * smooth(0, 0.6, s), u)); f = u * math.cos(w) + v * math.sin(w); put(P, 'R', sh['R'], u, f, nrm(np.cross(v, u)) * (1 if np.cross(v, u) @ -X > 0 else -1), C, grips, pole=-v)
     return dict(P=P, gear=lambda G: dbs(G, grips), grips=grips, fixed_uarm=True)
 reg('cross-hammer', cross_hammer)
 def conc(t, C, cal):

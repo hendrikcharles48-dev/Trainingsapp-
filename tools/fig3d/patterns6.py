@@ -257,7 +257,8 @@ def _dbp(t, C, cal, sit):
     sh, _ = C.shoulders(P); grips = []; sx0 = sh['L'][0]
     g1 = reach(C, A3(0, *sh['L'][1:]), (0, -0.03, 1.0), abs(0.21 - sx0), 0.985)
     for S in 'LR':
-        sx = SX[S]; g = A3(sx * (0.21 + 0.135 * math.cos(s * math.pi / 2)), lerp(sh[S][1] - 0.075, g1[1], s), lerp(sh[S][2] + 0.075, g1[2], s)); pole = A3(sx * 0.75, -0.33, -1.0)
+        sx = SX[S]; wd = max(0.0, DB_HANDLE_L / 2 + 0.004 + DB['L'] - 0.175)   # größere Hanteln (DBLVL 3/4): Hände etwas weiter außen
+        g = A3(sx * (0.21 + wd + 0.135 * math.cos(s * math.pi / 2)), lerp(sh[S][1] - 0.075 - wd * 0.5, g1[1], s), lerp(sh[S][2] + 0.075 + wd, g1[2], s)); pole = A3(sx * 0.75, -0.33, -1.0)
         arm(P, S, g, UP, BK, pole); grips.append((S, g, X, DB_HANDLE_R))
     BP = A3(0, 0.15, SEAT + 0.105)
     def gear(G):

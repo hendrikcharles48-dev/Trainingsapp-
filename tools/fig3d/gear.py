@@ -16,7 +16,12 @@ BENCH_L, BENCH_W, BENCH_TOP, PAD_T = 1.30, 0.30, 0.45, 0.07
 RACK_X, RACK_H, CUP_X = 0.86, 1.35, 0.58            # Ständer außen, Auflage reicht bis ±0,58 nach innen
 DB_HANDLE_R, DB_HANDLE_L = 0.0175, 0.14
 DB_LEVELS = {1: (0.076, 0.084), 2: (0.088, 0.099), 3: (0.100, 0.115), 4: (0.112, 0.131)}   # Hantelgröße nach Fortschritt (Umgebungsvariable DBLVL)
-DB_HEAD_R, DB_HEAD_L = DB_LEVELS[int(os.environ.get('DBLVL', 2))]
+DB = {'R': 0.088, 'L': 0.099}
+import json
+_STD = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'std.json')))   # Kraftwert je Übung aus exercises.js (`std`)
+def set_db(eid):
+    """Hantelgröße = Stufe × Übungsfaktor (Nutzerwunsch 22.12.): schwere Übungen größere Hanteln, Curls/Seitheben kleinere. Kubikwurzel, weil Gewicht mit dem Volumen wächst."""
+    f = min(1.25, max(0.88, (_STD.get(eid, 0.2) / 0.2) ** (1 / 3))); r, l = DB_LEVELS[int(os.environ.get('DBLVL', 2))]; DB['R'] = r * f; DB['L'] = l * f
 RING_R, RING_TUBE, RING_STRAP_W = 0.1175, 0.014, 0.038   # Innenradius 23,5 cm, Rohr 28 mm
 CABLE_R = 0.004
 STACK_W, STACK_D, STACK_H = 0.30, 0.16, 1.50
@@ -179,9 +184,9 @@ class Gear:
         """Kurzhantel: Mitte c, Griffachse `axis` (Einheitsvektor), Sechskantköpfe."""
         c = np.asarray(c, float); u = nrm(axis); s.cyl(c - u * DB_HANDLE_L / 2, c + u * DB_HANDLE_L / 2, DB_HANDLE_R, 'chrome', tag, 14)
         for sd in (-1, 1):
-            a = c + u * sd * (DB_HANDLE_L / 2 + 0.004); b = c + u * sd * (DB_HANDLE_L / 2 + 0.004 + DB_HEAD_L)
-            s.cyl(a, b, DB_HEAD_R, 'steel', 'db', 6)
-            s.cyl(b, b + u * sd * 0.004, DB_HEAD_R * 0.62, 'acc', 'none', 12, rec=False)
+            a = c + u * sd * (DB_HANDLE_L / 2 + 0.004); b = c + u * sd * (DB_HANDLE_L / 2 + 0.004 + DB['L'])
+            s.cyl(a, b, DB['R'], 'steel', 'db', 6)
+            s.cyl(b, b + u * sd * 0.004, DB['R'] * 0.62, 'acc', 'none', 12, rec=False)
     def bench(s, y0, y1, tag='bench'):
         """Flachbank: Polster von y0 (Fußende) bis y1 (Kopfende) bei x = 0, Oberfläche z = BENCH_TOP."""
         L = y1 - y0; yc = (y0 + y1) / 2; top = BENCH_TOP

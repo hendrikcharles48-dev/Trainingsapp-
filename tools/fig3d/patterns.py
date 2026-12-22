@@ -130,9 +130,10 @@ def _curl(t, C, cal, neutral, name):
     P = C.torso(C.PEL0, 0.0, 0.0, 0.0, 0.0)
     C.legs_flat(P, pole={S: FW for S in 'LR'})
     sh, _ = C.shoulders(P)
-    th = math.radians(lerp(6, 142 if neutral else 130, s)); grips = []; dbs = []
+    ex_ = max(0.0, DB['R'] - 0.066)   # je größer die Hantel, desto weiter außen die Arme
+    th = math.radians(lerp(6, 142 - 260 * ex_ if neutral else 130 - 120 * ex_, s)); grips = []; dbs = []
     for S in 'LR':
-        sx = SX[S]; u = nrm((sx * 0.14, 0.0, -1.0)); f = nrm((sx * (0.03 if neutral else 0.03 + 0.07 * s), -math.sin(th), -math.cos(th)))
+        sx = SX[S]; u = nrm((sx * (0.14 + 2.2 * ex_), 0.0, -1.0)); f = nrm((sx * ((0.03 if neutral else 0.03 + 0.07 * s) + 2.2 * ex_), -math.sin(th), -math.cos(th)))
         n_sup = np.array([0, -math.cos(th), math.sin(th)]); n_neu = np.array([-sx, 0, 0.0])
         if neutral: n = n_neu
         else:
@@ -263,6 +264,6 @@ PAT = {'hack-squat': p_hack, 'bench': p_bench, 'leg-press-single': p_legpress, '
 # Figuren 6 (22.12.): weitere Muster in patterns6.py
 import patterns6 as _P6
 PAT.update(_P6.PAT6)
-for _m, _d in (('patterns7a', 'PAT7A'), ('patterns7b', 'PAT7B')):
+for _m, _d in (('patterns7a', 'PAT7A'), ('patterns7b', 'PAT7B'), ('patterns8a', 'PAT8A')):
     try: PAT.update({k: v for k, v in getattr(__import__(_m), _d).items() if k not in _P6.PAT6})
     except ImportError as _e: print('Muster nicht geladen:', _m, _e)
