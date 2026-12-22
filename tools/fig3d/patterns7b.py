@@ -344,8 +344,8 @@ def wall_pu(t, C, cal):
     A0 = bis(lambda a: np.linalg.norm(C.shoulders(bod(a, 0))[0]['L'] - w) - W, A1, R_(-10)); P = bod(lerp(A0, A1, s), s)
     if t in (0, 1): wall_pu.info = (math.degrees(A0), math.degrees(A1))
     for S in 'LR': sx = SX[S]; flat(P, S, A3(sx * gx, yw + 0.036, zh), (sx * 0.1, 0, 1), BK, A3(sx * 0.62, 0.2, -1.0))
-    def gear(G): G.box((0.38, yw - 0.06, 0.95), (1.24, 0.12, 1.90), None, 'rubber', 'plate', 0.004); G.box((0.38, yw - 0.06, 0.03), (1.26, 0.135, 0.06), None, 'acc', 'none', 0.0, rec=False)
-    return dict(P=P, gear=gear, grips=[])   # Wand beginnt direkt neben der rechten Hand, sonst verdeckt sie Kopf und Brust
+    def gear(G): G.box((0.38, yw - 0.06, 0.95), (1.24, 0.12, 1.90), None, 'wall', 'plate', 0.004); G.box((0.38, yw - 0.06, 0.03), (1.26, 0.135, 0.06), None, 'acc', 'none', 0.0, rec=False)
+    return dict(P=P, gear=gear, grips=[], az=16)   # fast von der Seite: bei 38° steht die Wand vor Gesicht und Händen
 reg('wall-pushup', wall_pu)
 def pike(t, C, cal, a=(126, 138), sh0=(0.32, 0.44), sh1=(0.06, 0.275), ay=0.965, az_=0.0, gx=0.25, phi=0.30):
     s = ease(t); A = R_(lerp(a[0], a[1], s)); P = C.torso(A3(0, 0, 0), A, A, A + 0.03, A - R_(lerp(0, 14, s))); D, B = ld(A); clav(P, A, lerp(0.30, 0.12, s), 0.1); ank = toe_ank(ay, phi, az_)

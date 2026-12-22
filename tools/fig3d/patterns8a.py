@@ -296,6 +296,8 @@ def p_bridge(t, C, cal, kind='bw'):
     else:
         for S in 'LR': foot(P, S, 0.13, Q[1] - 0.86, 0, 0.08, pole=nrm(UP + FW * 0.4 + X * SX[S] * 0.10))
     if kind == 'db': c = on_hip(C, P, H, D, B, s); g.append(lambda G: G.dumbbell(c, X))
+    elif frog:      # Ellbogen am Boden, Unterarme senkrecht – sonst liegen die Hände auf den Füßen
+        for S in 'LR': sx = SX[S]; P['arm' + S] = {'uarm': nrm((sx * 0.42, -1.0, -0.30)), 'farm': nrm((sx * 0.04, -0.10, 1.0)), 'hdir': nrm((0, -0.10, 1.0)), 'hz': X * sx, 'pole': nrm((0, -0.7, -0.7))}
     else: floorarms(C, P)
     return res(P, lambda G: (G.box((0, 0.05, 0.004), (0.72, 1.75, 0.008), None, 'rubber', 'none', 0.002, rec=False), [f(G) for f in g]), [], ['glutes'])
 reg('glute-bridge', p_bridge); reg('db-glute-bridge', p_bridge, kind='db'); reg('frog-pump', p_bridge, kind='frog')
