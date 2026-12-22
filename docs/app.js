@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.19.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.19.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -431,7 +431,7 @@
   const isFav = id => ((P() && P().favs) || []).includes(id);
   const favMark = id => isFav(id) ? '<span style="color:var(--lime)">★</span> ' : '';
   // 4.0.2 (Nutzerwunsch 18.12.): keine animierten Figuren mehr – 3D-Figur mit den trainierten Muskeln (Geräte-Posen folgen, sobald sie gerendert sind)
-  const figSVG = (ex, o) => ex ? (window.BodyFig ? BodyFig.exercise(ex, o) : window.FIG.svg(ex, o)) : '';
+  const figSVG = (ex, o) => ex ? (window.BodyFig ? BodyFig.exercise(ex, BodyFig.LVL && BodyFig.LVL.has(ex.id) ? Object.assign({ lvl: gearLvl(ex.id) }, o) : o) : window.FIG.svg(ex, o)) : '';
   const thumb = ex => `<div class="thumb">${figSVG(ex)}</div>`;
   // Hinweis, wenn eine Isolationsübung vor einer Grundübung für denselben Muskel steht
   // Diese Woche Mo–So: heute in Navy, Baseball als feste Termine, erledigte Trainings mit Haken
@@ -480,6 +480,8 @@
     if (c.ref !== st.workouts || c.wv !== Store.wv || c.n !== st.workouts.length || c.mn !== miniLog().length) histCache = { ref: st.workouts, wv: Store.wv, n: st.workouts.length, mn: miniLog().length, m: {} };
     const m = histCache.m; return m[exId] || (m[exId] = E.historyFor(exId, allW()));
   }
+  // Hantelgröße im Übungsbild (4.20): gleiche Gültigkeit wie der Verlauf
+  function gearLvl(exId) { histOf(exId); const m = histCache.m, k = 'lvl:' + exId; return m[k] || (m[k] = E.gearLevel(exId, allW())); }
 
   /* ---- Mini-Einheit (3.48): eigene Liste profile.mini.log (Trainings-förmig, mini:true) – bleibt aus st.workouts heraus, damit Plan-Rhythmus, Serie, Häufigkeit und Wiedereinstieg unberührt bleiben.
      Sie zählt im Wochenvolumen (allW), im Verlauf je Übung (histOf) und geht als Einheit „mini“ an Formwerk (Ermüdung). ---- */
@@ -3026,7 +3028,8 @@
       const alts = swapBusy(entry); return `<div class="stack"><div><div class="eyebrow">Gerät besetzt?</div><h2>${esc(ex.name)}</h2></div>
         ${later ? `<button class="btn" data-a="exLater" data-i="${s.i}">${I.later} Später machen</button>` : ''}
         <div class="small muted">Oder tauschen, nur für heute${S.done.length ? ` (${S.done.length} ${S.done.length === 1 ? 'Satz bleibt' : 'Sätze bleiben'}, noch ${left})` : ''}:</div>
-        <div class="list">${alts.length ? alts.map(row).join('') : '<div class="small muted" style="padding:12px">Keine passende Übung an diesem Ort.</div>'}</div>
+        ${alts.length ? '<div class="eyebrow">Empfohlen</div>' : ''}<div class="list">${alts.length ? alts.slice(0, 3).map(row).join('') : '<div class="small muted" style="padding:12px">Keine passende Übung an diesem Ort.</div>'}</div>
+        ${alts.length > 3 ? `<div class="eyebrow">Weitere passende</div><div class="list">${alts.slice(3).map(row).join('')}</div>` : ''}
         <button class="btn ghost sm" data-a="pickEx" data-mode="swapWorkout" data-i="${s.i}">Andere Übung wählen</button></div>`;
     },
     exMenu(s) {
@@ -3734,12 +3737,12 @@
     day.slots.push(sl); touchPlan(); Store.saveProfile(); if (!silent) { closeSheet(); render(); toast(ex.name + ' zu ' + day.name + ' hinzugefügt'); }
     return { planId: p.id, dayId: day.id, slotId: sl.id, exId: id, name: ex.name, day: day.name };
   }
-  // höchstens 3: gleicher Hauptmuskel, ähnliche Bewegung, am Ort da, heute noch nicht drin; gleiche Bauart (zweimal Kabel/Langhantel/Bank) nach hinten, weil das Gerät besetzt ist
+  // beste zuerst (die ersten 3 = Empfehlung, der Rest steht darunter): gleicher Hauptmuskel, ähnliche Bewegung, am Ort da, heute noch nicht drin; gleiche Bauart (zweimal Kabel/Langhantel/Bank) nach hinten, weil das Gerät besetzt ist
   function swapBusy(entry) {
     const ex = getEx(entry.exId); const slot = findSlot(entry) || { p: [ex.pat], r: entry.presc.role }; const inW = new Set(st.active.exercises.map(e => e.exId)); const rd = FW.readyData && FW.readyData(); const hurt = new Set(((rd && rd.pain) || []).filter(q => +q.lvl >= 1 && q.inj).map(q => q.inj));
     const m = ex.prim[0]; const same = q => q.eq.some(e => ['gcable', 'bb', 'rack'].includes(e) && ex.eq.includes(e));
     const L = swapAlts(ex, slot, st.active.loc, [...inW]).filter(x => !inW.has(x.ex.id) && (x.ex.prim || []).includes(m) && !(x.ex.inj || []).some(q => hurt.has(q)));
-    return L.map((x, k) => ({ x, k, r: (x.ex.prim[0] === m ? 0 : 2) + (x.ex.pat === ex.pat ? 0 : 1.5) + (x.ex.kind === ex.kind ? 0 : 1) + (same(x.ex) ? 1 : 0) - (histOf(x.ex.id).length ? 1 : 0) })).sort((a, b) => a.r - b.r || a.k - b.k).slice(0, 3).map(o => o.x);
+    return L.map((x, k) => ({ x, k, r: (x.ex.prim[0] === m ? 0 : 2) + (x.ex.pat === ex.pat ? 0 : 1.5) + (x.ex.kind === ex.kind ? 0 : 1) + (same(x.ex) ? 1 : 0) - (histOf(x.ex.id).length ? 1 : 0) })).sort((a, b) => a.r - b.r || a.k - b.k).map(o => o.x);
   }
   // letzte Werte und Startgewicht; ohne Verlauf nie ein Gewicht erfinden → Testsatz
   function swapStart(entry, nx) {

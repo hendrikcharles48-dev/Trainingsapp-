@@ -24,9 +24,9 @@ for o in bpy.data.objects:
             if m.type in ('SMOOTH', 'LAPLACIANSMOOTH'): m.show_render = m.show_viewport = False if os.environ.get('NOSMOOTH') else True
 def _make_on():
     m = MAT['off'].copy(); m.name = 'on'; nt = m.node_tree; b = nt.nodes['Principled BSDF']; Cc = cfg['col']; rim = cfg['rim']['on']
-    b.inputs['Base Color'].default_value = (*Cc['on'], 1); b.inputs['Roughness'].default_value = cfg.get('rOn', 0.35); b.inputs['Emission Strength'].default_value = rim[1]
+    b.inputs['Base Color'].default_value = (0.0, 0.075, 0.5, 1); b.inputs['Roughness'].default_value = cfg.get('rOn', 0.35); b.inputs['Emission Strength'].default_value = rim[1] * 0.8  # satteres Blau, weniger heller Rand (Nutzer 22.12.: Figuren waren zu hell)
     for n in nt.nodes:
-        if n.bl_idname == 'ShaderNodeMix': n.inputs['B'].default_value = (*rim[0], 1)
+        if n.bl_idname == 'ShaderNodeMix': n.inputs['B'].default_value = (0.08, 0.38, 1.0, 1)
         if n.bl_idname == 'ShaderNodeLayerWeight': n.inputs['Blend'].default_value = rim[2]
         if n.bl_idname == 'ShaderNodeMath' and n.operation == 'POWER': n.inputs[1].default_value = rim[3]
     MAT['on'] = m

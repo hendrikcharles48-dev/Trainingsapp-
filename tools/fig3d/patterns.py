@@ -130,13 +130,13 @@ def _curl(t, C, cal, neutral, name):
     P = C.torso(C.PEL0, 0.0, 0.0, 0.0, 0.0)
     C.legs_flat(P, pole={S: FW for S in 'LR'})
     sh, _ = C.shoulders(P)
-    th = math.radians(lerp(6, 142, s)); grips = []; dbs = []
+    th = math.radians(lerp(6, 142 if neutral else 130, s)); grips = []; dbs = []
     for S in 'LR':
-        sx = SX[S]; u = nrm((sx * 0.14, 0.0, -1.0)); f = nrm((sx * 0.03, -math.sin(th), -math.cos(th)))
+        sx = SX[S]; u = nrm((sx * 0.14, 0.0, -1.0)); f = nrm((sx * (0.03 if neutral else 0.03 + 0.07 * s), -math.sin(th), -math.cos(th)))
         n_sup = np.array([0, -math.cos(th), math.sin(th)]); n_neu = np.array([-sx, 0, 0.0])
         if neutral: n = n_neu
         else:
-            k = smooth(0.0, 0.9, math.degrees(th) / 90.0)                 # beim Heben nach oben drehen (Supination)
+            k = smooth(0.38, 1.05, math.degrees(th) / 90.0)                 # beim Heben nach oben drehen (Supination)
             n = nrm(n_neu * (1 - k) + n_sup * k)
         n = nrm(orth(n, f))
         a, g = arm_free(C, sh[S], u, f, -n, pole=np.array([sx * 0.2, 1.0, -0.1])); a['fist'] = True
@@ -160,13 +160,13 @@ def p_dblat(t, C, cal):
     sh, _ = C.shoulders(P); grips = []; dbs = []
     phi = lerp(10, 88, s)
     for S in 'LR':
-        u, f = _arm_lat(C, sh[S], S, phi)
-        n = np.array([0, 0, -1.0]); n = nrm(orth(n, f))                  # Handfläche nach unten (Pinky etwas höher)
+        u, f = _arm_lat(C, sh[S], S, phi, 10.0, 8.0)
+        n = nrm(np.cross(orth(FW, f), f)) * SX[S] * np.sign(FW[1])                  # Handfläche nach unten (Pinky etwas höher)
         a, g = arm_free(C, sh[S], u, f, -n, pole=np.array([0, 0.6, -0.8]))
         P['arm' + S] = a; grips.append((S, g)); dbs.append((g, nrm(np.cross(f, n))))
     def gear(G):
         for g, ax in dbs: G.dumbbell(g, ax)
-    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['sdelt'], view='side', az=38)
+    return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['sdelt'], view='front')
 
 # ======================================================================================================== Hohes Rudern (Maschine)
 def p_highrow(t, C, cal):

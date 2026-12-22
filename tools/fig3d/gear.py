@@ -1,3 +1,4 @@
+import os
 # Satzwerk-Figuren 5: Geräte als Python-Modul (Blender `bpy`).
 # Regeln (CLAUDE.md 4.9.4): Maße sind KONSTANTEN und ändern sich nie von Bild zu Bild – nur bewegte Teile gleiten/drehen
 # auf ihrer festen Bahn (Seile/Gurte dürfen sich dehnen). Jedes Teil wird zugleich als Hüllkörper (`prims`) für `check3d.py` gemerkt.
@@ -9,10 +10,13 @@ import numpy as np
 # ---------------------------------------------------------------- Maße (Meter) – nie je Bild ändern
 BAR_L, BAR_R, BAR_GRIP = 2.20, 0.014, 0.66          # Olympia-Stange: Schaft bis ±0,66, dann Hülse
 SLEEVE_R, SLEEVE_END = 0.025, 1.10
+BB_LEVELS = {1: (0.225,) * 2, 2: (0.225,) * 3, 3: (0.225,) * 4, 4: (0.225,) * 5}   # Scheiben je Seite nach Fortschritt (Umgebungsvariable BBLVL), Radien von innen nach außen
 PLATE_R, PLATE_T, PLATE_X0 = 0.225, 0.036, 0.71     # Scheiben (zwei je Seite)
 BENCH_L, BENCH_W, BENCH_TOP, PAD_T = 1.30, 0.30, 0.45, 0.07
 RACK_X, RACK_H, CUP_X = 0.86, 1.35, 0.58            # Ständer außen, Auflage reicht bis ±0,58 nach innen
-DB_HANDLE_R, DB_HANDLE_L, DB_HEAD_R, DB_HEAD_L = 0.0175, 0.14, 0.066, 0.075
+DB_HANDLE_R, DB_HANDLE_L = 0.0175, 0.14
+DB_LEVELS = {1: (0.076, 0.084), 2: (0.088, 0.099), 3: (0.100, 0.115), 4: (0.112, 0.131)}   # Hantelgröße nach Fortschritt (Umgebungsvariable DBLVL)
+DB_HEAD_R, DB_HEAD_L = DB_LEVELS[int(os.environ.get('DBLVL', 2))]
 RING_R, RING_TUBE, RING_STRAP_W = 0.1175, 0.014, 0.038   # Innenradius 23,5 cm, Rohr 28 mm
 CABLE_R = 0.004
 STACK_W, STACK_D, STACK_H = 0.30, 0.16, 1.50
@@ -79,17 +83,23 @@ class Gear:
         s.real = real; s.objs = []; s.prims = []; s.grips = {}; s._m = {}; s._mats()
     # ---- Materialien (Farben wie legacy/pose5.py: dunkelblaues Metall, blaue Akzente)
     def _mats(s):
-        def mk(name, col, met, rough, emis=None, es=1.0, coat=0.0):
+        def mk(name, col, met, rough, emis=None, es=1.0, coat=0.0, edge=0.0):
             m = bpy.data.materials.get(name) or bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']
             b.inputs['Base Color'].default_value = (*col, 1); b.inputs['Metallic'].default_value = met; b.inputs['Roughness'].default_value = rough
             if emis:
                 b.inputs['Emission Color'].default_value = (*emis, 1); b.inputs['Emission Strength'].default_value = es
             if coat and 'Coat Weight' in b.inputs: b.inputs['Coat Weight'].default_value = coat
+            if edge and not m.get('edge'):       # Glanzkanten wie in den App-Bildern: Bevel-Normale gegen echte Normale = Maske an den Kanten
+                nt = m.node_tree; bv = nt.nodes.new('ShaderNodeBevel'); bv.samples = 6; bv.inputs['Radius'].default_value = 0.012
+                ge = nt.nodes.new('ShaderNodeNewGeometry'); dt = nt.nodes.new('ShaderNodeVectorMath'); dt.operation = 'DOT_PRODUCT'
+                nt.links.new(bv.outputs[0], dt.inputs[0]); nt.links.new(ge.outputs['True Normal'], dt.inputs[1])
+                mr = nt.nodes.new('ShaderNodeMapRange'); mr.inputs[1].default_value = 0.995; mr.inputs[2].default_value = 0.80; mr.inputs[3].default_value = 0.0; mr.inputs[4].default_value = edge
+                nt.links.new(dt.outputs['Value'], mr.inputs[0]); nt.links.new(mr.outputs[0], b.inputs['Emission Strength']); b.inputs['Emission Color'].default_value = (0.30, 0.42, 0.62, 1); m['edge'] = 1
             return m
-        s.M = {'frame': mk('g_frame', (0.085, 0.095, 0.125), 0.55, 0.3), 'pad': mk('g_pad', (0.05, 0.056, 0.075), 0.0, 0.42, coat=0.35),
-               'acc': mk('g_acc', (0.02, 0.12, 0.7), 0.2, 0.35, (0.03, 0.18, 0.8), 0.45), 'steel': mk('g_steel', (0.13, 0.14, 0.17), 0.8, 0.26),
+        s.M = {'frame': mk('g_frame', (0.075, 0.083, 0.108), 0.55, 0.24, coat=0.7, edge=0.35), 'pad': mk('g_pad', (0.045, 0.049, 0.063), 0.0, 0.32, coat=0.6, edge=0.18),
+               'acc': mk('g_acc', (0.02, 0.12, 0.7), 0.2, 0.35, (0.03, 0.18, 0.8), 0.18), 'steel': mk('g_steel', (0.12, 0.13, 0.16), 0.8, 0.24, coat=0.4, edge=0.3),
                'chrome': mk('g_chrome', (0.55, 0.62, 0.74), 0.35, 0.32), 'rubber': mk('g_rubber', (0.035, 0.042, 0.065), 0.1, 0.55),
-               'plate': mk('g_plate', (0.07, 0.085, 0.13), 0.2, 0.5), 'skin': (bpy.data.materials.get('skin') or mk('skin', (0.028, 0.044, 0.096), 0.2, 0.5)), 'cable': mk('g_cable', (0.5, 0.55, 0.65), 0.6, 0.3)}
+               'plate': mk('g_plate', (0.045, 0.052, 0.072), 0.25, 0.34, coat=0.45, edge=0.22), 'skin': (bpy.data.materials.get('skin') or mk('skin', (0.028, 0.044, 0.096), 0.2, 0.5)), 'cable': mk('g_cable', (0.5, 0.55, 0.65), 0.6, 0.3)}
         s._shared = {}
     def _mesh(s, kind, v=24, extra=0.0):
         if not s.real: return None
@@ -115,6 +125,7 @@ class Gear:
     def cyl(s, a, b, r, mat='frame', tag='solid', v=24, rec=True):
         a = np.asarray(a, float); b = np.asarray(b, float); d = b - a; L = np.linalg.norm(d)
         if L < 1e-5: return None
+        if mat == 'acc' and L < 0.012 and r > 0.02: mat = 'chrome'     # flache Kappen: silbern wie in der App, Blau nur an Gelenken und Füßen
         # Zylinder-Netz liegt entlang Z → Rotation so, dass Z auf d zeigt
         q = mathutils.Vector(d.tolist()).to_track_quat('Z', 'Y')
         M = mathutils.Matrix.Translation(((a + b) / 2).tolist()) @ q.to_matrix().to_4x4() @ mathutils.Matrix.Diagonal((r, r, L, 1.0))
@@ -124,9 +135,10 @@ class Gear:
     def box(s, c, size, R=None, mat='frame', tag='solid', bevel=0.004, rec=True):
         """Quader: Mitte c, Größe (x,y,z) in den lokalen Achsen R (Spalten)."""
         c = np.asarray(c, float); R = np.eye(3) if R is None else np.asarray(R, float); sz = np.asarray(size, float)
+        if mat == 'acc' and tag == 'none' and c[2] < 0.06 and sz[2] > 0.03: sz = sz * np.array([1.0, 1.0, 0.0]) + np.array([0.0, 0.0, 0.018]); c = np.array([c[0], c[1], 0.007])   # Füße: schmaler blauer Streifen wie in der App
         M = mathutils.Matrix.Translation(c.tolist()) @ mathutils.Matrix(R.tolist()).to_4x4() @ mathutils.Matrix.Diagonal((*sz, 1.0))
         o = s._obj('box', s._mesh('cube'), M, mat, bevel=0.0)
-        if bevel and s.real: bm = o.modifiers.new('bv', 'BEVEL'); bm.width = bevel / float(np.max(sz)); bm.segments = 2; bm.limit_method = 'ANGLE'
+        if bevel and s.real: bm = o.modifiers.new('bv', 'BEVEL'); bm.width = min(0.4, max(bevel, 0.016 if mat == 'frame' and sz.min() > 0.045 else bevel) / float(np.max(sz))); bm.segments = 3; bm.limit_method = 'ANGLE'
         if rec: s.prims.append(('box', c, R, sz / 2, tag))
         return o
     def tor(s, c, R, r, normal, mat='chrome', tag='solid', rec=True):
@@ -155,13 +167,14 @@ class Gear:
         """Langhantel, Achse X, Mitte c. Konstante Maße."""
         c = np.asarray(c, float); ex = np.array([1.0, 0, 0])
         s.cyl(c - ex * BAR_GRIP, c + ex * BAR_GRIP, BAR_R, 'chrome', tag, 16)
+        pl = BB_LEVELS[int(os.environ.get('BBLVL', 1))]; np_ = len(pl)
         for sd in (-1, 1):
             s.cyl(c + ex * sd * BAR_GRIP, c + ex * sd * SLEEVE_END, SLEEVE_R, 'chrome', 'bar', 20)
-            for k in range(2):
+            for k in range(np_):
                 x0 = PLATE_X0 + k * PLATE_T
-                s.cyl(c + ex * sd * x0, c + ex * sd * (x0 + PLATE_T * 0.96), PLATE_R, 'plate', 'bar', 40)
-            s.cyl(c + ex * sd * (PLATE_X0 + 2 * PLATE_T), c + ex * sd * (PLATE_X0 + 2 * PLATE_T + 0.004), 0.075, 'acc', 'none', 24, rec=False)  # blaue Nabe
-            s.cyl(c + ex * sd * (PLATE_X0 + 2 * PLATE_T + 0.004), c + ex * sd * (SLEEVE_END - 0.045), 0.034, 'steel', 'bar', 20)
+                s.cyl(c + ex * sd * x0, c + ex * sd * (x0 + PLATE_T * 0.96), pl[k], 'plate', 'bar', 40)
+            s.cyl(c + ex * sd * (PLATE_X0 + np_ * PLATE_T), c + ex * sd * (PLATE_X0 + np_ * PLATE_T + 0.004), 0.075, 'acc', 'none', 24, rec=False)  # blaue Nabe
+            s.cyl(c + ex * sd * (PLATE_X0 + np_ * PLATE_T + 0.004), c + ex * sd * (SLEEVE_END - 0.045), 0.034, 'steel', 'bar', 20)
     def dumbbell(s, c, axis, tag='db'):
         """Kurzhantel: Mitte c, Griffachse `axis` (Einheitsvektor), Sechskantköpfe."""
         c = np.asarray(c, float); u = nrm(axis); s.cyl(c - u * DB_HANDLE_L / 2, c + u * DB_HANDLE_L / 2, DB_HANDLE_R, 'chrome', tag, 14)
