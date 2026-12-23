@@ -1,11 +1,14 @@
 // Stundenzettel: freie Planung im Browser durchspielen (erfundene Daten). node tools/stunden.test.js [bildordner]
 const { chromium } = require('playwright'), path = require('path'), shot = process.argv[2];
-const url = 'file://' + path.join(__dirname, '../stunden/index.html');
+// über http statt file://: dort geht localStorage beim Neuladen gelegentlich verloren
+const http = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(require('fs').readFileSync(path.join(__dirname, '../stunden/index.html'))); });
+let url;
 let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FEHLER', t); } };
 const E = (datum, von, bis, minuten, spaetMin = 0) => ({ id: 'x' + datum, datum, von, bis, pause: 0, minuten, spaetMin, lohn: 15, proz: 25, erstellt: 1 });
 const OLD = { entries: [E('2026-11-03', '14:00', '20:00', 360), E('2026-11-12', '16:00', '20:00', 240), E('2026-11-19', '14:00', '20:00', 360), E('2026-11-28', '10:00', '15:00', 300), E('2026-12-03', '14:00', '20:00', 360)],
-  S: { lohn: 15, grenze: 603, proz: 25, ab: '20:00', zaehlt: true, theme: 'dark', wochen: 4.35 }, cal: { '2026-12-10': { src: 'tpl' }, '2026-12-15': { bis: '18:00' }, '2026-12-17': { src: 'tpl' } }, free: {}, skip: {}, tpl: [4], perWeek: 1, calMode: 'gleich', calStart: '14:00', offen: [], mig1: 1, mig2: 1, mig3: 1, seen: { intro3: 1 } };
+  S: { lohn: 15, grenze: 603, proz: 25, ab: '20:00', zaehlt: true, theme: 'dark', wochen: 4.35 }, cal: { '2026-12-10': { src: 'tpl' }, '2026-12-15': { bis: '18:00' }, '2026-12-17': { src: 'tpl' } }, free: {}, skip: {}, tpl: [4], perWeek: 1, calMode: 'gleich', calStart: '14:00', offen: [], mig1: 1, mig2: 1, mig3: 1, mig5: 1, seen: { tour5: 1 } };
 (async () => {
+  await new Promise(r => http.listen(0, r)); url = `http://localhost:${http.address().port}/`;
   const b = await chromium.launch();
   const open = async (data, now) => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' }), p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
     await p.clock.setFixedTime(new Date(now)); await p.addInitScript(d => { if (!localStorage.getItem('stundenzettel-v2')) localStorage.setItem('stundenzettel-v2', d); }, JSON.stringify(data)); await p.goto(url); await p.waitForTimeout(100); return p; };
@@ -43,7 +46,22 @@ const OLD = { entries: [E('2026-11-03', '14:00', '20:00', 360), E('2026-11-12', 
   // heutige Schicht
   await p.evaluate(() => { calYm = curYM(); st.cal['2026-12-08'] = { von: '14:00', bis: '18:00' }; save(); go('monat'); }); await p.click('#nDone'); s = await st(p); ok(s.entries.length === 6, 'So gearbeitet');
   ok(!p.errs.length, 'Programmfehler ' + p.errs);
-  const q = await open({ entries: [], seen: { intro3: 1 } }, '2027-03-30T10:00:00'); ok(!q.errs.length && await q.isVisible('.pstat'), 'leere App'); await q.click('[data-tab="planer"]'); ok(!q.errs.length, 'leerer Kalender');
+  const q = await open({ entries: [], seen: { tour5: 1, restoreAsk: 1 } }, '2027-03-30T10:00:00'); ok(!q.errs.length && await q.isVisible('.pstat'), 'leere App'); await q.click('[data-tab="planer"]'); ok(!q.errs.length, 'leerer Kalender');
   ok(await q.evaluate(() => holiday('2027-03-26') && holiday('2027-03-29') && holiday('2027-05-06') && holiday('2027-05-17') && !holiday('2027-03-30')), 'Feiertage 2027');
+  // Umstellung 5: Geplantes einmalig raus, Gearbeitetes und Extra bleiben
+  const own = { ...OLD, mig4: 1, mig5: undefined, planMode: 'frei', seen: {}, cal: { '2026-12-24': { von: '14:00', bis: '22:30' } }, offen: [{ id: 'o', datum: '2026-12-02', minuten: 60, typ: 'plus' }] };
+  const t = await open(own, '2026-12-23T14:40:00'); s = await st(t);
+  ok(!Object.keys(s.cal).length && s.entries.length === 5 && s.offen.length === 1 && s.S.lohn === 15, 'Plan leer, Eigenes bleibt'); ok(await t.evaluate(() => JSON.parse(localStorage.getItem('stundenzettel-v2.vor-leer')).cal['2026-12-24']), 'Sicherung vor dem Leeren');
+  // Einführung zum Mitmachen: jeden Schritt wirklich antippen, echte Daten bleiben unverändert
+  const before = JSON.stringify([s.entries, s.offen, s.cal]); await t.waitForSelector('#tourB');
+  const steps = await t.evaluate(() => TOUR.length);
+  for (let i = 0; i < steps; i++) {
+    await t.waitForTimeout(420); const x = await t.evaluate(() => { const s = TOUR[tour.i], e = s.el && document.querySelector(s.el), b = document.querySelector('#tourB').getBoundingClientRect(), r = e && e.getBoundingClientRect(); return { i: tour.i, act: !!s.ok, el: s.el, miss: !!s.el && !e, in: b.top >= 0 && b.bottom <= innerHeight, over: !!(s.ok && r && r.top < b.bottom && r.bottom > b.top) }; });
+    ok(x.i === i && !x.miss && x.in && !x.over, 'Einführung Schritt ' + JSON.stringify(x)); await pic(t, 'tour-' + String(i).padStart(2, '0'));
+    if (i === 4) { await t.mouse.click(30, 40); ok(await t.evaluate(() => tour.i) === 4, 'daneben tippen tut nichts'); }
+    if (x.act) { const c = await t.evaluate(q => { const e = document.querySelector(q), k = e.matches('.chips') ? e.querySelector('button') : e, r = k.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, x.el); await t.mouse.click(...c); } else await t.click('#tourN');
+  }
+  await t.waitForTimeout(200); s = await st(t); ok(JSON.stringify([s.entries, s.offen, s.cal]) === before && s.seen.tour5, 'echte Daten nach der Einführung unverändert'); ok(await t.isHidden('#tourB') && await t.evaluate(() => st.entries.length) === 5, 'Einführung zu');
+  await t.reload(); await t.waitForTimeout(700); ok(await t.isHidden('#tourB'), 'nur einmal'); ok(!t.errs.length, 'Programmfehler ' + t.errs);
   await b.close(); console.log(bad ? `Stundenzettel: ${bad} von ${n} fehlgeschlagen` : `Stundenzettel: ${n}/${n} ok`); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
