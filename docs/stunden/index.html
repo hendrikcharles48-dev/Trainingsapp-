@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Stundenzettel</title>
 <meta name="description" content="Minijob-Stunden eintragen, Spätzulage ab 20 Uhr, 603-€-Grenze im Blick und Schichten planen.">
-<meta name="theme-color" content="#0A0406">
+<meta name="theme-color" content="#050203">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -248,32 +248,32 @@ body.nudging .fab{bottom:calc(var(--tabh) + var(--safe-b) + 84px)}
 @media (prefers-reduced-motion:reduce){.sheet,.sheet-wrap{animation:none}}
 @media (max-width:360px){.tiles b{font-size:14px}}
 
-/* ===== Design 2 (Nutzerwunsch 23.12.: wie Satzwerk/Formwerk, aber rötlich) =====
-   Tiefes Weinrot-Schwarz, Karten mit leichtem Verlauf und feiner roter Linie, Akzent Korallrot → Orange mit leichtem Schein.
-   --green bleibt der Name der Akzentfarbe (wird überall benutzt), --ok = Grün für „passt“. Violett = nach 20 Uhr. */
+/* ===== Design 3 (Nutzerwunsch 23.12.: Schwarz mit Weinrot, kein Lila/Orange/Hellrot) =====
+   Fast schwarzer Grund, Karten mit dunklem Weinrot-Verlauf, Akzent kräftiges Rot → Weinrot. Neutrale Grautöne für Texte.
+   --green bleibt der Name der Akzentfarbe (wird überall benutzt); --violet = „nach 20 Uhr“ (jetzt Weinrot-Grau). */
 :root{
-  --bg:#0A0406; --card:#1A0A0E; --card-2:#2A1218; --fill:rgba(255,130,140,.13); --fill-2:rgba(255,130,140,.07);
-  --label:#FBEEF0; --label-2:rgba(251,222,226,.64); --label-3:rgba(251,222,226,.32); --sep:rgba(255,110,125,.14);
-  --green:#FF4D5E; --green-soft:rgba(255,77,94,.16); --on-green:#fff; --acc1:#FF3D5A; --acc2:#FF8A3D;
-  --violet:#B98CFF; --violet-soft:rgba(185,140,255,.17); --ok:#34DFA0; --ok-soft:rgba(52,223,160,.15);
-  --red:#FF3B30; --red-soft:rgba(255,59,48,.16); --orange:#FFB547; --ringbg:rgba(255,110,125,.12);
-  --line:rgba(255,105,120,.15); --glass:rgba(20,8,11,.9); --glass-line:rgba(255,110,125,.14);
-  --cardbg:linear-gradient(180deg,rgba(62,20,29,.72),rgba(26,9,13,.88)); --btnbg:linear-gradient(180deg,#FF5C6B,#E2253F);
-  --glow:0 8px 24px rgba(226,37,63,.34);
+  --bg:#050203; --card:#140609; --card-2:#22090F; --fill:rgba(255,255,255,.075); --fill-2:rgba(255,255,255,.04);
+  --label:#F6F1F2; --label-2:rgba(246,236,238,.6); --label-3:rgba(246,236,238,.3); --sep:rgba(255,255,255,.08);
+  --green:#D3163A; --green-soft:rgba(211,22,58,.16); --on-green:#fff; --acc1:#E0193F; --acc2:#7E0B1E;
+  --violet:#D9C6CA; --violet-soft:rgba(140,20,40,.22); --ok:#F6F1F2; --ok-soft:rgba(255,255,255,.1);
+  --red:#FF2D45; --red-soft:rgba(255,45,69,.15); --orange:#E9B9C0; --ringbg:rgba(255,255,255,.07);
+  --line:rgba(200,30,55,.22); --glass:rgba(10,3,5,.92); --glass-line:rgba(200,30,55,.2);
+  --cardbg:linear-gradient(180deg,rgba(52,9,18,.7),rgba(12,3,6,.94)); --btnbg:linear-gradient(180deg,#D8183D,#8E0E24);
+  --glow:0 8px 24px rgba(190,16,44,.32);
   --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --round:"Inter",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
 }
 :root[data-theme="light"]{
-  --bg:#FBF3F4; --card:#fff; --card-2:#F6E9EB; --fill:rgba(215,38,61,.09); --fill-2:rgba(215,38,61,.05);
-  --label:#1E0A0E; --label-2:rgba(60,20,28,.64); --label-3:rgba(60,20,28,.32); --sep:rgba(215,38,61,.13);
-  --green:#D7263D; --green-soft:rgba(215,38,61,.11); --acc1:#E0203F; --acc2:#F26B21; --violet:#7448D8; --violet-soft:rgba(116,72,216,.11);
-  --ok:#0E9E68; --ok-soft:rgba(14,158,104,.12); --red:#C8102E; --orange:#B86200; --ringbg:rgba(215,38,61,.1);
-  --line:rgba(215,38,61,.13); --glass:rgba(255,250,250,.9); --glass-line:rgba(215,38,61,.12);
-  --cardbg:#fff; --btnbg:linear-gradient(180deg,#E8384F,#C81E38); --glow:0 6px 18px rgba(200,30,56,.25);
+  --bg:#F7F2F3; --card:#fff; --card-2:#F1E6E8; --fill:rgba(0,0,0,.06); --fill-2:rgba(0,0,0,.035);
+  --label:#160609; --label-2:rgba(40,12,18,.62); --label-3:rgba(40,12,18,.32); --sep:rgba(0,0,0,.08);
+  --green:#A8102C; --green-soft:rgba(168,16,44,.1); --acc1:#C8102E; --acc2:#6E0A1B; --violet:#5A3A40; --violet-soft:rgba(110,10,27,.08);
+  --ok:#160609; --ok-soft:rgba(0,0,0,.06); --red:#C8102E; --orange:#8A3A46; --ringbg:rgba(0,0,0,.07);
+  --line:rgba(168,16,44,.16); --glass:rgba(255,255,255,.92); --glass-line:rgba(168,16,44,.14);
+  --cardbg:#fff; --btnbg:linear-gradient(180deg,#C8102E,#8A0C22); --glow:0 6px 18px rgba(168,16,44,.22);
 }
 html{background:var(--bg)}
-body{background:radial-gradient(130% 55% at 50% -12%,#45101C 0%,rgba(10,4,6,0) 62%) no-repeat,var(--bg);background-attachment:fixed;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-:root[data-theme="light"] body{background:radial-gradient(130% 50% at 50% -12%,#FFD9DE 0%,rgba(251,243,244,0) 60%) no-repeat,var(--bg)}
+body{background:radial-gradient(130% 55% at 50% -12%,#2C0610 0%,rgba(5,2,3,0) 62%) no-repeat,var(--bg);background-attachment:fixed;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+:root[data-theme="light"] body{background:radial-gradient(130% 50% at 50% -12%,#F2D4D9 0%,rgba(247,242,243,0) 60%) no-repeat,var(--bg)}
 .top h1{font-weight:900;letter-spacing:-.03em}
 .eyebrow{letter-spacing:.07em;font-size:12px}
 .card,.list,.set{background:var(--cardbg);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
@@ -281,16 +281,16 @@ body{background:radial-gradient(130% 55% at 50% -12%,#45101C 0%,rgba(10,4,6,0) 6
 .btn.plain{background:var(--fill);color:var(--label);box-shadow:none}
 .btn.danger{background:var(--red-soft);color:var(--red);box-shadow:none}
 .monthnav button{background:var(--fill);color:var(--label)}
-.seg button[aria-pressed="true"]{background:var(--btnbg);color:#fff;box-shadow:0 2px 8px rgba(226,37,63,.3)}
+.seg button[aria-pressed="true"]{background:var(--btnbg);color:#fff;box-shadow:0 2px 8px rgba(190,16,44,.3)}
 .days7 button[aria-pressed="true"]{background:var(--btnbg)}
 .pill.ok,.okc,.okt{color:var(--ok)}.pill.ok{background:var(--ok-soft)}
 .day.done{background:var(--btnbg)}
 .cal .done{background:var(--btnbg);color:#fff}
 .sheet{background:var(--card);border-top:1px solid var(--line)}
-:root:not([data-theme="light"]) .sheet{background:linear-gradient(180deg,#261016,#14070A)}
+:root:not([data-theme="light"]) .sheet{background:linear-gradient(180deg,#1E070C,#0A0305)}
 .pbar i.e,.plegend i.e{background:linear-gradient(90deg,var(--acc1),var(--acc2))}
 .mbar .track i{background:linear-gradient(90deg,var(--acc1),var(--acc2))}
-.note{background:rgba(255,181,71,.11);border:1px solid rgba(255,181,71,.18)}
+.note{background:var(--violet-soft);border:1px solid var(--line)}
 
 /* Tab-Leiste: schwebende Pille wie Satzwerk/Formwerk */
 .tabbar{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,calc(var(--safe-b) - 14px));padding:6px;gap:2px;border:1px solid var(--glass-line);border-radius:26px;background:var(--glass);box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -307,7 +307,7 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 /* Startseite: großer Ring mit Reststunden */
 .dash{display:flex;flex-direction:column;align-items:center;gap:18px;padding:22px 18px 18px}
 .ring.big{width:min(250px,72vw);height:min(250px,72vw)}
-.ring.big svg{filter:drop-shadow(0 0 14px rgba(255,61,90,.32))}
+.ring.big svg{filter:drop-shadow(0 0 16px rgba(200,16,46,.35))}
 .ring.big .in .k{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--label-2);margin:0 0 6px}
 .ring.big .in b{font:900 58px/1 var(--round);letter-spacing:-.04em}
 .ring.big .in b.neg{color:var(--red);font-size:40px}
@@ -319,19 +319,35 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 .sp b{font:800 30px/1.05 var(--round);letter-spacing:-.02em}
 .sp b small{font-size:14px;font-weight:600;color:var(--label-2);letter-spacing:0}
 .sp em{font-style:normal;font-size:12px;color:var(--label-3)}
-.sp:first-child{background:linear-gradient(180deg,rgba(255,61,90,.16),rgba(255,61,90,.04));border-color:rgba(255,61,90,.28)}
-.sp:last-child{background:linear-gradient(180deg,rgba(185,140,255,.15),rgba(185,140,255,.03));border-color:rgba(185,140,255,.26)}
-.dot.a{background:linear-gradient(135deg,var(--acc1),var(--acc2))}.dot.b{background:var(--violet)}
+.sp:first-child{background:linear-gradient(180deg,rgba(211,22,58,.2),rgba(211,22,58,.05));border-color:rgba(211,22,58,.34)}
+.sp:last-child{background:linear-gradient(180deg,rgba(110,10,27,.32),rgba(110,10,27,.08));border-color:rgba(126,11,30,.45)}
+.dot.a{background:var(--acc1)}.dot.b{background:var(--acc2)}
 .mix{text-align:center;width:100%;margin-top:-6px}
 .planline{width:100%;display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:var(--fill-2);font-size:14px;color:var(--label-2);text-align:left}
 .planline b{color:var(--label)}.planline i{margin-left:auto;font-style:normal;font-size:20px;color:var(--label-3)}
 .tiles div{background:var(--fill-2);border:1px solid var(--line)}
-.next{display:flex;flex-direction:column;gap:12px;background:linear-gradient(160deg,rgba(255,61,90,.22),rgba(255,138,61,.08) 55%,rgba(26,9,13,.9));border-color:rgba(255,90,105,.3)}
-:root[data-theme="light"] .next{background:linear-gradient(160deg,rgba(255,61,90,.12),#fff 60%)}
+.next{display:flex;flex-direction:column;gap:12px;background:linear-gradient(160deg,rgba(211,22,58,.3),rgba(70,8,18,.5) 55%,rgba(10,3,5,.95));border-color:rgba(211,22,58,.4)}
+:root[data-theme="light"] .next{background:linear-gradient(160deg,rgba(200,16,46,.12),#fff 60%)}
 .nhead{display:flex;justify-content:space-between;align-items:center}
 .nmain{display:flex;flex-direction:column;gap:4px}
 .nmain b{font:900 36px/1.05 var(--round);letter-spacing:-.03em}
 .nmain span{font-size:14px;color:var(--label-2)}
+/* Startseite: Plan */
+.plan{display:flex;flex-direction:column;gap:10px}
+.phd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 4px}
+.phd h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
+.chip.rh{background:var(--fill);border:1px solid var(--line);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:68%}
+.pstat{border-radius:14px;padding:12px 14px;font-size:14px;border:1px solid var(--line)}
+.pstat.ok{background:var(--fill-2)}
+.pstat.warn{background:var(--violet-soft)}
+.fold{padding:0}
+.fold summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;cursor:pointer;font-weight:600}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary b{font-weight:600;color:var(--label-2);font-size:14px;white-space:nowrap}
+.fold summary::after{content:"›";font-size:20px;color:var(--label-3);transition:transform .2s}
+.fold[open] summary::after{transform:rotate(90deg)}
+.fold .list.in{background:none;border:0;box-shadow:none;border-top:1px solid var(--sep);border-radius:0 0 var(--r) var(--r)}
+.split .sp{align-items:flex-start}
 /* Pause zum Anwählen */
 .pq{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pq span{font-weight:600;font-size:15px}
@@ -344,9 +360,9 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 <button class="fab" id="fab" type="button" aria-label="Schicht eintragen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
 <nav class="tabbar" aria-label="Bereiche">
   <button type="button" data-tab="monat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Monat</button>
-  <button type="button" data-tab="planer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Planer</button>
-  <button type="button" data-tab="mehr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>Übersicht</button>
+  <button type="button" data-tab="planer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Kalender</button>
   <button type="button" data-tab="extra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h9l3 3v13H6z"/><path d="M9 11h6M9 15h4"/></svg>Extra</button>
+  <button type="button" data-tab="mehr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>Mehr</button>
 </nav>
 <div id="sheet" class="sheet-wrap" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -428,81 +444,74 @@ function ring(pE, pP, over){
   const r = 58, c = 2*Math.PI*r, a = Math.min(1, pE), b = Math.min(1 - a, Math.max(0, pP));
   return `<svg viewBox="0 0 132 132" aria-hidden="true"><defs><linearGradient id="rgW" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc1)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient></defs>
     <circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--ringbg)" stroke-width="11"/>
-    ${b > 0 ? `<circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--acc1)" stroke-opacity=".32" stroke-width="11" stroke-dasharray="${c*b} ${c}" stroke-dashoffset="${-c*a}"/>` : ''}
-    ${a > 0 ? `<circle cx="66" cy="66" r="${r}" fill="none" stroke="${over ? 'var(--red)' : 'url(#rgW)'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c*a} ${c}" class="arc"/>` : ''}</svg>`;
+    ${b > 0 ? `<circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--acc1)" stroke-opacity=".28" stroke-width="11" stroke-dasharray="${c*b} ${c}" stroke-dashoffset="${-c*a}"/>` : ''}
+    ${a > 0 ? `<circle cx="66" cy="66" r="${r}" fill="none" stroke="${over ? 'var(--red)' : 'url(#rgW)'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c*a} ${c}"/>` : ''}</svg>`;
 }
 // Restbetrag in Stunden: vor 20 Uhr zum Grundlohn, nach 20 Uhr mit Zulage (wenn sie zur Grenze zählt)
 const hoursFor = (eurLeft, late) => Math.max(0, Math.floor(eurLeft / (S().lohn * (late && S().zaehlt ? 1 + S().proz/100 : 1)) * 60));
+const rhythmTxt = () => st.perWeek ? `${st.perWeek}× Woche${st.tpl.length ? ' · ' + [1,2,3,4,5,6,0].filter(i => st.tpl.includes(i)).map(i => WT[i]).join(', ') : ''}` : 'Rhythmus wählen';
 // Geplante Schicht direkt als gearbeitet speichern (wie geplant)
 function quickSave(d, s){
   const obj = {id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), erstellt:Date.now(), datum:d, von:s.von, bis:s.bis,
     pause:s.pause||0, minuten:s.paid, spaetMin:s.spaet, notiz:'', lohn:S().lohn, proz:S().proz};
   if(s.pause) obj.pauseVon = s.pauseVon;
-  st.entries.push(obj); delete st.cal[d]; save(); render(); nudge(`${fmt(obj.minuten)} eingetragen`);
+  st.entries.push(obj); delete st.cal[d]; st.skip[d] = true; save(); render(); nudge(`${fmt(obj.minuten)} eingetragen`);
 }
+let doneOpen = false;
 function viewMonat(){
   const [y,m] = ym.split('-').map(Number), list = monthEntries(ym), t = sumOf(list), isCur = ym === curYM(), t0 = today();
   const G = S().grenze, T = ziel(), left = T - t.zaehlt, over = t.zaehlt > G + .005;
   const P = isCur ? calPlan(ym) : null, planned = P ? P.L.used : 0, up = P ? P.L.res.filter(x => x.s) : [];
-  const nextS = up[0], open = Math.max(0, left - planned);
-  const lohnSp = S().lohn * (1 + S().proz/100);
-  let center, below = '';
+  const open = Math.max(0, left - planned), due = up.find(x => x.d <= t0);
+  let center, split = '';
   if(over) center = `<span class="k">Über der Grenze</span><b class="neg">+${eur(t.zaehlt - G)}</b><span>${eur(t.zaehlt)} von ${eur(G)}</span>`;
-  else if(isCur && left > .5) {
-    center = `<span class="k">Noch arbeiten</span><b>${fmtS(hoursFor(left, false))}</b><span>Std bis ${eur(T).replace(',00','')}</span>`;
-    below = `<div class="split">
-        <div class="sp"><span><i class="dot a"></i>Vor ${S().ab} Uhr</span><b>${fmtS(hoursFor(left, false))}<small> Std</small></b><em>je ${eur(S().lohn)}</em></div>
-        <div class="sp"><span><i class="dot b"></i>Nach ${S().ab} Uhr</span><b>${fmtS(hoursFor(left, true))}<small> Std</small></b><em>${S().zaehlt ? `je ${eur(lohnSp)}` : 'Zulage zählt nicht zur Grenze'}</em></div>
-      </div>
-      <p class="hint mix">Gemischt geht auch: jede Stunde nach ${S().ab} Uhr zählt ${S().zaehlt ? `${String(1 + S().proz/100).replace('.',',')}-fach` : 'gleich'}. Noch <b>${eur(left)}</b> bis zum ${T < G ? 'Ziel' : 'Maximum'}.</p>
-      <button type="button" class="planline" id="toPlan">${up.length
-        ? (open <= S().lohn/2 ? `<span class="okc">✓</span> Mit deinem Plan passt es: ${up.length} ${up.length===1?'Schicht':'Schichten'} · ${fmtS(P.planMin)} Std`
-          : `Geplant ${fmtS(P.planMin)} Std · <b>noch ${fmtS(hoursFor(open, false))} Std ohne Plan</b>`)
-        : 'Noch nichts geplant – jetzt planen'}<i>›</i></button>`;
+  else if(isCur && left > .5){
+    center = `<span class="k">Noch arbeiten</span><b>${fmtS(hoursFor(left, false))}</b><span>Std · ${eur(left)} fehlen</span>`;
+    split = `<div class="split">
+      <div class="sp"><span>Vor ${S().ab} Uhr</span><b>${fmtS(hoursFor(left, false))}<small> Std</small></b></div>
+      <div class="sp"><span>Nach ${S().ab} Uhr</span><b>${fmtS(hoursFor(left, true))}<small> Std</small></b></div></div>`;
   }
-  else if(isCur) center = `<span class="k">Ziel erreicht</span><b class="okt">✓</b><span>${eur(t.zaehlt)} von ${eur(T).replace(',00','')}</span>`;
+  else if(isCur) center = `<span class="k">Geschafft</span><b class="okt">✓</b><span>${eur(t.zaehlt)} von ${eur(T).replace(',00','')}</span>`;
   else center = `<span class="k">${MONATE[m-1]}</span><b>${fmtS(t.paid)}</b><span>Std · ${eur(t.zaehlt)}</span>`;
-  // Nächste geplante Schicht: heute/vorbei = mit einem Tipp eintragen
-  let nextCard = '';
-  if(nextS){
-    const s = nextS.s, d = new Date(nextS.d+'T12:00'), isToday = nextS.d === t0, due = nextS.d <= t0;
-    nextCard = `<section class="card next">
-      <div class="nhead"><span class="eyebrow">${isToday ? 'Heute' : 'Als Nächstes'} · ${WT[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.</span>${nextS.fix ? '<span class="pill">fest</span>' : ''}</div>
-      <div class="nmain"><b>${s.von}–${s.bis}</b><span>${fmt(s.paid)} · ${s.pause ? `Pause ${s.pauseVon}–${s.pauseBis}` : 'ohne Pause'}${s.spaet ? ` · <span class="spaet">${fmt(s.spaet)} nach ${S().ab}</span>` : ''}</span></div>
-      <div class="grid2">${due ? `<button type="button" class="btn" id="nDone">So gearbeitet</button><button type="button" class="btn plain" id="nOther">Anders gearbeitet</button>`
-        : `<button type="button" class="btn plain" id="nEdit">Ändern</button><button type="button" class="btn plain" id="nPlan">Zum Planer</button>`}</div>
-    </section>`;
+  // Fällige Schicht (heute oder schon vorbei): ein Tipp trägt sie ein
+  const dueCard = due ? (() => { const s = due.s, d = new Date(due.d+'T12:00'), isT = due.d === t0;
+    return `<section class="card next"><span class="eyebrow">${isT ? 'Heute' : 'Noch nicht eingetragen'} · ${WT[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.</span>
+      <div class="nmain"><b>${s.von}–${s.bis}</b><span>${fmt(s.paid)} · ${eur(s.cost)}</span></div>
+      <div class="grid2"><button type="button" class="btn" id="nDone">So gearbeitet</button><button type="button" class="btn plain" id="nOther">Anders</button></div></section>`; })() : '';
+  // Plan-Status in einem Satz
+  let status = '';
+  if(isCur && left > .5){
+    if(!up.length) status = `<div class="pstat warn">Noch nichts geplant. Wähl oben deinen Rhythmus, dann plant die App die Schichten.</div>`;
+    else if(open <= S().lohn/2) status = `<div class="pstat ok">✓ So kommst du auf ${eur(t.zaehlt + planned)} – passt.</div>`;
+    else status = `<div class="pstat warn">Es fehlen noch ${fmtS(hoursFor(open, false))} Std. Nimm einen Tag dazu (Kalender) oder wähl mehr pro Woche.</div>`;
   }
-  const v = $('#view');
-  v.innerHTML = `<div class="page">
+  const rows = up.filter(x => x !== due).map(planRow).join('');
+  $('#view').innerHTML = `<div class="page">
     <div class="top"><div><div class="eyebrow">${isCur ? 'Dieser Monat' : y}</div><h1>${MONATE[m-1]}</h1></div>
       <div class="monthnav"><button type="button" id="prev" aria-label="Vorheriger Monat">‹</button><button type="button" id="next" aria-label="Nächster Monat" ${isCur?'disabled':''}>›</button></div></div>
     <section class="card dash">
       <div class="ring big">${ring(t.zaehlt / (over ? G : T), planned / T, over)}<div class="in">${center}</div></div>
-      ${below}
-      <div class="tiles">
-        <div><b>${fmtS(t.paid)}</b><span>Std gearbeitet</span></div>
-        <div><b>${eur(t.base + t.zul)}</b><span><i class="dot a"></i>verdient</span></div>
-        <div><b class="spaet">${eur(t.zul)}</b><span><i class="dot b"></i>Spätzulage</span></div>
-      </div>
+      ${split}
     </section>
-    ${nextCard}
-    ${up.length > 1 ? `<p class="group-title">Danach geplant</p><section class="list" id="plist">${up.slice(1,4).map(planRow).join('')}${up.length > 4 ? `<button type="button" class="row more" id="pmore">Alle ${up.length} im Planer</button>` : ''}</section>` : ''}
-    <p class="group-title">${t.n} ${t.n===1?'Schicht':'Schichten'} gearbeitet</p>
-    <section class="list" id="list"></section>
+    ${dueCard}
+    ${isCur ? `<section class="plan">
+      <div class="phd"><h2>Dein Plan</h2><button type="button" class="chip rh" id="rhythm">${rhythmTxt()} ›</button></div>
+      ${status}
+      ${rows ? `<section class="list" id="plist">${rows}</section>` : ''}
+    </section>` : ''}
+    <details class="card fold" id="dfold" ${doneOpen || !isCur ? 'open' : ''}><summary><span>${t.n} ${t.n===1?'Schicht':'Schichten'} gearbeitet</span><b>${fmtS(t.paid)} Std · ${eur(t.base + t.zul)}</b></summary><div class="list in" id="list"></div></details>
   </div>`;
-  if(nextS){
-    if($('#nDone')) $('#nDone').onclick = () => quickSave(nextS.d, nextS.s);
-    if($('#nOther')) $('#nOther').onclick = () => { delete st.cal[nextS.d]; save(); openSheet(null, {datum: nextS.d, von: nextS.s.von, bis: nextS.s.bis, pauseVon: nextS.s.pause ? nextS.s.pauseVon : undefined}); };
-    if($('#nEdit')) $('#nEdit').onclick = () => dayMenu(nextS.d, nextS.s);
-    if($('#nPlan')) $('#nPlan').onclick = () => { calYm = ym; go('planer'); };
+  if(due){
+    $('#nDone').onclick = () => quickSave(due.d, due.s);
+    $('#nOther').onclick = () => { delete st.cal[due.d]; st.skip[due.d] = true; save(); openSheet(null, {datum: due.d, von: due.s.von, bis: due.s.bis, pauseVon: due.s.pause ? due.s.pauseVon : undefined}); };
   }
-  if($('#toPlan')) $('#toPlan').onclick = () => { calYm = ym; go('planer'); };
-  if($('#plist')){ $('#plist').querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayMenu(b.dataset.day, P.rec[b.dataset.day].s)); if($('#pmore')) $('#pmore').onclick = () => { calYm = ym; go('planer'); }; }
+  if($('#rhythm')) $('#rhythm').onclick = planSettings;
+  if($('#plist')) $('#plist').querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayMenu(b.dataset.day, P.rec[b.dataset.day].s));
+  $('#dfold').ontoggle = () => { doneOpen = $('#dfold').open; };
   $('#prev').onclick = () => { ym = iso(new Date(y, m-2, 1)).slice(0,7); render(); };
   $('#next').onclick = () => { if(!isCur){ ym = iso(new Date(y, m, 1)).slice(0,7); render(); } };
   const box = $('#list');
-  if(!list.length) box.innerHTML = `<div class="empty"><b>Noch keine Schichten</b>Tipp auf + und trag deine erste Schicht ein.</div>`;
+  if(!list.length) box.innerHTML = `<div class="empty">Noch keine Schicht eingetragen.</div>`;
   for(const e of list){
     const d = new Date(e.datum+'T12:00'), mo = money(e.minuten||0, e.spaetMin||0, e);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'row';
@@ -667,7 +676,14 @@ function calPlan(ymX){
   const t0 = today(), byDay = {};
   for(const e of st.entries) if((e.datum||'').startsWith(ymX)) (byDay[e.datum] = byDay[e.datum] || []).push(e);
   const earned = sumOf(monthEntries(ymX)), T = ziel(), R = Math.max(0, T - earned.zaehlt);
-  const all = Object.keys(st.cal).filter(d => d.startsWith(ymX) && d >= t0 && !byDay[d] && !st.free[monday(d)]).sort();
+  let all = Object.keys(st.cal).filter(d => d.startsWith(ymX) && d >= t0 && !byDay[d] && !st.free[monday(d)]).sort();
+  const N = st.perWeek || 0;
+  if(N){
+    const cnt = {}, add = d => (cnt[monday(d)] = cnt[monday(d)] || new Set()).add(d);
+    for(const e of st.entries) if(e.datum) add(e.datum);
+    for(const d of all) if(st.cal[d].src !== 'tpl') add(d);
+    all = all.filter(d => { if(st.cal[d].src !== 'tpl') return true; const w = cnt[monday(d)] = cnt[monday(d)] || new Set(); if(w.size >= N) return false; w.add(d); return true; });
+  }
   const fixed = [], flex = [];
   for(const d of all){
     const c = st.cal[d], von = startOf(c);
@@ -675,7 +691,19 @@ function calPlan(ymX){
     else flex.push({d, von, max: c.max || null});
   }
   const fixCost = fixed.reduce((a,x) => a + (x.s ? x.s.cost : 0), 0), R2 = Math.max(0, R - fixCost);
-  const A = distribute(flex.map(x => ({...x, cap: x.max || NOPAUSE})), R2, st.calMode);
+  // So wenige Schichten wie nötig (je bis 6 Std, ohne Pause), gleichmäßig über den Monat verteilt; die übrigen Tage bleiben frei
+  let pick = flex;
+  if(flex.length && !flex.some(x => x.max)){
+    const full = shiftPaid(flex[0].von, NOPAUSE).cost, k = R2 > .5 ? Math.min(flex.length, Math.ceil(R2 / full - 1e-9)) : 0;
+    if(k < flex.length){
+      const spread = (n, k) => { const o = new Set(); for(let i = 0; i < k; i++) o.add(Math.round((i + .5) * n / k - .5)); return o; };
+      const weeks = [...new Set(flex.map(x => monday(x.d)))];
+      if(k <= weeks.length){ const w = spread(weeks.length, k), keep = new Set([...w].map(i => weeks[i])); pick = weeks.filter(m => keep.has(m)).map(m => flex.find(x => monday(x.d) === m)); }
+      else { const idx = spread(flex.length, k); pick = flex.filter((_, i) => idx.has(i)); }
+    }
+  }
+  const rest0 = flex.filter(x => !pick.includes(x)).map(x => ({...x, p:0, s:null}));
+  const A0 = distribute(pick.map(x => ({...x, cap: x.max || NOPAUSE})), R2, st.calMode), A = {res: [...A0.res, ...rest0], used: A0.used};
   const short = flex.length > 0 && R2 - A.used >= S().lohn/2 && flex.some(x => !x.max);
   const B = short ? distribute(flex.map(x => ({...x, cap: x.max || MAXPAID})), R2, 'gleich') : null;
   const sortD = l => l.sort((a,b) => a.d.localeCompare(b.d));
@@ -715,8 +743,6 @@ function planNotes(P){
   else if(!P.n) out.push(`Tipp im Kalender die Tage an, an denen du arbeiten kannst, oder trag deine normale Woche ein (⚙). Die App verteilt dann die fehlenden ${eur(P.R)}, möglichst ohne Pause.`);
   if(P.over > .005) out.push(`Deine festen Zeiten ergeben ${eur(P.over)} mehr als dein Ziel. Kürz eine feste Schicht.`);
   if(P.short){ const need = Math.ceil(P.freeA / shiftPaid(st.calStart, NOPAUSE).cost - 1e-9); out.push(`Ohne Pause reichen deine Tage nicht. Tipp noch <b>${need} ${need===1?'Tag':'Tage'}</b> an, bis dahin plant die App mit Pause.`); }
-  const tiny = P.L.res.filter(x => x.s && !x.fix && x.s.paid < 120);
-  if(tiny.length && st.calMode === 'voll'){ const x = tiny[tiny.length-1]; out.push(`Am ${dmy(x.d)} wären es nur ${fmt(x.s.paid)}. Lass den Tag weg oder stell auf „Gleichmäßig“ (⚙).`); }
   return out.map(t => `<div class="note">${t}</div>`).join('');
 }
 function viewPlaner(){
@@ -784,21 +810,21 @@ function planSettings(){
   const w = $('#sheet');
   w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="psT">
     <div class="grab"></div>
-    <div class="sheet-head"><span style="width:60px"></span><h2 id="psT">Planen</h2><button type="button" id="psX">Fertig</button></div>
+    <div class="sheet-head"><span style="width:60px"></span><h2 id="psT">So willst du arbeiten</h2><button type="button" id="psX">Fertig</button></div>
+    <div class="field"><span class="lbl">Wie oft pro Woche?</span><div class="seg">${[1,2,3].map(n => `<button type="button" data-pw="${n}" aria-pressed="${st.perWeek===n}">${n}×</button>`).join('')}</div></div>
+    <div class="field"><span class="lbl">An welchen Tagen am liebsten?</span><div class="days7">${[1,2,3,4,5,6,0].map(i => `<button type="button" data-t="${i}" aria-pressed="${st.tpl.includes(i)}">${WT[i]}</button>`).join('')}</div></div>
     <section class="set">
       <div class="it"><label for="cZiel">Ziel im Monat (€)</label><input id="cZiel" inputmode="decimal" placeholder="${String(S().grenze).replace('.',',')}" value="${S().ziel ? String(S().ziel).replace('.',',') : ''}"></div>
       <div class="it"><label for="cStart">Beginn meistens</label><input id="cStart" type="time" value="${st.calStart}"></div>
     </section>
-    <div class="field"><span class="lbl">Stunden verteilen</span><div class="seg"><button type="button" data-cm="voll" aria-pressed="${st.calMode==='voll'}">Volle Tage (6 Std)</button><button type="button" data-cm="gleich" aria-pressed="${st.calMode==='gleich'}">Gleichmäßig</button></div></div>
-    <div class="field"><span class="lbl">Meine normale Woche</span><div class="days7">${[1,2,3,4,5,6,0].map(i => `<button type="button" data-t="${i}" aria-pressed="${st.tpl.includes(i)}">${WT[i]}</button>`).join('')}</div></div>
-    <p class="hint">Änderungen gelten sofort für alle geplanten Tage ab heute. Gearbeitete Schichten bleiben, wie sie sind.</p>
+    <p class="hint">Die App verteilt das fehlende Geld gleichmäßig auf deine Tage, möglichst bis 6 Std (ohne Pause). Hast du in einer Woche schon gearbeitet, zählt das mit. Einzelne Tage änderst du im Kalender. Gearbeitete Schichten bleiben, wie sie sind.</p>
   </div>`;
   w.hidden = false; document.body.style.overflow = 'hidden';
   const close = () => { closeSheet(); render(); };
   $('#psX').onclick = close; w.onclick = ev => { if(ev.target === w) close(); };
   $('#cZiel').onchange = () => { const v = num($('#cZiel').value); st.S.ziel = v && v > 0 ? Math.min(v, S().grenze) : null; save(); render(); toast(v > S().grenze ? 'Höher als die Grenze geht nicht' : 'Ziel gespeichert'); };
   $('#cStart').onchange = () => { const v = $('#cStart').value; if(!v) return; for(const d in st.cal) if(st.cal[d].von === st.calStart) delete st.cal[d].von; st.calStart = v; save(); render(); toast('Beginn gespeichert'); };
-  w.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { st.calMode = b.dataset.cm; w.querySelectorAll('[data-cm]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); save(); render(); });
+  w.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { st.perWeek = +b.dataset.pw; w.querySelectorAll('[data-pw]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if(st.tpl.length < st.perWeek) toast(`Wähl mindestens ${st.perWeek} Tage`); save(); render(); });
   w.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
     const i = +b.dataset.t; st.tpl = st.tpl.includes(i) ? st.tpl.filter(x => x !== i) : [...st.tpl, i];
     b.setAttribute('aria-pressed', String(st.tpl.includes(i))); syncTpl(); save(); render();
@@ -880,7 +906,7 @@ function viewMehr(){
   const keys = Object.keys(by).sort().reverse(), ty = sumOf(st.entries.filter(e => (e.datum||'').startsWith(y+'-'))), all = sumOf(st.entries);
   const v = $('#view');
   v.innerHTML = `<div class="page">
-    <div class="top"><div><div class="eyebrow">Alles auf einen Blick</div><h1>Übersicht</h1></div></div>
+    <div class="top"><div><div class="eyebrow">Monate, Lohn &amp; Sicherung</div><h1>Mehr</h1></div></div>
     <section class="card"><div class="stats">
       <div class="stat"><span>${y} verdient (zählt zur Grenze)</span><b>${eur(ty.zaehlt)}</b></div>
       <div class="stat"><span>Jahresgrenze (12 × ${eur(S().grenze)})</span><b>${eur(S().grenze*12)}</b></div>
@@ -1025,7 +1051,7 @@ const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
   const t = S().theme === 'auto' ? (mq.matches ? 'dark' : 'light') : S().theme;
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0A0406' : '#FBF3F4';
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#050203' : '#FBF3F4';
 }
 mq.addEventListener?.('change', applyTheme);
 let lastDay = today();
@@ -1042,6 +1068,15 @@ if(!st.mig2){ try{ localStorage.setItem(KEY + '.vor-planer2', localStorage.getIt
   for(const e of st.entries){ if(e.lohn == null) e.lohn = S().lohn; if(e.proz == null) e.proz = S().proz; }
   for(const d in st.cal) if(st.cal[d].von === st.calStart) delete st.cal[d].von;
   st.mig2 = 1; save(); }
+// 3 (Nutzerwunsch 23.12.: radikal einfach): gleichmäßig verteilen, Rhythmus 1–2× pro Woche, Lieblingstage aus dem Verlauf
+if(!st.mig3){ try{ localStorage.setItem(KEY + '.vor-einfach', localStorage.getItem(KEY) || ''); }catch(_){}
+  st.calMode = 'gleich';
+  if(!st.perWeek) st.perWeek = Math.min(2, Math.max(1, st.tpl.length || 2));
+  if(!st.tpl.length){ const c = {}; for(const e of st.entries){ const w = new Date(e.datum+'T12:00').getDay(); c[w] = (c[w]||0) + 1; }
+    const top = Object.keys(c).map(Number).filter(w => c[w] >= 2).sort((a,b) => c[b] - c[a]).slice(0, 2); st.tpl = top.length >= st.perWeek ? top : [2, 4].slice(0, Math.max(st.perWeek, 1)); }
+  st.mig3 = 1; save(); }
+// Neuer Monat: Lieblingstage automatisch einplanen (bewusst entfernte Tage bleiben weg)
+if(st.tpl.length) { syncTpl(); save(); }
 go('monat');
 if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 </script>
