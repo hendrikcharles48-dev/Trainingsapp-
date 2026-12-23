@@ -361,6 +361,16 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 .tplus svg{width:26px;height:26px}
 @media (max-width:360px){.tabbar button{flex-basis:60px}}
 .wkhead .wsum{white-space:nowrap}
+
+/* Einweisung */
+.intro{gap:14px}
+.intro .sheet-head button{font-size:15px;color:var(--label-2)}
+.inh{margin:0;font-size:26px;font-weight:900;letter-spacing:-.02em}
+.inp p{margin:0 0 10px;font-size:16px;line-height:1.45;color:var(--label-2)}
+.inp p b{color:var(--label)}
+.indots{display:flex;gap:6px;justify-content:center}
+.indots i{width:7px;height:7px;border-radius:50%;background:var(--fill)}
+.indots i.on{background:var(--green);width:20px;border-radius:9px}
 </style>
 </head>
 <body>
@@ -935,6 +945,8 @@ function viewMehr(){
     </section>
     <p class="group-title">Darstellung</p>
     <section class="set"><div class="it"><label for="sT">Erscheinungsbild</label><select id="sT"><option value="dark">Dunkel</option><option value="light">Hell</option><option value="auto">Wie iPhone</option></select></div></section>
+    <p class="group-title">Hilfe</p>
+    <section class="set"><button type="button" class="act" id="bIntro">Einweisung ansehen</button></section>
     <p class="group-title">Sicherung</p>
     <section class="set">
       <button type="button" class="act" id="bExp">Backup speichern</button>
@@ -957,6 +969,7 @@ function viewMehr(){
   $('#sZ').value = S().zaehlt ? '1' : '0'; $('#sZ').onchange = () => { st.S.zaehlt = $('#sZ').value === '1'; save(); toast('Gespeichert'); };
   $('#sT').value = S().theme; $('#sT').onchange = () => { st.S.theme = $('#sT').value; save(); applyTheme(); };
   $('#bExp').onclick = exportData;
+  $('#bIntro').onclick = () => introSheet(0);
   $('#bImp').onclick = () => $('#fImp').click();
   $('#fImp').onchange = importData;
 }
@@ -1055,6 +1068,54 @@ function importData(ev){
   }).catch(() => toast('Datei konnte nicht gelesen werden'));
 }
 
+// ---------- Einweisung (einmal beim ersten Öffnen nach dem Umbau, später über Mehr) ----------
+const INTRO_ = () => [
+  {t:'Willkommen', h:'So funktioniert dein Stundenzettel', p:[
+    'Dein Minijob wird über <b>Geld</b> gemessen, nicht über feste Stunden. Die App rechnet aus, wie viele Stunden du noch arbeiten musst, um dein <b>Ziel</b> zu erreichen.',
+    'Ziel und Grenze stellst du unter <b>Mehr</b> ein (gerade: Ziel ' + eur(ziel()) + ', Grenze ' + eur(S().grenze) + ').',
+    'Gearbeitete Schichten bleiben immer so, wie du sie eingetragen hast – auch wenn du später Lohn oder Plan änderst.']},
+  {t:'Monat', h:'Der große Ring', p:[
+    'In der Mitte steht groß: <b>Noch arbeiten</b> – so viele Stunden fehlen noch bis zum Ziel, darunter, wie viel Geld fehlt.',
+    'Der Ring füllt sich mit dem, was du schon verdient hast. Der hellere Teil ist das, was schon <b>geplant</b> ist.',
+    '<b>Vor 20 Uhr</b> und <b>Nach 20 Uhr</b>: Nach 20 Uhr bekommst du 25 % Zulage, deshalb brauchst du dann weniger Stunden. Gemischt geht natürlich auch.']},
+  {t:'Monat', h:'Heute und Dein Plan', p:[
+    'Ist heute eine Schicht geplant, erscheint die Karte <b>Heute</b>. Hast du genau so gearbeitet: <b>So gearbeitet</b> – fertig. Sonst <b>Anders</b> und die echten Zeiten eintragen.',
+    'Unter <b>Dein Plan</b> stehen die nächsten Schichten. Oben rechts der Knopf mit deinem Rhythmus, z. B. „2× Woche · Di, Do“.',
+    'Dort stellst du ein, <b>wie oft pro Woche</b> und <b>an welchen Tagen</b> du am liebsten arbeitest, dazu Ziel und Beginn. Die App plant dann selbst – so wenige Schichten wie nötig, jede möglichst bis 6 Std (ohne Pause), gleichmäßig über den Monat. Jeden neuen Monat plant sie von selbst neu.']},
+  {t:'Plus', h:'Schicht eintragen', p:[
+    'Der rote <b>+</b>-Knopf in der Mitte der Leiste trägt eine Schicht ein.',
+    '<b>Uhrzeit</b>: Beginn und Ende, oder einer der Schnellknöpfe mit deinen üblichen Zeiten. <b>Nur Dauer</b>: wenn du nur weißt, wie lange du da warst.',
+    '<b>Pause gemacht?</b> steht auf <b>Nein</b> – dann wird nichts abgezogen. Nur wenn du wirklich Pause gemacht hast, auf <b>Ja</b> tippen und eintragen, wann.',
+    'Eingetragene Schichten findest du auf Monat ganz unten unter „… Schichten gearbeitet“. Antippen = ändern oder löschen.']},
+  {t:'Kalender', h:'Einzelne Tage ändern', p:[
+    'Oben siehst du, ob es mit Plan <b>passt</b> oder wie viel noch fehlt.',
+    '<b>Leeren Tag antippen</b> = dort zusätzlich einplanen. <b>Geplanten Tag antippen</b> = Beginn ändern, höchstens X Stunden, eine feste Zeit eintragen, als gearbeitet eintragen oder „An diesem Tag nicht arbeiten“.',
+    '<b>KW antippen</b> (vorne in der Zeile) = ganze Woche frei, z. B. Urlaub. Darunter stehen alle Wochen mit Stunden und Geld.']},
+  {t:'Extra', h:'Nicht gestempelte Stunden', p:[
+    'Hier schreibst du Stunden auf, die nicht gestempelt wurden: <b>+ Aufschreiben</b>. Wenn du davon welche wieder abbaust: <b>− Genommen</b>.',
+    'Oben steht dein <b>Stand insgesamt</b>. Diese Stunden zählen nicht im Ring und nicht im Plan.']},
+  {t:'Mehr', h:'Einstellungen und Sicherung', p:[
+    'Alle Monate im Überblick, Lohn & Regeln (Stundenlohn, Grenze, Ziel, Spätzulage), Hell/Dunkel.',
+    'Deine Daten liegen nur auf dem iPhone. Nach jedem Eintrag erscheint unten <b>Backup sichern</b> – ein Tipp, dann „In Dateien sichern“ (am besten iCloud Drive, alte Datei ersetzen).',
+    'Diese Einweisung findest du jederzeit wieder unter <b>Mehr → Einweisung ansehen</b>.']}
+];
+function introSheet(i = 0){
+  const INTRO = INTRO_(), w = $('#sheet'), it = INTRO[i], last = i === INTRO.length - 1;
+  w.innerHTML = `<div class="sheet intro" role="dialog" aria-modal="true" aria-labelledby="inT">
+    <div class="grab"></div>
+    <div class="sheet-head"><span class="eyebrow">${i + 1} / ${INTRO.length} · ${it.t}</span><button type="button" id="inX">Überspringen</button></div>
+    <h2 id="inT" class="inh">${it.h}</h2>
+    <div class="inp">${it.p.map(x => `<p>${x}</p>`).join('')}</div>
+    <div class="indots">${INTRO.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="grid2">${i ? '<button type="button" class="btn plain" id="inB">Zurück</button>' : '<span></span>'}<button type="button" class="btn" id="inN">${last ? 'Los geht’s' : 'Weiter'}</button></div>
+  </div>`;
+  w.hidden = false; document.body.style.overflow = 'hidden';
+  const done = () => { st.seen = {...(st.seen||{}), intro3: Date.now()}; save(); closeSheet(); };
+  $('#inX').onclick = done; w.onclick = null;
+  $('#inN').onclick = () => last ? done() : introSheet(i + 1);
+  if($('#inB')) $('#inB').onclick = () => introSheet(i - 1);
+}
+
 // ---------- Darstellung & Start ----------
 const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
@@ -1087,6 +1148,7 @@ if(!st.mig3){ try{ localStorage.setItem(KEY + '.vor-einfach', localStorage.getIt
 // Neuer Monat: Lieblingstage automatisch einplanen (bewusst entfernte Tage bleiben weg)
 if(st.tpl.length) { syncTpl(); save(); }
 go('monat');
+if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 400);
 if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 </script>
 </body>
