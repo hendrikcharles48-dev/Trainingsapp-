@@ -37,6 +37,15 @@ t('Muskelkater stark: Übung ersetzt (andere Gruppe) oder gestrichen', () => {
   const s = by(o, 's2'); if (s) { const ex = D.byId[s.ex.gym]; assert.ok(!ex.prim.some(m => ['lats', 'upperback'].includes(m)), ex.name); assert.equal(s._from, 'lat-pulldown'); }
   else assert.ok(o.removed.some(r => r.ex.id === 'lat-pulldown'));
 });
+t('4.32: Latissimus und Trapez getrennt', () => {
+  const p = mkPlan(); p.days[0].slots.push(slot('s6', 'seated-row', 'sec', 4), slot('s7', 'face-pull', 'iso', 3));
+  const run = sore => E.adjustDay(p.days[0], 'gym', profile(), p, { checkin: true, color: 'green', sore, pain: [] });
+  const tr = run({ trapez: 1 }); assert.equal(by(tr, 's2').sets, 3, 'Latziehen bleibt'); assert.equal(by(tr, 's6').sets, 3); assert.equal(by(tr, 's7').sets, 2); assert.match(by(tr, 's6')._adj[0], /Trapez/);
+  const la = run({ lat: 1 }); assert.equal(by(la, 's2').sets, 2); assert.equal(by(la, 's7').sets, 3, 'Face Pull bleibt'); assert.equal(by(la, 's6').sets, 3);
+  const st = run({ trapez: 3 }); assert.equal(by(st, 's2').ex.gym, 'lat-pulldown'); assert.ok(st.slots.every(s => !D.byId[s.ex.gym].prim.includes('upperback')));
+  const old = run({ ruecken: 1 }); assert.deepEqual(['s2', 's6', 's7'].map(i => by(old, i).sets), [2, 3, 2], 'altes „ruecken“ zählt für beide');
+  assert.deepEqual(E.splitSore({ sore: { ruecken: 1, lat: 3 } }).sore, { lat: 3, trapez: 1 });
+});
 t('Schmerz Schulter: keine Übung mit Schulterbelastung mehr', () => {
   const o = adj({ checkin: true, color: 'green', sore: {}, pain: [{ k: 'schulter', label: 'Schulter', inj: 'shoulder', lvl: 3 }] });
   for (const s of o.slots) assert.ok(!(D.byId[s.ex.gym].inj || []).includes('shoulder'), D.byId[s.ex.gym].name);

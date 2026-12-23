@@ -3,12 +3,12 @@
 // - Speicher: Durable Object „FormwerkStore“ (SQLite, Free-Plan). Schnittstelle: formwerk/SCHNITTSTELLE.md
 import { Garmin, PATHS, chunks, addDays } from './garmin.js';
 import { mergeDays, list, activityFrom, hrFrom } from './normalize.js';
-import { recoveryCheck, sleepPerf, weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, planned, sportKind, detectBaseball, readinessFor } from './model.js';
+import { recoveryCheck, sleepPerf, weekView, buildSummary, DEFAULT_SETTINGS, MODEL_VERSION, estimateHr, GROUPS, PAIN_AREAS, volumeSignals, normCheckin, splitBack, planned, sportKind, detectBaseball, readinessFor } from './model.js';
 const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS.map(a => a.k));
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.29.0';
+export const WORKER_VERSION = '2.30.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const INS_VERSION = 2; // Langzeit-Auswertungen (Cache ins:sp); 2: id/kg gelesen + Erholungswert-Check
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
@@ -539,7 +539,7 @@ export class FormwerkStore {
       return c;
     };
     if (b.bbOnly) { const c0 = flags(Object.assign({ date, sore: {}, pain: {} }, old || { partial: true }, { t: Date.now() })); await this.st.put('c:' + date, c0); return { ok: true, checkin: c0 }; }
-    const c = flags({ date, v: 5, sore: lv(b.sore, 5, GROUP_KEYS), pain: lv(b.pain, 5, PAIN_KEYS), t: Date.now() });
+    const c = flags({ date, v: 5, sore: lv(splitBack(b.sore), 5, GROUP_KEYS), pain: lv(b.pain, 5, PAIN_KEYS), t: Date.now() });
     await this.st.put('c:' + date, c);
     return { ok: true, checkin: c };
   }

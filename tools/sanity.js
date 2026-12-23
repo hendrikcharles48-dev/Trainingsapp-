@@ -22,7 +22,7 @@ function runAll(max) {
   const PAIN = { schulter: 'shoulder', ellbogen: 'elbow', knie: 'knee', ruecken: 'lowback' }; const LBL = { schulter: 'Schulter', ellbogen: 'Ellenbogen', knie: 'Knie', ruecken: 'Rücken' };
   const colors = [['green', 85], ['yellow', 50], ['red', 25]];
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
-  const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { vorn: 1, hinten: 2 }];
+  const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { trapez: 3 }, { lat: 3 }, { trapez: 2 }, { vorn: 1, hinten: 2 }];
   const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
@@ -100,7 +100,11 @@ function runAll(max) {
       const X0 = (() => { const sg = {}; for (const x of X.sug) sg[x.id] = false; return S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg }); })();
       for (const x of X.sug.filter(x => x.slotId && x.delta > 0 && !x.tech && !x.rr)) { const sl0 = X0.day.slots.find(q => q.id === x.slotId), sl1 = XA.day.slots.find(q => q.id === x.slotId); if (sl0 && sl1 && !(sl1.sets > sl0.sets)) bad('Vorschlag „+Satz“ wirkt nicht', ctx, x.text); }
       // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – wenn der Plan heute so viel vorsieht: Brust/Rücken/Beine/priorisierte ≥ 3, Arme/Schultern ≥ 2
-      if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
+      // 4.32 (Nutzerwunsch 23.12.): Latissimus und Trapez getrennt – Kater trifft nur Übungen, die diesen Muskel hauptsächlich trainieren
+      for (const [g, m, l] of [['trapez', 'upperback', 'Trapez'], ['lat', 'lats', 'Latissimus']]) if (rd.sore[g]) for (const it of X.items) {
+        if (rd.sore[g] >= 3 && it.ex.prim.includes(m)) bad('Übung trotz starkem Muskelkater', ctx, it.ex.name);
+        if (!it.ex.prim.includes(m) && (it.adj || []).some(a => /^−/.test(a) && a.includes('Muskelkater') && a.includes(l))) bad('Latissimus/Trapez verwechselt', ctx, it.ex.name); }
+      if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'lat', upperback: 'trapez', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
         const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = new Set([...E.skipMuscles(pr), ...E.lowMuscles(pr)]);
         const hit = (ex, ms) => ex && ex.prim.some(m => ms.includes(m)); const exOk = ex => !(ex.inj || []).some(t => strongInj.has(t));
         const groups = E.FLOOR_G.map(([l, ms, n]) => [l, ms, n]).concat([...E.prioMuscles(pr)].map(m => [m, [m], 3]));

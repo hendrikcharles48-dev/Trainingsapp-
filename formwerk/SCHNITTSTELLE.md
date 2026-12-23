@@ -100,7 +100,7 @@ Satzwerk zeigt das nur an und ändert nichts am Plan.
 
 ## Körpergefühl (Worker 1.3, Formwerk 1.2, Satzwerk 3.12)
 
-- Gruppen: `brust, ruecken, schultern, bizeps, trizeps, griff, rumpf, vorn, hinten, waden`.
+- Gruppen: `brust, lat, trapez, schultern, bizeps, trizeps, griff, rumpf, vorn, hinten, waden`.
 - Schmerz-Stellen: `nacken, schulter, ellbogen, handgelenk, oberer_ruecken, unterer_ruecken, huefte, leiste, oberschenkel, knie, sprunggelenk, achilles`.
 - Satzwerk zeigt `pain` im Training bei Übungen mit passendem `inj` (`FormwerkLink.painHint(ex)`) und auf der Formwerk-Karte.
 
@@ -117,7 +117,7 @@ Kompakter Tageszustand für Satzwerk (ohne `date` = heute). Antwort:
 `{ date, recovery (0–100|null), color ('green'|'yellow'|'red'|'none'), estimated, building, checkin (Morgen-Check da?), sick,
   sore: {gruppe: 1 leicht | 2 mittel | 3 stark}, pain: [{k, label, inj}], yesterdayBaseball, baseballSource ('uhr'|'eingetragen'|null),
   synced, watchLast, advice, status }`
-Gruppen wie `GROUPS` (brust, ruecken, schultern, bizeps, trizeps, griff, rumpf, vorn, hinten, waden). Schmerzbereiche im Morgen-Check:
+Gruppen wie `GROUPS` (brust, lat, trapez – vor Worker 2.30 zusammen `ruecken`, wird weiter angenommen und zählt für beide –, schultern, bizeps, trizeps, griff, rumpf, vorn, hinten, waden). Schmerzbereiche im Morgen-Check:
 schulter (inj shoulder), ellbogen (elbow), knie (knee), ruecken (lowback), sonstiges (ohne Zuordnung); ältere Bereiche bleiben gültig.
 Gespeichert wird weiter auf der Skala 1–5 (Muskelkater leicht 2 / mittel 3 / stark 5, Schmerz ja = 3).
 
