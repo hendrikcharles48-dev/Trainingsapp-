@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Stundenzettel</title>
 <meta name="description" content="Minijob-Stunden eintragen, Spätzulage ab 20 Uhr, 603-€-Grenze im Blick und Schichten planen.">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#0A0406">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -245,6 +247,96 @@ body.nudging .fab{bottom:calc(var(--tabh) + var(--safe-b) + 84px)}
 .toast{position:fixed;left:50%;bottom:calc(var(--tabh) + var(--safe-b) + 90px);transform:translateX(-50%);z-index:50;background:var(--card-2);color:var(--label);padding:10px 16px;border-radius:99px;font-size:15px;font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.4);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.sheet,.sheet-wrap{animation:none}}
 @media (max-width:360px){.tiles b{font-size:14px}}
+
+/* ===== Design 2 (Nutzerwunsch 23.12.: wie Satzwerk/Formwerk, aber rötlich) =====
+   Tiefes Weinrot-Schwarz, Karten mit leichtem Verlauf und feiner roter Linie, Akzent Korallrot → Orange mit leichtem Schein.
+   --green bleibt der Name der Akzentfarbe (wird überall benutzt), --ok = Grün für „passt“. Violett = nach 20 Uhr. */
+:root{
+  --bg:#0A0406; --card:#1A0A0E; --card-2:#2A1218; --fill:rgba(255,130,140,.13); --fill-2:rgba(255,130,140,.07);
+  --label:#FBEEF0; --label-2:rgba(251,222,226,.64); --label-3:rgba(251,222,226,.32); --sep:rgba(255,110,125,.14);
+  --green:#FF4D5E; --green-soft:rgba(255,77,94,.16); --on-green:#fff; --acc1:#FF3D5A; --acc2:#FF8A3D;
+  --violet:#B98CFF; --violet-soft:rgba(185,140,255,.17); --ok:#34DFA0; --ok-soft:rgba(52,223,160,.15);
+  --red:#FF3B30; --red-soft:rgba(255,59,48,.16); --orange:#FFB547; --ringbg:rgba(255,110,125,.12);
+  --line:rgba(255,105,120,.15); --glass:rgba(20,8,11,.9); --glass-line:rgba(255,110,125,.14);
+  --cardbg:linear-gradient(180deg,rgba(62,20,29,.72),rgba(26,9,13,.88)); --btnbg:linear-gradient(180deg,#FF5C6B,#E2253F);
+  --glow:0 8px 24px rgba(226,37,63,.34);
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --round:"Inter",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+}
+:root[data-theme="light"]{
+  --bg:#FBF3F4; --card:#fff; --card-2:#F6E9EB; --fill:rgba(215,38,61,.09); --fill-2:rgba(215,38,61,.05);
+  --label:#1E0A0E; --label-2:rgba(60,20,28,.64); --label-3:rgba(60,20,28,.32); --sep:rgba(215,38,61,.13);
+  --green:#D7263D; --green-soft:rgba(215,38,61,.11); --acc1:#E0203F; --acc2:#F26B21; --violet:#7448D8; --violet-soft:rgba(116,72,216,.11);
+  --ok:#0E9E68; --ok-soft:rgba(14,158,104,.12); --red:#C8102E; --orange:#B86200; --ringbg:rgba(215,38,61,.1);
+  --line:rgba(215,38,61,.13); --glass:rgba(255,250,250,.9); --glass-line:rgba(215,38,61,.12);
+  --cardbg:#fff; --btnbg:linear-gradient(180deg,#E8384F,#C81E38); --glow:0 6px 18px rgba(200,30,56,.25);
+}
+html{background:var(--bg)}
+body{background:radial-gradient(130% 55% at 50% -12%,#45101C 0%,rgba(10,4,6,0) 62%) no-repeat,var(--bg);background-attachment:fixed;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+:root[data-theme="light"] body{background:radial-gradient(130% 50% at 50% -12%,#FFD9DE 0%,rgba(251,243,244,0) 60%) no-repeat,var(--bg)}
+.top h1{font-weight:900;letter-spacing:-.03em}
+.eyebrow{letter-spacing:.07em;font-size:12px}
+.card,.list,.set{background:var(--cardbg);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+.btn{background:var(--btnbg);color:#fff;box-shadow:var(--glow)}
+.btn.plain{background:var(--fill);color:var(--label);box-shadow:none}
+.btn.danger{background:var(--red-soft);color:var(--red);box-shadow:none}
+.monthnav button{background:var(--fill);color:var(--label)}
+.seg button[aria-pressed="true"]{background:var(--btnbg);color:#fff;box-shadow:0 2px 8px rgba(226,37,63,.3)}
+.days7 button[aria-pressed="true"]{background:var(--btnbg)}
+.pill.ok,.okc,.okt{color:var(--ok)}.pill.ok{background:var(--ok-soft)}
+.day.done{background:var(--btnbg)}
+.cal .done{background:var(--btnbg);color:#fff}
+.sheet{background:var(--card);border-top:1px solid var(--line)}
+:root:not([data-theme="light"]) .sheet{background:linear-gradient(180deg,#261016,#14070A)}
+.pbar i.e,.plegend i.e{background:linear-gradient(90deg,var(--acc1),var(--acc2))}
+.mbar .track i{background:linear-gradient(90deg,var(--acc1),var(--acc2))}
+.note{background:rgba(255,181,71,.11);border:1px solid rgba(255,181,71,.18)}
+
+/* Tab-Leiste: schwebende Pille wie Satzwerk/Formwerk */
+.tabbar{left:50%;right:auto;transform:translateX(-50%);bottom:max(8px,calc(var(--safe-b) - 14px));padding:6px;gap:2px;border:1px solid var(--glass-line);border-radius:26px;background:var(--glass);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.tabbar button{flex:0 0 78px;height:54px;border-radius:20px;justify-content:center;font-size:10.5px;font-weight:700;letter-spacing:.02em;color:var(--label-3)}
+.tabbar button svg{width:23px;height:23px}
+.tabbar button[aria-current="page"]{background:var(--green-soft);color:var(--green)}
+@media (max-width:360px){.tabbar button{flex-basis:70px}}
+.fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 80px);background:var(--btnbg);color:#fff;box-shadow:var(--glow),0 8px 24px rgba(0,0,0,.4)}
+body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
+.nudge{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 76px);border:1px solid var(--line)}
+.nudge #nudgeB{background:var(--btnbg);color:#fff}
+.toast{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px);border:1px solid var(--line)}
+
+/* Startseite: großer Ring mit Reststunden */
+.dash{display:flex;flex-direction:column;align-items:center;gap:18px;padding:22px 18px 18px}
+.ring.big{width:min(250px,72vw);height:min(250px,72vw)}
+.ring.big svg{filter:drop-shadow(0 0 14px rgba(255,61,90,.32))}
+.ring.big .in .k{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--label-2);margin:0 0 6px}
+.ring.big .in b{font:900 58px/1 var(--round);letter-spacing:-.04em}
+.ring.big .in b.neg{color:var(--red);font-size:40px}
+.ring.big .in b.okt{font-size:56px}
+.ring.big .in span:last-child{font-size:14px;margin-top:8px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+.sp{border-radius:18px;padding:14px 14px 12px;background:var(--fill-2);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:0}
+.sp span{font-size:13px;font-weight:600;color:var(--label-2);white-space:nowrap}
+.sp b{font:800 30px/1.05 var(--round);letter-spacing:-.02em}
+.sp b small{font-size:14px;font-weight:600;color:var(--label-2);letter-spacing:0}
+.sp em{font-style:normal;font-size:12px;color:var(--label-3)}
+.sp:first-child{background:linear-gradient(180deg,rgba(255,61,90,.16),rgba(255,61,90,.04));border-color:rgba(255,61,90,.28)}
+.sp:last-child{background:linear-gradient(180deg,rgba(185,140,255,.15),rgba(185,140,255,.03));border-color:rgba(185,140,255,.26)}
+.dot.a{background:linear-gradient(135deg,var(--acc1),var(--acc2))}.dot.b{background:var(--violet)}
+.mix{text-align:center;width:100%;margin-top:-6px}
+.planline{width:100%;display:flex;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:var(--fill-2);font-size:14px;color:var(--label-2);text-align:left}
+.planline b{color:var(--label)}.planline i{margin-left:auto;font-style:normal;font-size:20px;color:var(--label-3)}
+.tiles div{background:var(--fill-2);border:1px solid var(--line)}
+.next{display:flex;flex-direction:column;gap:12px;background:linear-gradient(160deg,rgba(255,61,90,.22),rgba(255,138,61,.08) 55%,rgba(26,9,13,.9));border-color:rgba(255,90,105,.3)}
+:root[data-theme="light"] .next{background:linear-gradient(160deg,rgba(255,61,90,.12),#fff 60%)}
+.nhead{display:flex;justify-content:space-between;align-items:center}
+.nmain{display:flex;flex-direction:column;gap:4px}
+.nmain b{font:900 36px/1.05 var(--round);letter-spacing:-.03em}
+.nmain span{font-size:14px;color:var(--label-2)}
+/* Pause zum Anwählen */
+.pq{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pq span{font-weight:600;font-size:15px}
+.pq .seg{flex:0 0 150px}
+.pdet{display:flex;flex-direction:column;gap:10px}
 </style>
 </head>
 <body>
@@ -330,46 +422,83 @@ function go(t){ tab = t; document.querySelectorAll('[data-tab]').forEach(b => b.
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 function render(){ $('#view').innerHTML = ''; ({monat:viewMonat, planer:viewPlaner, mehr:viewMehr, extra:viewExtra})[tab](); $('#fab').hidden = tab !== 'monat'; }
 
-// ---------- Monat ----------
-function ring(pct, over){
-  const r = 60, c = 2*Math.PI*r, p = Math.min(1, pct);
-  return `<svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--fill)" stroke-width="9"/>
-    <circle cx="66" cy="66" r="${r}" fill="none" stroke="${over ? 'var(--red)' : 'var(--green)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p)}" ${p===0?'opacity="0"':''}/></svg>`;
+// ---------- Monat (Startseite) ----------
+// Ring: gearbeitet (voll, Verlauf) + geplant (heller) gegen das Ziel
+function ring(pE, pP, over){
+  const r = 58, c = 2*Math.PI*r, a = Math.min(1, pE), b = Math.min(1 - a, Math.max(0, pP));
+  return `<svg viewBox="0 0 132 132" aria-hidden="true"><defs><linearGradient id="rgW" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc1)"/><stop offset="1" stop-color="var(--acc2)"/></linearGradient></defs>
+    <circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--ringbg)" stroke-width="11"/>
+    ${b > 0 ? `<circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--acc1)" stroke-opacity=".32" stroke-width="11" stroke-dasharray="${c*b} ${c}" stroke-dashoffset="${-c*a}"/>` : ''}
+    ${a > 0 ? `<circle cx="66" cy="66" r="${r}" fill="none" stroke="${over ? 'var(--red)' : 'url(#rgW)'}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${c*a} ${c}" class="arc"/>` : ''}</svg>`;
+}
+// Restbetrag in Stunden: vor 20 Uhr zum Grundlohn, nach 20 Uhr mit Zulage (wenn sie zur Grenze zählt)
+const hoursFor = (eurLeft, late) => Math.max(0, Math.floor(eurLeft / (S().lohn * (late && S().zaehlt ? 1 + S().proz/100 : 1)) * 60));
+// Geplante Schicht direkt als gearbeitet speichern (wie geplant)
+function quickSave(d, s){
+  const obj = {id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), erstellt:Date.now(), datum:d, von:s.von, bis:s.bis,
+    pause:s.pause||0, minuten:s.paid, spaetMin:s.spaet, notiz:'', lohn:S().lohn, proz:S().proz};
+  if(s.pause) obj.pauseVon = s.pauseVon;
+  st.entries.push(obj); delete st.cal[d]; save(); render(); nudge(`${fmt(obj.minuten)} eingetragen`);
 }
 function viewMonat(){
-  const [y,m] = ym.split('-').map(Number), list = monthEntries(ym), t = sumOf(list), isCur = ym === curYM();
-  const rest = S().grenze - t.zaehlt;
-  let restHtml;
-  if(rest < 0) restHtml = `<div class="rest over">Über der Grenze um <b>${eur(-rest)}</b>.</div>`;
-  else if(isCur && ziel() < S().grenze){
-    const rz = ziel() - t.zaehlt;
-    restHtml = rz > 0 ? `<div class="rest">Noch <b>${eur(rz)}</b> bis zu deinem Ziel von ${eur(ziel())}. Das sind <b>${fmt(Math.floor(rz/S().lohn*60))}</b> Arbeit vor ${S().ab} Uhr.</div>`
-      : `<div class="rest">Ziel von ${eur(ziel())} erreicht. Bis zur Grenze wären noch ${eur(rest)} frei.</div>`;
+  const [y,m] = ym.split('-').map(Number), list = monthEntries(ym), t = sumOf(list), isCur = ym === curYM(), t0 = today();
+  const G = S().grenze, T = ziel(), left = T - t.zaehlt, over = t.zaehlt > G + .005;
+  const P = isCur ? calPlan(ym) : null, planned = P ? P.L.used : 0, up = P ? P.L.res.filter(x => x.s) : [];
+  const nextS = up[0], open = Math.max(0, left - planned);
+  const lohnSp = S().lohn * (1 + S().proz/100);
+  let center, below = '';
+  if(over) center = `<span class="k">Über der Grenze</span><b class="neg">+${eur(t.zaehlt - G)}</b><span>${eur(t.zaehlt)} von ${eur(G)}</span>`;
+  else if(isCur && left > .5) {
+    center = `<span class="k">Noch arbeiten</span><b>${fmtS(hoursFor(left, false))}</b><span>Std bis ${eur(T).replace(',00','')}</span>`;
+    below = `<div class="split">
+        <div class="sp"><span><i class="dot a"></i>Vor ${S().ab} Uhr</span><b>${fmtS(hoursFor(left, false))}<small> Std</small></b><em>je ${eur(S().lohn)}</em></div>
+        <div class="sp"><span><i class="dot b"></i>Nach ${S().ab} Uhr</span><b>${fmtS(hoursFor(left, true))}<small> Std</small></b><em>${S().zaehlt ? `je ${eur(lohnSp)}` : 'Zulage zählt nicht zur Grenze'}</em></div>
+      </div>
+      <p class="hint mix">Gemischt geht auch: jede Stunde nach ${S().ab} Uhr zählt ${S().zaehlt ? `${String(1 + S().proz/100).replace('.',',')}-fach` : 'gleich'}. Noch <b>${eur(left)}</b> bis zum ${T < G ? 'Ziel' : 'Maximum'}.</p>
+      <button type="button" class="planline" id="toPlan">${up.length
+        ? (open <= S().lohn/2 ? `<span class="okc">✓</span> Mit deinem Plan passt es: ${up.length} ${up.length===1?'Schicht':'Schichten'} · ${fmtS(P.planMin)} Std`
+          : `Geplant ${fmtS(P.planMin)} Std · <b>noch ${fmtS(hoursFor(open, false))} Std ohne Plan</b>`)
+        : 'Noch nichts geplant – jetzt planen'}<i>›</i></button>`;
   }
-  else if(isCur){
-    const s = maxShift('14:00', rest);
-    restHtml = `<div class="rest">Noch <b>${eur(rest)}</b> frei. Das sind <b>${fmt(Math.floor(rest/S().lohn*60))}</b> Arbeit vor ${S().ab} Uhr${s && s.paid>0 && s.spaet>0 && s.gross<MAXG ? `, oder eine Schicht <b>14:00–${s.bis}</b>` : ''}.</div>`;
-  } else restHtml = `<div class="rest">${eur(rest)} unter der Grenze geblieben.</div>`;
+  else if(isCur) center = `<span class="k">Ziel erreicht</span><b class="okt">✓</b><span>${eur(t.zaehlt)} von ${eur(T).replace(',00','')}</span>`;
+  else center = `<span class="k">${MONATE[m-1]}</span><b>${fmtS(t.paid)}</b><span>Std · ${eur(t.zaehlt)}</span>`;
+  // Nächste geplante Schicht: heute/vorbei = mit einem Tipp eintragen
+  let nextCard = '';
+  if(nextS){
+    const s = nextS.s, d = new Date(nextS.d+'T12:00'), isToday = nextS.d === t0, due = nextS.d <= t0;
+    nextCard = `<section class="card next">
+      <div class="nhead"><span class="eyebrow">${isToday ? 'Heute' : 'Als Nächstes'} · ${WT[d.getDay()]} ${d.getDate()}.${d.getMonth()+1}.</span>${nextS.fix ? '<span class="pill">fest</span>' : ''}</div>
+      <div class="nmain"><b>${s.von}–${s.bis}</b><span>${fmt(s.paid)} · ${s.pause ? `Pause ${s.pauseVon}–${s.pauseBis}` : 'ohne Pause'}${s.spaet ? ` · <span class="spaet">${fmt(s.spaet)} nach ${S().ab}</span>` : ''}</span></div>
+      <div class="grid2">${due ? `<button type="button" class="btn" id="nDone">So gearbeitet</button><button type="button" class="btn plain" id="nOther">Anders gearbeitet</button>`
+        : `<button type="button" class="btn plain" id="nEdit">Ändern</button><button type="button" class="btn plain" id="nPlan">Zum Planer</button>`}</div>
+    </section>`;
+  }
   const v = $('#view');
   v.innerHTML = `<div class="page">
     <div class="top"><div><div class="eyebrow">${isCur ? 'Dieser Monat' : y}</div><h1>${MONATE[m-1]}</h1></div>
       <div class="monthnav"><button type="button" id="prev" aria-label="Vorheriger Monat">‹</button><button type="button" id="next" aria-label="Nächster Monat" ${isCur?'disabled':''}>›</button></div></div>
-    <section class="card">
-      <div class="hero">
-        <div class="ring">${ring(t.zaehlt/S().grenze, rest<0)}<div class="in"><b>${(() => { const [a,c] = t.zaehlt.toFixed(2).split('.'); return `${(+a).toLocaleString('de-DE')}<small>,${c} €</small>`; })()}</b><span>von ${eur(S().grenze).replace(',00','')}</span></div></div>
-        <div class="tiles">
-          <div><b>${fmtS(t.paid)}</b><span>Stunden</span></div>
-          <div><b>${eur(t.base)}</b><span><i class="dot" style="background:var(--green)"></i>Grundlohn</span></div>
-          <div><b class="spaet">${eur(t.zul)}</b><span><i class="dot" style="background:var(--violet)"></i>Spätzulage</span></div>
-        </div>
+    <section class="card dash">
+      <div class="ring big">${ring(t.zaehlt / (over ? G : T), planned / T, over)}<div class="in">${center}</div></div>
+      ${below}
+      <div class="tiles">
+        <div><b>${fmtS(t.paid)}</b><span>Std gearbeitet</span></div>
+        <div><b>${eur(t.base + t.zul)}</b><span><i class="dot a"></i>verdient</span></div>
+        <div><b class="spaet">${eur(t.zul)}</b><span><i class="dot b"></i>Spätzulage</span></div>
       </div>
-      ${restHtml}
     </section>
-    ${isCur ? (() => { const P = calPlan(ym), up = P.L.res.filter(x => x.s); return up.length ? `<p class="group-title">Noch geplant · ${eur(P.L.used)}</p><section class="list" id="plist">${up.slice(0,3).map(planRow).join('')}${up.length > 3 ? `<button type="button" class="row more" id="pmore">Alle ${up.length} im Planer</button>` : ''}</section>` : ''; })() : ''}
-    <p class="group-title">${t.n} ${t.n===1?'Schicht':'Schichten'}</p>
+    ${nextCard}
+    ${up.length > 1 ? `<p class="group-title">Danach geplant</p><section class="list" id="plist">${up.slice(1,4).map(planRow).join('')}${up.length > 4 ? `<button type="button" class="row more" id="pmore">Alle ${up.length} im Planer</button>` : ''}</section>` : ''}
+    <p class="group-title">${t.n} ${t.n===1?'Schicht':'Schichten'} gearbeitet</p>
     <section class="list" id="list"></section>
   </div>`;
-  if($('#plist')){ const P = calPlan(ym); $('#plist').querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayMenu(b.dataset.day, P.rec[b.dataset.day].s)); if($('#pmore')) $('#pmore').onclick = () => { calYm = ym; go('planer'); }; }
+  if(nextS){
+    if($('#nDone')) $('#nDone').onclick = () => quickSave(nextS.d, nextS.s);
+    if($('#nOther')) $('#nOther').onclick = () => { delete st.cal[nextS.d]; save(); openSheet(null, {datum: nextS.d, von: nextS.s.von, bis: nextS.s.bis, pauseVon: nextS.s.pause ? nextS.s.pauseVon : undefined}); };
+    if($('#nEdit')) $('#nEdit').onclick = () => dayMenu(nextS.d, nextS.s);
+    if($('#nPlan')) $('#nPlan').onclick = () => { calYm = ym; go('planer'); };
+  }
+  if($('#toPlan')) $('#toPlan').onclick = () => { calYm = ym; go('planer'); };
+  if($('#plist')){ $('#plist').querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayMenu(b.dataset.day, P.rec[b.dataset.day].s)); if($('#pmore')) $('#pmore').onclick = () => { calYm = ym; go('planer'); }; }
   $('#prev').onclick = () => { ym = iso(new Date(y, m-2, 1)).slice(0,7); render(); };
   $('#next').onclick = () => { if(!isCur){ ym = iso(new Date(y, m, 1)).slice(0,7); render(); } };
   const box = $('#list');
@@ -377,9 +506,9 @@ function viewMonat(){
   for(const e of list){
     const d = new Date(e.datum+'T12:00'), mo = money(e.minuten||0, e.spaetMin||0, e);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'row';
-    b.innerHTML = `<div class="day"><b>${d.getDate()}</b><span>${WT[d.getDay()]}</span></div>
-      <div class="mid"><span class="t">${e.von ? `${e.von}–${e.bis}` : 'Ohne Uhrzeit'}</span><span class="s">${esc([fmt(e.minuten||0), e.spaetMin ? `${fmt(e.spaetMin)} spät` : '', e.notiz].filter(Boolean).join(' · '))}</span></div>
-      <div class="right"><b>${eur(mo.sum)}</b>${e.spaetMin ? `<span class="spaet">+${eur(mo.zul)}</span>` : ''}</div>`;
+    b.innerHTML = `<div class="day done"><b>${d.getDate()}</b><span>${WT[d.getDay()]}</span></div>
+      <div class="mid"><span class="t">${e.von ? `${e.von}–${e.bis}` : 'Ohne Uhrzeit'}</span><span class="s">${esc([fmt(e.minuten||0), e.von ? (e.pause ? `${e.pause} Min Pause` : 'ohne Pause') : '', e.notiz].filter(Boolean).join(' · '))}</span></div>
+      <div class="right"><b>${eur(mo.sum)}</b>${e.spaetMin ? `<span class="spaet">+${eur(mo.zul)} spät</span>` : ''}</div>`;
     b.onclick = () => openSheet(e);
     box.append(b);
   }
@@ -402,12 +531,14 @@ function openSheet(entry, pre){
       <div class="grid2"><div class="field"><label for="fVon">Beginn</label><input id="fVon" type="time" value="${e.von||'14:00'}"></div>
         <div class="field"><label for="fBis">Ende</label><input id="fBis" type="time" value="${e.bis||'21:30'}"></div></div>
       <div id="pBox" class="pbox">
-        <div class="lbl">Pause <span style="color:var(--label-3)">· Pflicht ab 6 Std</span></div>
+        <div class="pq"><span>Pause gemacht?</span><div class="seg" role="group" aria-label="Pause gemacht"><button type="button" data-po="0">Nein</button><button type="button" data-po="1">Ja</button></div></div>
+        <div id="pDet" class="pdet">
         <div class="seg" role="group" aria-label="Pause eingeben"><button type="button" data-pz="dauer">Beginn + Dauer</button><button type="button" data-pz="vonbis">Von – bis</button></div>
         <div class="grid2"><div class="field"><label for="fPv" id="fPvL">Pause ab</label><input id="fPv" type="time" value="${e.von && (edit || e.pauseVon) ? (e.pauseVon || (shift(e.von, e.bis, e.pause) || {}).pauseVon || '') : ''}"></div>
           <div class="field" id="fPauseF"><label for="fPause">Dauer (Min)</label><input id="fPause" inputmode="numeric" placeholder="30" value="${edit && e.von && e.pause ? e.pause : ''}"></div>
           <div class="field" id="fPbF"><label for="fPb">Pause bis</label><input id="fPb" type="time" value="${edit && e.von && e.pause ? (shift(e.von, e.bis, e.pause, e.pauseVon || null) || {}).pauseBis || '' : ''}"></div></div>
         <button type="button" class="chip" id="pSug" style="align-self:flex-start"></button>
+        </div>
       </div>
     </div>
     <div id="mDauer" class="grid2">
@@ -426,20 +557,22 @@ function openSheet(entry, pre){
     if(mode === 'zeit'){
       const g = shift($('#fVon').value, $('#fBis').value, 0);
       if(!g) return {err:'Bitte Beginn und Ende wählen.'};
-      const need = autoPause(g.gross); $('#pBox').hidden = !need;
-      if(!need) return {von:$('#fVon').value, bis:$('#fBis').value, pause:0, pauseVon:null, minuten:g.gross, spaetMin:g.spaet};
+      const need = autoPause(g.gross);
+      // Pause zählt nur, wenn sie angewählt ist (Nutzerwunsch: gezählt wird, was wirklich gearbeitet wurde)
+      if(!pon) return {von:$('#fVon').value, bis:$('#fBis').value, pause:0, pauseVon:null, minuten:g.gross, spaetMin:g.spaet,
+        warn: need ? `Über ${need === 45 ? 9 : 6} Std ohne Pause – gesetzlich wären ${need} Min Pflicht. Gezählt wird, was du eingibst.` : ''};
       let len;
       if(pz === 'vonbis'){
         len = $('#fPv').value && $('#fPb').value ? (toMin($('#fPb').value) - toMin($('#fPv').value) + 1440) % 1440 : need;
-      } else { const pv = $('#fPause').value.trim(); if(pv && !/^\d+$/.test(pv)) return {err:'Pausendauer bitte in ganzen Minuten, z. B. 30.'}; len = pv ? +pv : need; }
+      } else { const pv = $('#fPause').value.trim(); if(pv && !/^\d+$/.test(pv)) return {err:'Pausendauer bitte in ganzen Minuten, z. B. 30.'}; len = pv ? +pv : (need || 30); }
+      if(len <= 0) return {err:'Die Pause braucht eine Dauer.'};
       const sug = shift($('#fVon').value, $('#fBis').value, len);
-      const sugN = shift($('#fVon').value, $('#fBis').value, Math.max(len, need));
+      const sugN = shift($('#fVon').value, $('#fBis').value, len);
       $('#pSug').textContent = `Vorschlag: ${sugN.pauseVon}–${sugN.pauseBis}`; $('#pSug').dataset.v = sugN.pauseVon; $('#pSug').dataset.b = sugN.pauseBis;
-      if(len < need) return {err:`Bei ${fmt(g.gross)} sind mindestens ${need} Min Pause Pflicht.`};
       if(!$('#fPv').value || (pz === 'vonbis' && !$('#fPb').value)) return {err: pz === 'vonbis' ? 'Wann war die Pause? Trag „Pause von“ und „Pause bis“ ein oder tipp auf den Vorschlag.' : 'Wann machst du Pause? Trag „Pause ab“ ein oder tipp auf den Vorschlag.'};
       const r = shift($('#fVon').value, $('#fBis').value, len, $('#fPv').value);
       if(r.pauseBad) return {err:'Die Pause muss innerhalb der Schicht liegen.'};
-      return {von:$('#fVon').value, bis:$('#fBis').value, pause:r.pause, pauseVon:r.pauseVon, minuten:r.paid, spaetMin:r.spaet, warn: toMin(r.pauseVon) - toMin($('#fVon').value) > 360 ? 'Gesetzlich gilt: spätestens nach 6 Std Arbeit Pause.' : r.pauseSpaet ? `Die Pause liegt nach ${S().ab} Uhr, dadurch weniger Spätzulage.` : ''};
+      return {von:$('#fVon').value, bis:$('#fBis').value, pause:r.pause, pauseVon:r.pauseVon, minuten:r.paid, spaetMin:r.spaet, warn: len < need ? `Gesetzlich wären ${need} Min Pause Pflicht. Gezählt wird, was du eingibst.` : toMin(r.pauseVon) - toMin($('#fVon').value) > 360 ? 'Gesetzlich gilt: spätestens nach 6 Std Arbeit Pause.' : r.pauseSpaet ? `Die Pause liegt nach ${S().ab} Uhr, dadurch weniger Spätzulage.` : ''};
     }
     const h = num($('#fStd').value || 0), mi = $('#fMin').value.trim(), sp = $('#fSp').value.trim();
     if(h == null || h < 0) return {err:'Stunden bitte als Zahl, z. B. 3 oder 3,5.'};
@@ -458,7 +591,9 @@ function openSheet(entry, pre){
   w.querySelectorAll('[data-m]').forEach(b => b.onclick = () => setMode(b.dataset.m));
   w.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const [a,z] = b.dataset.p.split('|'); $('#fVon').value = a; $('#fBis').value = z; $('#fPause').value = ''; $('#fPv').value = ''; $('#fPb').value = ''; calc(); });
   $('#pSug').onclick = () => { $('#fPv').value = $('#pSug').dataset.v; if(pz === 'vonbis') $('#fPb').value = $('#pSug').dataset.b; calc(); };
-  let pz = 'dauer';
+  let pz = 'dauer', pon = !!(edit ? entry.pause : e.pauseVon);
+  const setPon = v => { pon = v; w.querySelectorAll('[data-po]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.po === +v))); $('#pDet').hidden = !v; calc(); };
+  w.querySelectorAll('[data-po]').forEach(b => b.onclick = () => setPon(b.dataset.po === '1'));
   const setPz = v => { pz = v; w.querySelectorAll('[data-pz]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pz === v))); $('#fPauseF').hidden = v !== 'dauer'; $('#fPbF').hidden = v !== 'vonbis'; $('#fPvL').textContent = v === 'vonbis' ? 'Pause von' : 'Pause ab'; calc(); };
   w.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => setPz(b.dataset.pz));
   w.querySelectorAll('input').forEach(i => i.addEventListener('input', calc));
@@ -478,7 +613,7 @@ function openSheet(entry, pre){
     const b = ev.currentTarget; if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; }
     st.entries = st.entries.filter(x => x.id !== entry.id); save(); closeSheet(); render(); toast('Schicht gelöscht');
   };
-  setPz('dauer'); setMode(mode);
+  setPz('dauer'); setPon(pon); setMode(mode);
 }
 function closeSheet(){ $('#sheet').hidden = true; $('#sheet').innerHTML = ''; document.body.style.overflow = ''; }
 $('#fab').onclick = () => openSheet(null);
@@ -813,7 +948,7 @@ function viewExtra(){
     const b = document.createElement('button'); b.type = 'button'; b.className = 'row';
     b.innerHTML = `<div class="day"><b>${d.getDate()}</b><span>${MONATE[d.getMonth()].slice(0,3)}</span></div>
       <div class="mid"><span class="t">${m < 0 ? 'Genommen' : 'Aufgeschrieben'}</span><span class="s">${WT[d.getDay()]}, ${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}${e.von ? ` · ${e.von}–${e.bis}` : ''}</span></div>
-      <div class="right"><b style="color:${m < 0 ? 'var(--orange)' : 'var(--green)'}">${fmtPM(m)}</b></div>`;
+      <div class="right"><b style="color:${m < 0 ? 'var(--orange)' : 'var(--ok)'}">${fmtPM(m)}</b></div>`;
     b.onclick = () => extraSheet(e);
     ls.append(b);
   }
@@ -890,7 +1025,7 @@ const mq = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
   const t = S().theme === 'auto' ? (mq.matches ? 'dark' : 'light') : S().theme;
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#000000' : '#F2F2F7';
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0A0406' : '#FBF3F4';
 }
 mq.addEventListener?.('change', applyTheme);
 let lastDay = today();

@@ -65,6 +65,8 @@ Eigenständige App im iOS-Design (dunkel als Standard) für einen Minijob, im Or
 - **Extra** (vierter Reiter): Konto für nicht gestempelte Stunden, nur Tag + Dauer; `st.offen` mit `typ` plus (aufgeschrieben) oder minus (genommen), Eingabe als Dauer oder gekommen–gegangen (`von`/`bis`), oben der Stand insgesamt. Zählt nirgends mit.
 - Daten liegen nur auf dem Gerät (`localStorage`, Schlüssel `stundenzettel-v2`, `navigator.storage.persist()`). Nach jedem Eintrag erscheint „Backup sichern“ (`nudge`), Datei `stundenzettel-backup.json` über das Teilen-Menü; `st.lastBackup` steht in der Übersicht.
 
+Design 2 (23.12.): dunkles Weinrot mit Korallrot → Orange, wie Satzwerk/Formwerk aufgebaut (Verlaufskarten, schwebende Tab-Leiste). Startseite: großer Ring „Noch arbeiten“ mit Reststunden bis zum Ziel, getrennt vor/nach 20 Uhr, Planstand, Karte „Heute/Als Nächstes“ mit „So gearbeitet“ (`quickSave`). Pause wird nur abgezogen, wenn „Pause gemacht? Ja“ gewählt ist (Hinweis bei > 6 Std ohne Pause).
+
 ## Auf dem iPhone nutzen
 Nach Änderungen `stunden/` nach `docs/stunden/` kopieren und `CACHE` in `stunden/sw.js` hochzählen. Mit GitHub Pages liegt die App unter `…/stunden/`. In Safari öffnen, Teilen, „Zum Home-Bildschirm“.
 
