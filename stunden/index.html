@@ -205,7 +205,8 @@ select{background-image:linear-gradient(45deg,transparent 50%,var(--label-2) 50%
 .cal .plan{background:var(--green-soft);color:var(--green);box-shadow:inset 0 0 0 2px var(--green)}
 .cal .unused{box-shadow:inset 0 0 0 2px var(--label-3);color:var(--label-2)}
 .cal .done{background:var(--green);color:var(--on-green)}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--label-2)}
+.legend span{white-space:nowrap}
+.legend{display:flex;gap:8px 14px;flex-wrap:wrap;font-size:12px;color:var(--label-2)}
 .lg{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px}
 .lg.done{background:var(--green)}.lg.plan{background:var(--green-soft);box-shadow:inset 0 0 0 2px var(--green)}.lg.unused{box-shadow:inset 0 0 0 2px var(--label-3)}
 .lg.fix{background:var(--violet-soft);box-shadow:inset 0 0 0 2px var(--violet)}.lg.off{background:repeating-linear-gradient(135deg,var(--fill) 0 3px,transparent 3px 6px)}
@@ -213,6 +214,15 @@ select{background-image:linear-gradient(45deg,transparent 50%,var(--label-2) 50%
 .cal .kw{aspect-ratio:auto;font:600 11px var(--round);color:var(--label-3);border-radius:10px}
 .cal .kw.free{color:var(--orange)}
 .cal .plan.fix{background:var(--violet-soft);color:var(--violet);box-shadow:inset 0 0 0 2px var(--violet)}
+.cal .maybe{box-shadow:inset 0 0 0 1.5px var(--label-3);color:var(--label-2)}
+.lg.maybe{box-shadow:inset 0 0 0 1.5px var(--label-3)}
+.day.maybe{background:none;box-shadow:inset 0 0 0 1.5px var(--label-3)}
+.day.sug{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
+.row .add{width:36px;height:36px;border-radius:50%;background:var(--green-soft);color:var(--green);display:grid;place-items:center;font:600 24px/1 var(--round)}
+.free b{font:800 20px var(--round);font-variant-numeric:tabular-nums}
+.free span{display:block;margin-top:2px;color:var(--label-2);font-size:13px}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.chip.on{background:var(--btnbg);color:#fff}
 .cal .off{color:var(--label-3);background:repeating-linear-gradient(135deg,var(--fill-2) 0 4px,transparent 4px 8px)}
 .days7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .days7 button{padding:10px 0;border-radius:12px;background:var(--fill);font-weight:600;font-size:15px;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -468,7 +478,7 @@ function ring(pE, pP, over){
 }
 // Restbetrag in Stunden: vor 20 Uhr zum Grundlohn, nach 20 Uhr mit Zulage (wenn sie zur Grenze zählt)
 const hoursFor = (eurLeft, late) => Math.max(0, Math.floor(eurLeft / (S().lohn * (late && S().zaehlt ? 1 + S().proz/100 : 1)) * 60));
-const rhythmTxt = () => st.perWeek ? `${st.perWeek}× Woche${st.tpl.length ? ' · ' + [1,2,3,4,5,6,0].filter(i => st.tpl.includes(i)).map(i => WT[i]).join(', ') : ''}` : 'Rhythmus wählen';
+const rhythmTxt = () => frei() ? 'Ich wähle selbst' : st.perWeek ? `${st.perWeek}× Woche${st.tpl.length ? ' · ' + [1,2,3,4,5,6,0].filter(i => st.tpl.includes(i)).map(i => WT[i]).join(', ') : ''}` : 'Rhythmus wählen';
 // Geplante Schicht direkt als gearbeitet speichern (wie geplant)
 function quickSave(d, s){
   const obj = {id:'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), erstellt:Date.now(), datum:d, von:s.von, bis:s.bis,
@@ -499,12 +509,14 @@ function viewMonat(){
       <div class="grid2"><button type="button" class="btn" id="nDone">So gearbeitet</button><button type="button" class="btn plain" id="nOther">Anders</button></div></section>`; })() : '';
   // Plan-Status in einem Satz
   let status = '';
-  if(isCur && left > .5){
+  const F = isCur && frei() ? freeInfo(P) : null;
+  if(F) status = freeCard(P, F);
+  else if(isCur && left > .5){
     if(!up.length) status = `<div class="pstat warn">Noch nichts geplant. Wähl oben deinen Rhythmus, dann plant die App die Schichten.</div>`;
     else if(open <= S().lohn/2) status = `<div class="pstat ok">✓ So kommst du auf ${eur(t.zaehlt + planned)} – passt.</div>`;
     else status = `<div class="pstat warn">Es fehlen noch ${fmtS(hoursFor(open, false))} Std. Nimm einen Tag dazu (Kalender) oder wähl mehr pro Woche.</div>`;
   }
-  const rows = up.filter(x => x !== due).map(planRow).join('');
+  const rows = [...up.filter(x => x !== due), ...(P && P.maybe || [])].sort((a,b) => a.d.localeCompare(b.d)).map(planRow).join('');
   $('#view').innerHTML = `<div class="page">
     <div class="top"><div><div class="eyebrow">${isCur ? 'Dieser Monat' : y}</div><h1>${MONATE[m-1]}</h1></div>
       <div class="monthnav"><button type="button" id="prev" aria-label="Vorheriger Monat">‹</button><button type="button" id="next" aria-label="Nächster Monat" ${isCur?'disabled':''}>›</button></div></div>
@@ -517,6 +529,7 @@ function viewMonat(){
       <div class="phd"><h2>Dein Plan</h2><button type="button" class="chip rh" id="rhythm">${rhythmTxt()} ›</button></div>
       ${status}
       ${rows ? `<section class="list" id="plist">${rows}</section>` : ''}
+      ${F ? sugHtml(F) : ''}
     </section>` : ''}
     <details class="card fold" id="dfold" ${doneOpen || !isCur ? 'open' : ''}><summary><span>${t.n} ${t.n===1?'Schicht':'Schichten'} gearbeitet</span><b>${fmtS(t.paid)} Std · ${eur(t.base + t.zul)}</b></summary><div class="list in" id="list"></div></details>
   </div>`;
@@ -525,6 +538,7 @@ function viewMonat(){
     $('#nOther').onclick = () => { delete st.cal[due.d]; st.skip[due.d] = true; save(); openSheet(null, {datum: due.d, von: due.s.von, bis: due.s.bis, pauseVon: due.s.pause ? due.s.pauseVon : undefined}); };
   }
   if($('#rhythm')) $('#rhythm').onclick = planSettings;
+  if(F) bindSug(F);
   if($('#plist')) $('#plist').querySelectorAll('[data-day]').forEach(b => b.onclick = () => dayMenu(b.dataset.day, P.rec[b.dataset.day].s));
   $('#dfold').ontoggle = () => { doneOpen = $('#dfold').open; };
   $('#prev').onclick = () => { ym = iso(new Date(y, m-2, 1)).slice(0,7); render(); };
@@ -690,12 +704,119 @@ function distribute(days, R, mode){
   const out = res.map(x => ({...x, s: x.p ? shiftPaid(x.von, x.p) : null}));
   return {res: out, used: out.reduce((a,x) => a + (x.s ? x.s.cost : 0), 0)};
 }
+// ---------- Frei planen (Nutzerwunsch 23.12.: arbeitet nie gleich, sucht seine Schichten selbst aus) ----------
+// st.planMode 'frei' (Standard) oder 'auto' (Rhythmus wie bisher). Frei: es zählt nur, was er selbst einträgt; st.cal[datum].vl = „vielleicht“, zählt nicht mit.
+const frei = () => st.planMode === 'frei';
+// Übliche Schichten aus den letzten 120 Tagen, häufigste zuerst (wd = bevorzugt an diesem Wochentag)
+function usual(wd){
+  const from = iso(Date.now() - 120*864e5), c = {};
+  for(const e of st.entries) if(e.von && e.bis && e.datum >= from){ const k = e.von + '|' + e.bis; c[k] = (c[k]||0) + 1 + (wd != null && new Date(e.datum+'T12:00').getDay() === wd ? 1.5 : 0); }
+  const l = Object.keys(c).sort((a,b) => c[b] - c[a]).slice(0, 4);
+  for(const k of ['14:00|20:00','14:00|18:00','16:00|22:00']) if(l.length < 4 && !l.includes(k)) l.push(k);
+  return l.map(k => k.split('|'));
+}
+const fixShift = (von, bis) => { const s = shift(von, bis, null); return s && s.paid > 0 ? {...s, von, bis, cost: money(s.paid, s.spaet).zaehlt} : null; };
+// Schicht so kürzen, dass sie noch ins Geld passt (Viertelstunden, mindestens 2 Std)
+function fitShift(von, bis, budget){
+  let g = (toMin(bis) - toMin(von) + 1440) % 1440 || 1440;
+  for(; g >= 120; g -= 15){ const s = fixShift(von, hhmm(toMin(von) + g)); if(s && s.paid >= 120 && s.cost <= budget + .005) return s; }
+  return null;
+}
+// Bundesweite Feiertage + Heiligabend/Silvester: nicht vorschlagen (von Hand planen geht)
+function holiday(d){
+  if(['01-01','05-01','10-03','12-24','12-25','12-26','12-31'].includes(d.slice(5))) return true;
+  const y = +d.slice(0,4), a = y%19, b = Math.floor(y/100), c = y%100, h = (19*a + b - Math.floor(b/4) - Math.floor((b - Math.floor((b+8)/25) + 1)/3) + 15)%30,
+    l = (32 + 2*(b%4) + 2*Math.floor(c/4) - h - c%4)%7, m = Math.floor((a + 11*h + 22*l)/451), q = h + l - 7*m + 114;
+  const off = o => iso(new Date(y, Math.floor(q/31) - 1, q%31 + 1 + o, 12));
+  return [-2, 1, 39, 50].some(o => off(o) === d);
+}
+// Vorschläge: seine üblichen Wochentage und Zeiten, gleichmäßig auf die Wochen verteilt, zusammen nie über dem Ziel
+function suggest(ymX, P, max){
+  const t0 = today(), [y,m] = ymX.split('-').map(Number), dim = new Date(y, m, 0).getDate(), from = iso(Date.now() - 120*864e5);
+  const wds = Array(7).fill(0), wk = {}, out = []; let left = P.T - P.earned.zaehlt - P.L.used;
+  for(const e of st.entries){ if(!e.datum) continue; if(e.datum >= from) wds[new Date(e.datum+'T12:00').getDay()]++; wk[monday(e.datum)] = (wk[monday(e.datum)]||0) + 1; }
+  for(const x of P.L.res) wk[monday(x.d)] = (wk[monday(x.d)]||0) + 1;
+  const top = Math.max(...wds), days = [];
+  for(let i = 1; i <= dim; i++){
+    const d = `${ymX}-${String(i).padStart(2,'0')}`, w = new Date(d+'T12:00').getDay(), c = st.cal[d];
+    if(d <= t0 || P.byDay[d] || (c && c.src !== 'tpl') || (st.skip[d]) || st.free[monday(d)] || holiday(d) || (w === 0 && !wds[0])) continue;
+    days.push({d, w, sc: top ? wds[w]/top : .5});
+  }
+  while(out.length < max && days.length && left > .5){
+    const near = x => [...out, ...P.L.res].some(o => Math.abs(new Date(o.d+'T12:00') - new Date(x.d+'T12:00')) < 1.5*864e5) ? .3 : 0;
+    const val = x => x.sc - .7*(wk[monday(x.d)]||0) - near(x);
+    const b = days.reduce((a,x) => val(x) > val(a) + 1e-9 ? x : a), [v,z] = usual(b.w)[0], s = fitShift(v, z, left);
+    if(!s) break;
+    out.push({d:b.d, s}); left -= s.cost; wk[monday(b.d)] = (wk[monday(b.d)]||0) + 1; days.splice(days.indexOf(b), 1);
+  }
+  return out.sort((a,b) => a.d.localeCompare(b.d));
+}
+// Was ist noch frei: open = bis zum Ziel, over = über der Grenze, week = Minuten pro Woche bis Monatsende
+function freeInfo(P, ymX = curYM()){
+  const [y,m] = ymX.split('-').map(Number), total = P.earned.zaehlt + P.L.used, open = P.T - total, over = total - S().grenze;
+  const start = ymX === curYM() ? new Date().getDate() : 1, weeks = (new Date(y, m, 0).getDate() - start + 1) / 7, min = hoursFor(open, false);
+  return {open, over, min, week: weeks > 1.2 ? Math.round(min / weeks / 30) * 30 : 0, sug: open > S().lohn/2 ? suggest(ymX, P, 3) : []};
+}
+function freeCard(P, F){
+  if(F.over > .005) return `<div class="pstat warn">Dein Plan liegt <b>${eur(F.over)} über der Grenze</b>. Kürz eine Schicht oder nimm einen Tag raus.</div>`;
+  if(F.open <= S().lohn/2) return `<div class="pstat ok">✓ ${P.L.used ? 'Mit deinem Plan' : 'Du'} kommst du auf ${eur(P.T - F.open)} – passt.</div>`.replace('Du kommst du', 'Du kommst');
+  return `<div class="pstat free"><b>Noch ${fmtS(F.min)} Std frei</b><span>${F.week ? `etwa ${fmt(F.week)} pro Woche` : `${eur(F.open)} bis zu deinem Ziel`}${P.L.used ? ', deine geplanten Schichten sind schon abgezogen' : ''}</span></div>`;
+}
+const sugHtml = F => F.sug.length ? `<div class="lbl" style="padding:4px 4px 0">Das würde gut passen</div><section class="list" id="slist">${F.sug.map((x, i) => { const d = new Date(x.d+'T12:00');
+  return `<button type="button" class="row" data-sug="${i}" aria-label="${WT[d.getDay()]} ${d.getDate()}. einplanen"><div class="day sug"><b>${d.getDate()}</b><span>${WT[d.getDay()]}</span></div><div class="mid"><span class="t">${x.s.von}–${x.s.bis}</span><span class="s">${fmt(x.s.paid)} · ${eur(x.s.cost)}</span></div><span class="add" aria-hidden="true">+</span></button>`; }).join('')}</section>` : '';
+function bindSug(F){ document.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => { const x = F.sug[+b.dataset.sug]; st.cal[x.d] = {von:x.s.von, bis:x.s.bis}; delete st.skip[x.d]; save(); render(); toast('Eingeplant – antippen zum Ändern'); }); }
+// Tag planen: übliche Schicht antippen oder eigene Zeit, sofort sichtbar, was danach noch frei ist
+function pickSheet(d){
+  const P = calPlan(d.slice(0,7)), c = st.cal[d] && st.cal[d].src !== 'tpl' ? st.cal[d] : null, dt = new Date(d+'T12:00'), w = $('#sheet');
+  const others = P.earned.zaehlt + P.L.res.filter(x => x.d !== d).reduce((a,x) => a + (x.s ? x.s.cost : 0), 0), G = S().grenze;
+  const list = usual(dt.getDay()), full = fixShift(...list[0]), fit = others + full.cost > P.T + .005 ? fitShift(list[0][0], list[0][1], P.T - others) : null;
+  if(fit) list.unshift([fit.von, fit.bis]);
+  const uniq = list.filter((x, i) => list.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i), a0 = c && c.bis ? [c.von || st.calStart, c.bis] : uniq[0], isPlan = c && !c.vl;
+  w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pkT">
+    <div class="grab"></div>
+    <div class="sheet-head"><button type="button" id="pkX">Abbrechen</button><h2 id="pkT">${WT[dt.getDay()]}, ${dt.getDate()}. ${MONATE[dt.getMonth()]}</h2><span style="width:80px"></span></div>
+    <div class="field"><span class="lbl">Deine üblichen Schichten</span><div class="chips wrap">${uniq.map((p, i) => `<button type="button" class="chip" data-u="${p[0]}|${p[1]}">${p[0]}–${p[1]}${fit && !i ? ' · passt genau' : ''}</button>`).join('')}</div></div>
+    <div class="grid2"><div class="field"><label for="pkV">Beginn</label><input id="pkV" type="time" value="${a0[0]}"></div><div class="field"><label for="pkB">Ende</label><input id="pkB" type="time" value="${a0[1]}"></div></div>
+    <div class="calc" id="pkC"></div>
+    <div id="pkN"></div>
+    <button type="button" class="btn" id="pkS">${isPlan ? 'Änderung speichern' : 'Einplanen'}</button>
+    <button type="button" class="btn plain" id="pkM">${c && c.vl ? 'Bleibt vielleicht' : 'Vielleicht (zählt noch nicht mit)'}</button>
+    ${isPlan && d <= today() ? '<button type="button" class="btn plain" id="pkA">Gearbeitet – eintragen</button>' : ''}
+    ${c ? '<button type="button" class="btn danger" id="pkD">Aus dem Plan nehmen</button>' : ''}
+  </div>`;
+  w.hidden = false; document.body.style.overflow = 'hidden';
+  const cur = () => fixShift($('#pkV').value, $('#pkB').value);
+  const calc = () => {
+    const s = cur(), k = $('#pkV').value + '|' + $('#pkB').value;
+    w.querySelectorAll('[data-u]').forEach(b => b.classList.toggle('on', b.dataset.u === k));
+    $('#pkS').disabled = $('#pkM').disabled = !s;
+    if(!s){ $('#pkC').className = 'calc err'; $('#pkC').textContent = 'Bitte Beginn und Ende wählen.'; $('#pkN').innerHTML = ''; return; }
+    const after = P.T - others - s.cost, ov = others + s.cost - G;
+    $('#pkC').className = 'calc';
+    $('#pkC').innerHTML = `<div><b>${fmtS(s.paid)}</b><span>${s.pause ? `Std, ${s.pause} Min Pause` : 'Std ohne Pause'}</span></div><div><b>${eur(s.cost)}</b><span>verdient</span></div><div><b>${after > 0 ? fmtS(hoursFor(after, false)) : '0:00'}</b><span>Std danach frei</span></div>`;
+    $('#pkN').innerHTML = ov > .005 ? `<div class="pstat warn">Damit wärst du <b>${eur(ov)} über der Grenze</b> von ${eur(G)}.</div>` : after < -.005 ? `<div class="pstat warn">Das sind ${eur(-after)} mehr als dein Ziel.</div>` : '';
+  };
+  w.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { [$('#pkV').value, $('#pkB').value] = b.dataset.u.split('|'); calc(); });
+  $('#pkV').oninput = $('#pkB').oninput = calc; calc();
+  const put = vl => { st.cal[d] = {von:$('#pkV').value, bis:$('#pkB').value, ...(vl ? {vl:1} : {})}; delete st.skip[d]; save(); closeSheet(); render(); };
+  $('#pkX').onclick = closeSheet; w.onclick = ev => { if(ev.target === w) closeSheet(); };
+  $('#pkS').onclick = () => put(false); $('#pkM').onclick = () => put(true);
+  if($('#pkA')) $('#pkA').onclick = () => { const s = cur(); if(!s) return; closeSheet(); openSheet(null, {datum:d, von:s.von, bis:s.bis, pauseVon:s.pause ? s.pauseVon : undefined}); };
+  if($('#pkD')) $('#pkD').onclick = () => { delete st.cal[d]; save(); closeSheet(); render(); toast('Aus dem Plan genommen'); };
+}
+
 // Plan für einen Monat: gearbeitet + Verteilung des Rests auf die geplanten Tage
 function calPlan(ymX){
   const t0 = today(), byDay = {};
   for(const e of st.entries) if((e.datum||'').startsWith(ymX)) (byDay[e.datum] = byDay[e.datum] || []).push(e);
   const earned = sumOf(monthEntries(ymX)), T = ziel(), R = Math.max(0, T - earned.zaehlt);
   let all = Object.keys(st.cal).filter(d => d.startsWith(ymX) && d >= t0 && !byDay[d] && !st.free[monday(d)]).sort();
+  if(frei()){
+    const mk = d => { const c = st.cal[d], v = startOf(c), s = c.bis ? fixShift(v, c.bis) : shiftPaid(v, c.max || NOPAUSE); return {d, von:v, fix:true, vl:!!c.vl, s}; };
+    const l = all.filter(d => st.cal[d].src !== 'tpl').map(mk), res = l.filter(x => !x.vl), maybe = l.filter(x => x.vl), used = res.reduce((a,x) => a + (x.s ? x.s.cost : 0), 0), rec = {};
+    for(const x of l) rec[x.d] = x;
+    return {byDay, earned, T, R, fixCost: used, over: used - R, n: res.length, short: false, freeA: 0, L: {res, used}, rec, maybe, planMin: res.reduce((a,x) => a + (x.s ? x.s.paid : 0), 0)};
+  }
   const N = st.perWeek || 0;
   if(N){
     const cnt = {}, add = d => (cnt[monday(d)] = cnt[monday(d)] || new Set()).add(d);
@@ -733,8 +854,8 @@ function calPlan(ymX){
 }
 function planRow(x){
   const d = new Date(x.d+'T12:00'), s = x.s;
-  const tag = (x.fix ? 'feste Zeit · ' : '') + (s && s.pause ? `Pause ${s.pauseVon}–${s.pauseBis}` : 'ohne Pause');
-  return `<button type="button" class="row" data-day="${x.d}"><div class="day plan"><b>${d.getDate()}</b><span>${WT[d.getDay()]}</span></div>
+  const tag = (x.vl ? 'vielleicht · ' : x.fix && !frei() ? 'feste Zeit · ' : '') + (s && s.pause ? `Pause ${s.pauseVon}–${s.pauseBis}` : 'ohne Pause');
+  return `<button type="button" class="row" data-day="${x.d}"><div class="day ${x.vl ? 'maybe' : 'plan'}"><b>${d.getDate()}</b><span>${WT[d.getDay()]}</span></div>
     <div class="mid">${s ? `<span class="t">${s.von}–${s.bis}</span><span class="s">${fmt(s.paid)} · ${tag}${s.spaet ? ` · <span class="spaet">${fmt(s.spaet)} spät</span>` : ''}</span>`
       : `<span class="t" style="color:var(--label-2)">Nicht nötig</span><span class="s">Für dein Ziel reicht es ohne diesen Tag</span>`}</div>
     <div class="right">${s ? `<b>${eur(s.cost)}</b>` : ''}</div></button>`;
@@ -758,12 +879,14 @@ function planHead(P){
 }
 function planNotes(P){
   const out = [];
+  if(frei()) return freeCard(P, freeInfo(P, calYm));
   if(P.R <= 0) out.push(`Diesen Monat ist dein Ziel schon erreicht.`);
   else if(!P.n) out.push(`Tipp im Kalender die Tage an, an denen du arbeiten kannst, oder trag deine normale Woche ein (⚙). Die App verteilt dann die fehlenden ${eur(P.R)}, möglichst ohne Pause.`);
   if(P.over > .005) out.push(`Deine festen Zeiten ergeben ${eur(P.over)} mehr als dein Ziel. Kürz eine feste Schicht.`);
   if(P.short){ const need = Math.ceil(P.freeA / shiftPaid(st.calStart, NOPAUSE).cost - 1e-9); out.push(`Ohne Pause reichen deine Tage nicht. Tipp noch <b>${need} ${need===1?'Tag':'Tage'}</b> an, bis dahin plant die App mit Pause.`); }
   return out.map(t => `<div class="note">${t}</div>`).join('');
 }
+let autoUndo = null; // zuletzt verteilte Tage, bis neu geladen wird
 function viewPlaner(){
   const [y,m] = calYm.split('-').map(Number), first = new Date(y, m-1, 1), dim = new Date(y, m, 0).getDate(), last = `${calYm}-${String(dim).padStart(2,'0')}`;
   const t0 = today(), isCur = calYm === curYM(), P = calPlan(calYm), byDay = P.byDay, rec = P.rec;
@@ -776,12 +899,13 @@ function viewPlaner(){
       const d = iso(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i, 12));
       if(!d.startsWith(calYm)){ cells += '<div></div>'; continue; }
       from = from || d; to = d;
-      const cls = [], c = st.cal[d], r = rec[d]; let sub = '';
+      const cls = [], c = frei() && st.cal[d] && st.cal[d].src === 'tpl' ? null : st.cal[d], r = rec[d]; let sub = '';
       if(byDay[d]){ cls.push('done'); sub = fmtS(byDay[d].reduce((a,e) => a + (e.minuten||0), 0));
         for(const e of byDay[d]){ rows.push(doneRow(e)); wMin += e.minuten||0; wEur += money(e.minuten||0, e.spaetMin||0, e).sum; } wDays++; }
       else if(free) cls.push('off');
+      else if(c && c.vl && d >= t0){ cls.push('maybe'); sub = '?'; if(r && r.s) rows.push(planRow(r)); }
       else if(c && d >= t0){
-        cls.push(r && r.s ? (c.bis ? 'plan fix' : 'plan') : 'unused');
+        cls.push(r && r.s ? (c.bis && !frei() ? 'plan fix' : 'plan') : 'unused');
         if(r && r.s){ const a = shortT(r.s.von), b = shortT(r.s.bis); sub = (a + '–' + b).length <= 6 ? a + '–' + b : a; wMin += r.s.paid; wEur += r.s.cost; wDays++; }
         if(r && r.s) rows.push(planRow(r));
       }
@@ -798,8 +922,8 @@ function viewPlaner(){
     ${planNotes(P)}
     <section class="card" style="display:flex;flex-direction:column;gap:12px">
       <div class="cal">${cells}</div>
-      <div class="legend"><span><i class="lg done"></i>gearbeitet</span><span><i class="lg plan"></i>geplant</span><span><i class="lg off"></i>frei</span></div>
-      <div class="grid2"><button type="button" class="btn plain sm" id="tApply" ${st.tpl.length ? '' : 'disabled'}>Normale Woche eintragen</button><button type="button" class="btn plain sm" id="cClear">Monat leeren</button></div>
+      <div class="legend"><span><i class="lg done"></i>gearbeitet</span><span><i class="lg plan"></i>geplant</span>${frei() ? '<span><i class="lg maybe"></i>vielleicht</span>' : ''}<span><i class="lg off"></i>frei</span></div>
+      <div class="grid2">${frei() ? `<button type="button" class="btn plain sm" id="fAuto">${autoUndo && autoUndo.ym === calYm ? 'Rückgängig' : 'Rest verteilen'}</button>` : `<button type="button" class="btn plain sm" id="tApply" ${st.tpl.length ? '' : 'disabled'}>Normale Woche eintragen</button>`}<button type="button" class="btn plain sm" id="cClear">Monat leeren</button></div>
     </section>
     <div class="weeks">${weeks}</div>
     <p class="hint">Tag antippen = einplanen oder ändern · KW antippen = Woche frei</p>
@@ -807,17 +931,23 @@ function viewPlaner(){
   $('#cset').onclick = planSettings;
   $('#cprev').onclick = () => { if(!isCur){ calYm = iso(new Date(y, m-2, 1)).slice(0,7); render(); } };
   $('#cnext').onclick = () => { calYm = iso(new Date(y, m, 1)).slice(0,7); render(); };
-  $('#tApply').onclick = () => { for(const d in st.skip) if(d.startsWith(calYm)) delete st.skip[d]; const n = applyTpl(calYm); save(); render(); toast(n ? `${n} Tage eingetragen` : 'Nichts Neues einzutragen'); };
+  if($('#fAuto')) $('#fAuto').onclick = () => {
+    if(autoUndo && autoUndo.ym === calYm){ for(const d of autoUndo.days) delete st.cal[d]; autoUndo = null; save(); render(); return toast('Zurückgenommen'); }
+    const l = suggest(calYm, P, 31); if(!l.length) return toast('Nichts mehr zu verteilen');
+    for(const x of l) st.cal[x.d] = {von:x.s.von, bis:x.s.bis}; autoUndo = {ym:calYm, days:l.map(x => x.d)}; save(); render(); toast(`${l.length} ${l.length===1?'Schicht':'Schichten'} eingeplant`);
+  };
+  if($('#tApply')) $('#tApply').onclick = () => { for(const d in st.skip) if(d.startsWith(calYm)) delete st.skip[d]; const n = applyTpl(calYm); save(); render(); toast(n ? `${n} Tage eingetragen` : 'Nichts Neues einzutragen'); };
   $('#cClear').onclick = ev => {
     const b = ev.currentTarget; if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Wirklich leeren?'; return; }
-    let n = 0; for(const d of Object.keys(st.cal)) if(d.startsWith(calYm) && d >= t0){ delete st.cal[d]; st.skip[d] = true; n++; }
-    save(); render(); toast(n ? `${n} geplante Tage entfernt` : 'Nichts geplant');
+    let n = 0; for(const d of Object.keys(st.cal)) if(d.startsWith(calYm) && d >= t0){ delete st.cal[d]; if(!frei()) st.skip[d] = true; n++; }
+    autoUndo = null; save(); render(); toast(n ? `${n} geplante Tage entfernt` : 'Nichts geplant');
   };
   document.querySelectorAll('.cal [data-d]').forEach(b => b.onclick = () => {
     const d = b.dataset.d;
     if(byDay[d]) return openSheet(byDay[d][0]);
     if(d < t0) return toast('Vergangene Tage über „Monat“ eintragen');
     if(st.free[monday(d)]) return toast('Diese Woche ist frei. KW antippen zum Ändern.');
+    if(frei()) return pickSheet(d);
     if(st.cal[d]) dayMenu(d, rec[d] && rec[d].s); else { st.cal[d] = {}; delete st.skip[d]; save(); render(); }
   });
   document.querySelectorAll('[data-w]').forEach(b => b.onclick = () => weekMenu(b.dataset.w));
@@ -830,19 +960,22 @@ function planSettings(){
   w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="psT">
     <div class="grab"></div>
     <div class="sheet-head"><span style="width:60px"></span><h2 id="psT">So willst du arbeiten</h2><button type="button" id="psX">Fertig</button></div>
-    <div class="field"><span class="lbl">Wie oft pro Woche?</span><div class="seg">${[1,2,3].map(n => `<button type="button" data-pw="${n}" aria-pressed="${st.perWeek===n}">${n}×</button>`).join('')}</div></div>
-    <div class="field"><span class="lbl">An welchen Tagen am liebsten?</span><div class="days7">${[1,2,3,4,5,6,0].map(i => `<button type="button" data-t="${i}" aria-pressed="${st.tpl.includes(i)}">${WT[i]}</button>`).join('')}</div></div>
+    <div class="field"><span class="lbl">Wer plant?</span><div class="seg"><button type="button" data-pm="frei" aria-pressed="${frei()}">Ich wähle selbst</button><button type="button" data-pm="auto" aria-pressed="${!frei()}">Fester Rhythmus</button></div></div>
+    ${frei() ? '' : `<div class="field"><span class="lbl">Wie oft pro Woche?</span><div class="seg">${[1,2,3].map(n => `<button type="button" data-pw="${n}" aria-pressed="${st.perWeek===n}">${n}×</button>`).join('')}</div></div>
+    <div class="field"><span class="lbl">An welchen Tagen am liebsten?</span><div class="days7">${[1,2,3,4,5,6,0].map(i => `<button type="button" data-t="${i}" aria-pressed="${st.tpl.includes(i)}">${WT[i]}</button>`).join('')}</div></div>`}
     <section class="set">
       <div class="it"><label for="cZiel">Ziel im Monat (€)</label><input id="cZiel" inputmode="decimal" placeholder="${String(S().grenze).replace('.',',')}" value="${S().ziel ? String(S().ziel).replace('.',',') : ''}"></div>
-      <div class="it"><label for="cStart">Beginn meistens</label><input id="cStart" type="time" value="${st.calStart}"></div>
+      ${frei() ? '' : `<div class="it"><label for="cStart">Beginn meistens</label><input id="cStart" type="time" value="${st.calStart}"></div>`}
     </section>
-    <p class="hint">Die App verteilt das fehlende Geld gleichmäßig auf deine Tage, möglichst bis 6 Std (ohne Pause). Hast du in einer Woche schon gearbeitet, zählt das mit. Einzelne Tage änderst du im Kalender. Gearbeitete Schichten bleiben, wie sie sind.</p>
+    <p class="hint">${frei() ? 'Du suchst dir Tage und Zeiten selbst aus. Die App zeigt, wie viel noch frei ist, und schlägt Schichten vor, die zu dir passen. Nichts wird von allein eingeplant.' : ''}</p>
+    <p class="hint" ${frei() ? 'hidden' : ''}>Die App verteilt das fehlende Geld gleichmäßig auf deine Tage, möglichst bis 6 Std (ohne Pause). Hast du in einer Woche schon gearbeitet, zählt das mit. Einzelne Tage änderst du im Kalender. Gearbeitete Schichten bleiben, wie sie sind.</p>
   </div>`;
   w.hidden = false; document.body.style.overflow = 'hidden';
   const close = () => { closeSheet(); render(); };
   $('#psX').onclick = close; w.onclick = ev => { if(ev.target === w) close(); };
   $('#cZiel').onchange = () => { const v = num($('#cZiel').value); st.S.ziel = v && v > 0 ? Math.min(v, S().grenze) : null; save(); render(); toast(v > S().grenze ? 'Höher als die Grenze geht nicht' : 'Ziel gespeichert'); };
-  $('#cStart').onchange = () => { const v = $('#cStart').value; if(!v) return; for(const d in st.cal) if(st.cal[d].von === st.calStart) delete st.cal[d].von; st.calStart = v; save(); render(); toast('Beginn gespeichert'); };
+  w.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { st.planMode = b.dataset.pm; if(!frei()) syncTpl(); save(); render(); planSettings(); });
+  if($('#cStart')) $('#cStart').onchange = () => { const v = $('#cStart').value; if(!v) return; for(const d in st.cal) if(st.cal[d].von === st.calStart) delete st.cal[d].von; st.calStart = v; save(); render(); toast('Beginn gespeichert'); };
   w.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { st.perWeek = +b.dataset.pw; w.querySelectorAll('[data-pw]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if(st.tpl.length < st.perWeek) toast(`Wähl mindestens ${st.perWeek} Tage`); save(); render(); });
   w.querySelectorAll('[data-t]').forEach(b => b.onclick = () => {
     const i = +b.dataset.t; st.tpl = st.tpl.includes(i) ? st.tpl.filter(x => x !== i) : [...st.tpl, i];
@@ -873,7 +1006,7 @@ function weekMenu(mon){
     <div class="grab"></div>
     <div class="sheet-head"><span style="width:60px"></span><h2 id="wmT">KW ${kw(mon)}</h2><button type="button" id="wmX">Fertig</button></div>
     <p class="hint" style="text-align:center;margin-top:-8px">${dmy(mon)} bis ${dmy(iso(end))}</p>
-    ${free ? '' : `<div class="lbl">An diesen Tagen arbeiten</div>
+    ${free || frei() ? '' : `<div class="lbl">An diesen Tagen arbeiten</div>
     <div class="days7">${days.map(d => { const wd = new Date(d+'T12:00').getDay(), dis = d < today() || st.entries.some(e => e.datum === d); return `<button type="button" data-wd="${d}" aria-pressed="${!!st.cal[d]}" ${dis?'disabled':''}>${WT[wd]}<small>${+d.slice(8)}</small></button>`; }).join('')}</div>
     ${st.tpl.length ? '<button type="button" class="btn plain" id="wmTpl">Normale Woche eintragen</button>' : ''}`}
     <button type="button" class="btn ${free ? '' : 'plain'}" id="wmFree">${free ? 'Woche wieder planen' : 'Ganze Woche frei (nicht arbeiten)'}</button>
@@ -886,6 +1019,7 @@ function weekMenu(mon){
   $('#wmFree').onclick = () => { if(free) delete st.free[mon]; else st.free[mon] = true; done(); };
 }
 function dayMenu(d, s){
+  if(frei()) return pickSheet(d);
   const dt = new Date(d+'T12:00'), w = $('#sheet'), c = st.cal[d] || {};
   let art = c.bis ? 'fest' : 'flex';
   const maxOpts = [[0,'Automatisch (bis 6 Std, ohne Pause)'],[120,'höchstens 2 Std'],[180,'höchstens 3 Std'],[240,'höchstens 4 Std'],[300,'höchstens 5 Std'],[360,'höchstens 6 Std'],[420,'höchstens 7 Std'],[480,'höchstens 8 Std']];
@@ -1080,8 +1214,8 @@ const INTRO_ = () => [
     '<b>Vor 20 Uhr</b> und <b>Nach 20 Uhr</b>: Nach 20 Uhr bekommst du 25 % Zulage, deshalb brauchst du dann weniger Stunden. Gemischt geht natürlich auch.']},
   {t:'Monat', h:'Heute und Dein Plan', p:[
     'Ist heute eine Schicht geplant, erscheint die Karte <b>Heute</b>. Hast du genau so gearbeitet: <b>So gearbeitet</b> – fertig. Sonst <b>Anders</b> und die echten Zeiten eintragen.',
-    'Unter <b>Dein Plan</b> stehen die nächsten Schichten. Oben rechts der Knopf mit deinem Rhythmus, z. B. „2× Woche · Di, Do“.',
-    'Dort stellst du ein, <b>wie oft pro Woche</b> und <b>an welchen Tagen</b> du am liebsten arbeitest, dazu Ziel und Beginn. Die App plant dann selbst – so wenige Schichten wie nötig, jede möglichst bis 6 Std (ohne Pause), gleichmäßig über den Monat. Jeden neuen Monat plant sie von selbst neu.']},
+    'Unter <b>Dein Plan</b> stehen die nächsten Schichten. Darüber siehst du, wie viele Stunden noch <b>frei</b> sind und was das etwa pro Woche heißt.',
+    '<b>Das würde gut passen</b>: Vorschläge aus deinen üblichen Tagen und Zeiten. Ein Tipp auf <b>+</b> plant die Schicht ein, von allein passiert nichts. Arbeitest du doch immer gleich, stell oben rechts auf „Fester Rhythmus“.']},
   {t:'Plus', h:'Schicht eintragen', p:[
     'Der rote <b>+</b>-Knopf in der Mitte der Leiste trägt eine Schicht ein.',
     '<b>Uhrzeit</b>: Beginn und Ende, oder einer der Schnellknöpfe mit deinen üblichen Zeiten. <b>Nur Dauer</b>: wenn du nur weißt, wie lange du da warst.',
@@ -1089,7 +1223,7 @@ const INTRO_ = () => [
     'Eingetragene Schichten findest du auf Monat ganz unten unter „… Schichten gearbeitet“. Antippen = ändern oder löschen.']},
   {t:'Kalender', h:'Einzelne Tage ändern', p:[
     'Oben siehst du, ob es mit Plan <b>passt</b> oder wie viel noch fehlt.',
-    '<b>Leeren Tag antippen</b> = dort zusätzlich einplanen. <b>Geplanten Tag antippen</b> = Beginn ändern, höchstens X Stunden, eine feste Zeit eintragen, als gearbeitet eintragen oder „An diesem Tag nicht arbeiten“.',
+    '<b>Tag antippen</b> = eine deiner üblichen Schichten oder eine eigene Zeit wählen. Du siehst sofort, was danach noch frei ist. <b>Vielleicht</b> merkt den Tag nur vor, er zählt noch nicht mit.',
     '<b>KW antippen</b> (vorne in der Zeile) = ganze Woche frei, z. B. Urlaub. Darunter stehen alle Wochen mit Stunden und Geld.']},
   {t:'Extra', h:'Nicht gestempelte Stunden', p:[
     'Hier schreibst du Stunden auf, die nicht gestempelt wurden: <b>+ Aufschreiben</b>. Wenn du davon welche wieder abbaust: <b>− Genommen</b>.',
@@ -1145,8 +1279,15 @@ if(!st.mig3){ try{ localStorage.setItem(KEY + '.vor-einfach', localStorage.getIt
   if(!st.tpl.length){ const c = {}; for(const e of st.entries){ const w = new Date(e.datum+'T12:00').getDay(); c[w] = (c[w]||0) + 1; }
     const top = Object.keys(c).map(Number).filter(w => c[w] >= 2).sort((a,b) => c[b] - c[a]).slice(0, 2); st.tpl = top.length >= st.perWeek ? top : [2, 4].slice(0, Math.max(st.perWeek, 1)); }
   st.mig3 = 1; save(); }
+// 4 (Nutzerwunsch 23.12.: „ich arbeite nicht immer gleich“): frei planen; sichtbar geplante Schichten bleiben mit ihrer Zeit stehen (vorher Sicherung)
+if(!st.mig4){ try{ localStorage.setItem(KEY + '.vor-frei', localStorage.getItem(KEY) || ''); }catch(_){}
+  for(const mo of new Set(Object.keys(st.cal).filter(d => d >= today()).map(d => d.slice(0,7)))) for(const x of calPlan(mo).L.res){
+    if(x.fix) continue;
+    if(x.s) st.cal[x.d] = {von:x.s.von, bis:x.s.bis}; else if(st.cal[x.d].src !== 'tpl'){ const s = shiftPaid(x.von, x.max || NOPAUSE); st.cal[x.d] = {von:s.von, bis:s.bis, vl:1}; }
+  }
+  st.planMode = 'frei'; st.mig4 = 1; save(); }
 // Neuer Monat: Lieblingstage automatisch einplanen (bewusst entfernte Tage bleiben weg)
-if(st.tpl.length) { syncTpl(); save(); }
+if(st.tpl.length && !frei()) { syncTpl(); save(); }
 go('monat');
 if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 400);
 if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js'));

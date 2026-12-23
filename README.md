@@ -67,6 +67,8 @@ Eigenständige App im iOS-Design (dunkel als Standard) für einen Minijob, im Or
 
 Design 3 / einfach (23.12.): Schwarz mit Weinrot. Startseite = großer Ring „Noch arbeiten“ (vor/nach 20 Uhr), fällige Schicht mit „So gearbeitet“, „Dein Plan“ mit Rhythmus (`st.perWeek` 1–3× pro Woche, Lieblingstage `st.tpl`). Die App plant selbst: so wenige Schichten wie nötig (je bis 6 Std ohne Pause), gleichmäßig auf die Wochen verteilt; gearbeitete Tage der Woche zählen mit. Pause nur bei „Pause gemacht? Ja“. Reiter: Monat · Kalender · + (Schicht eintragen, Mitte der Leiste) · Extra · Mehr. Kalender-Wochenliste zeigt nur geplante und gearbeitete Tage. Einweisung in 7 Schritten einmal beim Start (`st.seen.intro3`), wieder über Mehr → Einweisung ansehen (`introSheet`).
 
+Frei planen (23.12., Nutzerwunsch: arbeitet nie gleich, sucht seine Schichten selbst aus): `st.planMode` `'frei'` (Standard) oder `'auto'` (Rhythmus wie oben, umschaltbar über den Knopf neben „Dein Plan“). Frei: nur selbst eingetragene Schichten zählen (`st.cal[datum] = {von, bis, vl?}`, `vl` = vielleicht, zählt nicht), „Noch … Std frei, etwa … pro Woche“ (`freeInfo`), höchstens 3 Vorschläge aus den üblichen Tagen/Zeiten der letzten 120 Tage (`usual`, `suggest`: nie über dem Ziel, keine Feiertage), Tag-Fenster `pickSheet` mit Warnung über der Grenze, Kalender „Rest verteilen“ mit Rückgängig. Umstellung `mig4`, Sicherung `stundenzettel-v2.vor-frei`. Test: `node tools/stunden.test.js`.
+
 ## Auf dem iPhone nutzen
 Nach Änderungen `stunden/` nach `docs/stunden/` kopieren und `CACHE` in `stunden/sw.js` hochzählen. Mit GitHub Pages liegt die App unter `…/stunden/`. In Safari öffnen, Teilen, „Zum Home-Bildschirm“.
 
