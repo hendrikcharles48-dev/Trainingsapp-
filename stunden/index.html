@@ -376,16 +376,20 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 @media (max-width:360px){.tabbar button{flex-basis:60px}}
 .wkhead .wsum{white-space:nowrap}
 
-/* Einweisung */
-.intro{gap:14px}
-.intro .sheet-head button{font-size:15px;color:var(--label-2)}
-.inh{margin:0;font-size:26px;font-weight:900;letter-spacing:-.02em}
-.inp p{margin:0 0 10px;font-size:16px;line-height:1.45;color:var(--label-2)}
-.inp p b{color:var(--label)}
-.indots{display:flex;gap:6px;justify-content:center}
-.indots i{width:7px;height:7px;border-radius:50%;background:var(--fill)}
-.indots i.on{background:var(--green);width:20px;border-radius:9px}
-
+/* Einführung zum Mitmachen */
+#tour>i{position:fixed;z-index:60;touch-action:none}
+#tourD{position:fixed;inset:0;z-index:61;background:rgba(0,0,0,.78);pointer-events:none}
+#tourH{position:fixed;z-index:61;border-radius:18px;box-shadow:0 0 0 2px var(--green),0 0 0 200vmax rgba(0,0,0,.74);pointer-events:none}
+#tour.act #tourH{animation:tpulse 1.4s ease-in-out infinite}
+@keyframes tpulse{50%{box-shadow:0 0 0 5px var(--green),0 0 0 200vmax rgba(0,0,0,.74)}}
+#tourB{position:fixed;z-index:62;left:16px;right:16px;max-width:460px;margin:0 auto;background:var(--card-2);border:1px solid var(--line);border-radius:20px;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#tourB h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-.02em}
+#tourB p{margin:0;font-size:16px;line-height:1.4;color:var(--label-2)}
+#tourB p b{color:var(--label)}
+#tourB .btn{margin-top:6px}
+.thead{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--label-2)}
+.thead button{font-size:14px;color:var(--label-2);min-height:44px;padding:0 6px;margin:-10px -6px -10px 0}
+@media (prefers-reduced-motion:reduce){#tour.act #tourH{animation:none}}
 /* Automatische Sicherung */
 .syncset{display:flex;flex-direction:column;gap:12px}
 .syncset b{font-size:17px}
@@ -408,6 +412,7 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 </nav>
 <div id="sheet" class="sheet-wrap" hidden></div>
 <div id="toast" class="toast" hidden></div>
+<div id="tour" hidden><i id="tour1"></i><i id="tour2"></i><i id="tour3"></i><i id="tour4"></i><div id="tourD"></div><div id="tourH"></div><div id="tourB" role="dialog" aria-live="polite" aria-label="Einführung"></div></div>
 <div id="nudge" class="nudge" hidden role="status"><span id="nudgeT"></span><button type="button" id="nudgeB">Backup sichern</button><button type="button" id="nudgeX" aria-label="Schließen">✕</button></div>
 
 <script>
@@ -421,7 +426,7 @@ const WT = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 // ---------- Daten ----------
 let st = {entries:[], S:{...DEF}, plan:[{anz:2, per:'w', von:'14:00', bis:'22:30'}], extra:{anz:1, per:'w', von:'14:00'}, cal:{}, free:{}, skip:{}, tpl:[], offen:[], calStart:'14:00', calMode:'voll', pmode:'kal'};
 function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if(d) st = {...st, ...d, S:{...DEF, ...(d.S||{})}}; }catch(_){} }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(_){ toast('Speichern nicht möglich'); } if(typeof Sync !== 'undefined') Sync.soon(); }
+function save(){ if(typeof tour !== 'undefined' && tour) return; try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(_){ toast('Speichern nicht möglich'); } if(typeof Sync !== 'undefined') Sync.soon(); }
 const S = () => st.S;
 
 // ---------- Rechnen ----------
@@ -676,6 +681,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#sheet'
 
 // Nach jedem Eintrag: Hinweis mit Ein-Tipp-Backup (das Teilen-Menü braucht einen Tipp, automatisch geht es auf dem iPhone nicht)
 let nt; function nudge(t){
+  if(tour) return;
   if(Sync.cfg()) return toast(t + ' · wird gesichert');
   const n = $('#nudge'); $('#nudgeT').textContent = t; n.hidden = false; document.body.classList.add('nudging'); clearTimeout(nt); nt = setTimeout(hideNudge, 9000);
 }
@@ -1074,7 +1080,7 @@ function viewMehr(){
   const v = $('#view');
   v.innerHTML = `<div class="page">
     <div class="top"><div><div class="eyebrow">Monate, Lohn &amp; Sicherung</div><h1>Mehr</h1></div></div>
-    <p class="group-title">Automatische Sicherung</p>
+    <p class="group-title" id="syncTop">Automatische Sicherung</p>
     ${syncBox()}
     <section class="card"><div class="stats">
       <div class="stat"><span>${y} verdient (zählt zur Grenze)</span><b>${eur(ty.zaehlt)}</b></div>
@@ -1096,7 +1102,7 @@ function viewMehr(){
     <p class="group-title">Darstellung</p>
     <section class="set"><div class="it"><label for="sT">Erscheinungsbild</label><select id="sT"><option value="dark">Dunkel</option><option value="light">Hell</option><option value="auto">Wie iPhone</option></select></div></section>
     <p class="group-title">Hilfe</p>
-    <section class="set"><button type="button" class="act" id="bIntro">Einweisung ansehen</button></section>
+    <section class="set"><button type="button" class="act" id="bIntro">Einführung starten</button></section>
     <p class="group-title">Backup-Datei (zusätzlich)</p>
     <section class="set">
       <button type="button" class="act" id="bExp">Backup speichern</button>
@@ -1119,7 +1125,7 @@ function viewMehr(){
   $('#sZ').value = S().zaehlt ? '1' : '0'; $('#sZ').onchange = () => { st.S.zaehlt = $('#sZ').value === '1'; save(); toast('Gespeichert'); };
   $('#sT').value = S().theme; $('#sT').onchange = () => { st.S.theme = $('#sT').value; save(); applyTheme(); };
   $('#bExp').onclick = exportData;
-  $('#bIntro').onclick = () => introSheet(0);
+  $('#bIntro').onclick = startTour;
   $('#bImp').onclick = () => $('#fImp').click();
   bindSync();
   $('#fImp').onchange = importData;
@@ -1247,7 +1253,7 @@ const Sync = {
   body(){ const o = {app: 'stundenzettel', v: 2, ...st}; return JSON.stringify(o); },
   soon(ms = 3000){ if(!this.cfg()) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms); },
   async run(force){
-    if(!this.cfg() || this.busy) return; this.busy = true;
+    if(!this.cfg() || this.busy || tour) return; this.busy = true;
     const before = JSON.stringify(st.entries) + JSON.stringify(st.offen);
     try{
       for(let i = 0; i < 3; i++){
@@ -1276,7 +1282,8 @@ function mergeData(d){
   const byId = (mine, other) => { const m = new Map(); for(const x of other || []) if(x && x.id) m.set(x.id, x); for(const x of mine || []) if(x && x.id) m.set(x.id, x); return [...m.values()].filter(x => !del.has(x.id)); };
   const fresh = !Sync.state().last;
   st.entries = byId(st.entries, d.entries); st.offen = byId(st.offen, d.offen); st.delIds = [...del].slice(-1000);
-  if(fresh) for(const k of ['S','cal','free','skip','tpl','perWeek','calStart','calMode','seen','lastBackup','mig1','mig2','mig3']) if(d[k] != null) st[k] = k === 'S' ? {...DEF, ...d.S} : d[k];
+  // Sicherung von vor der Umstellung 5: der alte, von der App erfundene Plan kommt nicht zurück
+  if(fresh) for(const k of ['S','perWeek','calStart','calMode','planMode','seen','lastBackup', ...(d.mig5 ? ['cal','free','skip','tpl'] : [])]) if(d[k] != null) st[k] = k === 'S' ? {...DEF, ...d.S} : d[k];
 }
 const noteDel = id => { st.delIds = [...(st.delIds || []), id].slice(-1000); };
 // Verbinden: Zugang prüfen, dann sofort holen/zusammenführen/hochladen
@@ -1325,58 +1332,83 @@ function restoreSheet(){
     <button type="button" class="btn" id="rsGo">Wiederherstellen</button>
   </div>`;
   w.hidden = false; document.body.style.overflow = 'hidden';
-  const done = () => { st.seen = {...(st.seen || {}), restoreAsk: Date.now()}; save(); closeSheet(); if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 250); };
+  const done = () => { st.seen = {...(st.seen || {}), restoreAsk: Date.now()}; save(); closeSheet(); if(!st.seen.tour5) setTimeout(startTour, 250); };
   $('#rsX').onclick = done;
   $('#rsGo').onclick = async () => { await syncConnect($('#rsTok').value); if(Sync.cfg()) done(); };
 }
 
-// ---------- Einweisung (einmal beim ersten Öffnen nach dem Umbau, später über Mehr) ----------
-const INTRO_ = () => [
-  {t:'Willkommen', h:'So funktioniert dein Stundenzettel', p:[
-    'Dein Minijob wird über <b>Geld</b> gemessen, nicht über feste Stunden. Die App rechnet aus, wie viele Stunden du noch arbeiten musst, um dein <b>Ziel</b> zu erreichen.',
-    'Ziel und Grenze stellst du unter <b>Mehr</b> ein (gerade: Ziel ' + eur(ziel()) + ', Grenze ' + eur(S().grenze) + ').',
-    'Gearbeitete Schichten bleiben immer so, wie du sie eingetragen hast – auch wenn du später Lohn oder Plan änderst.']},
-  {t:'Monat', h:'Der große Ring', p:[
-    'In der Mitte steht groß: <b>Noch arbeiten</b> – so viele Stunden fehlen noch bis zum Ziel, darunter, wie viel Geld fehlt.',
-    'Der Ring füllt sich mit dem, was du schon verdient hast. Der hellere Teil ist das, was schon <b>geplant</b> ist.',
-    '<b>Vor 20 Uhr</b> und <b>Nach 20 Uhr</b>: Nach 20 Uhr bekommst du 25 % Zulage, deshalb brauchst du dann weniger Stunden. Gemischt geht natürlich auch.']},
-  {t:'Monat', h:'Heute und Dein Plan', p:[
-    'Ist heute eine Schicht geplant, erscheint die Karte <b>Heute</b>. Hast du genau so gearbeitet: <b>So gearbeitet</b> – fertig. Sonst <b>Anders</b> und die echten Zeiten eintragen.',
-    'Unter <b>Dein Plan</b> stehen die nächsten Schichten. Darüber siehst du, wie viele Stunden noch <b>frei</b> sind und was das etwa pro Woche heißt.',
-    '<b>Das würde gut passen</b>: Vorschläge aus deinen üblichen Tagen und Zeiten. Ein Tipp auf <b>+</b> plant die Schicht ein, von allein passiert nichts. Arbeitest du doch immer gleich, stell oben rechts auf „Fester Rhythmus“.']},
-  {t:'Plus', h:'Schicht eintragen', p:[
-    'Der rote <b>+</b>-Knopf in der Mitte der Leiste trägt eine Schicht ein.',
-    '<b>Uhrzeit</b>: Beginn und Ende, oder einer der Schnellknöpfe mit deinen üblichen Zeiten. <b>Nur Dauer</b>: wenn du nur weißt, wie lange du da warst.',
-    '<b>Pause gemacht?</b> steht auf <b>Nein</b> – dann wird nichts abgezogen. Nur wenn du wirklich Pause gemacht hast, auf <b>Ja</b> tippen und eintragen, wann.',
-    'Eingetragene Schichten findest du auf Monat ganz unten unter „… Schichten gearbeitet“. Antippen = ändern oder löschen.']},
-  {t:'Kalender', h:'Einzelne Tage ändern', p:[
-    'Oben siehst du, ob es mit Plan <b>passt</b> oder wie viel noch fehlt.',
-    '<b>Tag antippen</b> = eine deiner üblichen Schichten oder eine eigene Zeit wählen. Du siehst sofort, was danach noch frei ist. <b>Vielleicht</b> merkt den Tag nur vor, er zählt noch nicht mit.',
-    '<b>KW antippen</b> (vorne in der Zeile) = ganze Woche frei, z. B. Urlaub. Darunter stehen alle Wochen mit Stunden und Geld.']},
-  {t:'Extra', h:'Nicht gestempelte Stunden', p:[
-    'Hier schreibst du Stunden auf, die nicht gestempelt wurden: <b>+ Aufschreiben</b>. Wenn du davon welche wieder abbaust: <b>− Genommen</b>.',
-    'Oben steht dein <b>Stand insgesamt</b>. Diese Stunden zählen nicht im Ring und nicht im Plan.']},
-  {t:'Mehr', h:'Einstellungen und Sicherung', p:[
-    'Alle Monate im Überblick, Lohn & Regeln (Stundenlohn, Grenze, Ziel, Spätzulage), Hell/Dunkel.',
-    'Deine Daten liegen nur auf dem iPhone. Nach jedem Eintrag erscheint unten <b>Backup sichern</b> – ein Tipp, dann „In Dateien sichern“ (am besten iCloud Drive, alte Datei ersetzen).',
-    'Diese Einweisung findest du jederzeit wieder unter <b>Mehr → Einweisung ansehen</b>.']}
+// ---------- Einführung zum Mitmachen (Nutzerwunsch 24.12.) ----------
+// Läuft auf einem leeren Übungsstand (st wird ausgetauscht): solange tour gesetzt ist, speichern und sichern save()/Sync nichts.
+// Schritt: el = Ziel; ok = Aufgabe erledigt (dann ist nur das Ziel antippbar), ohne ok nur lesen und „Weiter“.
+let tour = null;
+const TOUR = [
+  {h:'Kurz ausprobieren', p:'Zwei Minuten, du machst alles selbst. <b>Es ist nur eine Übung:</b> Deine echten Schichten bleiben unberührt, und nichts davon wird gespeichert.', go:'Los geht’s'},
+  {el:'.ring.big', h:'So viel fehlt noch', p:'In der Mitte stehen die Stunden, die dir diesen Monat bis zu deinem Ziel fehlen. In der Übung hast du noch nichts gearbeitet.'},
+  {el:'.split', h:'Vor oder nach 20 Uhr', p:'Nach 20 Uhr bekommst du die Zulage. Deshalb reichen dort weniger Stunden.'},
+  {el:'[data-tab="planer"]', h:'Schicht planen', p:'Tipp auf <b>Kalender</b>.', ok:() => tab === 'planer'},
+  {el:'.cal .today', h:'Tag wählen', p:'Tipp auf <b>heute</b>.', ok:() => !!$('#pkS')},
+  {el:'#sheet .chips', h:'Zeit wählen', p:'Tipp auf eine der Zeiten. Beginn und Ende kannst du sonst auch frei einstellen.', ok:e => !!(e && e.closest('[data-u]'))},
+  {el:'#pkC', h:'Das bringt die Schicht', p:'Stunden, Geld und wie viel danach diesen Monat noch frei ist.'},
+  {el:'#pkS', h:'Einplanen', p:'Tipp auf <b>Einplanen</b>.', ok:() => $('#sheet').hidden},
+  {el:'[data-tab="monat"]', h:'Zurück zur Startseite', p:'Tipp auf <b>Monat</b>.', ok:() => tab === 'monat'},
+  {el:'#nDone', h:'Schicht erledigt?', p:'Am Arbeitstag erscheint deine geplante Schicht hier. Hast du genau so gearbeitet, reicht ein Tipp: <b>So gearbeitet</b>.', ok:() => st.entries.length > 0},
+  {el:'.ring.big', h:'Der Ring füllt sich', p:'Die Schicht zählt jetzt, und die fehlenden Stunden sind weniger geworden.'},
+  {el:'#fab', h:'Ohne Plan gearbeitet', p:'Eine Schicht trägst du auch direkt ein. Tipp auf das <b>+</b>.', ok:() => !!$('#fSave')},
+  {el:'#mZeit .chips', h:'Wann warst du da?', p:'Tipp auf eine Zeit.', ok:e => !!(e && e.closest('[data-p]'))},
+  {el:'[data-po="1"]', h:'Pause gemacht?', p:'Steht immer auf Nein, dann wird nichts abgezogen. Für die Übung tipp auf <b>Ja</b>.', ok:() => !$('#pDet').hidden},
+  {el:'#pSug', h:'Wann war die Pause?', p:'Tipp auf den <b>Vorschlag</b>. Er liegt vor 20 Uhr, damit du keine Zulage verlierst.', ok:() => !!$('#fPv').value},
+  {el:'#fSave', h:'Speichern', p:'Tipp auf <b>Schicht speichern</b>.', ok:() => $('#sheet').hidden},
+  {el:'#dfold summary', h:'Deine Schichten', p:'Hier liegt alles, was du gearbeitet hast. Tipp darauf zum <b>Aufklappen</b>.', ok:() => $('#dfold').open},
+  {el:'#list', h:'Vertippt?', p:'Schicht antippen, dann kannst du sie ändern oder löschen.'},
+  {el:'[data-tab="extra"]', h:'Nicht gestempelt', p:'Tipp auf <b>Extra</b>.', ok:() => tab === 'extra'},
+  {el:'.xstand', h:'Dein Stundenkonto', p:'Nicht gestempelte Stunden schreibst du hier auf und ziehst sie ab, wenn du sie nimmst. Sie zählen nicht zum Monat.'},
+  {el:'[data-tab="mehr"]', h:'Zum Schluss', p:'Tipp auf <b>Mehr</b>.', ok:() => tab === 'mehr'},
+  {el:'#syncTop', h:'Nie wieder Daten verlieren', p:() => Sync.cfg() ? 'Die automatische Sicherung ist eingerichtet. Hier siehst du, wann zuletzt gesichert wurde.' : '<b>Richte das bald ein.</b> Ohne diese Sicherung sind deine Schichten weg, wenn du die App löschst.'},
+  {h:'Fertig!', p:'Die Übung wird jetzt gelöscht, und du siehst wieder deine echten Daten. Noch einmal starten kannst du sie unter <b>Mehr → Hilfe</b>.', go:'App benutzen'}
 ];
-function introSheet(i = 0){
-  const INTRO = INTRO_(), w = $('#sheet'), it = INTRO[i], last = i === INTRO.length - 1;
-  w.innerHTML = `<div class="sheet intro" role="dialog" aria-modal="true" aria-labelledby="inT">
-    <div class="grab"></div>
-    <div class="sheet-head"><span class="eyebrow">${i + 1} / ${INTRO.length} · ${it.t}</span><button type="button" id="inX">Überspringen</button></div>
-    <h2 id="inT" class="inh">${it.h}</h2>
-    <div class="inp">${it.p.map(x => `<p>${x}</p>`).join('')}</div>
-    <div class="indots">${INTRO.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="grid2">${i ? '<button type="button" class="btn plain" id="inB">Zurück</button>' : '<span></span>'}<button type="button" class="btn" id="inN">${last ? 'Los geht’s' : 'Weiter'}</button></div>
-  </div>`;
-  w.hidden = false; document.body.style.overflow = 'hidden';
-  const done = () => { st.seen = {...(st.seen||{}), intro3: Date.now()}; save(); closeSheet(); };
-  $('#inX').onclick = done; w.onclick = null;
-  $('#inN').onclick = () => last ? done() : introSheet(i + 1);
-  if($('#inB')) $('#inB').onclick = () => introSheet(i - 1);
+function startTour(){
+  if(tour) return;
+  if(Sync.busy) return setTimeout(startTour, 300); // laufende Sicherung erst fertig werden lassen
+  hideNudge(); closeSheet();
+  tour = {i:0, real:st, el:null, raf:0};
+  st = {...JSON.parse(JSON.stringify(st)), entries:[], offen:[], cal:{}, skip:{}, free:{}, tpl:[], planMode:'frei', S:{...st.S, ziel:null}};
+  ym = calYm = curYM(); doneOpen = false; autoUndo = null; go('monat');
+  $('#tour').hidden = false; tourStep(0);
+  const loop = () => { if(!tour) return; tourPlace(); tour.raf = requestAnimationFrame(loop); }; loop();
 }
+function endTour(){
+  if(!tour) return; cancelAnimationFrame(tour.raf); clearTimeout(tour.t);
+  st = tour.real; tour = null; st.seen = {...(st.seen || {}), tour5: Date.now()}; save();
+  $('#tour').hidden = true; closeSheet(); ym = calYm = curYM(); doneOpen = false; autoUndo = null; go('monat');
+}
+function tourStep(i){
+  if(!tour) return; if(i >= TOUR.length) return endTour();
+  const s = TOUR[i]; tour.i = i; tour.moving = false;
+  $('#tourB').innerHTML = `<div class="thead"><span>${!i ? 'Einführung' : i === TOUR.length - 1 ? 'Geschafft' : `Schritt ${i} von ${TOUR.length - 2}`}</span>${i < TOUR.length - 1 ? '<button type="button" id="tourX">Beenden</button>' : ''}</div>
+    <h2>${s.h}</h2><p>${typeof s.p === 'function' ? s.p() : s.p}</p>${s.ok ? '' : `<button type="button" class="btn" id="tourN">${s.go || 'Weiter'}</button>`}`;
+  $('#tour').classList.toggle('act', !!s.ok);
+  if($('#tourX')) $('#tourX').onclick = endTour;
+  if($('#tourN')) $('#tourN').onclick = () => tourStep(tour.i + 1);
+  const show = () => { const e = s.el && $(s.el); if(e) e.scrollIntoView({block:'center'}); };
+  show(); clearTimeout(tour.t); tour.t = setTimeout(show, 330); // nach dem Einfahren des Fensters noch einmal
+}
+// Ausschnitt, Sperrflächen drumherum und Sprechblase an das Ziel setzen (läuft mit, solange die Übung offen ist)
+function tourPlace(){
+  const s = TOUR[tour.i], e = s.el && $(s.el), W = innerWidth, H = innerHeight, B = $('#tourB'), h = B.offsetHeight;
+  const q = e ? e.getBoundingClientRect() : null, r = q ? {l:Math.max(4, q.left - 6), t:Math.max(4, q.top - 6), r:Math.min(W - 4, q.right + 6), b:Math.min(H - 4, q.bottom + 6)} : {l:0, t:0, r:0, b:0};
+  const set = (id, l, t, w, hh) => { const x = $(id).style; x.left = l + 'px'; x.top = t + 'px'; x.width = Math.max(0, w) + 'px'; x.height = Math.max(0, hh) + 'px'; };
+  $('#tourH').hidden = !e; $('#tourD').hidden = !!e;
+  if(e) set('#tourH', r.l, r.t, r.r - r.l, r.b - r.t);
+  if(e && s.ok && !tour.moving){ set('#tour1', 0, 0, W, r.t); set('#tour2', 0, r.b, W, H - r.b); set('#tour3', 0, r.t, r.l, r.b - r.t); set('#tour4', r.r, r.t, W - r.r, r.b - r.t); }
+  else { set('#tour1', 0, 0, W, H); for(const k of ['#tour2','#tour3','#tour4']) set(k, 0, 0, 0, 0); }
+  const top = !e ? (H - h) / 2 : r.b + 14 + h <= H - 14 ? r.b + 14 : r.t - 14 - h >= 14 ? r.t - 14 - h : r.t > H - r.b ? 14 : H - h - 14;
+  B.style.top = Math.max(14, top) + 'px';
+}
+document.addEventListener('click', ev => {
+  const s = tour && TOUR[tour.i]; if(!s || !s.ok || tour.moving || ev.target.closest('#tour')) return;
+  const i = tour.i, tg = ev.target; tour.moving = true;
+  setTimeout(() => { if(!tour || tour.i !== i) return; if(s.ok(tg)) tourStep(i + 1); else tour.moving = false; }, 60);
+}, true);
 
 // ---------- Darstellung & Start ----------
 const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -1414,12 +1446,16 @@ if(!st.mig4){ try{ localStorage.setItem(KEY + '.vor-frei', localStorage.getItem(
     if(x.s) st.cal[x.d] = {von:x.s.von, bis:x.s.bis}; else if(st.cal[x.d].src !== 'tpl'){ const s = shiftPaid(x.von, x.max || NOPAUSE); st.cal[x.d] = {von:s.von, bis:s.bis, vl:1}; }
   }
   st.planMode = 'frei'; st.mig4 = 1; save(); }
+// 5 (Nutzerwunsch 24.12.: „App leer, nur was ich nachgetragen habe“): einmalig alles Geplante raus – es kam von der App, nicht von ihm.
+// Gearbeitete Schichten, Extra-Stunden und Lohn/Ziel bleiben. Vorher Sicherung.
+if(!st.mig5){ try{ localStorage.setItem(KEY + '.vor-leer', localStorage.getItem(KEY) || ''); }catch(_){}
+  st.cal = {}; st.skip = {}; st.free = {}; st.tpl = []; st.mig5 = 1; save(); }
 // Neuer Monat: Lieblingstage automatisch einplanen (bewusst entfernte Tage bleiben weg)
 if(st.tpl.length && !frei()) { syncTpl(); save(); }
 go('monat');
-if(Sync.cfg()) Sync.run();
+if(Sync.cfg()) Sync.run().then(() => { if(!(st.seen && st.seen.tour5)) startTour(); });
 else if(!st.entries.length && !st.offen.length && !(st.seen && st.seen.restoreAsk)) setTimeout(restoreSheet, 400);
-else if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 400);
+else if(!(st.seen && st.seen.tour5)) setTimeout(startTour, 400);
 addEventListener('online', () => Sync.soon(500));
 document.addEventListener('visibilitychange', () => { if(document.hidden) Sync.soon(0); else Sync.soon(1500); });
 if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
