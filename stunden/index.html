@@ -385,6 +385,15 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 .indots{display:flex;gap:6px;justify-content:center}
 .indots i{width:7px;height:7px;border-radius:50%;background:var(--fill)}
 .indots i.on{background:var(--green);width:20px;border-radius:9px}
+
+/* Automatische Sicherung */
+.syncset{display:flex;flex-direction:column;gap:12px}
+.syncset b{font-size:17px}
+.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--label-2)}
+.steps b{font-size:inherit;color:var(--label)}
+.steps a{color:var(--green);word-break:break-all}
+.set .it .sv{text-align:right;color:var(--label-2);font-size:15px}
+.set .it .sv.bad{color:var(--red)}
 </style>
 </head>
 <body>
@@ -412,7 +421,7 @@ const WT = ['So','Mo','Di','Mi','Do','Fr','Sa'];
 // ---------- Daten ----------
 let st = {entries:[], S:{...DEF}, plan:[{anz:2, per:'w', von:'14:00', bis:'22:30'}], extra:{anz:1, per:'w', von:'14:00'}, cal:{}, free:{}, skip:{}, tpl:[], offen:[], calStart:'14:00', calMode:'voll', pmode:'kal'};
 function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if(d) st = {...st, ...d, S:{...DEF, ...(d.S||{})}}; }catch(_){} }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(_){ toast('Speichern nicht möglich'); } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(_){ toast('Speichern nicht möglich'); } if(typeof Sync !== 'undefined') Sync.soon(); }
 const S = () => st.S;
 
 // ---------- Rechnen ----------
@@ -657,7 +666,7 @@ function openSheet(entry, pre){
   };
   if(edit) $('#fDel').onclick = ev => {
     const b = ev.currentTarget; if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; }
-    st.entries = st.entries.filter(x => x.id !== entry.id); save(); closeSheet(); render(); toast('Schicht gelöscht');
+    noteDel(entry.id); st.entries = st.entries.filter(x => x.id !== entry.id); save(); closeSheet(); render(); toast('Schicht gelöscht');
   };
   setPz('dauer'); setPon(pon); setMode(mode);
 }
@@ -667,6 +676,7 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#sheet'
 
 // Nach jedem Eintrag: Hinweis mit Ein-Tipp-Backup (das Teilen-Menü braucht einen Tipp, automatisch geht es auf dem iPhone nicht)
 let nt; function nudge(t){
+  if(Sync.cfg()) return toast(t + ' · wird gesichert');
   const n = $('#nudge'); $('#nudgeT').textContent = t; n.hidden = false; document.body.classList.add('nudging'); clearTimeout(nt); nt = setTimeout(hideNudge, 9000);
 }
 function hideNudge(){ $('#nudge').hidden = true; document.body.classList.remove('nudging'); }
@@ -1064,6 +1074,8 @@ function viewMehr(){
   const v = $('#view');
   v.innerHTML = `<div class="page">
     <div class="top"><div><div class="eyebrow">Monate, Lohn &amp; Sicherung</div><h1>Mehr</h1></div></div>
+    <p class="group-title">Automatische Sicherung</p>
+    ${syncBox()}
     <section class="card"><div class="stats">
       <div class="stat"><span>${y} verdient (zählt zur Grenze)</span><b>${eur(ty.zaehlt)}</b></div>
       <div class="stat"><span>Jahresgrenze (12 × ${eur(S().grenze)})</span><b>${eur(S().grenze*12)}</b></div>
@@ -1085,13 +1097,13 @@ function viewMehr(){
     <section class="set"><div class="it"><label for="sT">Erscheinungsbild</label><select id="sT"><option value="dark">Dunkel</option><option value="light">Hell</option><option value="auto">Wie iPhone</option></select></div></section>
     <p class="group-title">Hilfe</p>
     <section class="set"><button type="button" class="act" id="bIntro">Einweisung ansehen</button></section>
-    <p class="group-title">Sicherung</p>
+    <p class="group-title">Backup-Datei (zusätzlich)</p>
     <section class="set">
       <button type="button" class="act" id="bExp">Backup speichern</button>
       <button type="button" class="act" id="bImp">Backup laden</button>
       <input type="file" id="fImp" accept="application/json,.json" hidden>
     </section>
-    <p class="hint">Letztes Backup: <b>${backupAge()}</b>. Deine Daten liegen nur auf diesem Gerät. Beim Sichern im Teilen-Menü „In Dateien sichern“ wählen, am besten iCloud Drive, und die alte Datei ersetzen.<br>Werte laut Personalabteilung: 18,39 €/Std, Minijob-Grenze 2026 603 €, 25 % Spätzulage ab 20 Uhr, zählt zur Grenze.</p>
+    <p class="hint">Letzte Datei: <b>${backupAge()}</b>. ${Sync.cfg() ? '' : '<b>Achtung:</b> Ohne automatische Sicherung liegen deine Daten nur auf diesem iPhone. Löschst du die App vom Home-Bildschirm, sind sie weg. '}Beim Sichern im Teilen-Menü „In Dateien sichern“ wählen, am besten iCloud Drive, und die alte Datei ersetzen.<br>Werte laut Personalabteilung: 18,39 €/Std, Minijob-Grenze 2026 603 €, 25 % Spätzulage ab 20 Uhr, zählt zur Grenze.</p>
   </div>`;
   const ml = $('#mlist');
   for(const k of keys){
@@ -1109,6 +1121,7 @@ function viewMehr(){
   $('#bExp').onclick = exportData;
   $('#bIntro').onclick = () => introSheet(0);
   $('#bImp').onclick = () => $('#fImp').click();
+  bindSync();
   $('#fImp').onchange = importData;
 }
 // ---------- Extra: nicht gestempelte Stunden als Konto (+ aufgeschrieben, − genommen) ----------
@@ -1184,7 +1197,7 @@ function extraSheet(entry, typ){
     st.offen = edit ? st.offen.map(x => x.id === obj.id ? obj : x) : [...st.offen, obj];
     save(); closeSheet(); render(); nudge(t === 'minus' ? `${fmt(min)} genommen` : `${fmt(min)} aufgeschrieben`);
   };
-  if(edit) $('#xDel').onclick = ev => { const b = ev.currentTarget; if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } st.offen = st.offen.filter(x => x.id !== entry.id); save(); closeSheet(); render(); toast('Gelöscht'); };
+  if(edit) $('#xDel').onclick = ev => { const b = ev.currentTarget; if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } noteDel(entry.id); st.offen = st.offen.filter(x => x.id !== entry.id); save(); closeSheet(); render(); toast('Gelöscht'); };
 }
 function backupDone(){ st.lastBackup = Date.now(); save(); toast('Backup gesichert'); if(tab === 'mehr') render(); }
 function backupAge(){ if(!st.lastBackup) return 'noch nie'; const d = Math.floor((Date.now() - st.lastBackup) / 864e5); return d === 0 ? 'heute' : d === 1 ? 'gestern' : `vor ${d} Tagen`; }
@@ -1204,6 +1217,117 @@ function importData(ev){
     if(d.S) st.S = {...DEF, ...d.S};
     save(); toast(`${n} Schichten geladen`); render();
   }).catch(() => toast('Datei konnte nicht gelesen werden'));
+}
+
+// ---------- Automatische Sicherung (Nutzerwunsch 23.12. nach Datenverlust) ----------
+// Privates GitHub-Repository „App-Sicherung“ (gemeinsam für Stunden, Kochwerk, Geldwerk, Toleranzen; jede App eigene Datei).
+// Nach jeder Änderung (3 s verzögert): holen → zusammenführen (Schichten/Extra je ID, Gelöschtes bleibt gelöscht) → hochladen.
+// Bei 409/422 von vorn (höchstens 3×). Zugang nur in localStorage „stundenzettel-sync“, nie in der Datei oder im Backup.
+const SYNC_KEY = 'stundenzettel-sync', SYNC_ST = 'stundenzettel-syncstate', SFILE = 'stunden-daten.json', SREPO = 'hendrikcharles48-dev/App-Sicherung';
+const b64e = t => { const b = new TextEncoder().encode(t); let s = ''; for(let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64d = t => { const bin = atob(String(t || '').replace(/\s/g, '')), b = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return new TextDecoder().decode(b); };
+const hashS = s => { let h = 5381; for(let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const Sync = {
+  busy: false, timer: null,
+  cfg(){ try{ const c = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null'); return c && c.repo && c.token ? c : null; }catch(_){ return null; } },
+  state(){ try{ return JSON.parse(localStorage.getItem(SYNC_ST) || '{}') || {}; }catch(_){ return {}; } },
+  setState(p){ const s = {...this.state(), ...p}; try{ localStorage.setItem(SYNC_ST, JSON.stringify(s)); }catch(_){} return s; },
+  api(path, opt = {}, c = this.cfg()){
+    const repo = String(c.repo).trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
+    return fetch('https://api.github.com/repos/' + repo + path, {...opt, cache: 'no-store',
+      headers: {Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opt.headers || {})}});
+  },
+  msg(s){ return s === 401 ? 'Der Schlüssel stimmt nicht oder ist abgelaufen.' : s === 403 ? 'Der Schlüssel darf nicht schreiben („Contents: Read and write“).' : s === 404 ? 'Repository nicht gefunden oder der Schlüssel gilt nicht dafür.' : typeof s === 'number' ? 'GitHub antwortet mit Fehler ' + s + '.' : 'Keine Verbindung – wird später nachgeholt.'; },
+  async pull(){
+    const r = await this.api('/contents/' + SFILE);
+    if(r.status === 404) return {sha: null, data: null};
+    if(!r.ok) throw r.status;
+    const j = await r.json(); return {sha: j.sha, data: JSON.parse(b64d(j.content))};
+  },
+  body(){ const o = {app: 'stundenzettel', v: 2, ...st}; return JSON.stringify(o); },
+  soon(ms = 3000){ if(!this.cfg()) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms); },
+  async run(force){
+    if(!this.cfg() || this.busy) return; this.busy = true;
+    const before = JSON.stringify(st.entries) + JSON.stringify(st.offen);
+    try{
+      for(let i = 0; i < 3; i++){
+        const {sha, data} = await this.pull();
+        if(data && data.app === 'stundenzettel') mergeData(data);
+        try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(_){}
+        const body = this.body(), sum = hashS(body);
+        if(!force && data && sum === this.state().sum){ this.setState({last: Date.now(), err: ''}); break; }
+        const r = await this.api('/contents/' + SFILE, {method: 'PUT', body: JSON.stringify({message: 'Stunden ' + new Date().toISOString().slice(0, 16), content: b64e(body), ...(sha ? {sha} : {})})});
+        if(r.ok){ this.setState({last: Date.now(), err: '', sum}); break; }
+        if(r.status !== 409 && r.status !== 422) throw r.status;
+      }
+    }catch(e){ this.setState({err: this.msg(e), errT: Date.now()}); }
+    finally{
+      this.busy = false;
+      const changed = before !== JSON.stringify(st.entries) + JSON.stringify(st.offen);
+      if((changed || tab === 'mehr') && $('#sheet').hidden) render();
+    }
+  },
+  ago(){ const s = this.state(); if(!s.last) return 'noch nie'; const m = Math.floor((Date.now() - s.last) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.floor(m/60)} Std.` : `vor ${Math.floor(m/1440)} Tagen`; }
+};
+// Zusammenführen: Schichten und Extra-Stunden je ID (hier gewinnt bei gleicher ID), Gelöschtes bleibt gelöscht.
+// Auf einem neuen Gerät (hier noch nie gesichert) kommen auch Einstellungen und Plan vom Server.
+function mergeData(d){
+  const del = new Set([...(st.delIds || []), ...(d.delIds || [])]);
+  const byId = (mine, other) => { const m = new Map(); for(const x of other || []) if(x && x.id) m.set(x.id, x); for(const x of mine || []) if(x && x.id) m.set(x.id, x); return [...m.values()].filter(x => !del.has(x.id)); };
+  const fresh = !Sync.state().last;
+  st.entries = byId(st.entries, d.entries); st.offen = byId(st.offen, d.offen); st.delIds = [...del].slice(-1000);
+  if(fresh) for(const k of ['S','cal','free','skip','tpl','perWeek','calStart','calMode','seen','lastBackup','mig1','mig2','mig3']) if(d[k] != null) st[k] = k === 'S' ? {...DEF, ...d.S} : d[k];
+}
+const noteDel = id => { st.delIds = [...(st.delIds || []), id].slice(-1000); };
+// Verbinden: Zugang prüfen, dann sofort holen/zusammenführen/hochladen
+async function syncConnect(token, repo){
+  const c = {repo: (repo || SREPO).trim(), token: String(token || '').trim()};
+  if(!c.token) return toast('Bitte den Schlüssel einfügen');
+  try{ const r = await Sync.api('', {}, c); if(!r.ok) return toast(Sync.msg(r.status)); }catch(_){ return toast('Keine Verbindung zu GitHub'); }
+  try{ localStorage.setItem(SYNC_KEY, JSON.stringify(c)); }catch(_){}
+  toast('Verbunden – wird gesichert …'); await Sync.run(true); render();
+  const s = Sync.state(); toast(s.err ? s.err : `Gesichert · ${st.entries.length} Schichten`);
+}
+function syncBox(){
+  const c = Sync.cfg(), s = Sync.state();
+  if(c) return `<section class="set">
+      <div class="it"><label>Automatisch gesichert</label><span class="sv ${s.err ? 'bad' : ''}">${s.err ? 'Fehler' : Sync.ago()}</span></div>
+      ${s.err ? `<p class="hint" style="padding:0 16px 12px;color:var(--red)">${esc(s.err)}</p>` : ''}
+      <button type="button" class="act" id="sNow">Jetzt sichern</button>
+      <button type="button" class="act" id="sOff">Sicherung trennen</button></section>
+    <p class="hint">Nach jeder Änderung sichert die App von selbst in dein privates GitHub-Repository (${esc(c.repo)}). Neues Handy oder App gelöscht: Schlüssel hier wieder eintragen – alles kommt zurück.</p>`;
+  return `<section class="card syncset">
+      <b>Automatische Sicherung einrichten</b>
+      <p class="hint">Einmal einrichten, dann sichert die App nach jeder Änderung von selbst – auch wenn du die App löschst oder ein neues Handy hast.</p>
+      <ol class="steps">
+        <li>Auf github.com ein neues Repository <b>App-Sicherung</b> anlegen, auf <b>Private</b> stellen.</li>
+        <li>Einen Schlüssel erstellen: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> → „Only select repositories“: App-Sicherung → Permissions → <b>Contents: Read and write</b> → Ablauf möglichst lang.</li>
+        <li>Schlüssel kopieren und hier einfügen.</li>
+      </ol>
+      <div class="field"><label for="sTok">Schlüssel</label><input id="sTok" type="password" autocomplete="off" placeholder="github_pat_…"></div>
+      <div class="field"><label for="sRepo">Repository</label><input id="sRepo" value="${SREPO}" autocapitalize="off" autocorrect="off"></div>
+      <button type="button" class="btn" id="sGo">Verbinden</button>
+    </section>`;
+}
+function bindSync(){
+  if($('#sGo')) $('#sGo').onclick = () => syncConnect($('#sTok').value, $('#sRepo').value);
+  if($('#sNow')) $('#sNow').onclick = async () => { await Sync.run(true); const s = Sync.state(); toast(s.err || 'Gesichert'); };
+  if($('#sOff')) $('#sOff').onclick = ev => { const b = ev.currentTarget; if(!b.dataset.sure){ b.dataset.sure = 1; b.textContent = 'Wirklich trennen? (Daten bleiben)'; return; } try{ localStorage.removeItem(SYNC_KEY); }catch(_){} render(); toast('Getrennt'); };
+}
+// Neues Gerät / App neu installiert: ohne Daten und ohne Sicherung → Wiederherstellen anbieten
+function restoreSheet(){
+  const w = $('#sheet');
+  w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rsT">
+    <div class="grab"></div>
+    <div class="sheet-head"><span style="width:60px"></span><h2 id="rsT">Daten zurückholen?</h2><button type="button" id="rsX">Später</button></div>
+    <p class="hint">Hast du die automatische Sicherung schon eingerichtet? Dann deinen GitHub-Schlüssel einfügen – alle Schichten kommen zurück. Noch nicht eingerichtet: Unter <b>Mehr → Automatische Sicherung</b> geht das in 2 Minuten.</p>
+    <div class="field"><label for="rsTok">Schlüssel</label><input id="rsTok" type="password" autocomplete="off" placeholder="github_pat_…"></div>
+    <button type="button" class="btn" id="rsGo">Wiederherstellen</button>
+  </div>`;
+  w.hidden = false; document.body.style.overflow = 'hidden';
+  const done = () => { st.seen = {...(st.seen || {}), restoreAsk: Date.now()}; save(); closeSheet(); if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 250); };
+  $('#rsX').onclick = done;
+  $('#rsGo').onclick = async () => { await syncConnect($('#rsTok').value); if(Sync.cfg()) done(); };
 }
 
 // ---------- Einweisung (einmal beim ersten Öffnen nach dem Umbau, später über Mehr) ----------
@@ -1293,7 +1417,11 @@ if(!st.mig4){ try{ localStorage.setItem(KEY + '.vor-frei', localStorage.getItem(
 // Neuer Monat: Lieblingstage automatisch einplanen (bewusst entfernte Tage bleiben weg)
 if(st.tpl.length && !frei()) { syncTpl(); save(); }
 go('monat');
-if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 400);
+if(Sync.cfg()) Sync.run();
+else if(!st.entries.length && !st.offen.length && !(st.seen && st.seen.restoreAsk)) setTimeout(restoreSheet, 400);
+else if(!(st.seen && st.seen.intro3)) setTimeout(() => introSheet(0), 400);
+addEventListener('online', () => Sync.soon(500));
+document.addEventListener('visibilitychange', () => { if(document.hidden) Sync.soon(0); else Sync.soon(1500); });
 if('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 </script>
 </body>
