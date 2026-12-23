@@ -637,7 +637,7 @@
        schwächer trotz guter Erholung → halten (eher Diät/Schlaf) · zu wenig Daten → halten
      Grenzen 6–15 (bei dauerhaft niedriger Erholung 12), höchstens ±2 pro Woche. Reserve (RIR) je Plan: +1, wenn die Erholung
      schlecht ist oder mehrere Muskeln schwächer werden; zurück auf 0, wenn alles gut läuft. */
-  const FW_G = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'], rumpf: ['abs'] };
+  const FW_G = { brust: ['chest'], lat: ['lats'], trapez: ['upperback'], ruecken: ['lats', 'upperback'], schultern: ['sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'], rumpf: ['abs'] };
   function learnVolume(plan, profile, ctx) {
     ctx = ctx || {}; const fw = ctx.fw || null; const ws = ctx.workouts || (WK && WK()) || [];
     const L = plan.learn || {}; const T0 = volTargets(profile, plan, true); const def = volTargets(profile);
@@ -896,15 +896,21 @@
      gestern Baseball → Schulter, Brust/Drücken, Unterarm/Ellenbogen, Rumpf −1 (ab 4 Sätzen −2), keine schweren Überkopf-Übungen ·
      Erholung rot → Gesamtvolumen −30 %, keine Steigerung · gelb → keine Steigerung · keine Daten → Plan bleibt.
      opts.only (Set von Änderungs-IDs): nur diese anwenden (Modus „Anpassungen bestätigen“). Der Plan selbst bleibt unverändert. */
-  const ADJ_G = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
-  const ADJ_GL = { brust: 'Brust', ruecken: 'Rücken', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
+  // 4.32 (Nutzerwunsch 23.12.): Latissimus und Trapez getrennt. Altes „ruecken“ (Check-ins/Worker vor 2.30) zählt für beide.
+  function splitSore(rd) {
+    const s = rd && rd.sore; if (!s || s.ruecken == null) return rd;
+    const n = Object.assign({}, s); delete n.ruecken; for (const k of ['lat', 'trapez']) n[k] = Math.max(n[k] || 0, +s.ruecken || 0);
+    return Object.assign({}, rd, { sore: n });
+  }
+  const ADJ_G = { brust: ['chest'], lat: ['lats'], trapez: ['upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
+  const ADJ_GL = { brust: 'Brust', lat: 'Latissimus', trapez: 'Trapez', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
   const SORE_T = ['', 'leicht', 'mittel', 'stark'];
   const BB_G = new Set(['schultern', 'brust', 'griff', 'rumpf']);
   function groupsOfEx(ex) { return Object.keys(ADJ_G).filter(g => ex.prim.some(m => ADJ_G[g].includes(m))); }
   // 3.27.6 (Nutzerwunsch 19.11., wie Formwerk-Worker bbRelevant): Baseball zählt nur mit Schmerz oder Muskelkater an Schultern, Armen oder Beinen
   function bbHurt(rd) { return !!rd && ((rd.pain || []).some(p => +p.lvl >= 1) || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => ((rd.sore || {})[g] || 0) > 0)); }
   function adjustDay(day, loc, profile, plan, rd, opts) {
-    opts = opts || {};
+    opts = opts || {}; rd = splitSore(rd);
     if (rd && rd.yesterdayBaseball && !bbHurt(rd)) rd = Object.assign({}, rd, { yesterdayBaseball: false });
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
     const out = { slots: [], removed: [], changes: [], banner: [], any: false, noUp: false, painSlots: [] };
@@ -1759,7 +1765,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

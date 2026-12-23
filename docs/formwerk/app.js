@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.4.1';
+  const VERSION = '2.4.2';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -194,8 +194,8 @@
 
   /* ----- Design 2.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage, Navigation wie auf dem iPhone) ----- */
   const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lgF" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1E5BFF"/><stop offset=".6" stop-color="#2FA6FF"/><stop offset="1" stop-color="#3DE0B0"/></linearGradient></defs><path fill="url(#lgF)" d="M4 20c0-9 6-15 17-16-1 10-6 16-15 16.5 3-4 6-7 9.5-10-4 2.2-7.6 5.4-11.5 9.5z"/></svg>';
-  const FG = { brust: ['chest'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
-  const REG = { Oberkörper: ['brust', 'ruecken', 'schultern', 'rumpf'], Arme: ['bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'] };
+  const FG = { brust: ['chest'], lat: ['lats'], trapez: ['upperback'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
+  const REG = { Oberkörper: ['brust', 'lat', 'trapez', 'ruecken', 'schultern', 'rumpf'], Arme: ['bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'] };
   const LVS = [['on', 'Gut erholt', 'trainieren'], ['mid', 'Teilweise erholt', 'mit Vorsicht'], ['low', 'Stark ermüdet', 'nicht trainieren']];
   const lvOf = g => g.pain >= 2 || g.status === 'tired' ? 'low' : g.status === 'partial' || g.pain === 1 || g.sore >= 2 ? 'mid' : 'on';
   function musInfo(d) {
@@ -204,7 +204,7 @@
     let own = {}; try { own = BodyFig.decay(JSON.parse(localStorage.getItem('satzwerk.musFat') || 'null')); } catch (e) { own = {}; }
     const pm = BodyFig.perMuscle(own, ms.map(g => ({ m: FG[g.k] || [], pct: g.pct || 0, pain: g.pain || 0, sore: g.sore || 0 })));
     const m = pm.lv;
-    const reg = {}; for (const k in REG) { const a = REG[k].map(x => rec[x] == null ? 100 : rec[x]); reg[k] = Math.round(a.reduce((s, v) => s + v, 0) / a.length); }
+    const reg = {}; for (const k in REG) { const a = REG[k].filter(x => rec[x] != null).map(x => rec[x]); reg[k] = !a.length ? 100 : Math.round(a.reduce((s, v) => s + v, 0) / a.length); }
     const mk = Object.keys(m); const n = Math.max(1, mk.length); const share = LVS.map(([c]) => Math.round(mk.filter(k => m[k] === c).length / n * 100));
     return { rec, lv, m, reg, share };
   }

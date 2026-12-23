@@ -60,7 +60,7 @@ await t('Muskeln: Baseball belastet Schultern/Rumpf', () => {
   assert.ok(m.find(x => x.k === 'rumpf').pct > 0 && m.find(x => x.k === 'schultern').pct > 0);
 });
 await t('Reserve → Anstrengung', () => { assert.equal(effort(0), 1.15); assert.equal(effort(2), 0.85); assert.equal(effort(null), 0.8); });
-const fresh = ['brust', 'ruecken', 'schultern', 'bizeps', 'trizeps', 'griff', 'rumpf', 'vorn', 'hinten', 'waden'].map(k => ({ k, label: k, status: 'fresh' }));
+const fresh = ['brust', 'lat', 'trapez', 'schultern', 'bizeps', 'trizeps', 'griff', 'rumpf', 'vorn', 'hinten', 'waden'].map(k => ({ k, label: k, status: 'fresh' }));
 await t('Empfehlung: grün an Samstag → Kraft voll', () => {
   const r = recommend({ date: '2026-11-14', rec: { color: 'green', hasData: true }, muscles: fresh, sessions: [], ratio: null, sleepPart: { ofNeed: 100 }, now: Date.now() });
   assert.equal(r.level, 'full'); assert.equal(r.title, 'Kraft voll');
@@ -254,7 +254,7 @@ await t('Worker: Satzwerk-Einheit landet bei den Muskeln', async () => {
   const r = await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ sessions: [s] }) });
   const j = await r.json(); assert.equal(j.stored, 1); assert.equal(j.have.w1, 'abc');
   const sum = await (await call('/v1/summary')).json();
-  assert.notEqual(sum.muscles.find(m => m.k === 'ruecken').status, 'fresh');
+  assert.notEqual(sum.muscles.find(m => m.k === 'lat').status, 'fresh');
   assert.equal(sum.recommendation.level, 'done');
   const t2 = await (await call('/v1/today')).json(); assert.equal(t2.recommendation.level, 'done');
   const del = await (await call('/v1/sessions', { method: 'POST', body: JSON.stringify({ deleted: ['w1'] }) })).json(); assert.equal(del.have.w1, undefined);
@@ -316,13 +316,19 @@ await t('Körpergefühl: Muskelkater/Schmerz heute, Pause bei starkem Schmerz, H
 await t('Worker: Rohdaten-Test', async () => { const j = await (await call('/v1/raw?days=7')).json(); assert.ok(Object.keys(j.parsed).length >= 7); assert.ok(j.calls['HRV Zeitraum'].ok); });
 await t('Worker: Einstellungen', async () => { const j = await (await call('/v1/settings', { method: 'PUT', body: JSON.stringify({ sportDays: [1, 3, 9], strengthPerWeek: 3 }) })).json(); assert.deepEqual(j.sportDays, [1, 3]); assert.equal(j.strengthPerWeek, 3); });
 
+await t('Worker 2.30: altes „ruecken“ aus einer alten App zählt für Latissimus und Trapez', async () => {
+  const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(Date.now());
+  const r = await (await call('/v1/checkin', { method: 'POST', body: JSON.stringify({ date: d, sore: { ruecken: 3 } }) })).json(); assert.deepEqual(r.checkin.sore, { lat: 3, trapez: 3 });
+  const r2 = await (await call('/v1/checkin', { method: 'POST', body: JSON.stringify({ date: d, sore: { trapez: 4 } }) })).json(); assert.deepEqual(r2.checkin.sore, { trapez: 4 });
+  const s = await (await call('/v1/summary')).json(); const g = k => s.muscles.find(m => m.k === k); assert.equal(g('trapez').sore, 4); assert.equal(g('lat').sore, 0); assert.ok(!g('ruecken'));
+});
 await t('Volumen-Signale: Muskelkater nach Einheiten, Erholung', () => {
   const today = '2026-11-20';
   const sessions = [{ date: '2026-11-17', exercises: [{ muscles: { primary: ['chest'] } }, { muscles: { primary: ['lats'] } }] }, { date: '2026-11-10', exercises: [{ muscles: { primary: ['chest'] } }] }];
   const checkins = [{ date: '2026-11-18', sore: { brust: 2, ruecken: 3 }, pain: {} }, { date: '2026-11-19', sore: { brust: 4 }, pain: { schulter: 2 } }, { date: '2026-11-11', sore: {}, pain: {} }];
   const history = [{ date: '2026-11-19', rec: 40 }, { date: '2026-11-18', rec: 60 }, { date: '2026-10-01', rec: 90 }];
   const v = volumeSignals({ checkins, sessions, history, today });
-  assert.equal(v.sore.brust, 2, 'Brust: (4 + 0) / 2'); assert.equal(v.sore.ruecken, 3); assert.equal(v.soreN.brust, 2);
+  assert.equal(v.sore.brust, 2, 'Brust: (4 + 0) / 2'); assert.equal(v.sore.lat, 3, 'altes ruecken zählt für Latissimus'); assert.equal(v.soreN.brust, 2);
   assert.equal(v.rec7, 50); assert.equal(v.pain.schulter, 2);
   assert.equal(v.weeks.length, 2); assert.equal(v.weeks[0].bad, 2); assert.equal(v.weeks[0].good, false);
 });
@@ -332,7 +338,7 @@ await t('Readiness: Stufen, Schmerz ja/nein, gestern Baseball', () => {
   const d = '2026-11-19', y = '2026-11-18';
   const ckBy = { [d]: { date: d, v: 5, sore: { brust: 2, ruecken: 5, bizeps: 3 }, pain: { ellbogen: 3, sonstiges: 3 } } };
   const r = readinessFor({ days: {}, ckBy, acts: { [y]: [{ type: 'baseball', name: 'Baseball', dur: 7200 }] }, date: d, today: d, rec: { score: 30 } });
-  assert.deepEqual(r.sore, { brust: 1, ruecken: 3, bizeps: 2 });
+  assert.deepEqual(r.sore, { brust: 1, bizeps: 2, lat: 3, trapez: 3 });
   assert.deepEqual(r.pain.map(p => p.k + ':' + p.inj), ['ellbogen:elbow', 'sonstiges:null']);
   assert.equal(r.color, 'red'); assert.equal(r.yesterdayBaseball, true); assert.equal(r.baseballSource, 'uhr');
   const r2 = readinessFor({ days: {}, ckBy: {}, acts: {}, date: d, today: d, rec: { score: null } });

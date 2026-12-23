@@ -216,7 +216,9 @@ export const effort = rir => (rir == null || rir === '' || isNaN(rir) ? 0.8 : ri
 // Anzeige-Gruppen (Satzwerk-Muskelnamen siehe formwerk/SCHNITTSTELLE.md)
 export const GROUPS = [
   { k: 'brust', label: 'Brust', m: ['chest'] },
-  { k: 'ruecken', label: 'Rücken', m: ['lats', 'upperback'] },
+  // 2.30 (Nutzerwunsch 23.12.): Latissimus und Trapez getrennt (vorher eine Gruppe „ruecken“, siehe splitBack)
+  { k: 'lat', label: 'Latissimus', m: ['lats'] },
+  { k: 'trapez', label: 'Trapez', m: ['upperback'] },
   { k: 'schultern', label: 'Schultern', m: ['fdelt', 'sdelt', 'rdelt'] },
   { k: 'bizeps', label: 'Bizeps', m: ['biceps'] },
   { k: 'trizeps', label: 'Trizeps', m: ['triceps'] },
@@ -514,7 +516,7 @@ export const PAIN_AREAS = [
   { k: 'schulter', label: 'Schulter', groups: ['schultern', 'brust'], inj: 'shoulder' },
   { k: 'ellbogen', label: 'Ellbogen', groups: ['bizeps', 'trizeps', 'griff'], inj: 'elbow' },
   { k: 'handgelenk', label: 'Handgelenk', groups: ['griff'], inj: 'wrist' },
-  { k: 'oberer_ruecken', label: 'Oberer Rücken', groups: ['ruecken'] },
+  { k: 'oberer_ruecken', label: 'Oberer Rücken', groups: ['lat', 'trapez'] },
   { k: 'unterer_ruecken', label: 'Unterer Rücken', groups: ['rumpf', 'hinten'], inj: 'lowback' },
   { k: 'huefte', label: 'Hüfte', groups: ['hinten', 'vorn'] },
   { k: 'leiste', label: 'Leiste', groups: ['vorn', 'hinten'] },
@@ -523,7 +525,7 @@ export const PAIN_AREAS = [
   { k: 'sprunggelenk', label: 'Sprunggelenk', groups: ['waden'] },
   { k: 'achilles', label: 'Achillessehne / Wade', groups: ['waden'] },
   // Worker 2.7 (Nutzerwunsch 19.11.): Morgen-Check fragt nur noch 5 Bereiche ja/nein – Schulter, Ellbogen, Knie, Rücken, Sonstiges
-  { k: 'ruecken', label: 'Rücken', groups: ['ruecken', 'rumpf', 'hinten'], inj: 'lowback' },
+  { k: 'ruecken', label: 'Rücken', groups: ['lat', 'trapez', 'rumpf', 'hinten'], inj: 'lowback' },
   { k: 'sonstiges', label: 'Sonstiges', groups: [] }
 ];
 const AREA = Object.fromEntries(PAIN_AREAS.map(a => [a.k, a]));
@@ -532,10 +534,17 @@ const GLABEL = Object.fromEntries(GROUPS.map(g => [g.k, g.label]));
 // Ältere Check-ins (Muskelkater 1–2, Schmerz 1–3, ohne v: 5) werden beim Lesen umgerechnet (gespeichert bleibt alles, wie es war).
 const SORE_PCT = [10, 25, 35, 50, 70, 85];
 const PAIN_PCT = [0, 20, 35, 55, 70, 85];
+// 2.30: altes „ruecken“ beim Muskelkater zählt für Latissimus und Trapez (gespeicherte Check-ins bleiben unverändert)
+export function splitBack(sore) {
+  if (!sore || sore.ruecken == null) return sore;
+  const { ruecken, ...n } = sore; for (const k of ['lat', 'trapez']) n[k] = Math.max(n[k] || 0, ruecken);
+  return n;
+}
 export function normCheckin(c) {
-  if (!c || c.v === 5) return c;
+  if (!c) return c;
+  if (c.v === 5) return c.sore && c.sore.ruecken != null ? Object.assign({}, c, { sore: splitBack(c.sore) }) : c;
   const map = (o, m) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, m[v] || v]));
-  return Object.assign({}, c, { sore: map(c.sore, { 1: 2, 2: 4 }), pain: map(c.pain, { 1: 2, 2: 3, 3: 4 }), v: 5 });
+  return Object.assign({}, c, { sore: splitBack(map(c.sore, { 1: 2, 2: 4 })), pain: map(c.pain, { 1: 2, 2: 3, 3: 4 }), v: 5 });
 }
 const TIPS = {
   schulter: 'Schulter-Vorbeugung 2× pro Woche (Außenrotation mit Band, Face Pulls); Überkopf-Kraft nicht am Tag nach Baseball.',
@@ -853,7 +862,7 @@ export function volumeSignals({ checkins = [], sessions = [], history = [], toda
   const avg = a => a.length ? Math.round(a.reduce((t, x) => t + x, 0) / a.length) : null;
   const back = n => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
   const recs = n => history.filter(h => h.date > back(n) && h.date <= today && h.rec != null).map(h => h.rec);
-  const ck = {}; for (const c of checkins) if (c && c.date && c.sore && !c.partial) ck[c.date] = c;
+  const ck = {}; for (const c of checkins) if (c && c.date && c.sore && !c.partial) ck[c.date] = Object.assign({}, c, { sore: splitBack(c.sore) });
   const nextDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const sum = {}, cnt = {};
   const dates = [...new Set(sessions.filter(s => !s.mini && s.date > back(28) && s.date < today).map(s => s.date))];

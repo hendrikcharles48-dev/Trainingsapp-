@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.31'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.32'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* Fehlerprotokoll (3.69): unerwartete Fehler und abgelehnte Promises landen in `satzwerk.errlog` (letzte 30, nur lokal, nie im Export).
      Nichts wird angezeigt oder verändert – du kannst das Protokoll unter Einstellungen → Daten kopieren und mir schicken. */
   const ErrLog = {
@@ -638,7 +638,7 @@
   }
   function musRec() {
     const d = FW.today(); const fw = d && Array.isArray(d.muscles) && d.muscles.length ? d.muscles : null;
-    const G = {}; for (const m in M2G) (G[M2G[m]] = G[M2G[m]] || []).push(m);
+    const G = {}; for (const m in M2G) (G[M2G[m]] = G[M2G[m]] || []).push(m); G.ruecken = ['lats', 'upperback']; // 4.32: alter Worker-Stand
     const groups = fw ? fw.map(g => ({ m: G[g.k] || [], pct: g.pct || 0, pain: g.pain || 0, sore: g.sore || 0 })) : [];
     const { rec, lv } = BodyFig.perMuscle(musOwn(), groups, Object.keys(D.MUSCLES));
     const reg = {}; for (const k in REG) reg[k] = Math.round(REG[k].reduce((t, m) => t + rec[m], 0) / REG[k].length);
@@ -897,10 +897,10 @@
   /* 3.23: Tagesanpassung aus Formwerk (/v1/readiness). acc = Set angenommener Änderungen (nur im Modus „bestätigen“). */
   function adjMode() { return (settings().adjMode) || 'confirm'; } // 3.24: „Anpassungen bestätigen“ (Standard) oder „Vollautomatisch“
   function dayAdjust(di, loc, acc, pm, dayNow) {
-    const rd = FW.readyData(); const p = plan(); const d = dayNow || (p && p.days[di]); if (!rd || !d) return null;
+    const rd = E.splitSore(FW.readyData()); const p = plan(); const d = dayNow || (p && p.days[di]); if (!rd || !d) return null;
     const a = E.adjustDay(d, loc, P(), p, rd, { plans: P().plans, only: acc || undefined, painMode: pm || undefined });
     const all = acc ? E.adjustDay(d, loc, P(), p, rd, { plans: P().plans, painMode: pm || undefined }) : a;
-    const g = { brust: 'Brust', ruecken: 'Rücken', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
+    const g = { brust: 'Brust', lat: 'Latissimus', trapez: 'Trapez', ruecken: 'Rücken', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
     const parts = []; if (rd.recovery != null) parts.push('Erholung ' + rd.recovery + ' %');
     const so = Object.entries(rd.sore || {}).map(([k, v]) => (g[k] || k) + ' ' + ['', 'leicht', 'mittel', 'stark'][v]); if (so.length) parts.push('Muskelkater ' + so.join(', '));
     { const ps = (rd.pain || []).filter(x => +x.lvl >= 2), pm = (rd.pain || []).filter(x => +x.lvl === 1); if (ps.length) parts.push('Schmerz ' + ps.map(x => x.label).join(', ')); if (pm.length) parts.push('Schmerz leicht ' + pm.map(x => x.label).join(', ')); }
@@ -918,7 +918,7 @@
     const sub = n ? n + (n === 1 ? ' Änderung' : ' Änderungen') + ' beim Start' : free ? free : (c.good || []).length && c.level !== 'rest' && c.level !== 'done' ? 'Gut heute: ' + c.good.slice(0, 3).join(', ') : (c.text || '');
     return `<button class="fwbox" data-a="formwerkSheet"><i class="fwdot ${esc(r.color || 'none')}"></i><span class="grow"><b class="ell">Erholung ${esc(val)} · ${esc(c.title || '')}</b><span class="ell">${esc(sub)}</span></span><span class="chev">${I.chev}</span></button>`;
   }
-  const M2G = { chest: 'brust', lats: 'ruecken', upperback: 'ruecken', fdelt: 'schultern', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', forearms: 'griff', abs: 'rumpf', obliques: 'rumpf', lowback: 'rumpf', quads: 'vorn', hams: 'hinten', glutes: 'hinten', calves: 'waden' };
+  const M2G = { chest: 'brust', lats: 'lat', upperback: 'trapez', fdelt: 'schultern', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', forearms: 'griff', abs: 'rumpf', obliques: 'rumpf', lowback: 'rumpf', quads: 'vorn', hams: 'hinten', glutes: 'hinten', calves: 'waden' };
   /* Satz-Vorschläge: Wochenvolumen je Muskel (diese Woche schon + heute + noch offene Einheiten des Plans) gegen das Ziel (`volTargets`).
      Zu wenig (≥ 2 unter Ziel, Muskel nicht wund) → +1 Satz, deutlich zu viel (≥ 3 drüber) → −1 Satz. Höchstens 4, je Übung eine. */
   function ssPairs(slots, loc) {

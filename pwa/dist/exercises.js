@@ -5,7 +5,7 @@
    grp/rank: Progressionskette für Körpergewichtsübungen. bwf = bewegter Anteil vom Körpergewicht */
 (function () {
   const MUSCLES = {
-    chest: 'Brust', lats: 'Latissimus', upperback: 'Oberer Rücken', lowback: 'Unterer Rücken',
+    chest: 'Brust', lats: 'Latissimus', upperback: 'Trapez / oberer Rücken', lowback: 'Unterer Rücken',
     fdelt: 'Vordere Schulter', sdelt: 'Seitliche Schulter', rdelt: 'Hintere Schulter',
     biceps: 'Bizeps', triceps: 'Trizeps', forearms: 'Unterarme',
     quads: 'Quadrizeps', hams: 'Beinbeuger', glutes: 'Gesäß', calves: 'Waden',
@@ -43,9 +43,9 @@
   X('ring-pullup', 'Klimmzüge an Ringen', 'vpull', 'c', 'bw', ['rings'], ['lats', 'upperback'], ['biceps', 'forearms'], { lvl: 3, grp: 'pull', rank: 4.2, bwf: 1, addw: true, rr: [4, 10], d: 'Klimmzüge an den Ringen mit neutralem Griff, die Hände drehen frei. Schont Ellbogen und Schultern.', c: ['Ringe oben leicht nach außen drehen', 'Stabil halten, nicht pendeln'] });
   X('lsit-pullup', 'L-Sit-Klimmzüge', 'vpull', 'c', 'bw', ['bar'], ['lats', 'abs'], ['biceps', 'upperback'], { lvl: 4, grp: 'pull', rank: 5.5, bwf: 1.05, rr: [3, 8], d: 'Klimmzug mit gestreckten Beinen im 90°-Winkel. Macht die Übung deutlich härter und trainiert den Bauch mit.', c: ['Beine bleiben waagerecht', 'Zehen strecken'] });
   X('archer-pullup', 'Archer-Klimmzüge', 'vpull', 'c', 'bw', ['bar'], ['lats', 'biceps'], ['upperback'], { lvl: 4, grp: 'pull', rank: 6, bwf: 1.3, uni: true, rr: [3, 6], d: 'Sehr breiter Griff, zu einer Hand ziehen, der andere Arm bleibt gestreckt. Vorstufe zum einarmigen Klimmzug.', c: ['Wdh. pro Seite', 'Gestreckter Arm drückt die Stange nach unten'] });
-  X('oap-neg', 'Einarmige Negative', 'vpull', 'c', 'bw', ['bar'], ['lats', 'biceps'], ['forearms'], { lvl: 5, grp: 'pull', rank: 7, bwf: 1.6, uni: true, rr: [2, 4], d: 'Oben mit beiden Händen starten, dann einarmig so langsam wie möglich ablassen.', c: ['Wdh. pro Seite', '3–5 s Absenkphase'], inj: ['elbow'] });
+  X('oap-neg', 'Einarmige Negative', 'vpull', 'c', 'bw', ['bar'], ['lats', 'biceps'], ['forearms', 'upperback'], { lvl: 5, grp: 'pull', rank: 7, bwf: 1.6, uni: true, rr: [2, 4], d: 'Oben mit beiden Händen starten, dann einarmig so langsam wie möglich ablassen.', c: ['Wdh. pro Seite', '3–5 s Absenkphase'], inj: ['elbow'] });
   X('cable-pulldown', 'Latziehen am Seilzug (kniend)', 'vpull', 'c', 'load', ['cable'], ['lats'], ['biceps', 'upperback'], { lvl: 1, std: 0.7, rr: [8, 12], d: 'Vor dem hohen Seilzug knien, Stange oder zwei Griffe zur oberen Brust ziehen. Super, um Klimmzug-Volumen zu ergänzen.', c: ['Oberkörper leicht zurück', 'Ellbogen nach unten und hinten', 'Oben ganz strecken lassen'] });
-  X('cable-1arm-pulldown', 'Einarmiges Latziehen', 'vpull', 'c', 'load', ['cable'], ['lats'], ['biceps'], { lvl: 1, std: 0.35, uni: true, rr: [10, 15], d: 'Halb kniend seitlich zum Seilzug, einarmig nach unten ziehen, Ellbogen zur Hüfte. Große Dehnung oben.', c: ['Kilo pro Arm', 'Oben Schulter bewusst nach oben ziehen lassen'] });
+  X('cable-1arm-pulldown', 'Einarmiges Latziehen', 'vpull', 'c', 'load', ['cable'], ['lats'], ['biceps', 'upperback'], { lvl: 1, std: 0.35, uni: true, rr: [10, 15], d: 'Halb kniend seitlich zum Seilzug, einarmig nach unten ziehen, Ellbogen zur Hüfte. Große Dehnung oben.', c: ['Kilo pro Arm', 'Oben Schulter bewusst nach oben ziehen lassen'] });
   X('lat-pulldown', 'Latziehen (Maschine)', 'vpull', 'c', 'load', ['mach'], ['lats'], ['biceps', 'upperback'], { lvl: 1, std: 0.8, rr: [8, 12], d: 'Oberschenkel fixieren, Stange zur oberen Brust ziehen.', c: ['Brust raus', 'Kein Zurückschwingen'] });
 
   /* ---------- Horizontal ziehen ---------- */
