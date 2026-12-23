@@ -69,6 +69,8 @@ Design 3 / einfach (23.12.): Schwarz mit Weinrot. Startseite = großer Ring „N
 
 Frei planen (23.12., Nutzerwunsch: arbeitet nie gleich, sucht seine Schichten selbst aus): `st.planMode` `'frei'` (Standard) oder `'auto'` (Rhythmus wie oben, umschaltbar über den Knopf neben „Dein Plan“). Frei: nur selbst eingetragene Schichten zählen (`st.cal[datum] = {von, bis, vl?}`, `vl` = vielleicht, zählt nicht), „Noch … Std frei, etwa … pro Woche“ (`freeInfo`), höchstens 3 Vorschläge aus den üblichen Tagen/Zeiten der letzten 120 Tage (`usual`, `suggest`: nie über dem Ziel, keine Feiertage), Tag-Fenster `pickSheet` mit Warnung über der Grenze, Kalender „Rest verteilen“ mit Rückgängig. Umstellung `mig4`, Sicherung `stundenzettel-v2.vor-frei`. Test: `node tools/stunden.test.js`.
 
+Automatische Sicherung (23.12.): privates GitHub-Repository `App-Sicherung` (gemeinsam für die kleinen Apps, je App eigene Datei; Stunden: `stunden-daten.json`). Zugang nur in localStorage `stundenzettel-sync`. Nach jeder Änderung holen → zusammenführen (je ID, `delIds` = gelöscht) → hochladen; neues Gerät ohne Daten bekommt „Daten zurückholen?“ (`restoreSheet`). Wichtig: Home-Bildschirm-App löschen = Speicher weg.
+
 ## Auf dem iPhone nutzen
 Nach Änderungen `stunden/` nach `docs/stunden/` kopieren und `CACHE` in `stunden/sw.js` hochzählen. Mit GitHub Pages liegt die App unter `…/stunden/`. In Safari öffnen, Teilen, „Zum Home-Bildschirm“.
 
