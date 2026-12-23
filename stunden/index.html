@@ -369,6 +369,9 @@ body.nudging .fab{bottom:calc(max(8px,calc(var(--safe-b) - 14px)) + 150px)}
 .tabbar button{flex:0 0 66px}
 .tplus{flex:0 0 52px!important;height:52px!important;border-radius:50%!important;background:var(--btnbg)!important;color:#fff!important;display:grid!important;place-items:center;box-shadow:var(--glow);margin:0 4px}
 .tplus svg{width:26px;height:26px}
+/* feste Breite: je nach Browser fiel die Leiste sonst zu schmal aus und „Mehr“ stand über den Rand */
+.tabbar{left:12px;right:12px;margin:0 auto;max-width:346px;transform:none}
+.tabbar button:not(.tplus){flex:1 1 0;min-width:0}
 @media (max-width:360px){.tabbar button{flex-basis:60px}}
 .wkhead .wsum{white-space:nowrap}
 
