@@ -200,6 +200,50 @@
     return defaultRest(role, goal, max);
   }
   function restMin(role) { return REST_MIN[role] || 45; }
+  /* 4.33: Wunschdauer als echte Obergrenze je Einheit (settings.capMin in Minuten, setzt nur die Ausgabe für Freunde; fehlt sie, rechnet alles wie bisher).
+     Wirkt an einer Stelle je Schritt: Plan bauen (fitPlan), Lernen/Lücken (timeRoom), Wochenziele (volTargets), Pausen ≤ 45 min (prescription), Startfenster (app.js startCalc). */
+  function timeCap(profile) { const v = +(((profile || {}).settings || {}).capMin); return v >= 20 ? v : null; }
+  const setMin = cap => (cap <= 45 ? 2.7 : 3.1); // grobe Minuten je Satz (Arbeit + Pause) für Zielrechnungen
+  // Dauer = Arbeitszeit der Sätze (Wdh. × 3,5 s + 20 s Umsetzen, einseitig doppelt; Halten = Haltezeit + 10 s) + Pausen + Aufwärmen (3.26, vorher in app.js)
+  function setWorkSec(ex, rr) {
+    if (ex.kind === 'hold' || ex.kind === 'int') return Math.round((rr[0] + rr[1]) / 2) + 10;
+    return Math.round(((rr[0] + rr[1]) / 2 * 3.5 + 20) * (ex.uni ? 2 : 1));
+  }
+  function trainTime(items) {
+    let work = 0, rest = 0; for (const it of items) { work += it.sets * setWorkSec(it.ex, it.rr); rest += it.sets * it.rest; }
+    if (items.length) rest -= items[items.length - 1].rest; // nach dem letzten Satz keine Pause
+    const warm = items.some(i => i.role === 'main') ? 300 : 180;
+    return { work: Math.round(work / 60), rest: Math.max(0, Math.round(rest / 60)), warm: Math.round(warm / 60), total: Math.round((work + Math.max(0, rest) + warm) / 60), sets: items.reduce((t, i) => t + i.sets, 0) };
+  }
+  function dayTime(day, loc, profile, plan) {
+    const ra = (profile && profile.restAdj) || {}; const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
+    return trainTime(day.slots.filter(sl => sl.ex && exOf(sl.ex[loc])).map(sl => { const ex = exOf(sl.ex[loc]); const pr = prescription(sl, ex, profile, plan); return { ex, sets: pr.sets, rr: pr.rr, rest: pr.rest + ((ra[ex.id] || {}).s || 0), role: pr.role }; })).total;
+  }
+  const planLocs = (plan, profile) => plan.place ? [plan.place] : (plan.locs && plan.locs.length ? plan.locs : [mainLoc(plan, profile)]);
+  // Passen k weitere Sätze in die Wunschdauer? Ohne Wunschdauer immer ja.
+  function timeRoom(day, k, profile, plan) { const cap = timeCap(profile); return !cap || planLocs(plan, profile).every(l => dayTime(day, l, profile, plan) + k * setMin(cap) <= cap + 1); }
+  /* Plan auf die Wunschdauer bringen: erst Sätze kürzen (Grundübung bis 3, sonst bis 2), dann Übungen streichen, deren Muskeln der Plan am besten
+     anderweitig abdeckt (Isolation/Rumpf vor Ergänzung, priorisierte Muskeln zuletzt), zuletzt Grundübungen auf 2 Sätze. Nie unter 3 Übungen. */
+  function fitPlan(plan, profile) {
+    const cap = timeCap(profile); if (!cap) return; const Ls = planLocs(plan, profile); const loc = Ls[0]; const prio = prioMuscles(profile), low = lowMuscles(profile);
+    const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
+    const KEEP = { main: 10, skill: 8, sec: 7, iso: 4.5, core: 4, cond: 2 }; const exAt = sl => exOf(sl.ex && (sl.ex[loc] || Object.values(sl.ex).find(Boolean)));
+    const val = sl => { const ex = exAt(sl); const m = ex && ex.prim[0]; return (KEEP[sl.r] || 4) + (sl.prio || prio.has(m) ? 1.6 : 0) - (low.has(m) ? 2 : 0); };
+    for (const d of plan.days) {
+      const over = () => Math.max(...Ls.map(l => dayTime(d, l, profile, plan))) > cap;
+      for (let g = 0; g < 120 && over(); g++) {
+        const cut = d.slots.filter(sl => sl.sets > (sl.r === 'main' ? 3 : 2) && sl.r !== 'cond').sort((a, b) => b.sets - a.sets || val(a) - val(b))[0];
+        if (cut) { cut.sets -= 1; continue; }
+        if (d.slots.length > 3) {
+          const T = volTargets(profile, plan), wk = planVolume(plan, profile, loc).week;
+          const spare = sl => { const ex = exAt(sl); if (!ex) return 9; const r = ex.prim.filter(m => T[m] > 0).map(m => ((wk[m] || 0) - sl.sets) / T[m]); return r.length ? Math.min(1.5, ...r) : 1.5; }; // wie gut bleiben die Muskeln ohne diese Übung versorgt?
+          const out = d.slots.filter(sl => sl.r !== 'main' || d.slots.filter(x => x.r === 'main').length > 2).sort((a, b) => (val(a) - spare(a) * 4) - (val(b) - spare(b) * 4))[0];
+          if (out) { d.slots.splice(d.slots.indexOf(out), 1); continue; }
+        }
+        const last = d.slots.filter(sl => sl.sets > 2).sort((a, b) => b.sets - a.sets)[0]; if (!last) break; last.sets -= 1;
+      }
+    }
+  }
   function goalRanges(goal) {
     goal = baseGoal(goal);
     return {
@@ -390,6 +434,7 @@
     });
     plan.locs = locs;
     balancePlan(plan, profile);
+    fitPlan(plan, profile); // 4.33: nur mit Wunschdauer (settings.capMin)
     return plan;
   }
 
@@ -408,7 +453,7 @@
   // 3.42 (Nutzerwunsch 10.12.): Antwort auf die Wochenfrage des Trainers („Wie oft kannst du diese Woche?“, profile.weekN) gilt für diese Woche zuerst
   function freqOf(profile) { const se = (profile && profile.settings) || {}; const wn = profile && profile.weekN;
     if (wn && wn.wk === todayISO(startOfWeek()) && +wn.n > 0) return Math.min(4, +wn.n);
-    return +se.freq || +se.freqAuto || 2; }
+    return +se.freq || +se.freqAuto || +se.freqPlan || 2; } // 4.33: freqPlan = Trainingstage aus dem Fragebogen (nur Ausgabe für Freunde)
   /* 3.44 (Nutzerwunsch 10.12.: „mittlerer Aufwand, bester Effekt – 80/20“): Aufwand „effizient“ hält je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12).
      Belege: Schoenfeld/Ogborn/Krieger 2017 (Metaanalyse: < 5 Sätze +5,4 %, 5–9 +6,6 %, ≥ 10 +9,8 % Muskelzuwachs), Pelland/Remmert/Robinson/Hinson/Zourdos (Meta-Regression,
      anteilige Sätze: Zuwachs flacht ab, Kraft schon ab ≈ 3 Sätzen/Woche kaum mehr), Schoenfeld: Mindestdosis ≈ 4 Sätze/Woche.
@@ -438,6 +483,10 @@
     if (eff && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], pr.has(m) ? 12 : 10);
     // 1×/Woche: je Einheit ≈ 11 anteilige Sätze wirksam (Remmert/Pelland 2025) → Maximal 10, Schwerpunkt 11; 80/20 8/10
     if (fq === 1 && !raw) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], eff ? (pr.has(m) ? 10 : 8) : (pr.has(m) ? 11 : 10));
+    // 4.33: Wunschdauer → nur so viel Ziel, wie in die Trainingszeit der Woche passt (≈ 1,55 anteilige Muskel-Sätze je Satz), mind. 4 je Muskel („Wenig“ 3)
+    const cap = timeCap(profile);
+    if (cap && !raw) { const n = plan && plan.days ? plan.days.filter(d => !d.off).length || 1 : +((profile || {}).answers || {}).days || fq; const can = n * Math.max(4, (cap - 6) / setMin(cap)) * 1.55; const sum = Object.values(t).reduce((a, b) => a + b, 0);
+      if (sum > can) for (const m in t) if (t[m] > 0) t[m] = Math.min(t[m], Math.max(low0.has(m) ? 3 : 4, Math.round(t[m] * can / sum))); }
     return t;
   }
   function mainLoc(plan, profile) { const l = plan.locs || ['home']; return l.includes('home') && (profile.answers || {}).location !== 'gym' ? 'home' : l[0]; }
@@ -464,7 +513,7 @@
     loc = loc || mainLoc(plan, profile); const T = volTargets(profile, plan); const skip = skipMuscles(profile); const pv = planVolume(plan, profile, loc);
     const eq = locEquip(profile, loc); const used = new Set(); const today = todayISO(); const no = (profile && profile.gapNo) || {};
     plan.days.forEach(d => d.slots.forEach(sl => { const id = sl.ex && sl.ex[loc]; if (id) used.add(id); }));
-    const tot = plan.days.map(d => d.off ? Infinity : d.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0));
+    const tot = plan.days.map(d => d.off || !timeRoom(d, 2, profile, plan) ? Infinity : d.slots.reduce((t, sl) => t + (sl.ex && sl.ex[loc] ? sl.sets : 0), 0)); if (!tot.some(isFinite)) return []; // 4.33: nur Tage, an denen die Wunschdauer noch Platz lässt
     const di = tot.indexOf(Math.min(...tot)); const day = plan.days[di];
     const dayUsed = new Set(day.slots.map(sl => sl.ex && sl.ex[loc]).filter(Boolean));
     // 4.12.1: keine fast gleiche Übung an denselben Tag (z. B. zweiter Beinbeuger neben dem vorhandenen) – andere Bewegung für denselben Muskel bevorzugen
@@ -480,7 +529,7 @@
         const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable'); const sc = r.s - (dp.has(e.pat) ? 5 : 0) + (fav.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0); if (!best || sc > best.sc) best = { ex: e, sc };
       }
       if (!best) continue;
-      out.push({ m, name: DB.MUSCLES[m], have: Math.round(have * 2) / 2, target: T[m], exId: best.ex.id, exName: best.ex.name, day: di, dayName: day.name, sets: Math.min(4, Math.max(2, Math.ceil((T[m] - have) / plan.days.length))) });
+      out.push({ m, name: DB.MUSCLES[m], have: Math.round(have * 2) / 2, target: T[m], exId: best.ex.id, exName: best.ex.name, day: di, dayName: day.name, sets: Math.min(4, Math.max(2, Math.ceil((T[m] - have) / plan.days.length)), timeCap(profile) ? 2 : 4) });
     }
     out.sort((a, b) => ((a.m === 'abs') - (b.m === 'abs')) || (b.target - b.have) - (a.target - a.have)); // Bauch nachrangig
     return out.slice(0, max || 3);
@@ -516,7 +565,7 @@
     const have = {}; const add = (o, e, n) => { for (const m of e.prim) o[m] = (o[m] || 0) + n; for (const m of e.sec || []) o[m] = (o[m] || 0) + n * 0.5; };
     A.slots.forEach(sl => { const e = sl.ex && exOf(sl.ex[loc]); if (e && e.role !== 's' && e.role !== 'x') add(have, e, sl.sets); });
     const need = {}; for (const m of Object.keys(T)) if (T[m] > 0 && !skip.has(m)) need[m] = Math.max(0, T[m] - (have[m] || 0));
-    const budget = Math.max(14, Math.min(22, (aSets || 18) + 3)); const pm = prioMuscles(profile); // 3.67: priorisierte Muskeln zuerst
+    const capB = timeCap(profile); const budget = Math.min(Math.max(14, Math.min(22, (aSets || 18) + 3)), capB ? Math.max(6, Math.floor((capB - 5) / setMin(capB))) : 99); const pm = prioMuscles(profile); // 3.67: priorisierte Muskeln zuerst
     const used = new Set(aIds); used.favN = {}; aIds.forEach(id => { used.favN[id] = 2; }); // Abwechslung: Übungen von Tag A ohne Favoriten-Vorteil
     const ctx = { profile, loc, eqSet: eq, used, dayUsed: new Set(), ab: abilities(profile.answers || {}), seed: 'tagb' };
     const B = {}; const picked = []; const usedPat = {}; let total = 0;
@@ -587,7 +636,7 @@
       const direct = [];
       const full = m2 => m2 !== under && T[m2] != null && week[m2] + 1 > T[m2]; // anderer Hauptmuskel schon am Ziel (z. B. Muskelkater-Deckel)
       // 4.11: Tagesdeckel (opts.maxDay Sätze, ≈ 2 h mit deinen Pausen) – mehr Volumen nur, solange die Einheit nicht zu lang wird
-      const dSets = d => d.slots.reduce((a, y) => a + (exAt(y) ? y.sets : 0), 0); const roomD = (d, k) => opts.maxDay == null || dSets(d) + k <= opts.maxDay;
+      const dSets = d => d.slots.reduce((a, y) => a + (exAt(y) ? y.sets : 0), 0); const roomD = (d, k) => (opts.maxDay == null || dSets(d) + k <= opts.maxDay) && timeRoom(d, k, profile, plan);
       plan.days.forEach((d, di) => d.slots.forEach(sl => { if (hit(sl, under) === 1 && roomD(d, 1) && sl.sets < (sl.r === 'iso' || sl.r === 'core' ? 4 : 5) && sl.r !== 'skill' && perDay[di][under] < 8 && !(learned && exAt(sl).prim.some(full))) direct.push({ sl, d }); }));
       direct.sort((a, b) => a.sl.sets - b.sl.sets);
       if (direct.length && week[under] >= T[under] - 6) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; }
@@ -905,6 +954,28 @@
   const ADJ_G = { brust: ['chest'], lat: ['lats'], trapez: ['upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
   const ADJ_GL = { brust: 'Brust', lat: 'Latissimus', trapez: 'Trapez', schultern: 'Schultern', bizeps: 'Bizeps', trizeps: 'Trizeps', griff: 'Unterarme', rumpf: 'Rumpf', vorn: 'Beine vorn', hinten: 'Po & Beinbeuger', waden: 'Waden' };
   const SORE_T = ['', 'leicht', 'mittel', 'stark'];
+  /* 4.33 (Ausgabe für Freunde, ohne Uhr): Tageszustand und Muskelkater-Signale nur aus den eigenen Angaben auf dem Handy (profile.checks[datum]).
+     Gleiche Form und Regeln wie Worker readinessFor/volumeSignals – adjustDay und learnVolume bleiben unverändert.
+     checks[d] = {feel 1–3, alc, sick, pain: {stelle: 1 leicht | 3 stark}, sore: {gruppe: 1 leicht | 3 mittel | 4 stark}} */
+  const PAIN_L = { schulter: ['Schulter', 'shoulder'], ellbogen: ['Ellbogen', 'elbow'], knie: ['Knie', 'knee'], ruecken: ['Rücken', 'lowback'], sonstiges: ['Sonstiges', null] };
+  function localReady(checks, today) {
+    let c = (checks || {})[today], prev = false;
+    if (!c) { const y = (checks || {})[isoAdd(today, -1)]; if (!y) return null; c = { sore: y.sore, pain: y.pain }; prev = true; } // von gestern gelten nur Muskelkater und Schmerz
+    const sore = {}; for (const [g, v] of Object.entries(c.sore || {})) if (+v > 0) sore[g] = +v <= 2 ? 1 : +v === 3 ? 2 : 3;
+    const pain = Object.entries(c.pain || {}).filter(([, v]) => +v >= 1).map(([k, v]) => ({ k, label: (PAIN_L[k] || [k])[0], inj: (PAIN_L[k] || [])[1] || null, lvl: +v }));
+    return { date: today, recovery: null, color: 'none', checkin: !prev, prev, sick: !!c.sick, sore, pain, alc: !!c.alc, feel: c.feel || null, stress: false, yesterdayBaseball: false };
+  }
+  // Muskelkater 1–2 Tage nach dem Training je Gruppe, Schnitt der letzten 28 Tage (nur Tage mit Angabe zählen)
+  function localVol(checks, workouts, today, exOf) {
+    const from = isoAdd(today, -28), sum = {}, soreN = {}; const ck = checks || {};
+    for (const d of new Set((workouts || []).map(w => w.date).filter(d => d > from && d < today))) {
+      const after = [ck[isoAdd(d, 1)], ck[isoAdd(d, 2)]].filter(Boolean); if (!after.length) continue; const hit = new Set();
+      for (const w of workouts) if (w.date === d) for (const e of w.exercises || []) { const ex = exOf(e.exId); if (ex) groupsOfEx(ex).forEach(g => hit.add(g)); }
+      for (const g of hit) { sum[g] = (sum[g] || 0) + Math.max(...after.map(c => +((c.sore || {})[g] || 0))); soreN[g] = (soreN[g] || 0) + 1; }
+    }
+    const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / soreN[g] * 10) / 10;
+    return Object.keys(sore).length ? { rec7: null, rec28: null, sore, soreN, pain: {}, weeks: [] } : null;
+  }
   const BB_G = new Set(['schultern', 'brust', 'griff', 'rumpf']);
   function groupsOfEx(ex) { return Object.keys(ADJ_G).filter(g => ex.prim.some(m => ADJ_G[g].includes(m))); }
   // 3.27.6 (Nutzerwunsch 19.11., wie Formwerk-Worker bbRelevant): Baseball zählt nur mit Schmerz oder Muskelkater an Schultern, Armen oder Beinen
@@ -1123,6 +1194,7 @@
     const g0 = baseGoal((profile && profile.answers || {}).goal);
     let rest = slot && slot.rest != null && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
     if (mis && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
+    const tc = timeCap(profile); if (tc && tc <= 45 && !(slot && slot.restOk)) rest = Math.min(rest, restMin(role)); // 4.33: kurze Wunschdauer → Pausen an der Untergrenze
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.min(3, rir + lr); // gelernt: mehr Reserve, wenn die Erholung nicht reicht
     return { sets, rr, rir, rest, role, deload: wi.deload };
@@ -1765,7 +1837,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

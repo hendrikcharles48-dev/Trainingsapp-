@@ -495,6 +495,18 @@ t('Hantelstufe: wächst mit dem besten Gewicht und schrumpft nie', () => {
   assert.equal(g([[0, 50, 8], [7, 60, 8]]), 3); assert.equal(g([[0, 50, 8], [7, 67.5, 8]]), 4); assert.equal(g([[0, 50, 8], [7, 75, 8], [14, 40, 8]]), 4, 'leichte Woche');
   assert.equal(g([[7, 75, 8], [0, 50, 8]]), 4, 'Reihenfolge egal'); assert.equal(g([[0, 50, 8], [7, 90, 1]]), 1, 'Einzelversuch zählt nicht');
 });
+t('Ausgabe für Freunde: Tageszustand nur aus eigenen Angaben', () => {
+  const c = { '2026-03-10': { feel: 1, alc: true, sick: true, sore: { brust: 4, lat: 1, vorn: 3 }, pain: { knie: 3 } } };
+  const h = E.localReady(c, '2026-03-10'); assert.deepEqual(h.sore, { brust: 3, lat: 1, vorn: 2 }); assert.deepEqual(h.pain, [{ k: 'knie', label: 'Knie', inj: 'knee', lvl: 3 }]); assert.ok(h.checkin && h.alc && h.sick && h.feel === 1);
+  const g = E.localReady(c, '2026-03-11'); assert.ok(g.prev && !g.checkin && !g.alc && !g.sick && g.feel === null && g.sore.brust === 3, 'von gestern gelten nur Muskelkater und Schmerz');
+  assert.equal(E.localReady(c, '2026-03-12'), null); assert.equal(E.localReady(undefined, '2026-03-12'), null);
+  const v = E.localVol(c, [{ date: '2026-03-09', exercises: [{ exId: 'bench' }] }], '2026-03-15', id => D.byId[id]); assert.equal(v.sore.brust, 4); assert.equal(v.soreN.brust, 1); assert.equal(v.sore.lat, undefined, 'nicht trainiert = kein Signal');
+});
+t('Ausgabe für Freunde: Wunschdauer ist Obergrenze, ohne sie bleibt alles wie bisher', () => {
+  const mk = (cap, days) => { const p = { answers: { location: 'gym', homeEq: [], skills: [], priority: [], injuries: [], sex: 'm', age: 28, bw: 80, exp: 'some', goal: 'muscle', days: String(days), duration: '45', intensity: 'hard' }, settings: cap ? { capMin: cap, skipM: [] } : {}, favs: [], custom: [] }; const pl = E.buildPlan(p); return { p, pl, t: pl.days.map(d => E.dayTime(d, 'gym', p, pl)) }; };
+  for (const cap of [30, 45, 60, 90]) for (const days of [2, 3, 4]) { const x = mk(cap, days); assert.ok(x.t.every(t => t <= cap), cap + ' min, ' + days + ' Tage: ' + x.t); assert.ok(x.pl.days.every(d => d.slots.length >= 3 && d.slots.every(s => s.sets >= 2))); }
+  assert.ok(Math.max(...mk(0, 2).t) > 60); assert.equal(E.timeCap({ settings: {} }), null);
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

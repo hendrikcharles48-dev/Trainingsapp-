@@ -11,7 +11,8 @@
   const KEEP_DAYS = 395; // so lange behält der Worker Einheiten: nie Gesendetes wird bis dahin nachgeholt
   const MIN_WORKER = '2.21.0'; // älter kennt z. B. die Studio-Erinnerung nicht (Phase 2: Versionsprüfung)
   const vnum = v => String(v || '0').split('.').slice(0, 3).reduce((a, x) => a * 1000 + (parseInt(x, 10) || 0), 0);
-  const DEFAULT_URL = 'https://formwerk.hendrikcharles48.workers.dev'; // Adresse des Formwerk-Workers (kein Geheimnis)
+  const SOLO = !!window.SOLO; // 4.33: Ausgabe für Freunde – keine Adresse vorbelegt, Verbindung nur mit eigenem Worker
+  const DEFAULT_URL = SOLO ? '' : 'https://formwerk.hendrikcharles48.workers.dev'; // Adresse des Formwerk-Workers (kein Geheimnis)
   const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -185,8 +186,8 @@
     const c = cfg() || get(K.cfg, {}) || {}; const S = get(K.sync, {}); const T = get(K.today, null); const d = T && T.data;
     const ago = t => { if (!t) return 'noch nie'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? 'vor ' + m + ' min' : m < 1440 ? 'vor ' + Math.round(m / 60) + ' h' : 'am ' + new Date(t).toLocaleDateString('de-DE'); };
     const today = d && d.date === iso(new Date()) ? d : null;
-    return `<div class="stack"><div><div class="eyebrow">Anbindung</div><h2>Formwerk</h2>
-      <div class="small muted">Satzwerk schickt jede beendete Einheit an Formwerk und zeigt hier die heutige Erholung. Am Plan ändert sich nichts.</div></div>
+    return `<div class="stack"><div><div class="eyebrow">Anbindung</div><h2>${SOLO ? 'Uhr verbinden' : 'Formwerk'}</h2>
+      <div class="small muted">${SOLO ? 'Satzwerk läuft komplett ohne Uhr. Mit einer Garmin kommen Schlaf und Erholung dazu und passen dein Training an. Dafür brauchst du die Begleit-App Formwerk mit einem eigenen kostenlosen Zugang – die Einrichtung macht am besten, wer dir Satzwerk geschickt hat. Apple Watch geht noch nicht.' : 'Satzwerk schickt jede beendete Einheit an Formwerk und zeigt hier die heutige Erholung. Am Plan ändert sich nichts.'}</div></div>
       ${today ? `<div class="card" style="border:1px solid var(--line)"><div class="eyebrow">Heute</div><b style="font-size:20px">${esc(today.recommendation.title)}</b><div class="small muted">Erholung ${today.recovery.building ? 'wird aufgebaut' : today.recovery.score == null ? '–' : today.recovery.score + ' %'}${today.recommendation.week ? ' · Kraft diese Woche ' + today.recommendation.week.done + '/' + today.recommendation.week.goal : ''}</div>
         <div class="small" style="margin-top:6px">${esc(today.recommendation.text || '')}</div>${(today.recommendation.notes || []).map(n => `<div class="small muted" style="margin-top:4px">· ${esc(n)}</div>`).join('')}</div>` : ''}
       <div><label class="lbl" for="fw-url">Worker-Adresse</label><input class="field" id="fw-url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://formwerk.….workers.dev" value="${esc(c.url || DEFAULT_URL)}"></div>

@@ -3,8 +3,19 @@
 Trainings-PWA (Vanilla JS). Quellen im Repo-Root: `index.html`, `app.js`, `engine.js`,
 `exercises.js`, `howto.js`, `figures.js`. `node pwa/build.js` baut nach `pwa/dist`, danach
 `pwa/dist/*` nach `docs/` kopieren (GitHub Pages läuft aus `main:/docs`).
-Achtung: `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/` und `docs/geldwerk/` gehören zu anderen Apps – nie löschen oder überschreiben
+Achtung: `docs/satzwerk/` ist die Ausgabe für Freunde (entsteht im Build); `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/` und `docs/geldwerk/` gehören zu anderen Apps – nie löschen oder überschreiben
 (also kein `rm -rf docs/*`). Bei jedem Release `CACHE` in `pwa/sw.js` hochzählen.
+
+## Ausgabe für Freunde (4.33, Nutzerwunsch 24.12.: „Kopie von Satzwerk ohne die Anbindung“, verbindbar halten)
+- Zweite Ausgabe unter `docs/satzwerk/` (Adresse `…/Trainingsapp-/satzwerk/`), entsteht im selben Build aus denselben Quellen (`pwa/build.js` → `pwa/dist/satzwerk/`, kommt beim Kopieren nach `docs/` mit). Nie dort direkt ändern.
+  Verbesserungen landen so in beiden; **das Satzwerk des Nutzers verhält sich dabei unverändert** – alles Eigene hängt an `SOLO` (`window.SOLO` aus `solo.js`) bzw. an `settings.capMin`.
+- Speicher getrennt: der Build tauscht `satzwerk.*` gegen `satzsolo.*` (auch IndexedDB, Cache) und bricht ab, wenn etwas übrig bleibt. Übungsbilder kommen aus `../ex/`.
+- Anmeldung (`solo.js`, eigenständig, nichts aus Toleranzen): einmal Name + Passwort, danach auch offline angemeldet. Im Repo steht nur der Prüfwert. Neue Zugangsdaten: `node tools/solo-login.js <name>`, bauen, live stellen.
+  Name und Passwort nur im Chat nennen, nie in Dateien, Commits oder PRs.
+- Daten liegen nur auf dem Handy des Freundes, auf Wunsch zusätzlich online **bei ihm** (Datei in seiner Cloud oder sein eigenes privates GitHub-Repository) – nie auf dem Worker des Nutzers.
+- Ohne Uhr: „Wie geht's dir heute?“ speichert in `profile.checks[datum]` (`E.localReady`/`E.localVol` = gleiche Form wie Worker `/v1/readiness` und Volumen-Signale). „Uhr verbinden“ = Formwerk-Fenster mit eigenem Worker; verbunden gilt Formwerk.
+- Wunschdauer (`settings.capMin`, aus dem Fragebogen) ist dort eine echte Obergrenze: `E.fitPlan`, `E.timeRoom`, `volTargets`, `startCalc`; „Viel“ +15 min. Neue Wege, die Sätze oder Übungen ergänzen, müssen `timeRoom` beachten.
+- Neue Texte mit Baseball/Claude/Trainer/Formwerk immer auch für `SOLO` prüfen. Test: `node tools/solo.test.js pwa/dist` (in `pruefen.yml`).
 
 ## Arbeitsregeln (Satzwerk)
 - **Bauplan:** `docs/ROADMAP.md` (Etappen mit Prüfkriterien). Skill `satzwerk-etappe` („nächste Etappe“) arbeitet sie ab.
