@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.34'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.35'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -213,6 +213,7 @@
     FW.readyData = () => FW.configured() ? rd0() : P() ? E.localReady(P().checks, E.todayISO()) : null;
     FW.volSignals = () => FW.configured() ? vs0() : P() ? E.localVol(P().checks, st.workouts, E.todayISO(), getEx) : null;
     FW.quickCheck = async b => { if (FW.configured()) return qc0(b); const p = P(), min = E.todayISO(new Date(Date.now() - 400 * 864e5)); const c = Object.assign({}, p.checks, { [E.todayISO()]: b }); for (const d in c) if (d < min) delete c[d]; p.checks = c; Store.saveProfile(true); };
+    const co0 = FW.coach.bind(FW); FW.coach = () => co0() || localCoach(); // 4.35: Wochenbericht rechnet das Handy selbst
     const q = E.CHECKIN.find(x => x.id === 'sport'); if (q) q.q = 'Wie viel anderer Sport?';
   }
   const ownCheck = () => SOLO && !FW.configured(); // „Wie geht's dir heute?“ läuft lokal
@@ -527,7 +528,7 @@
       const cls = ['kd', i === todayIdx ? 'today' : '', i > todayIdx ? 'fut' : '', sport.has(i) ? 'sport' : '', g ? 'good' : ''].join(' ');
       const mk = (doneDays.has(i) ? `<i class="m-gym">${I.check}</i>` : '') + (rides.has(iso) ? `<i class="m-ride">${I.bike}</i>` : '') + (minis.has(iso) ? '<i class="m-mini"><em></em></i>' : '');
       return `<div class="${cls}"><span>${d}</span><b class="num">${dt.getDate()}</b><div class="mk">${mk}</div></div>`; }).join('');
-    const gym = new Set(weekW.map(x => x.date)).size, gg = w ? studioGoal(w) : (+a.days || (p ? p.days.length : 2));
+    const gym = new Set(weekW.map(x => x.date)).size, gg = w ? studioGoal(w) : (SOLO && P().weekN && P().weekN.wk === E.todayISO(E.startOfWeek()) && +P().weekN.n || +a.days || (p ? p.days.length : 2));
     const wkMini = DAYS.some((d, i) => minis.has(E.todayISO(new Date(sow.getTime() + i * 864e5)))), wkRide = DAYS.some((d, i) => rides.has(E.todayISO(new Date(sow.getTime() + i * 864e5))));
     const lg = [doneDays.size ? `<span><i class="m-gym">${I.check}</i>Studio</span>` : '', wkRide ? `<span><i class="m-ride">${I.bike}</i>Rolle</span>` : '', wkMini ? '<span><i class="m-mini"><em></em></i>Mini</span>' : '', sport.size ? `<span><i class="lg-sport"></i>${SPORT}</span>` : '', good.some((g, i) => g >= todayIdx && !doneDays.has(g)) ? '<span><i class="lg-good"></i>Kraft-Tag</span>' : ''].filter(Boolean);
     const legend = lg.length > 1 || (lg.length && !doneDays.size) ? `<div class="kleg">${lg.join('')}</div>` : ''; // 4.24: nur Zeichen erklären, die diese Woche vorkommen
@@ -901,6 +902,7 @@
         <p style="margin:0;opacity:.92">Satzwerk wählt Übungen passend zu deiner Ausrüstung (Klimmzugstange, Ringe, Kurzhantel, Seilzug oder Studio) und deinem Können. Nach jedem Satz rechnet der Algorithmus Gewicht, Wiederholungen und Satzanzahl neu aus.</p>
         <button class="btn dark big" data-a="quizStart">Fragebogen starten</button>
         ${SOLO ? '' : '<button class="btn" data-a="quickStart" style="background:rgba(20,20,22,.1);color:var(--on-light)">Mit Beispielprofil ausprobieren</button>'}
+        ${SOLO ? '<button class="btn" data-a="restoreOpen">Ich habe schon Daten</button>' : ''}
         <p class="tiny" style="margin:0;opacity:.85">Der Fragebogen dauert etwa 3 Minuten und hat ${E.Q.length} Fragen.</p>
       </div>
       <div class="list">
@@ -2417,6 +2419,38 @@
     const iso = d => d.toISOString().slice(0, 10); const add = n => new Date(mon.getTime() + n * 864e5);
     return { w: +m[2], from: iso(mon), to: iso(add(6)), pFrom: iso(add(-7)), pTo: iso(add(-1)), dm: d => d.slice(8, 10).replace(/^0/, '') + '.' + d.slice(5, 7).replace(/^0/, '') + '.' };
   }
+  // beste Satzleistung einer Übung in einer Liste von Trainings
+  function bestOf(ex, L, bw) { let b = null, v = 0; for (const w of L) for (const e of w.exercises || []) if (e.exId === ex.id) for (const s of e.sets || []) { const sc = E.setScore(ex, s, w.bw || bw); if (sc > v) { v = sc; b = s; } } return b ? { s: b, v } : null; }
+  /* 4.35 (Nutzerwunsch 24.12., nur Ausgabe für Freunde): Wochenbericht ohne Trainer und ohne Server – gleiche Form wie /v1/coach, Tabellen aus coachTables.
+     Sonntags ab 18 Uhr für die laufende Woche, sonst für die letzte fertige. Woche ohne Training = kein Bericht. weeklyLearn hängt daran wie beim Trainer-Bericht (Volumen für nächste Woche). */
+  let lcKey = '', lcVal = null;
+  function localCoach() {
+    const pr = P(), pl = plan(); if (!pr || !pl || !st.workouts.length) return null;
+    const now = new Date(), d = new Date(now); if (d.getDay() !== 0 || d.getHours() < 18) d.setDate(d.getDate() - 7);
+    const mo = E.startOfWeek(d), th = new Date(mo); th.setDate(th.getDate() + 3); const w1 = E.startOfWeek(new Date(th.getFullYear(), 0, 4, 12));
+    const id = th.getFullYear() + '-W' + String(Math.round((mo - w1) / 6048e5) + 1).padStart(2, '0'); const key = id + '|' + Store.wv + '|' + st.workouts.length + '|' + pl.id + '|' + adjMode() + '|' + (E.timeCap(pr) || '') + '|' + ((pl.learn || {}).t || '') + '|' + miniLog().length;
+    if (key === lcKey) return lcVal; lcKey = key; lcVal = null;
+    const wk = coachWeek(id), cur = st.workouts.filter(w => w.date >= wk.from && w.date <= wk.to), before = st.workouts.filter(w => w.date < wk.from); if (!cur.length) return null;
+    const names = L => L.length > 1 ? L.slice(0, -1).join(', ') + ' und ' + L[L.length - 1] : L[0]; const bw = E.bodyweight(pr);
+    const wn = pr.weekN && pr.weekN.wk === wk.from && pr.weekN.n; const goal = wn || +(pr.answers || {}).days || pl.days.length; /* wie „Diese Woche“ auf der Übersicht */ const first = !before.length, n = cur.length, full = n >= goal; const light = cur.some(w => (w.flags || {}).deload);
+    const exs = [...new Set(cur.flatMap(w => (w.exercises || []).map(e => e.exId)))].map(getEx).filter(Boolean); const cmp = exs.map(x => ({ x, a: bestOf(x, cur, bw), b: bestOf(x, before, bw) })).filter(r => r.a && r.b); const up = cmp.filter(r => r.a.v > r.b.v * 1.01);
+    const pts = [];
+    if (light) pts.push({ t: 'Leichtere Woche', d: 'Weniger Sätze waren Absicht. Danach geht es wieder normal weiter.' });
+    if (!first && !full) pts.push({ t: n + ' von ' + goal + ' Trainings', d: 'Wird die Zeit knapp, ist eine kurze Einheit besser als keine: beim Start „Knapp“ oder „Minimum“ wählen.' });
+    if (!light) {
+      const T = E.volTargets(pr, pl) || {}, got = E.weeklyMuscleSets(cur.concat(miniLog().filter(w => w.date >= wk.from && w.date <= wk.to)), wk.from), prio = E.prioMuscles(pr);
+      const low = Object.keys(T).filter(m => T[m] > 0 && D.MUSCLES[m] && (got[m] || 0) < T[m] * 0.6).sort((a, b) => (prio.has(b) - prio.has(a)) || (got[a] || 0) / T[a] - (got[b] || 0) / T[b]).slice(0, 3);
+      if (low.length && !first) { const V = E.planVolume(pl, pr, defLoc()).perDay || []; let bi = -1, bv = 0; pl.days.forEach((dy, i) => { const v = dy.off ? 0 : low.reduce((t, m) => t + ((V[i] || {})[m] || 0), 0); if (v > bv) { bv = v; bi = i; } });
+        pts.push({ t: 'Zu kurz gekommen: ' + names(low.map(m => D.MUSCLES[m])), d: full ? (adjMode() === 'auto' ? 'Satzwerk erhöht hier nach und nach die Sätze' : 'Satzwerk schlägt hier nach und nach mehr Sätze vor') + ', soweit deine Trainingsdauer reicht.' : bi >= 0 ? 'Am meisten davon steckt in „' + pl.days[bi].name + '“ – damit nächste Woche anfangen.' : 'Nächste Woche zuerst einplanen.' }); }
+      const fall = exs.filter(x => E.falling(x, histOf(x.id), bw)).slice(0, 3); if (fall.length) pts.push({ t: 'Leistung fällt: ' + names(fall.map(x => x.name)), d: 'Dort steigert die App erst einmal nicht. Achte auf Schlaf und Essen und nimm dir die volle Pause.' });
+      const rs = cur.flatMap(w => (w.exercises || []).flatMap(e => (e.sets || []).filter(x => x.done !== false && x.rir != null))); if (rs.length >= 10 && rs.filter(x => +x.rir <= 0).length / rs.length >= 0.4) pts.push({ t: 'Oft bis zum Limit', d: 'Lass 1–2 Wiederholungen übrig. Das reicht fürs Wachstum, und du erholst dich schneller.' });
+    }
+    if (!pts.length) pts.push(first ? { t: 'Nächste Woche', d: 'Dann vergleicht der Bericht deine Leistung mit dieser Woche.' } : { t: 'Weiter so', d: 'Kein Muskel ist zu kurz gekommen, und keine Übung fällt ab.' });
+    const so = new Date(mo); so.setDate(so.getDate() + 6); so.setHours(18, 0, 0, 0);
+    lcVal = { id, created: so.toISOString(), title: first ? 'Guter Start' : !full ? n + ' von ' + goal + ' Trainings geschafft' : up.length ? 'Starke Woche' : 'Woche geschafft',
+      summary: first ? 'Deine erste Woche ist geschafft.' : up.length ? 'Bei ' + up.length + ' von ' + cmp.length + ' Übungen warst du besser als je zuvor.' : light ? 'Diese Woche war zum Erholen da.' : 'Keine neuen Bestwerte. In einzelnen Wochen ist das normal.', points: pts.slice(0, 4), actions: [], built: [] };
+    return lcVal;
+  }
   function coachTables(c) {
     const wk = coachWeek(c.id); if (!wk) return '';
     const inR = (w, a, b) => w.date >= a && w.date <= b;
@@ -2437,7 +2471,7 @@
     // Übungen: beste Satzleistung diese Woche gegen vorher
     const bw = E.bodyweight(P()); const top = new Map();
     const setTxt = (ex, s) => ex.kind === 'hold' || ex.kind === 'int' ? fmt(s.sec, 0) + ' s' : ex.kind === 'bw' && !(ex.bwf > 0) ? fmt(s.reps, 0) + ' Wdh.' : (s.w ? fmt(s.w) + ' kg × ' : '') + fmt(s.reps, 0);
-    const bestSet = (ex, L) => { let b = null, v = 0; for (const w of L) for (const e of w.exercises || []) if (e.exId === ex.id) for (const s of e.sets || []) { const sc = E.setScore(ex, s, w.bw || bw); if (sc > v) { v = sc; b = s; } } return b ? { s: b, v } : null; };
+    const bestSet = (ex, L) => bestOf(ex, L, bw);
     for (const w of cur) for (const e of w.exercises || []) if (!top.has(e.exId)) top.set(e.exId, getEx(e.exId));
     const ex = [...top.values()].filter(Boolean).map(x => { const a = bestSet(x, cur), b = bestSet(x, before); return { x, a, b }; }).filter(r => r.a).slice(0, 12);
     const exs = ex.length ? `<div class="lbl">Übungen · beste Leistung</div><div class="rtab">${ex.map(r => { const d = !r.b ? 'neu' : r.a.v > r.b.v * 1.01 ? 'up' : r.a.v < r.b.v * 0.99 ? 'down' : 'same';
@@ -2845,15 +2879,25 @@
         <div class="small muted">Laden zeigt erst eine Vorschau (Zusammenführen oder Ersetzen), vorher wird hier gesichert.</div>
         <button class="btn ghost danger" data-a="cloudOff">Automatische Sicherung ausschalten</button></div>`;
     },
+    // 4.35 (Ausgabe für Freunde): neues Handy – vorhandene Daten laden, ohne den Fragebogen auszufüllen
+    restore(s) {
+      return `<div class="stack"><div><h2>Daten laden</h2><div class="small muted">Dein Plan, deine Trainings und Einstellungen kommen zurück. Den Fragebogen brauchst du nicht.</div></div>
+        <div class="card flat stack" style="gap:8px"><b>Aus einer Datei</b><div class="small muted">Die Sicherung heißt „satzwerk-backup-…“ und liegt dort, wo du sie abgelegt hast, zum Beispiel in iCloud Drive.</div><label class="btn primary" for="importFile" style="cursor:pointer">Datei auswählen</label><input type="file" id="importFile" accept=".json,application/json" data-in="importFile" hidden></div>
+        <div class="card flat stack" style="gap:8px"><b>Aus deinem Online-Speicher</b><div class="small muted">Nur wenn du „Automatisch online“ eingerichtet hattest.</div>
+          <div><label class="lbl" for="cl-repo">Repository</label><input class="field" id="cl-repo" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="name/satzwerk-daten" value="${esc(s.repo || '')}"></div>
+          <div><label class="lbl" for="cl-key">Schlüssel</label><input class="field" id="cl-key" type="password" autocomplete="off" placeholder="github_pat_…"></div>
+          ${s.err ? `<div class="small" style="color:var(--rose)">${esc(s.err)}</div>` : ''}
+          <button class="btn" data-a="restoreCloud">${s.busy ? 'Lade …' : 'Laden'}</button></div></div>`;
+    },
     importPreview(s) {
       const d = s.d; const have = new Set(st.workouts.map(w => w.id)); const ws = d.workouts || []; const nNew = ws.filter(w => !have.has(w.id)).length;
       const pl = d.profile.plan; const plName = (d.profile.plans || []).length > 1 ? d.profile.plans.length + ' Pläne' : pl ? (pl.name || pl.splitName || 'Plan') : 'kein Plan';
       return `<div class="stack"><h2>Backup importieren</h2>
         <div class="card stack" style="gap:4px"><div>Datei vom <b>${d.exported ? dateDE(d.exported.slice(0, 10)) : 'unbekannt'}</b>${d.appVersion ? ' · Version ' + esc(d.appVersion) : ''}</div><div>${ws.length} Trainings, davon <b>${nNew} neu</b></div><div>Plan: ${esc(plName)}</div></div>
-        <button class="btn primary big" data-a="impMerge">Zusammenführen</button>
+        ${SOLO && !st.profile ? '<button class="btn primary big" data-a="impReplaceYes">Daten laden</button></div>' : `<button class="btn primary big" data-a="impMerge">Zusammenführen</button>
         <div class="tiny muted" style="margin-top:-6px">Fehlende Trainings werden ergänzt${st.profile ? ', dein Plan und deine Einstellungen bleiben' : ''}.</div>
         ${s.confirm ? '<button class="btn danger" data-a="impReplaceYes">Wirklich alles ersetzen</button>' : '<button class="btn" data-a="impReplace">Alles ersetzen</button>'}
-        <div class="tiny muted">Vorher wird automatisch eine Sicherung angelegt.</div></div>`;
+        <div class="tiny muted">Vorher wird automatisch eine Sicherung angelegt.</div></div>`}`;
     },
     cycleSheet() {
       const p = plan(); const wi = E.weekInfo(p, P()); const c = (P().checkins || []).slice(-1)[0];
@@ -3739,6 +3783,16 @@
       st.sheet.force = false; const r = await Cloud.pull(); if (r.error || !r.d) { toast(r.error || 'Sicherung nicht lesbar'); return; }
       await Backup.snapshot('vor-ueberschreiben', { profile: r.d.profile, workouts: r.d.workouts, active: null }); // der bisherige Stand bleibt unter „Sicherungen“
       noteDeleted(missingHere(r.d.workouts).map(w => w.id)); Store.saveProfile(); const ok = await Cloud.push(true); if (st.sheet && st.sheet.type === 'cloud') renderSheet(); toast(ok ? 'Gesichert' : 'Sichern hat nicht geklappt'); },
+    restoreOpen() { openSheet({ type: 'restore' }); },
+    // Zugang erst behalten, wenn dort wirklich eine Sicherung liegt; danach sichert die App automatisch weiter dorthin
+    async restoreCloud() {
+      const s = st.sheet; if (!SOLO || !s || s.busy) return; const repo = Cloud.clean(($('#cl-repo') || {}).value), token = String(($('#cl-key') || {}).value || '').trim(); s.repo = repo;
+      if (!/^[^\/\s]+\/[^\/\s]+$/.test(repo) || !token) { s.err = 'Bitte Repository (name/repository) und Schlüssel eintragen.'; renderSheet(); return; }
+      s.busy = true; s.err = ''; renderSheet(); const k = { repo, token }; const t = await Cloud.test(k); let r = { error: t.msg };
+      if (t.ok) { LS.set('cloud', k); r = await Cloud.pull(); if (!r.error && !validBackup(r.d)) r = { error: 'Dort liegt keine Satzwerk-Sicherung.' }; if (r.error) try { localStorage.removeItem('satzsolo.cloud'); } catch (e) { } }
+      if (!r.error) Cloud.setState({ off: false, err: '', checked: false, conflict: 0 });
+      if (st.sheet !== s) return; s.busy = false; if (r.error) { s.err = r.error; renderSheet(); return; } openSheet({ type: 'importPreview', d: r.d });
+    },
     async cloudPull() { const r = await Cloud.pull(); if (r.error) { toast(r.error); return; } if (!validBackup(r.d)) { toast('Die Sicherung ist kein Satzwerk-Backup'); return; } openSheet({ type: 'importPreview', d: r.d }); },
     cloudOff() { Cloud.disconnect(); renderSheet(); render(); toast('Automatische Sicherung aus'); },
     exportData() { exportData(); },
