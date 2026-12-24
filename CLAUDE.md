@@ -14,7 +14,7 @@ Achtung: `docs/satzwerk/` ist die Ausgabe für Freunde (entsteht im Build); `doc
   Name und Passwort nur im Chat nennen, nie in Dateien, Commits oder PRs.
 - Daten liegen nur auf dem Handy des Freundes, auf Wunsch zusätzlich online **bei ihm** (Datei in seiner Cloud oder sein eigenes privates GitHub-Repository) – nie auf dem Worker des Nutzers.
 - Ohne Uhr: „Wie geht's dir heute?“ speichert in `profile.checks[datum]` (`E.localReady`/`E.localVol` = gleiche Form wie Worker `/v1/readiness` und Volumen-Signale). „Uhr verbinden“ = Formwerk-Fenster mit eigenem Worker; verbunden gilt Formwerk.
-- Wunschdauer (`settings.capMin`, aus dem Fragebogen) ist dort eine echte Obergrenze: `E.fitPlan`, `E.timeRoom`, `volTargets`, `startCalc`; „Viel“ +15 min. Neue Wege, die Sätze oder Übungen ergänzen, müssen `timeRoom` beachten.
+- Wunschdauer (`settings.capMin`, aus dem Fragebogen) ist dort eine echte Obergrenze: `E.fitPlan`, `E.timeRoom`, `volTargets`, `startCalc`; „Viel“ +15 min. Änderbar in Einstellungen → Training „Trainingsdauer“ (4.34, `capCard`/`capSet`, nur `SOLO`): gilt sofort, der Plan bleibt; `plan.capMin` = für welche Dauer er gebaut wurde, neuer Plan nur auf Tipp. Neue Wege, die Sätze oder Übungen ergänzen, müssen `timeRoom` beachten.
 - Neue Texte mit Baseball/Claude/Trainer/Formwerk immer auch für `SOLO` prüfen. Test: `node tools/solo.test.js pwa/dist` (in `pruefen.yml`).
 
 ## Arbeitsregeln (Satzwerk)
