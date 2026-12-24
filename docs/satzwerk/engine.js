@@ -225,7 +225,7 @@
   /* Plan auf die Wunschdauer bringen: erst Sätze kürzen (Grundübung bis 3, sonst bis 2), dann Übungen streichen, deren Muskeln der Plan am besten
      anderweitig abdeckt (Isolation/Rumpf vor Ergänzung, priorisierte Muskeln zuletzt), zuletzt Grundübungen auf 2 Sätze. Nie unter 3 Übungen. */
   function fitPlan(plan, profile) {
-    const cap = timeCap(profile); if (!cap) return; const Ls = planLocs(plan, profile); const loc = Ls[0]; const prio = prioMuscles(profile), low = lowMuscles(profile);
+    const cap = timeCap(profile); if (!cap) return; plan.capMin = cap; /* für welche Dauer gebaut (Einstellungen → Trainingsdauer) */ const Ls = planLocs(plan, profile); const loc = Ls[0]; const prio = prioMuscles(profile), low = lowMuscles(profile);
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
     const KEEP = { main: 10, skill: 8, sec: 7, iso: 4.5, core: 4, cond: 2 }; const exAt = sl => exOf(sl.ex && (sl.ex[loc] || Object.values(sl.ex).find(Boolean)));
     const val = sl => { const ex = exAt(sl); const m = ex && ex.prim[0]; return (KEEP[sl.r] || 4) + (sl.prio || prio.has(m) ? 1.6 : 0) - (low.has(m) ? 2 : 0); };
