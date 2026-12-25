@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.37'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.37.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -2099,7 +2099,7 @@
     const prev = prevEntry(ex.id); const prevSets = prev ? prev.entry.sets : [];
     const lastNote = prev && prev.entry.note;
     const pills = Array.from({ length: Math.min(planned, 8) }, (_, i) => `<i class="${i < done.length ? 'on' : i === done.length ? 'cur' : ''}"></i>`).join('');
-    let target = '', wupHtml = '', tRest = '';
+    let target = '', wupHtml = '', tRest = '', tipBtn = '', lvlRow = '';
     if (!finished) {
       const n = done.length + 1;
       const main = isHold ? `${fmt(rec.sec)} s${unitNote}` : (showW ? (kind === 'bw' ? (rec.w ? '+' + fmt(rec.w) + ' kg · ' : 'Körpergewicht · ') : fmt(rec.w) + ' kg · ') : '') + `${fmt(rec.reps)} Wdh.${unitNote}`;
@@ -2109,12 +2109,10 @@
         ${rec.stop && !entry.ignoreStop ? `<div class="row"><button class="btn sm" data-a="ignoreStop" data-i="${idx}">Trotzdem weiter</button></div>` : ''}
       </div>`;
       const tipOpen = !!st.tipOpen || !!(rec.stop && !entry.ignoreStop); // 4.37: Erklärung eingeklappt (bleibt offen, wenn die App vom Weitermachen abrät)
-      tRest = `<div class="card flat stack small tnotes" style="gap:6px">
-        <button class="howtgl" data-a="tipToggle" aria-expanded="${tipOpen}"><span class="tipln">Ziel ${rrText(presc.rr, ex)}${unitNote}${prevSets[done.length] ? ' · Letztes Mal: ' + shortSet(ex, prevSets[done.length]) : ''}</span><span class="chev" style="transform:rotate(${tipOpen ? -90 : 90}deg)">${I.chev}</span></button>
-        ${tipOpen ? recordLine(ex, S, nextW, nextR) : ''}
-        ${(tipOpen ? rec.notes : []).map(t => `<div class="note">${esc(t)}</div>`).join('')}
-        ${tipOpen && st.active.loc === 'gym' ? rirNote(rec.rir, ex) : ''}${st.active.loc === 'gym' && !SOLO ? '' : (() => { const nb = levelNeighbors(entry); if (!nb.easier && !nb.harder) return ''; const rc = levelRec(entry, S, nb); return `<div class="row"><button class="lvlpill" data-a="levelOpen" data-i="${idx}">${I.swap} Leichter / Schwerer${rc !== 'cur' ? `<span class="recdot">${rc === 'harder' ? '▲' : '▼'} Tipp</span>` : ''}</button></div>`; })()}
-      </div>`;
+      const last = prevSets[done.length] ? shortSet(ex, prevSets[done.length]) : '';
+      tipBtn = `<button class="infob" data-a="tipToggle" aria-expanded="${tipOpen}"><span class="grow"><b>Ziel ${rrText(presc.rr, ex)}${unitNote}</b>${last ? `<em>Letztes Mal ${last}</em>` : ''}</span><span class="chev" style="transform:rotate(${tipOpen ? -90 : 90}deg)">${I.chev}</span></button>`;
+      if (tipOpen) { const inner = recordLine(ex, S, nextW, nextR) + rec.notes.map(t => `<div class="note">${esc(t)}</div>`).join('') + (st.active.loc === 'gym' ? rirNote(rec.rir, ex) : ''); tRest = `<div class="card flat stack small tnotes" style="gap:6px">${inner || '<div class="note">Heute keine weiteren Hinweise.</div>'}</div>`; }
+      lvlRow = st.active.loc === 'gym' && !SOLO ? '' : (() => { const nb = levelNeighbors(entry); if (!nb.easier && !nb.harder) return ''; const rc = levelRec(entry, S, nb); return `<div class="row"><button class="lvlpill" data-a="levelOpen" data-i="${idx}">${I.swap} Leichter / Schwerer${rc !== 'cur' ? `<span class="recdot">${rc === 'harder' ? '▲' : '▼'} Tipp</span>` : ''}</button></div>`; })();
     } else target = `<div class="target"><b>Übung erledigt ✓</b><div class="note">Tippe unten auf die nächste Übung oder „+ Satz“ für mehr.</div></div>`;
     const cols = isHold ? ['#', 'Vorher', 'Sek.', 'Res.', ''] : showW ? ['#', 'Vorher', kind === 'bw' ? '+kg' : 'kg', 'Wdh.', 'Res.', ''] : ['#', 'Vorher', 'Wdh.', 'Res.', ''];
     // 4.37 (Nutzerwunsch 25.12.): Werte nur beim Bestätigen ändern (Fenster `rir`); Felder nur, wo dieses Fenster nicht aufgeht
@@ -2137,9 +2135,10 @@
       <table class="sets"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
       <div class="exfoot">${isHold && !finished && kind === 'hold' ? `<button class="btn sm primary" data-a="holdStart" data-i="${idx}">${I.play} Halten starten</button>` : ''}${kind === 'int' && !finished ? `<button class="btn sm primary" data-a="intStart" data-i="${idx}">${I.play} Intervall</button>` : ''}
       </div>
-      ${tRest}
+      <div class="inforow">${tipBtn}<button class="infob" data-a="howToggle" aria-expanded="${!!st.howOpen}">${I.info}<span class="grow"><b>So geht's</b></span><span class="chev" style="transform:rotate(${st.howOpen ? -90 : 90}deg)">${I.chev}</span></button></div>
+      ${tRest}${st.howOpen ? `<div class="card flat howcard stack" style="gap:12px">${howtoHTML(ex, true)}</div>` : ''}
+      ${lvlRow}
       ${platCard(entry.exId)}
-      <div class="card flat howcard"><button class="howtgl" data-a="howToggle" aria-expanded="${!!st.howOpen}"><span>${I.info} So geht's: ${esc(ex.name)}</span><span class="chev" style="transform:rotate(${st.howOpen ? -90 : 90}deg)">${I.chev}</span></button>${st.howOpen ? `<div class="stack" style="gap:12px;margin-top:10px">${howtoHTML(ex, true)}</div>` : ''}</div>
       <div class="toolbar"><button data-a="setPlus" data-i="${idx}">${I.plus}<span>Satz</span></button><button data-a="swapWorkout" data-i="${idx}">${I.swap}<span>Tauschen</span></button><button data-a="exLater" data-i="${idx}" ${!finished && st.active.exercises.some((x, k) => k !== idx && !(entry.ss && x.ss === entry.ss) && !exState(x).finished) ? '' : 'disabled'}>${I.later}<span>Später</span></button><button data-a="cutSet" data-i="${idx}" ${finished ? 'disabled' : ''}>${I.timer}<span>Zeit knapp</span></button><button data-a="exMenu" data-i="${idx}">${I.more}<span>Mehr</span></button></div>`;
   }
 
@@ -3240,8 +3239,8 @@
     ssUnlinkW(t) { unlinkSS(st.active.exercises, +t.dataset.i); Store.saveActive(); closeSheet(); renderOverlay(); toast('Supersatz aufgelöst'); },
     ssLinkP() { const s = st.sheet; linkSS(plan().days[s.d].slots, s.s); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz im Plan erstellt'); },
     ssUnlinkP() { const s = st.sheet; unlinkSS(plan().days[s.d].slots, s.s); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz aufgelöst'); },
-    tipToggle() { st.tipOpen = !st.tipOpen; render(); },
-    howToggle() { st.howOpen = !st.howOpen; render(); },
+    tipToggle() { st.tipOpen = !st.tipOpen; if (st.tipOpen) st.howOpen = false; render(); },
+    howToggle() { st.howOpen = !st.howOpen; if (st.howOpen) st.tipOpen = false; render(); },
     favToggle(t) {
       const id = t.dataset.id; const ex = getEx(id); const f = P().favs = P().favs || [];
       const i = f.indexOf(id); const on = i < 0;
