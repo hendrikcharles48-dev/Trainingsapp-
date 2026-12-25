@@ -131,7 +131,7 @@ def p_pullup(t, C, cal):
     return dict(P=P, gear=gear, grips=grips, contacts=[], measure=[], on=['lats'], view='side', az=38)
 
 # ================================================================================================ Pressen an der Maschine
-def _press(t, C, cal, lean, ang, on, start, perp, dist, gx=0.30, k_end=0.975, pole=(0.75, 0.35, -0.65), sty=0.62, az=38):
+def _press(t, C, cal, lean, ang, on, start, perp, dist, gx=0.30, k_end=0.975, pole=(0.75, 0.35, -0.65), sty=0.62, az=38, link=False):
     """lean = Rückenlehne (rad, < 0), ang = Drückrichtung über der Waagerechten, start = (vor der Schulter in Drückrichtung, unterhalb davon) in m."""
     s = ease(t); d = cal['d']; H = A3(0, 0.05 + d[0], SEAT + 0.105 + d[1])
     P = seated(C, H, lean, lean, ay=-0.43, neck=lean * 0.3)
@@ -153,7 +153,12 @@ def _press(t, C, cal, lean, ang, on, start, perp, dist, gx=0.30, k_end=0.975, po
             a = pv + X * sd * hx; b = B + X * sd * hx; tube(G, a, b, 0.021)
             G.cyl(a - X * 0.032, a + X * 0.032, 0.045, 'acc', 'none', 24, rec=False)
             G.cyl(b, B + X * sd * (gx - 0.07), 0.0175, 'rubber', 'grip', 16); G.cyl(b - X * sd * 0.012, b + X * sd * 0.012, 0.027, 'steel', 'none', 16, rec=False)
+        if link:  # Griffe fest verbunden: Bügel vor den Händen von Hebel zu Hebel, dreht starr mit
+            r = nrm(B - pv); f = nrm(orth(dr, r)); q = [B + X * sd * hx for sd in (-1, 1)]; e = [p + f * 0.13 for p in q]
+            for a, b in zip(q, e): tube(G, a, b, 0.021)
+            tube(G, e[0] - X * 0.02, e[1] + X * 0.02, 0.021); G.cyl(e[0] * 0.5 + e[1] * 0.5 - X * 0.06, e[0] * 0.5 + e[1] * 0.5 + X * 0.06, 0.03, 'acc', 'none', 24, rec=False)
     return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='back', p0=BP, n=ld(lean)[1]), dict(mask='pelvis', p0=A3(0, 0, SEAT), n=UP)], measure=[], on=on, view='side', az=az)
+def p_incline_fixed(t, C, cal): return _press(t, C, cal, math.radians(-36), math.radians(48), ['chest', 'fdelt'], (0.16, 0.07), A3(0, 0.6, 0.8), 0.50, pole=(0.8, 0.25, -0.75), sty=0.86, link=True)
 def p_chest(t, C, cal): return _press(t, C, cal, math.radians(-14), math.radians(4), ['chest', 'triceps'], (0.17, 0.10), UP, 0.62)
 def p_incline(t, C, cal): return _press(t, C, cal, math.radians(-36), math.radians(48), ['chest', 'fdelt'], (0.16, 0.07), A3(0, 0.6, 0.8), 0.50, pole=(0.8, 0.25, -0.75), sty=0.86)
 def p_shoulder(t, C, cal): return _press(t, C, cal, math.radians(-9), math.radians(86), ['fdelt', 'triceps'], (0.05, 0.05), BK, 0.60, gx=0.31, pole=(0.7, -0.25, -1.0), sty=0.66)
@@ -265,7 +270,7 @@ def _dbp(t, C, cal, sit):
 def p_dbpress(t, C, cal): return _dbp(t, C, cal, False)
 def p_dbpress_sit(t, C, cal): return _dbp(t, C, cal, True)
 
-PAT6 = {'lat-pulldown': p_lat, 'neutral-pulldown': p_latclose, 'pullup': p_pullup, 'machine-chest': p_chest, 'incline-machine': p_incline, 'machine-shoulder': p_shoulder,
+PAT6 = {'lat-pulldown': p_lat, 'neutral-pulldown': p_latclose, 'pullup': p_pullup, 'machine-chest': p_chest, 'incline-machine': p_incline, 'incline-machine-fixed': p_incline_fixed, 'machine-shoulder': p_shoulder,
         'machine-row': p_mrow, 'seated-row': p_seatedrow, 'back-squat': p_squat, 'reverse-pec': p_revpec, 'db-press': p_dbpress, 'seated-db-press': p_dbpress_sit}
 
 # ================================================================================================ Seitheben am Kabel: Turm auf der abgewandten Seite (+X), Arbeitsarm rechts (vorn im Bild), Kabel läuft vor dem Körper

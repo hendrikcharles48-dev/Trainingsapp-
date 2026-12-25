@@ -426,7 +426,7 @@
     'neutral-pulldown': 'latpd', 'wide-pullup': 'pullup', 'neutral-pullup': 'pullup', 'active-hang': 'scap',
     'tbar-row': ['bentrow', 'bb'], 'pendlay-row': ['bentrow', 'bb'], 'cable-row-1arm': 'seatedrow', 'seal-row': 'sealrow', 'wide-cable-row': 'seatedrow',
     'seated-db-press': ['press', 'db', true], 'landmine-press': 'landmine', 'push-press': ['press', 'bb'],
-    'wall-pushup': 'wallpu', 'knee-pushup': 'kneepush', 'deficit-pushup': 'deficitpu', 'cable-press': 'cflyF', 'incline-machine': 'chestpress', 'db-squeeze-press': ['bench', 'db'],
+    'wall-pushup': 'wallpu', 'knee-pushup': 'kneepush', 'deficit-pushup': 'deficitpu', 'cable-press': 'cflyF', 'incline-machine': 'chestpress', 'incline-machine-fixed': 'chestpress', 'db-squeeze-press': ['bench', 'db'],
     'machine-dip': 'dipmach', 'straight-bar-dip': ['dip', 'post'], 'incline-db-fly': ['inclinefly', 'db'], 'cable-fly-low': 'cflyLowF',
     'db-lateral-seated': ['latSeatF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'ytw-raise': 'ytwSide',
     'cable-curl': 'cablecurl', 'bb-curl': ['curl', 'bb'], 'spider-curl': 'spider', 'db-preacher': 'preacher', 'cross-hammer': ['curl', 'db'],
