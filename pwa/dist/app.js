@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.35'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.36'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -697,6 +697,7 @@
     return `<div class="topbar"><h1>Mehr</h1></div><div class="stack">
       <div class="card list4 more1">${ownCheck() ? row('qckOpen', I.check, 'Wie geht\'s dir heute?', 'Gefühl, Muskelkater, Schmerz') : ''}${SOLO ? row('trainer', I.user, 'Deine Woche', 'Wie oft du diese Woche trainierst') : row('trainer', I.user, 'Nachricht an den Trainer', 'Wünsche, Fragen, Wochenfrage')}${row('tab', I.timer, 'Timer', 'Pause, Intervall, Stoppuhr', 'data-k="timer"')}${row('formwerkSheet', I.chart, SOLO ? 'Uhr verbinden' : 'Formwerk', FW.configured() ? 'Verbunden' : SOLO ? 'Garmin – für später, geht auch ohne' : 'Erholung und Schlaf')}</div>
       <div class="card list4 more2">${row('settings', I.gear, 'Einstellungen', 'Training, Muskeln, Signale, Anzeige')}${row('settings', I.check, 'Sicherung & Export', 'Stände, Backup, Import', 'data-sec="daten"')}${row('decOpen', I.note, 'Warum geändert?', 'Protokoll der Anpassungen')}</div>
+      ${SOLO ? `<div class="card list4 more3">${row('tourOpen', I.info, 'Einführung', 'Alles Schritt für Schritt, auch einzelne Kapitel')}</div>` : ''}
       <button class="btn ghost sm" data-a="umbau">Was ist wo?</button>
       <div class="tiny muted" style="text-align:center">Satzwerk ${APP_VERSION} · ${BodyFig.credit}</div></div>`;
   }
@@ -1136,9 +1137,10 @@
     const items = tp ? tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
         return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: capRest((it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), it.slot), role: it.role, adj: it.slot ? (it.slot._adj || []) : [] }; })
       : slotItems(day, loc);
-    // 3.37.1: Extra-Übungen aus „Zeit: Viel“ nie an einer Stelle mit starkem Schmerz (gefunden von tools/sanity.js)
-    { const rdy = A && A.rd; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
-      if (sInj.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && (items[i].ex.inj || []).some(t => sInj.has(t))) items.splice(i, 1); }
+    // 3.37.1: Extra-Übungen aus „Zeit: Viel“ nie an einer Stelle mit starkem Schmerz (4.36: auch nie für Muskeln mit starkem Muskelkater; gefunden von tools/sanity.js)
+    { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
+      const sM = new Set(Object.keys(M2G).filter(m => (sore[M2G[m]] || 0) >= 3));
+      if (sInj.size || sM.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && ((items[i].ex.inj || []).some(t => sInj.has(t)) || items[i].ex.prim.some(m => sM.has(m)))) items.splice(i, 1); }
     { const ssOf = id => (day.slots.find(q => q.id === id) || {}).ss; const seen = new Set(); for (const it of items) { const g = it.slotId && ssOf(it.slotId); if (g && /^ssa/.test(g) && !seen.has(g) && items.filter(o => o.slotId && ssOf(o.slotId) === g).length > 1) { seen.add(g); it.rest0 = it.rest; it.rest = 15; } } } // Supersatz: nach dem ersten Partner nur 15 s
     // 3.46: mit den höheren Zielen (Maximal) bleibt eine Einheit trotzdem ≤ 140 min – zuerst fallen Extra-Übungen aus „Zeit: Viel“ weg
     { const ti0 = tiOf(s), capT = capL || (ti0 === 2 ? 130 : 115); /* 4.13 (Nutzerwunsch 21.12.): Normal ≈ 90–100 min, höchstens 115 wenn Volumen fehlt; Viel höchstens 130 (nie über 2 h + Aufwärmen) */ const extra = it => !it.slotId || /^add-/.test(it.slotId);
@@ -3274,6 +3276,7 @@
     hints() { openSheet({ type: 'hints' }); },
     gapSee(t) { openSheet({ type: 'gap', m: t.dataset.m }); },
     umbau() { openSheet({ type: 'umbau' }); },
+    tourOpen() { if (window.SatzTour) window.SatzTour.menu(); },
     setSec(t) { st.sheet = { type: 'settings', sec: t.dataset.sec || '' }; renderSheet(); },
     histAll() { st.histAll = true; render(); },
     musFlip() { st.musView = st.musView === 'back' ? 'front' : 'back'; render(); },
@@ -4292,6 +4295,7 @@
       for (const m of ex.prim) { let n = 0; for (const e2 of st.active.exercises) { const x = getEx(e2.exId); if (!x) continue; const k = exState(e2).planned + (e2 === en ? 1 : 0); if (x.prim.includes(m)) n += k; else if ((x.sec || []).includes(m)) n += k * 0.5; } if (n > 11) out.push(MN(m) + ': ' + fmt(n, 1) + ' Sätze heute – mehr als ≈ 11 bringt in einer Einheit kaum noch etwas.'); }
       return out; });
   }
+  if (SOLO) window.SatzApi = { st, P, plan, getEx, render, openSheet, closeSheet, toast, loc: () => st.homeLoc || defLoc(), save: () => Store.saveProfile() }; // 4.36: für die Einführung (tour.js)
   (async function boot() {
     try { wrapGuards(); } catch (e) { }
     await Store.init();

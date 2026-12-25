@@ -1,6 +1,6 @@
 // Cache zuerst (Start ohne Warten aufs Netz), im Hintergrund auffrischen; neue Version über CACHE-Namen
-const CACHE = 'satzsolo-v220';
-const FILES = ['./', './index.html', './exercises.js', './howto.js', './engine.js', './figures.js', './formwerk-link.js', './model.js', './bodyfig.js', './app.js', './solo.js', './body/front-off.webp', './body/front-on.webp', './body/front-id.png', './body/back-off.webp', './body/back-on.webp', './body/back-id.png', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'satzsolo-v221';
+const FILES = ['./', './index.html', './exercises.js', './howto.js', './engine.js', './figures.js', './formwerk-link.js', './model.js', './bodyfig.js', './app.js', './solo.js', './tour.js', './body/front-off.webp', './body/front-on.webp', './body/front-id.png', './body/back-off.webp', './body/back-on.webp', './body/back-id.png', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const EX = '../ex/'; // Übungsbilder (die Ausgabe für Freunde nutzt ../ex/ mit)
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(FILES.map(f => fetch(f, { cache: 'reload' }).then(r => { if (r.ok) return c.put(f, r); })))).then(() => self.skipWaiting()));

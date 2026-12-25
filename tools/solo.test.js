@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* Prüft die Ausgabe für Freunde (4.33, <root>/satzwerk/): Anmeldung, Fragebogen, Wunschdauer, „Wie geht's dir heute?“ ohne Formwerk, getrennter Speicher, offline.
+   Auch die Einführung (tour.js).
    Aufruf: node tools/solo.test.js [root, Standard pwa/dist] [--shots ordner] · Zugang nur zum Selbsttest über Umgebung: SOLO_LOGIN="name:passwort" · mehr Zufallspläne: SOLO_RUNS=5 */
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -96,6 +97,19 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? 'ok     '
     const R = await Promise.all([rep('2026-12-27T17:59:00+01:00', L), rep('2026-12-27T18:01:00+01:00', L, '15-bericht'), rep('2026-12-30T09:00:00+01:00', L.slice(0, 5)), rep('2027-01-03T19:00:00+01:00', L), rep('2027-01-03T19:00:00+01:00', L.concat([['2026-12-29', 0, 30, 0]]), '16-bericht'), rep('2026-12-27T19:00:00+01:00', L.slice(3)), rep('2026-12-20T20:00:00+01:00', [])]);
     ok(/2026-W51/.test(R[0]) && !/W52/.test(R[0]), 'Sonntag vor 18 Uhr: noch der Bericht der Vorwoche', R[0].slice(0, 120)); ok(/2026-W52/.test(R[1]) && /Starke Woche/.test(R[1]) && /besser als je zuvor/.test(R[1]) && /Sätze gegen Ziel/i.test(R[1]), 'Sonntag ab 18 Uhr: neuer Bericht mit Tabellen', R[1].slice(0, 200)); ok(/2 von 3 Trainings/.test(R[2]) && /2026-W52/.test(R[2]), 'Mittwoch danach: Bericht der letzten Woche, fehlendes Training genannt', R[2].slice(0, 200));
     ok(R[3] === '', 'Woche ohne Training: kein Bericht'); ok(/2026-W53/.test(R[4]) && /1 von 3/.test(R[4]) && /Zu kurz gekommen/.test(R[4]), 'Jahreswechsel: richtige Wochennummer, zu kurz gekommene Muskeln', R[4].slice(0, 500)); ok(/Guter Start/.test(R[5]), 'erste Woche: kein Vergleich, kein Tadel', R[5].slice(0, 200)); ok(R[6] === '', 'noch nie trainiert: kein Bericht'); ok(!R.some(t => /Claude|Trainer|Formwerk|undefined|NaN/.test(t)), 'Bericht ohne fremde Texte', R.find(t => /Claude|Trainer|Formwerk|undefined|NaN/.test(t))); }
+
+  { // 11. Einführung (4.36): Start nach „Plan übernehmen“, Fortsetzen, Überspringen, nie über einem Training, speichert keine Trainings
+    const { c, p } = await open(CHECK); await p.goto(base + '?sanity=1&tour=1'); await wait(p, 1800);
+    const t = () => p.evaluate(() => { const e = document.querySelector('.tour'); return e ? e.querySelector('h2').textContent : ''; });
+    ok(await t() === '', 'Einführung: nicht vor dem Fragebogen'); await quiz(p, { name: 'Test', sex: 'm', age: 28, bw: 80, location: 'gym', days: '3', duration: '60', goal: 'muscle', exp: 'some' }); ok(await t() === '', 'Einführung: nicht auf der Ergebnisseite');
+    await click(p, '[data-a="acceptPlan"]'); await wait(p, 1800); ok(await t() === 'Hallo!', 'Einführung startet nach „Plan übernehmen“', await t());
+    await p.click('.tour .go'); await wait(p); await p.click('.tour .go'); await wait(p); const at = await t(); await p.reload(); await wait(p, 1800); ok(await t() === at, 'nach dem Schließen geht es an derselben Stelle weiter', at + ' / ' + await t());
+    await p.click('.tour [data-t="skip"]'); await wait(p); ok(await t() === '' && await p.evaluate(() => window.__SATZ.P().seen.tour === true), 'Überspringen beendet die Einführung'); await p.reload(); await wait(p, 1800); ok(await t() === '', 'kommt danach nicht wieder');
+    await click(p, '[data-a="tab"][data-k="mehr"]'); await wait(p); await click(p, '[data-a="tourOpen"]'); await wait(p); ok(await t() === 'Was möchtest du sehen?', 'Mehr → Einführung zeigt die Kapitel');
+    await p.click('.tour .menu button:nth-child(4)'); await wait(p); ok(await t() === 'Probe-Satz', 'Kapitel einzeln wählbar', await t()); await p.click('.tour .go'); await wait(p); await p.click('.tour [data-r="1"]'); await wait(p);
+    ok(/Vorschlag für Satz 2/.test(await p.evaluate(() => document.querySelector('.tour .demo').innerText)) && await p.evaluate(() => !window.__SATZ.st.active && window.__SATZ.st.workouts.length === 0 && !localStorage.getItem('satzsolo.active')), 'Probe-Satz rechnet vor und speichert kein Training');
+    await shot(p, '18-probesatz'); await p.evaluate(() => window.__SATZ.startWorkout(window.__SATZ.nextDayIdx(), 'gym', 0)); await wait(p, 600); ok(await t() === '', 'während eines Trainings ist die Einführung weg');
+    await c.close(); }
 
   { // 10. offline
     const { c, p } = await open(CHECK); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise(r => setTimeout(r, 1500)))); await p.reload(); await wait(p, 500); await p.evaluate(() => fetch('../ex/bench-s.webp?v=1').then(r => r.blob())); await wait(p, 300);
