@@ -782,7 +782,7 @@
       }
       else if (t != null && t >= 1) txt = 'Fortschritt – Volumen bleibt';
       else if (t == null) txt = 'Noch zu wenig Daten – Ziel bleibt';
-      else if (t > -1 && (goodBoth || (rec7 != null && rec7 >= 55)) && c != null && c >= 0.9 && trN[m] >= 3 && (rirN[m] > 0 ? rirOk[m] / rirN[m] >= 0.7 : true) && nExp < 2 && !(expEnd[m] && sessM(m, expEnd[m]) < 2)) { d = 1; txt = 'Stillstand bei guter Erholung → Test: 1 Satz mehr für 3 Wochen'; startExp = true; }
+      else if (t > -1 && (goodBoth || (rec7 != null && rec7 >= 55)) && c != null && c >= 0.9 && trN[m] >= 3 && (rirN[m] > 0 ? rirOk[m] / rirN[m] >= 0.7 : true) && nExp < 2 && !(expEnd[m] && (sessM(m, expEnd[m]) < 2 || (new Date(today) - new Date(expEnd[m])) / 864e5 < 14))) { d = 1; txt = 'Stillstand bei guter Erholung → Test: 1 Satz mehr für 3 Wochen'; startExp = true; } // 4.38: nach einem Test mindestens 14 Tage Ruhe, sonst pendelt die Satzzahl bei 3 Einheiten pro Woche
       else if (t > -1 && !goodBoth && !(rec7 != null && rec7 >= 55)) txt = 'Erholung noch nicht gut genug für mehr – Ziel bleibt';
       else txt = 'Leistung fällt oder Voraussetzung fehlt – Ziel bleibt';
       const capE = effortOf(profile) === 'eff' ? (prioM.has(m) ? 12 : 10) : hi20; if (d > 0 && cur >= capE) { d = 0; txt = '80/20 erreicht (' + capE + ' Sätze) – mehr bringt kaum noch etwas'; }
@@ -829,7 +829,14 @@
   const KEEP = { main: 5, skill: 4, sec: 3, iso: 2, core: 1, cond: 0 };
   const EXTRA_PAT = { upper: ['side', 'rear', 'biceps', 'triceps', 'fly', 'latiso'], lower: ['calf', 'hamcurl', 'glute', 'quadiso', 'core'], full: ['side', 'rear', 'biceps', 'triceps', 'calf', 'core'] };
   const r5 = x => Math.round(x / 5) * 5;
-  function timePlan(day, loc, delta, profile, plan) {
+  /* 4.38 (gefunden mit echten Daten): Muskeln/Stellen, für die heute nichts Zusätzliches kommt – jeder Muskelkater, jeder Schmerz (wie bei den Vorschlägen im Startfenster) */
+  function avoidOf(rd) {
+    rd = splitSore(rd); const m = []; for (const g in (rd && rd.sore) || {}) if (rd.sore[g] >= 1) m.push(...(ADJ_G[g] || []));
+    return { m, inj: ((rd && rd.pain) || []).filter(p => +p.lvl >= 1 && p.inj).map(p => p.inj) };
+  }
+  function timePlan(day, loc, delta, profile, plan, avoid) {
+    avoid = avoid || day._avoid || { m: [], inj: [] }; const skipX = skipMuscles(profile);
+    const extraOk = ex => !ex.prim.some(m => avoid.m.includes(m)) && !(ex.inj || []).some(t => avoid.inj.includes(t)) && !skipX.has(ex.prim[0]); // auch nie für „Nicht trainieren“
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
     const groupsOf = ex => Object.keys(DB.GROUPS).filter(g => ex.prim.some(m => DB.GROUPS[g].includes(m)));
     let items = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc])).map(sl => ({ slot: sl, ex: exOf(sl.ex[loc]), role: slotRole(sl, exOf(sl.ex[loc])), sets: sl.sets, rest: sl.rest, boost: 0, factor: 1 }));
@@ -866,7 +873,7 @@
         if (out.added.length >= delta) break;
         if (have.has(pat)) continue;
         const role = ['hpull', 'hpush', 'lunge'].includes(pat) ? 'sec' : pat === 'core' ? 'core' : 'iso';
-        const best = alternatives(S([pat], role), loc, profile, used)[0];
+        const best = alternatives(S([pat], role), loc, profile, used).find(x => extraOk(x.ex));
         if (!best || best.s <= -10) continue;
         // 3.43 (Trainingslehre): Extra-Übung nur, wenn kein Muskel dadurch über ≈ 11 anteilige Sätze in dieser Einheit kommt
         { const n = role === 'sec' ? 3 : isoSets; const v = {}; for (const x of items) { const k = setsOf(x) + (x.boost || 0); for (const m of x.ex.prim) v[m] = (v[m] || 0) + k; for (const m of x.ex.sec || []) v[m] = (v[m] || 0) + k / 2; }
@@ -1897,7 +1904,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

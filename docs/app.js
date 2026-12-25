@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.37.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.38'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1147,7 +1147,7 @@
         if (!sl || sl.r !== 'iso' || ex.role !== 'i' || ex.kind === 'hold' || ex.kind === 'int' || (ex.inj || []).some(t => pInj.has(t)) || ex.prim.some(m => sore[M2G[m]] >= 2)) continue;
         const tech = ex.kind === 'load' ? 'drop' : 'myo'; const x = { id: 'tq:' + sl.id, slotId: sl.id, tech, text: ex.name + ': 1 Satz ' + (tech === 'drop' ? 'als Dropsatz' : 'mit Myo-Reps') + ' statt streichen', why: 'Zeit knapp – so trainierst du den Muskel trotzdem, in ≈ 2 min' }; sug.push(x);
         if (sgOn(x.id)) { sl.keep1 = true; sl.tech = tech; } } }
-    const tp = delta ? E.timePlan(day, loc, delta, P(), p) : null; const ra = (P().restAdj || {});
+    day._avoid = E.avoidOf(A && A.rd); const tp = delta ? E.timePlan(day, loc, delta, P(), p) : null; const ra = (P().restAdj || {});
     const items = tp ? tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
         return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: capRest((it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), it.slot), role: it.role, adj: it.slot ? (it.slot._adj || []) : [] }; })
       : slotItems(day, loc);
@@ -2047,7 +2047,7 @@
   function freeCard() {
     const a = st.active; const p = plan(); const day = p && p.days[a.dayIdx];
     let sug = [];
-    if (day) { const have = new Set(a.exercises.map(e => e.exId)); sug = E.timePlan(day, a.loc, 3, P(), p).added.map(x => x.ex).filter(x => !have.has(x.id)).slice(0, 3); }
+    if (day) { const have = new Set(a.exercises.map(e => e.exId)); sug = E.timePlan(day, a.loc, 3, P(), p, E.avoidOf(FW.readyData())).added.map(x => x.ex).filter(x => !have.has(x.id)).slice(0, 3); }
     return `<div class="card stack" style="gap:10px"><div><b style="font-size:1.1em">Noch Lust? Freies Training</b><div class="small muted">Dein Pflichtprogramm ist geschafft. Häng noch Übungen dran – die Empfehlung passt sich wie gewohnt nach jedem Satz an.</div></div>
       ${sug.length ? `<div class="list">${sug.map(x => `<button class="li" data-a="freeAdd" data-id="${x.id}">${thumb(x)}<div class="grow"><b>${esc(x.name)}</b><div class="small muted">${x.prim.map(m => D.MUSCLES[m]).join(', ')} · passt zu heute</div></div><span class="chev">${I.plus}</span></button>`).join('')}</div>` : ''}
       <button class="btn" data-a="pickEx" data-mode="workout">${I.plus} Andere Übung wählen</button></div>`;

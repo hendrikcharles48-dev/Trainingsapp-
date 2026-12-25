@@ -522,6 +522,16 @@ t('Training auf Zeit bringen: Reihenfolge, Mindestmenge, Zeit gewinnt (4.36)', (
   for (const cap of [60, 45, 30, 20]) { const x = run(cap); assert.ok(x.t <= cap + 5, cap + ': ' + x.t); assert.ok(x.items.length >= 2 && x.items.every(i => i.sets >= 2 && i.rest >= E.restMin(i.role)), 'nie 1 Satz, nie unter der kürzesten Pause'); assert.ok(x.items.some(i => i.role === 'main')); }
   assert.equal(run(60).r.short.length, 0); assert.ok(run(20).r.short.length > 0, 'zu kurz wird gemeldet');
 });
+t('Zusatzübungen bei „Viel“: nie bei Muskelkater, Schmerz oder „Nicht trainieren“ (4.38)', () => {
+  const p = mkPlan(), pr = profile(), d = Object.assign({}, p.days[0], { slots: p.days[0].slots.slice(0, 2) });
+  const add = rd => E.timePlan(d, 'gym', 3, pr, p, E.avoidOf(rd)).added.map(x => x.ex);
+  const free = add(null); assert.ok(free.length > 0, 'ohne Beschwerden gibt es Zusatzübungen');
+  const m = free[0].prim[0], G = { sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps' }[m]; assert.ok(G, m);
+  assert.ok(!add({ sore: { [G]: 1 }, pain: [] }).some(e => e.prim.includes(m)), 'Muskelkater');
+  assert.ok(!add({ sore: {}, pain: [{ inj: 'shoulder', lvl: 1 }] }).some(e => (e.inj || []).includes('shoulder')), 'Schmerz');
+  pr.settings.skipM = [m]; assert.ok(!add(null).some(e => e.prim[0] === m), 'Nicht trainieren');
+  assert.deepEqual(E.avoidOf({ sore: { ruecken: 2 } }).m.sort(), ['lats', 'upperback']);
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

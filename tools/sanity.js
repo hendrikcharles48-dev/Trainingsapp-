@@ -112,6 +112,8 @@ function runAll(max) {
       for (const [g, m, l] of [['trapez', 'upperback', 'Trapez'], ['lat', 'lats', 'Latissimus']]) if (rd.sore[g]) for (const it of X.items) {
         if (rd.sore[g] >= 3 && it.ex.prim.includes(m)) bad('Übung trotz starkem Muskelkater', ctx, it.ex.name);
         if (!it.ex.prim.includes(m) && (it.adj || []).some(a => /^−/.test(a) && a.includes('Muskelkater') && a.includes(l))) bad('Latissimus/Trapez verwechselt', ctx, it.ex.name); }
+      // 4.38: Zusatzübungen aus „Zeit: Viel“ nie für Muskeln mit Muskelkater, schmerzende Stellen oder „Nicht trainieren“
+      { const av = E.avoidOf(rd), skX = E.skipMuscles(pr); for (const Y of [X, XA]) for (const it of Y.items) if (!it.slotId) { cov.extra = (cov.extra || 0) + 1; if (it.ex.prim.some(m => av.m.includes(m))) bad('Zusatzübung trotz Muskelkater', ctx, it.ex.name); if ((it.ex.inj || []).some(t => av.inj.includes(t))) bad('Zusatzübung belastet die schmerzende Stelle', ctx, it.ex.name); if (skX.has(it.ex.prim[0])) bad('Zusatzübung für „Nicht trainieren“', ctx, it.ex.name); } }
       if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'lat', upperback: 'trapez', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
         const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = new Set([...E.skipMuscles(pr), ...E.lowMuscles(pr)]);
         const hit = (ex, ms) => ex && ex.prim.some(m => ms.includes(m)); const exOk = ex => !(ex.inj || []).some(t => strongInj.has(t));
