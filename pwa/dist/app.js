@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.40'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.41'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -2864,7 +2864,7 @@
           <div class="row between"><span class="muted">Muskeln</span><b style="text-align:right">${b.prim.map(m => D.MUSCLES[m]).join(', ')}${(b.sec || []).length ? '<span class="muted" style="font-weight:400"> + ' + b.sec.map(m => D.MUSCLES[m]).join(', ') + '</span>' : ''}</b></div>
           <div class="row between"><span class="muted">Geräte</span><b>${b.eq.map(e => D.EQUIP[e]).join(' + ')}</b></div>
           <div class="row between"><span class="muted">Schwierigkeit</span><b>${lv ? b.lvl + ' · ' + lv[1] : b.lvl}</b></div>
-          <div class="row between"><span class="muted">Ziel</span><b>${rrText(b.rr, b)}${b.uni ? ' pro Seite' : ''}</b></div>
+          <div class="row between"><span class="muted">Ziel</span><b>${rrText(rrOf(b), b)}${b.uni ? ' pro Seite' : ''}</b></div>
           <div class="row between"><span class="muted">Bewegung</span><b>${esc(D.PATTERNS[b.pat] || b.pat)}</b></div></div>
         <div class="card stack" style="gap:12px"><b>Anleitung</b>${howtoHTML(b)}</div>
         <div class="card flat small">Beim Bestätigen wandern ${n ? '<b>' + n + (n === 1 ? ' Training</b>' : ' Trainings</b>') : 'Notizen'}${inPlans.length ? ' und die Plätze in <b>' + inPlans.map(esc).join(', ') + '</b>' : ''} auf die feste Übung. „${esc(c.name)}“ verschwindet aus „Eigene“. Vorher wird gesichert.</div>
