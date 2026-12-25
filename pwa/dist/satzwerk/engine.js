@@ -1108,7 +1108,7 @@
     if (painMild.some(p => !p.inj)) out.banner.push('Schmerz leicht „' + painMild.filter(p => !p.inj).map(p => p.label).join(', ') + '“: vorsichtig, nichts Schmerzhaftes.');
     // 3.41: Schmerz eingetragen, aber keine Übung des Tages belastet die Stelle → ausdrücklich sagen, dass Training normal geht (nicht aus Vorsicht ausfallen lassen)
     { const hit = t => base.some(sl => (exOf(sl.ex[loc]).inj || []).includes(t)); const free = painStrong.concat(painMild).filter(p => p.inj && !hit(p.inj)).map(p => p.label).filter((l, i, a) => l && a.indexOf(l) === i);
-      if (free.length) out.banner.push(free.join(', ') + ': keine Übung heute belastet die Stelle – Training geht normal.'); }
+      if (free.length) out.banner.push(free.join(', ') + ': heute ist keine Übung dabei, die die Stelle stark belastet – Training geht normal. Tut etwas weh, tausch es.'); }
     return out;
   }
 
@@ -1160,7 +1160,7 @@
     // 4.7 (Nutzerwunsch 18.12., Reviewer: Deload nur bei Bedarf): keine Kalender-Deloads mehr. Leichtere Woche nur, wenn sie
     // ausgelöst wurde (deloadNeeded in app.js: echte Belastung + Ermüdungszeichen, oder Sicherheitsnetz nach vielen Wochen).
     // Ohne Deload laufen die Phasen als Welle weiter (Einstieg → Aufbau → Peak → Einstieg …), w zählt die Wochen am Stück.
-    const deload = !!(plan && (plan.forceDeload || autoDl));
+    const deload = !!(plan && ((plan.forceDeload && (!plan.forceUntil || todayISO() < plan.forceUntil)) || autoDl)); // 4.40: forceUntil = Ende nach 7 Tagen
     const w = mesoWeek(plan);
     const cyc = Math.max(2, len - 1), wave = ((w - 1) % cyc) + 1;
     const phase = phaseOf(wave, len);
@@ -1473,7 +1473,7 @@
         } else {
           const easier = (+lastSets[0].rir || 0) >= lastRIRT - 1; /* 4.13: Reserve 1 bei Ziel 2 liegt in deinem Zielband 1–2 → trotzdem +1 Wdh. (vorher blieb es bei Reserve 1 ewig gleich) */ const plus = easier ? (pg.speed === 'fast' && !((+lastSets[0].rir || 0) > 3) ? 2 : 1) : 0; /* 4.13.2: Reserve > 3 ungenau → höchstens +1 Wdh. */
           reps = fit(r0 + plus);
-          notes.push(!easier ? 'Gleiches Gewicht und gleiche Wdh. – letztes Mal war es härter als geplant' : plus === 2 ? 'Gleiches Gewicht, 2 Wdh. mehr – hier steigerst du dich schnell' : 'Gleiches Gewicht, 1 Wdh. mehr als letztes Mal');
+          notes.push(!easier ? 'Gleiches Gewicht und gleiche Wdh. – letztes Mal war es härter als geplant' : reps - r0 >= 2 ? 'Gleiches Gewicht, 2 Wdh. mehr – hier steigerst du dich schnell' : reps > r0 ? 'Gleiches Gewicht, 1 Wdh. mehr als letztes Mal' : 'Gleiches Gewicht und gleiche Wdh. wie letztes Mal');
         }
         out.w = w; out.reps = reps; out.dp = true;
         if (ex.kind === 'load' && ((presc.role === 'main' && w >= 20) || (presc.role === 'sec' && w >= 40))) out.warmup = warmups(w, opts, presc.role === 'sec');

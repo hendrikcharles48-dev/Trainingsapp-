@@ -533,5 +533,15 @@ t('Zusatzübungen bei „Viel“: nie bei Muskelkater, Schmerz oder „Nicht tra
   assert.deepEqual(E.avoidOf({ sore: { ruecken: 2 } }).m.sort(), ['lats', 'upperback']);
 });
 
+t('4.40: Überkopf-Drücken gilt einheitlich als Schulterbelastung (Landmine ausgenommen)', () => {
+  const L = window.EXDB.list.filter(e => e.pat === 'vpush' && e.id !== 'landmine-press' && !(e.inj || []).includes('shoulder')).map(e => e.id);
+  assert.deepEqual(L, []);
+});
+
+t('4.40: von Hand gestartete leichtere Woche endet nach 7 Tagen (ohne Datum wie bisher)', () => {
+  const p = mkPlan(), pr = profile(); const iso = d => E.todayISO(new Date(Date.now() + d * 864e5));
+  p.forceDeload = true; assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(3); assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(0); assert.equal(E.weekInfo(p, pr).deload, false);
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
