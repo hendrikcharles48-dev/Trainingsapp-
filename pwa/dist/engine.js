@@ -201,18 +201,18 @@
   }
   function restMin(role) { return REST_MIN[role] || 45; }
   /* 4.36 (Nutzerwunsch 25.12.: „einstellen, wie lange welcher Knopf höchstens dauert“): Höchstdauer je Zeit-Knopf im Startfenster, in Minuten.
-     Schlüssel wie `ti`: 3 Minimum · 0 Knapp · 1 Normal · 2 Viel. Gespeichert in settings.tiMax, fehlt etwas → Startwert. Immer aufsteigend, mind. 5 min Abstand. */
-  const BTN_ORDER = [3, 0, 1, 2], BTN_CAP = { 3: 45, 0: 60, 1: 90, 2: 120 }, BTN_LO = 20, BTN_HI = 150, BTN_TOL = 5;
+     Schlüssel wie `ti`: 3 Minimum · 0 Knapp · 1 Normal; 2 Viel hat bewusst kein Limit (Nutzerwunsch 25.12.). Gespeichert in settings.tiMax, fehlt etwas → Startwert. Immer aufsteigend, mind. 5 min Abstand. */
+  const BTN_ORDER = [3, 0, 1], BTN_CAP = { 3: 45, 0: 60, 1: 90 }, BTN_LO = 20, BTN_HI = 150, BTN_TOL = 5;
   function btnCaps(profile) {
     const own = ((profile || {}).settings || {}).tiMax || {}; const out = {}; let prev = BTN_LO - 5;
-    BTN_ORDER.forEach((k, i) => { const v = Math.round((+own[k] || BTN_CAP[k]) / 5) * 5; out[k] = prev = Math.min(BTN_HI - 5 * (3 - i), Math.max(prev + 5, v)); });
+    BTN_ORDER.forEach((k, i) => { const v = Math.round((+own[k] || BTN_CAP[k]) / 5) * 5; out[k] = prev = Math.min(BTN_HI - 5 * (BTN_ORDER.length - 1 - i), Math.max(prev + 5, v)); });
     return out;
   }
   // Einen Knopf um d × 5 min verstellen; stößt er an den Nachbarn, rückt der mit (so ist jede Zeit einstellbar)
   function btnCapStep(profile, ti, d) {
     const c = btnCaps(profile), i = BTN_ORDER.indexOf(+ti); if (i < 0 || !d) return c;
-    c[ti] = Math.min(BTN_HI - 5 * (3 - i), Math.max(BTN_LO + 5 * i, c[ti] + 5 * Math.sign(d)));
-    for (let k = i + 1; k < 4; k++) c[BTN_ORDER[k]] = Math.max(c[BTN_ORDER[k]], c[BTN_ORDER[k - 1]] + 5);
+    c[ti] = Math.min(BTN_HI - 5 * (BTN_ORDER.length - 1 - i), Math.max(BTN_LO + 5 * i, c[ti] + 5 * Math.sign(d)));
+    for (let k = i + 1; k < BTN_ORDER.length; k++) c[BTN_ORDER[k]] = Math.max(c[BTN_ORDER[k]], c[BTN_ORDER[k - 1]] + 5);
     for (let k = i - 1; k >= 0; k--) c[BTN_ORDER[k]] = Math.min(c[BTN_ORDER[k]], c[BTN_ORDER[k + 1]] - 5);
     return c;
   }

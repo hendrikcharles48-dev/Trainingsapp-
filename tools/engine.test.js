@@ -508,10 +508,10 @@ t('Ausgabe für Freunde: Wunschdauer ist Obergrenze, ohne sie bleibt alles wie b
   assert.ok(Math.max(...mk(0, 2).t) > 60); assert.equal(E.timeCap({ settings: {} }), null);
 });
 t('Zeit-Knöpfe: Startwerte, Verstellen schiebt Nachbarn mit, immer aufsteigend (4.36)', () => {
-  const v = c => E.BTN_ORDER.map(k => c[k]); assert.deepEqual(v(E.btnCaps({})), [45, 60, 90, 120]); assert.deepEqual(v(E.btnCaps(null)), [45, 60, 90, 120]);
-  let p = { settings: {} }; for (let i = 0; i < 4; i++) p.settings.tiMax = E.btnCapStep(p, 3, 1); assert.deepEqual(v(p.settings.tiMax), [65, 70, 90, 120]);
-  for (let i = 0; i < 40; i++) p.settings.tiMax = E.btnCapStep(p, 2, -1); assert.deepEqual(v(p.settings.tiMax), [20, 25, 30, 35]);
-  for (let i = 0; i < 40; i++) p.settings.tiMax = E.btnCapStep(p, 3, 1); assert.deepEqual(v(p.settings.tiMax), [135, 140, 145, 150]);
+  const v = c => E.BTN_ORDER.map(k => c[k]); assert.deepEqual(v(E.btnCaps({})), [45, 60, 90]); assert.deepEqual(v(E.btnCaps(null)), [45, 60, 90]); assert.equal(E.btnCaps({ settings: { tiMax: { 2: 60 } } })[2], undefined, 'Viel ohne Limit');
+  let p = { settings: {} }; for (let i = 0; i < 4; i++) p.settings.tiMax = E.btnCapStep(p, 3, 1); assert.deepEqual(v(p.settings.tiMax), [65, 70, 90]);
+  for (let i = 0; i < 40; i++) p.settings.tiMax = E.btnCapStep(p, 1, -1); assert.deepEqual(v(p.settings.tiMax), [20, 25, 30]);
+  for (let i = 0; i < 40; i++) p.settings.tiMax = E.btnCapStep(p, 3, 1); assert.deepEqual(v(p.settings.tiMax), [140, 145, 150]);
 });
 t('Training auf Zeit bringen: Reihenfolge, Mindestmenge, Zeit gewinnt (4.36)', () => {
   const I = (id, role, sets, rest) => ({ slotId: 's-' + id, ex: D.byId[id], role, sets, rr: [6, 10], rest });
