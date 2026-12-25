@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.4.2';
+  const VERSION = '2.4.3';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -827,7 +827,8 @@
     return `<div class="setup"><img class="logo" src="icon-192.png" alt=""><div><div class="eyebrow">Willkommen</div><h1>Formwerk</h1>
       <p class="ink2" style="margin:8px 0 0">Erholung, Schlaf und Belastung aus deiner Garmin-Uhr – mit Muskelgruppen aus Satzwerk.</p></div>
       <div><label class="lblf" for="su-url">Worker-Adresse</label><input class="field" id="su-url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://formwerk.….workers.dev" value="${esc(c.url || DEFAULT_URL)}"></div>
-      <div><label class="lblf" for="su-pw">App-Passwort</label><input class="field" id="su-pw" type="password" autocomplete="current-password" placeholder="wie im Cloudflare-Secret APP_PASSWORD" value="${esc(c.pw || '')}"></div>
+      <div><label class="lblf" for="su-pw">App-Passwort</label><input class="field" id="su-pw" type="password" autocomplete="current-password" placeholder="wie im Cloudflare-Secret APP_PASSWORD" value="${esc(c.pw || '')}">
+        ${edit && c.pw ? '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn sm" style="flex:1" data-a="pwShow" aria-pressed="false">Anzeigen</button><button class="btn sm" style="flex:1" data-a="pwCopy">Kopieren</button></div>' : ''}</div>
       <div class="small c-red" id="su-err"></div>
       <button class="btn primary block" data-a="connect">Verbinden</button>
       ${edit ? '<button class="btn ghost block" data-a="closeSheet">Abbrechen</button>' : ''}
@@ -947,6 +948,9 @@
     async refetch() { if (!confirm('Garmin-Daten der letzten 120 Tage neu laden? Das dauert etwa 20 Sekunden.')) return; toast('Lade Garmin-Daten neu …', 4000); try { await api('/v1/refetch', { method: 'POST', timeout: 60000 }); await load(false); toast('Neu geladen'); } catch (e) { toast(e.message, 4000); } },
     openTest() { window.open(base() + '/', '_blank'); },
     setupEdit() { openSheet(setupView(true)); },
+    // 2.4.3 (Nutzerwunsch 25.12.): gespeichertes Passwort ansehen/kopieren – bleibt auf dem Gerät, beim Öffnen immer verdeckt
+    pwShow(t) { const f = $('#su-pw'); if (!f) return; const on = f.type === 'password'; f.type = on ? 'text' : 'password'; t.textContent = on ? 'Verbergen' : 'Anzeigen'; t.setAttribute('aria-pressed', on); },
+    async pwCopy() { const f = $('#su-pw'); if (!f || !f.value.trim()) return; try { await navigator.clipboard.writeText(f.value.trim()); toast('Passwort kopiert'); } catch (e) { toast('Kopieren ging nicht – auf „Anzeigen“ tippen und abschreiben'); } },
     forget() { if (!confirm('Formwerk auf diesem Gerät abmelden? Deine Daten im Worker bleiben erhalten.')) return; for (const k of ['cfg', 'summary', 'fetchedAt', 'tab', 'range']) LS.del(k); st.cfg = null; st.data = null; render(); },
     async connect() {
       const url = ($('#layer #su-url') || $('#su-url')).value.trim().replace(/\/+$/, ''); const pw = ($('#layer #su-pw') || $('#su-pw')).value.trim();
