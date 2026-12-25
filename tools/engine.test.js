@@ -507,6 +507,41 @@ t('Ausgabe für Freunde: Wunschdauer ist Obergrenze, ohne sie bleibt alles wie b
   for (const cap of [30, 45, 60, 90]) for (const days of [2, 3, 4]) { const x = mk(cap, days); assert.ok(x.t.every(t => t <= cap), cap + ' min, ' + days + ' Tage: ' + x.t); assert.ok(x.pl.days.every(d => d.slots.length >= 3 && d.slots.every(s => s.sets >= 2))); }
   assert.ok(Math.max(...mk(0, 2).t) > 60); assert.equal(E.timeCap({ settings: {} }), null);
 });
+t('Zeit-Knöpfe: Startwerte, Verstellen schiebt Nachbarn mit, immer aufsteigend (4.36)', () => {
+  const v = c => E.BTN_ORDER.map(k => c[k]); assert.deepEqual(v(E.btnCaps({})), [45, 60, 90]); assert.deepEqual(v(E.btnCaps(null)), [45, 60, 90]); assert.equal(E.btnCaps({ settings: { tiMax: { 2: 60 } } })[2], undefined, 'Viel ohne Limit');
+  let p = { settings: {} }; for (let i = 0; i < 4; i++) p.settings.tiMax = E.btnCapStep(p, 3, 1); assert.deepEqual(v(p.settings.tiMax), [65, 70, 90]);
+  for (let i = 0; i < 40; i++) p.settings.tiMax = E.btnCapStep(p, 1, -1); assert.deepEqual(v(p.settings.tiMax), [20, 25, 30]);
+  for (let i = 0; i < 40; i++) p.settings.tiMax = E.btnCapStep(p, 3, 1); assert.deepEqual(v(p.settings.tiMax), [140, 145, 150]);
+});
+t('Training auf Zeit bringen: Reihenfolge, Mindestmenge, Zeit gewinnt (4.36)', () => {
+  const I = (id, role, sets, rest) => ({ slotId: 's-' + id, ex: D.byId[id], role, sets, rr: [6, 10], rest });
+  const mk = () => [I('bench', 'main', 4, 210), I('lat-pulldown', 'main', 4, 180), I('leg-press-single', 'main', 4, 210), I('machine-high-row', 'sec', 3, 135), I('cable-lateral', 'iso', 4, 90), I('gym-pushdown', 'iso', 4, 90)];
+  const planItems = mk(); const run = cap => { const items = mk(); const r = E.fitTime(items, cap, cap + 5, { planItems }); return { items, r, t: E.trainTime(items).total }; }; const full = E.trainTime(mk()).total;
+  { const x = run(full); assert.deepEqual([x.r.cut, x.r.rest, x.r.removed.length], [0, 0, 0], 'passt schon: nichts ändern'); }
+  { const x = run(full - 5); assert.ok(x.t <= full - 5); assert.ok(x.items.filter(i => i.role !== 'iso').every((i, k) => i.sets === mk()[k].sets), 'erst kleine Übungen'); assert.equal(x.r.short.length, 0); }
+  for (const cap of [60, 45, 30, 20]) { const x = run(cap); assert.ok(x.t <= cap + 5, cap + ': ' + x.t); assert.ok(x.items.length >= 2 && x.items.every(i => i.sets >= 2 && i.rest >= E.restMin(i.role)), 'nie 1 Satz, nie unter der kürzesten Pause'); assert.ok(x.items.some(i => i.role === 'main')); }
+  assert.equal(run(60).r.short.length, 0); assert.ok(run(20).r.short.length > 0, 'zu kurz wird gemeldet');
+});
+t('Zusatzübungen bei „Viel“: nie bei Muskelkater, Schmerz oder „Nicht trainieren“ (4.38)', () => {
+  const p = mkPlan(), pr = profile(), d = Object.assign({}, p.days[0], { slots: p.days[0].slots.slice(0, 2) });
+  const add = rd => E.timePlan(d, 'gym', 3, pr, p, E.avoidOf(rd)).added.map(x => x.ex);
+  const free = add(null); assert.ok(free.length > 0, 'ohne Beschwerden gibt es Zusatzübungen');
+  const m = free[0].prim[0], G = { sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps' }[m]; assert.ok(G, m);
+  assert.ok(!add({ sore: { [G]: 1 }, pain: [] }).some(e => e.prim.includes(m)), 'Muskelkater');
+  assert.ok(!add({ sore: {}, pain: [{ inj: 'shoulder', lvl: 1 }] }).some(e => (e.inj || []).includes('shoulder')), 'Schmerz');
+  pr.settings.skipM = [m]; assert.ok(!add(null).some(e => e.prim[0] === m), 'Nicht trainieren');
+  assert.deepEqual(E.avoidOf({ sore: { ruecken: 2 } }).m.sort(), ['lats', 'upperback']);
+});
+
+t('4.40: Überkopf-Drücken gilt einheitlich als Schulterbelastung (Landmine ausgenommen)', () => {
+  const L = window.EXDB.list.filter(e => e.pat === 'vpush' && e.id !== 'landmine-press' && !(e.inj || []).includes('shoulder')).map(e => e.id);
+  assert.deepEqual(L, []);
+});
+
+t('4.40: von Hand gestartete leichtere Woche endet nach 7 Tagen (ohne Datum wie bisher)', () => {
+  const p = mkPlan(), pr = profile(); const iso = d => E.todayISO(new Date(Date.now() + d * 864e5));
+  p.forceDeload = true; assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(3); assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(0); assert.equal(E.weekInfo(p, pr).deload, false);
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 /* Prüft die Ausgabe für Freunde (4.33, <root>/satzwerk/): Anmeldung, Fragebogen, Wunschdauer, „Wie geht's dir heute?“ ohne Formwerk, getrennter Speicher, offline.
-   Auch die Einführung (tour.js).
    Aufruf: node tools/solo.test.js [root, Standard pwa/dist] [--shots ordner] · Zugang nur zum Selbsttest über Umgebung: SOLO_LOGIN="name:passwort" · mehr Zufallspläne: SOLO_RUNS=5 */
 const http = require('http'), fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -98,7 +97,11 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? 'ok     '
     ok(/2026-W51/.test(R[0]) && !/W52/.test(R[0]), 'Sonntag vor 18 Uhr: noch der Bericht der Vorwoche', R[0].slice(0, 120)); ok(/2026-W52/.test(R[1]) && /Starke Woche/.test(R[1]) && /besser als je zuvor/.test(R[1]) && /Sätze gegen Ziel/i.test(R[1]), 'Sonntag ab 18 Uhr: neuer Bericht mit Tabellen', R[1].slice(0, 200)); ok(/2 von 3 Trainings/.test(R[2]) && /2026-W52/.test(R[2]), 'Mittwoch danach: Bericht der letzten Woche, fehlendes Training genannt', R[2].slice(0, 200));
     ok(R[3] === '', 'Woche ohne Training: kein Bericht'); ok(/2026-W53/.test(R[4]) && /1 von 3/.test(R[4]) && /Zu kurz gekommen/.test(R[4]), 'Jahreswechsel: richtige Wochennummer, zu kurz gekommene Muskeln', R[4].slice(0, 500)); ok(/Guter Start/.test(R[5]), 'erste Woche: kein Vergleich, kein Tadel', R[5].slice(0, 200)); ok(R[6] === '', 'noch nie trainiert: kein Bericht'); ok(!R.some(t => /Claude|Trainer|Formwerk|undefined|NaN/.test(t)), 'Bericht ohne fremde Texte', R.find(t => /Claude|Trainer|Formwerk|undefined|NaN/.test(t))); }
 
-  { // 11. Einführung (4.36): Start nach „Plan übernehmen“, Fortsetzen, Überspringen, nie über einem Training, speichert keine Trainings
+  { // 10. offline
+    const { c, p } = await open(CHECK); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise(r => setTimeout(r, 1500)))); await p.reload(); await wait(p, 500); await p.evaluate(() => fetch('../ex/bench-s.webp?v=1').then(r => r.blob())); await wait(p, 300);
+    await c.setOffline(true); await p.reload({ waitUntil: 'load' }); await wait(p, 800);
+    const o = await p.evaluate(async () => ({ txt: document.querySelector('#app').innerText.length, img: await fetch('../ex/bench-s.webp?v=1').then(r => r.ok, () => false), scope: (await navigator.serviceWorker.ready).scope, caches: await caches.keys() })); ok(o.txt > 50 && o.img && /\/satzwerk\/$/.test(o.scope) && o.caches.every(x => !x.startsWith('satzwerk-')), 'offline: App und angesehene Übungsbilder da, eigener Cache', o); await c.close(); }
+  { // 11. Einführung (4.42): Start nach „Plan übernehmen“, Fortsetzen, Überspringen, nie über einem Training, speichert keine Trainings
     const { c, p } = await open(CHECK); await p.goto(base + '?sanity=1&tour=1'); await wait(p, 1800);
     const t = () => p.evaluate(() => { const e = document.querySelector('.tour'); return e ? e.querySelector('h2').textContent : ''; });
     ok(await t() === '', 'Einführung: nicht vor dem Fragebogen'); await quiz(p, { name: 'Test', sex: 'm', age: 28, bw: 80, location: 'gym', days: '3', duration: '60', goal: 'muscle', exp: 'some' }); ok(await t() === '', 'Einführung: nicht auf der Ergebnisseite');
@@ -111,9 +114,5 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? 'ok     '
     await shot(p, '18-probesatz'); await p.evaluate(() => window.__SATZ.startWorkout(window.__SATZ.nextDayIdx(), 'gym', 0)); await wait(p, 600); ok(await t() === '', 'während eines Trainings ist die Einführung weg');
     await c.close(); }
 
-  { // 10. offline
-    const { c, p } = await open(CHECK); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise(r => setTimeout(r, 1500)))); await p.reload(); await wait(p, 500); await p.evaluate(() => fetch('../ex/bench-s.webp?v=1').then(r => r.blob())); await wait(p, 300);
-    await c.setOffline(true); await p.reload({ waitUntil: 'load' }); await wait(p, 800);
-    const o = await p.evaluate(async () => ({ txt: document.querySelector('#app').innerText.length, img: await fetch('../ex/bench-s.webp?v=1').then(r => r.ok, () => false), scope: (await navigator.serviceWorker.ready).scope, caches: await caches.keys() })); ok(o.txt > 50 && o.img && /\/satzwerk\/$/.test(o.scope) && o.caches.every(x => !x.startsWith('satzwerk-')), 'offline: App und angesehene Übungsbilder da, eigener Cache', o); await c.close(); }
   ok(!errs.length, 'keine Programmfehler', errs.slice(0, 4)); await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ausgabe für Freunde: alles in Ordnung'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('FEHLER Abbruch', e.message.slice(0, 500)); process.exit(1); });

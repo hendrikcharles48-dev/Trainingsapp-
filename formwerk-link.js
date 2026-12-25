@@ -237,12 +237,12 @@
       if (!cfg()) return;
       setTimeout(sync, 2500);
       const T = get(K.today, null);
-      if (!T || Date.now() - T.t > 20 * 60e3) setTimeout(() => refreshToday(true), 1200);
+      if (!T || Date.now() - T.t > 5 * 60e3) setTimeout(() => refreshToday(true), 1200);
       setTimeout(() => refreshCoach(), 3000);
       setTimeout(() => fetchReadiness(), 900);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || !cfg()) return;
-        const t = get(K.today, null); if (!t || Date.now() - t.t > 20 * 60e3) refreshToday(true);
+        const t = get(K.today, null); if (!t || Date.now() - t.t > 5 * 60e3) refreshToday(true);
         sync(); refreshCoach(); fetchReadiness();
       });
       addEventListener('online', () => sync());

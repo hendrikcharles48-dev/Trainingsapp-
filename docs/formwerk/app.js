@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.4.2';
+  const VERSION = '2.4.5';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -116,7 +116,7 @@
       idx.forEach((slot, n) => ph[n].replaceWith(items[sorted[n]])); // nur bekannte Kacheln umstellen, unbekannte bleiben (vorher verschwanden sie)
     }
     function save(r) { const ks = keysOf(movable(r)); LS.set('tiles', Object.assign({}, LS.get('tiles', {}), { [page()]: ks })); }
-    let drag = null, timer = 0, sup = 0;
+    let drag = null, timer = 0, sup = 0, late = false;
     const clear = () => { clearTimeout(timer); timer = 0; };
     function down(e) {
       if (st.sheet || document.querySelector('#layer .sheet') || (e.button != null && e.button > 0)) return; const r = root(); if (!r) return;
@@ -128,6 +128,7 @@
       addEventListener('pointermove', mv, true); addEventListener('pointerup', off, true); addEventListener('pointercancel', off, true);
     }
     function start(el, r, x0, y0, pid) {
+      if (!el.isConnected) return;
       drag = { el, r, y0, top0: el.getBoundingClientRect().top, y: y0 }; el.classList.add('tdrag'); document.body.classList.add('tiledrag');
       try { el.setPointerCapture && pid != null && el.setPointerCapture(pid); } catch (e) { }
       drag.raf = requestAnimationFrame(function loop() { if (!drag) return; const h = innerHeight; if (drag.y < 110) scrollBy(0, -12); else if (drag.y > h - 130) scrollBy(0, 12); place(); drag.raf = requestAnimationFrame(loop); });
@@ -139,14 +140,15 @@
       el.style.transform = ''; const nowTop = el.getBoundingClientRect().top; el.style.transform = `translateY(${drag.y - drag.y0 + drag.top0 - nowTop}px) scale(1.02)`;
     }
     function move(e) { if (!drag) return; drag.y = e.clientY; e.preventDefault(); }
-    function up() { clear(); if (!drag) return; const { el, r } = drag; cancelAnimationFrame(drag.raf); el.style.transform = ''; el.classList.remove('tdrag'); document.body.classList.remove('tiledrag'); drag = null; sup = Date.now(); save(r); }
+    function up() { clear(); if (!drag) return; const { el, r } = drag; cancelAnimationFrame(drag.raf); el.style.transform = ''; el.classList.remove('tdrag'); document.body.classList.remove('tiledrag'); drag = null; sup = Date.now(); save(r); if (late) { late = false; render(); } }
     addEventListener('pointerdown', down, true); addEventListener('pointermove', move, { capture: true, passive: false }); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
     addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false, capture: true });
     addEventListener('click', e => { if (Date.now() - sup < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
     addEventListener('contextmenu', e => { if (drag || timer) e.preventDefault(); }, true);
-    return { apply, reset() { LS.set('tiles', {}); render(); } };
+    return { apply, busy() { if (drag) late = true; return !!drag; }, reset() { LS.set('tiles', {}); render(); } };
   })();
   function render() {
+    if (Tiles.busy()) return; // 2.4.5: neue Werte mitten im Verschieben brachen das Ziehen ab
     renderTabs();
     const v = $('#view');
     if (!st.cfg) v.innerHTML = setupView();
@@ -182,7 +184,7 @@
     if (stt && stt.errorKind === 'key') h += `<div class="banner bad"><div><b>Garmin-Schlüssel abgelaufen oder ungültig.</b> Es kommen keine neuen Werte. So erneuern:
       <ol style="margin:6px 0 0;padding-left:18px"><li>In Safari <b>connect.garmin.com/app/settings/personalApiToken</b> → „Create Key“, längste Gültigkeit, kopieren.</li>
       <li>Cloudflare → Workers → <b>formwerk</b> → Settings → Variables and Secrets → bei <b>GARMIN_API_KEY</b> auf den Stift → neuen Schlüssel einfügen → Deploy.</li>
-      <li>Hier nach unten ziehen.</li></ol>${stt.lastOk ? `<div class="tiny muted" style="margin-top:6px">Letzte Werte von ${dShort(new Date(stt.lastOk).toISOString().slice(0, 10))}</div>` : ''}</div></div>`;
+      <li>Hier nach unten ziehen.</li></ol>${stt.lastOk ? `<div class="tiny muted" style="margin-top:6px">Letzte Werte von ${dShort((x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'))(new Date(stt.lastOk)))}</div>` : ''}</div></div>`;
     else if (stt && stt.errorKind === 'rate') h += `<div class="banner warn"><div><b>Garmin bremst gerade.</b> Zu viele Abrufe – Formwerk versucht es in ein paar Minuten von selbst wieder.</div></div>`;
     else if (stt && stt.error) h += `<div class="banner warn"><div><b>Garmin meldet ein Problem.</b> ${esc(stt.error)}</div></div>`;
     // Uhr synchronisiert seit vielen Stunden nicht (Akku leer, Bluetooth aus, Garmin-App beendet)
@@ -476,7 +478,7 @@
       if (!st.cfg) return; const S = suppData(); const on = LS.get('suppRemind', true) !== false;
       const body = { on: on && S.list.length > 0, time: '06:45', date: dLocal(), items: S.list.map(x => ({ id: x.id, name: x.name })), done: S.log[dLocal()] || [] };
       const sig = JSON.stringify(body); if (!force && sig === suppSig) return; suppSig = sig;
-      api('/v1/supp', { method: 'PUT', body: JSON.stringify(body), timeout: 15000 }).catch(() => { suppSig = ''; });
+      api('/v1/supp', { method: 'PUT', body, timeout: 15000 }).catch(() => { suppSig = ''; });
     } catch (e) { }
   }
   function suppSheet() {
@@ -578,8 +580,8 @@
       <div class="ckpick" id="ckPick" hidden></div></div>`);
   }
   async function ckSend(body) {
-    try { await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: todayIso() }, body) }); closeSheet(); load(true); }
-    catch (e) { toast(e.message, 3500); }
+    try { await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: todayIso() }, body) }); closeSheet(); load(true); return true; }
+    catch (e) { toast('Nicht gespeichert: ' + e.message, 4500); return false; } // 2.4.5: vorher überschrieb die Erfolgsmeldung den Fehler
   }
   function bodyCard(d) {
     const b = d.body; if (!b || !b.insights) return '';
@@ -601,7 +603,7 @@
     const w = d.weight || {}; const L = w.latest; const tr = w.trend;
     const when = L ? (L.date === todayIso() ? 'heute' : dShort(L.date)) + (L.src === 'garmin' ? ' · Garmin' : '') : '';
     const trTxt = tr ? `${tr.pct > 0 ? '+' : tr.pct < 0 ? '−' : '±'}${fmt(Math.abs(tr.pct), 2)} % pro Woche` : '';
-    const trHint = tr ? (tr.pct <= -0.25 && tr.pct >= -0.5 ? 'im Ziel (−0,25 bis −0,5 %)' : tr.pct < -0.5 ? 'schneller als Ziel – Muskeln schützen' : 'langsamer als Ziel (−0,25 bis −0,5 %)') : 'Trend nach zwei Wochen mit Werten';
+    const trHint = tr ? (tr.pct <= -0.25 && tr.pct >= -0.5 ? 'im Ziel (−0,25 bis −0,5 %)' : tr.pct < -0.5 ? 'schneller als Ziel – Muskeln schützen' : tr.pct > 0 ? 'Gewicht steigt – Ziel wären −0,25 bis −0,5 %' : 'langsamer als Ziel (−0,25 bis −0,5 %)') : 'Trend nach zwei Wochen mit Werten';
     return `<div class="card"><div class="ctitle"><h3>Körpergewicht</h3><span class="aside">${when}</span></div>
       <div class="split"><div class="bigval num">${L ? fmt(L.kg, 1) : '–'}<small>kg</small></div>
         <button class="btn" data-a="weightSheet" style="min-height:44px">Eintragen</button></div>
@@ -618,7 +620,7 @@
         <button class="btn" data-a="wAdj" data-d="0.1" style="width:56px">+</button><button class="btn" data-a="wAdj" data-d="1" style="width:56px">+1</button></div>
       <div class="small muted" style="text-align:center">kg</div>
       <button class="btn primary block" data-a="wSave">Speichern</button>
-      ${L && L.date === todayIso() ? '<button class="btn ghost danger block" data-a="wDel">Heutigen Wert löschen</button>' : ''}
+      ${L && L.date === todayIso() && L.src !== 'garmin' ? '<button class="btn ghost danger block" data-a="wDel">Heutigen Wert löschen</button>' : ''}
       <button class="btn ghost block" data-a="closeSheet">Abbrechen</button></div>`);
   }
   function bbCard(d) {
@@ -827,7 +829,8 @@
     return `<div class="setup"><img class="logo" src="icon-192.png" alt=""><div><div class="eyebrow">Willkommen</div><h1>Formwerk</h1>
       <p class="ink2" style="margin:8px 0 0">Erholung, Schlaf und Belastung aus deiner Garmin-Uhr – mit Muskelgruppen aus Satzwerk.</p></div>
       <div><label class="lblf" for="su-url">Worker-Adresse</label><input class="field" id="su-url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://formwerk.….workers.dev" value="${esc(c.url || DEFAULT_URL)}"></div>
-      <div><label class="lblf" for="su-pw">App-Passwort</label><input class="field" id="su-pw" type="password" autocomplete="current-password" placeholder="wie im Cloudflare-Secret APP_PASSWORD" value="${esc(c.pw || '')}"></div>
+      <div><label class="lblf" for="su-pw">App-Passwort</label><input class="field" id="su-pw" type="password" autocomplete="current-password" placeholder="wie im Cloudflare-Secret APP_PASSWORD" value="${esc(c.pw || '')}">
+        ${edit && c.pw ? '<div style="display:flex;gap:10px;margin-top:10px"><button class="btn sm" style="flex:1" data-a="pwShow" aria-pressed="false">Anzeigen</button><button class="btn sm" style="flex:1" data-a="pwCopy">Kopieren</button></div>' : ''}</div>
       <div class="small c-red" id="su-err"></div>
       <button class="btn primary block" data-a="connect">Verbinden</button>
       ${edit ? '<button class="btn ghost block" data-a="closeSheet">Abbrechen</button>' : ''}
@@ -884,8 +887,8 @@
     weightSheet() { st.wIn = null; weightSheet(); },
     nightSet(t) { const cur = (st.data && st.data.body && st.data.body.flags && st.data.body.flags.sleepEst) || {};
       const se = { h: t.dataset.h ? +t.dataset.h : (cur.h || 7), q: t.dataset.q != null ? +t.dataset.q : (cur.q ?? 1) };
-      ckSend({ bbOnly: true, sleepEst: se }).then(() => toast('Schlaf eingetragen – Erholung neu geschätzt')); },
-    ckOk() { ckSend({ sore: {}, pain: {}, sick: false }).then(() => toast('Eingetragen')); },
+      ckSend({ bbOnly: true, sleepEst: se }).then(ok => ok && toast('Schlaf eingetragen – Erholung neu geschätzt')); },
+    ckOk() { ckSend({ sore: {}, pain: {}, sick: false }).then(ok => ok && toast('Eingetragen')); },
     ckSick() { st.ck.sick = !st.ck.sick; const b = $('#ck-sick'); if (b) { b.className = 'ckchip' + (st.ck.sick ? ' on lv5' : ''); b.querySelector('span').textContent = st.ck.sick ? 'ja – heute Pause' : '–'; } },
     ckOpen() { const c = (st.data && st.data.body && st.data.body.checkin) || {}; st.ck = { sore: Object.assign({}, c.sore), pain: Object.assign({}, c.pain), sick: !!c.sick, alc: !!c.alc, stress: !!c.stress, feel: c.feel || null }; ckSheet(); },
     // Kachel antippen → Auswahl 0–5 unten im Fenster
@@ -903,7 +906,7 @@
     ckSave() { ckSend({ sore: st.ck.sore, pain: st.ck.pain, sick: !!st.ck.sick, alc: !!st.ck.alc, stress: !!st.ck.stress, feel: st.ck.feel || null }); },
     ckFeel(t) { const v = +t.dataset.v; st.ck.feel = st.ck.feel === v ? null : v; document.querySelectorAll('[data-a="ckFeel"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st.ck.feel))); },
     ckFlagT(t) { const k = t.dataset.k; st.ck[k] = !st.ck[k]; t.setAttribute('aria-pressed', String(!!st.ck[k])); t.querySelector('span').textContent = st.ck[k] ? 'ja' : 'nein'; },
-    ckFlag(t) { ckSend({ bbOnly: true, [t.dataset.k]: t.dataset.on !== '1' }).then(() => toast(t.dataset.on !== '1' ? (t.dataset.k === 'bb' ? 'Gestern Baseball eingetragen' : 'Heute Baseball – Empfehlung angepasst') : 'Entfernt')); },
+    ckFlag(t) { ckSend({ bbOnly: true, [t.dataset.k]: t.dataset.on !== '1' }).then(ok => ok && toast(t.dataset.on !== '1' ? (t.dataset.k === 'bb' ? 'Gestern Baseball eingetragen' : 'Heute Baseball – Empfehlung angepasst') : 'Entfernt')); },
     ckBB(t) { const c = (st.data && st.data.body && st.data.body.checkin); ckSend({ bbOnly: true, bb: t.dataset.v === '1' }); },
     wAdj(t) { st.wIn = Math.min(300, Math.max(25, Math.round((st.wIn + +t.dataset.d) * 10) / 10)); const v = $('#wVal'); if (v) v.textContent = fmt(st.wIn, 1); },
     async wSave() { try { await api('/v1/weight', { method: 'POST', body: { date: todayIso(), kg: st.wIn } }); closeSheet(); toast('Gespeichert'); load(true); } catch (e) { toast(e.message, 3500); } },
@@ -947,6 +950,9 @@
     async refetch() { if (!confirm('Garmin-Daten der letzten 120 Tage neu laden? Das dauert etwa 20 Sekunden.')) return; toast('Lade Garmin-Daten neu …', 4000); try { await api('/v1/refetch', { method: 'POST', timeout: 60000 }); await load(false); toast('Neu geladen'); } catch (e) { toast(e.message, 4000); } },
     openTest() { window.open(base() + '/', '_blank'); },
     setupEdit() { openSheet(setupView(true)); },
+    // 2.4.3 (Nutzerwunsch 25.12.): gespeichertes Passwort ansehen/kopieren – bleibt auf dem Gerät, beim Öffnen immer verdeckt
+    pwShow(t) { const f = $('#su-pw'); if (!f) return; const on = f.type === 'password'; f.type = on ? 'text' : 'password'; t.textContent = on ? 'Verbergen' : 'Anzeigen'; t.setAttribute('aria-pressed', on); },
+    async pwCopy() { const f = $('#su-pw'); if (!f || !f.value.trim()) return; try { await navigator.clipboard.writeText(f.value.trim()); toast('Passwort kopiert'); } catch (e) { toast('Kopieren ging nicht – auf „Anzeigen“ tippen und abschreiben'); } },
     forget() { if (!confirm('Formwerk auf diesem Gerät abmelden? Deine Daten im Worker bleiben erhalten.')) return; for (const k of ['cfg', 'summary', 'fetchedAt', 'tab', 'range']) LS.del(k); st.cfg = null; st.data = null; render(); },
     async connect() {
       const url = ($('#layer #su-url') || $('#su-url')).value.trim().replace(/\/+$/, ''); const pw = ($('#layer #su-pw') || $('#su-pw')).value.trim();

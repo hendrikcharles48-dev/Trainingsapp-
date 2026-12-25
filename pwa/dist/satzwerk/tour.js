@@ -1,4 +1,4 @@
-/* 4.36: geführte Einführung, nur in der Ausgabe für Freunde (pwa/build.js bindet die Datei nur dort ein).
+/* 4.42: geführte Einführung, nur in der Ausgabe für Freunde (pwa/build.js bindet die Datei nur dort ein).
    Läuft in der echten App: abdunkeln, Stelle hervorheben, ein kurzer Satz. Jeder Schritt stellt seine Ansicht selbst her (Zurück und Fortsetzen gehen so immer).
    Gespeichert wird nur: Stand in `satzsolo.tour` (der Build macht daraus satzsolo.*) und „gesehen“ in profile.seen.tour. Der Probe-Satz speichert nichts. */
 (function () {
@@ -26,8 +26,8 @@
     { ch: 1, tab: 'mehr', open: '[data-a="qckOpen"]', sel: '#layer .sheet', t: 'Deine Angaben', x: 'Danach passt sich das Training an: weniger Sätze, weniger Gewicht oder eine andere Übung. Ohne Beschwerden musst du nichts eintragen.' },
     { ch: 1, tab: 'heute', sel: '[data-a="startWorkout"]', tap: true, t: 'Training starten', x: 'Tippe darauf. Es startet noch nichts.' },
     { ch: 1, tab: 'heute', open: '[data-a="startWorkout"]', sel: '#layer .sheet', t: 'Dein Training heute', x: 'Hier wählst du, wie viel Zeit du hast, und siehst alle Übungen. Fragt die App, ob eine Übung dazukommt oder getauscht wird, entscheidest immer du.' },
-    { ch: 2, demo: 'set', t: 'Probe-Satz', x: 'So sieht eine Übung im Training aus. Stell mit − und + ein, was du geschafft hast, und tippe dann auf „Satz fertig“.' },
-    { ch: 2, demo: 'rir', t: 'Die wichtigste Frage', x: 'Wie viele Wiederholungen wären noch gegangen? Schätze ehrlich, danach richtet sich alles.' },
+    { ch: 2, demo: 'set', t: 'Probe-Satz', x: 'So sieht eine Übung im Training aus: Die App sagt dir Gewicht und Wiederholungen. Unter „So geht\'s“ steht die Anleitung. Nach dem Satz tippst du auf „Satz fertig“.' },
+    { ch: 2, demo: 'rir', t: 'Die wichtigste Frage', x: 'Waren es andere kg oder Wdh.? Dann ändere sie hier. Dann: Wie viele wären noch gegangen? Schätze ehrlich, danach richtet sich alles.' },
     { ch: 2, demo: 'rest', t: 'Pause und nächster Satz', x: 'Die Pause läuft von allein. Darunter steht, was die App dir für den nächsten Satz vorschlägt.' },
     { ch: 3, demo: 'tools', t: 'Wenn etwas nicht passt', x: 'Tippe die drei Knöpfe an. Du findest sie im Training unter der Übung.' },
     { ch: 4, tab: 'plan', sel: '.dayscard', t: 'Dein Plan', x: 'Das sind deine Trainingstage. Ein Tipp öffnet einen Tag. Mit dem Schalter schaltest du einen Tag aus, den du gerade nicht machen willst.' },
@@ -98,8 +98,8 @@
   function demoHtml(kind) {
     const d = demo, load = d.ex.kind === 'load';
     const pill = (f, label, v) => `<div><small>${label}</small><div class="pill"><button data-t="adj" data-f="${f}" data-d="-1" aria-label="${label} weniger">−</button><b>${num(v)}</b><button data-t="adj" data-f="${f}" data-d="1" aria-label="${label} mehr">+</button></div></div>`;
-    if (kind === 'set') return `<div class="demo"><small>${esc(d.ex.name)} · Satz 1 · Empfehlung</small><div class="big">${load ? num(d.w) + ' kg · ' : ''}${d.reps} Wdh.</div><div class="step">${load ? pill('w', 'kg', d.w) : ''}${pill('reps', 'Wdh.', d.reps)}</div></div>`;
-    if (kind === 'rir') return `<div class="demo"><div class="rir">${[0, 1, 2, 3, 4, 5].map(n => `<button data-t="rir" data-r="${n}" class="${n === 2 ? 'sug' : ''}"><b>${n === 5 ? '5+' : n}</b><span>${['Versagen', 'sehr hart', 'hart', 'mittel', 'leicht', 'locker'][n]}</span></button>`).join('')}</div></div>`;
+    if (kind === 'set') return `<div class="demo"><small>${esc(d.ex.name)} · Satz 1 · Empfehlung</small><div class="big">${load ? num(d.w) + ' kg · ' : ''}${d.reps} Wdh.</div></div>`;
+    if (kind === 'rir') return `<div class="demo"><div class="step" style="margin-bottom:10px">${load ? pill('w', 'kg', d.w) : ''}${pill('reps', 'Wdh.', d.reps)}</div><div class="rir">${[0, 1, 2, 3, 4, 5].map(n => `<button data-t="rir" data-r="${n}" class="${n === 2 ? 'sug' : ''}"><b>${n === 5 ? '5+' : n}</b><span>${['Versagen', 'sehr hart', 'hart', 'mittel', 'leicht', 'locker'][n]}</span></button>`).join('')}</div></div>`;
     if (kind === 'rest') return `<div class="demo"><small>Pause</small><div class="clock">${clock(d.left)}</div>${demoNext()}</div>`;
     const TOOL = { swap: ['Tauschen', 'Gerät besetzt oder die Übung liegt dir nicht? Du bekommst passende Vorschläge. Sätze, die du schon gemacht hast, bleiben.'], later: ['Später', 'Die Übung rückt nach hinten und kommt danach wieder.'], cut: ['Zeit knapp', 'Ein offener Satz wird gestrichen. Das zählt nicht als „nicht geschafft“.'] };
     return `<div class="demo"><div class="tools">${Object.keys(TOOL).map(k => `<button data-t="tool" data-k="${k}" aria-pressed="${d.tool === k}">${TOOL[k][0]}</button>`).join('')}</div>${d.tool ? `<p style="margin-top:10px">${TOOL[d.tool][1]}</p>` : ''}</div>`;
