@@ -15,7 +15,7 @@ const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split
 
 // ---- läuft im Browser: alle Fälle durchspielen, Regeln prüfen ----
 function runAll(max) {
-  const S = window.__SATZ; const { E, P, plan, getEx, M2G } = S; const out = []; const today = E.todayISO(); const cov = { sug: 0, add: 0, drop: 0, ss: 0, swap: 0, pain: 0 };
+  const S = window.__SATZ, D = window.EXDB; const { E, P, plan, getEx, M2G } = S; const out = []; const today = E.todayISO(); const cov = { sug: 0, add: 0, drop: 0, ss: 0, swap: 0, pain: 0 };
   const bad = (rule, ctx, msg) => out.push({ rule, ctx, msg }); const warn = [];
   const hint = (rule, ctx, msg) => warn.push({ rule, ctx, msg });
   const ORD = { skill: 0, main: 1, sec: 1, iso: 3, core: 4, cond: 5 }; // 3.67: Grund- und Ergänzungsübungen = eine Gruppe (priorisierte Muskeln dürfen zuerst, Nutzerwunsch 17.12.)
@@ -24,6 +24,7 @@ function runAll(max) {
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
   const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { trapez: 3 }, { lat: 3 }, { trapez: 2 }, { vorn: 1, hinten: 2 }];
   const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
+  const CAPS = [null, { 3: 30, 0: 45, 1: 60, 2: 75 }, { 3: 20, 0: 25, 1: 75, 2: 150 }, { 3: 60, 0: 75, 1: 110, 2: 130 }]; // 4.36: Startwerte und eigene Zeiten je Knopf
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
   const plans = (pr.plans || []).filter(p => (p.days || []).length);
@@ -40,9 +41,10 @@ function runAll(max) {
       // Regel: nächste Einheit hat eine Grund- oder Ergänzungsübung (wenn der Plan so einen Tag hat)
       const strong = d => d.slots.some(sl => (sl.r === 'main' || sl.r === 'sec') && sl.ex && sl.ex[loc]);
       const ni = S.nextDayIdx(); if (pl.days.some(strong) && !strong(pl.days[ni])) bad('Nächste Einheit ohne Grundübung', pl.name + ' · ' + loc, pl.days[ni].name); }
+      { const c = CAPS[n % CAPS.length]; if (c) pr.settings.tiMax = c; else delete pr.settings.tiMax; }
       const rd = Object.assign({ date: today, recovery, color, checkin: true, sick: false, sore: Object.assign({}, sore, ex.sore || {}), pain: pain.map(([k, lvl]) => ({ k, label: LBL[k], inj: PAIN[k], lvl })), yesterdayBaseball: false }, ex, { sore: Object.assign({}, sore, ex.sore || {}) });
       localStorage.setItem('satzwerk.formwerkReady', JSON.stringify({ t: Date.now(), data: rd }));
-      const ctx = `${pl.name} · ${pl.days[di].name} · ${loc}${freq === 1 ? ' · 1×/Woche' : ''} · ${color}${pain.length ? ' · Schmerz ' + pain.map(p => p[0] + p[1]).join('+') : ''}${Object.keys(sore).length ? ' · Kater ' + Object.keys(sore).join('+') : ''}${Object.keys(ex).length ? ' · ' + Object.keys(ex).join('+') : ''} · Zeit ${['knapp', 'normal', 'viel', 'Minimum'][ti]}`;
+      const ctx = `${pl.name} · ${pl.days[di].name} · ${loc}${freq === 1 ? ' · 1×/Woche' : ''} · ${color}${pain.length ? ' · Schmerz ' + pain.map(p => p[0] + p[1]).join('+') : ''}${Object.keys(sore).length ? ' · Kater ' + Object.keys(sore).join('+') : ''}${Object.keys(ex).length ? ' · ' + Object.keys(ex).join('+') : ''} · Zeit ${['knapp', 'normal', 'viel', 'Minimum'][ti]} (max. ${E.btnCaps(pr)[ti] || '–'} min)`;
       let X; try { X = S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg: null }); } catch (e) { bad('Programmfehler', ctx, e.message); continue; }
       // 3.48 (Nutzerwunsch 12.12.): Mini-Einheit (Brust + Bizeps, jeden 2. Tag, zusätzlich zum Studio) – feste Regeln
       { const prM = Object.assign({}, pr, { settings: Object.assign({}, pr.settings, { mini: { on: true } }) }); const yd = E.todayISO(new Date(Date.now() - 864e5));
@@ -89,10 +91,16 @@ function runAll(max) {
         if (o && it.ex.prim.every(q => o.prim.includes(q))) bad('80/20: zwei Übungen für denselben Muskel', ctx, o.name + ' + ' + it.ex.name); else if (!o) seenM[m] = it.ex; } }
       for (const x of X.sug.filter(x => /^tq:/.test(x.id))) { const it = XA.items.find(i => i.slotId === x.slotId); if (!it || !(it.sets >= 1)) bad('Zeit knapp: Übung mit Dropsatz/Myo-Reps fehlt', ctx, x.text + ' → ' + (it ? it.sets + ' Sätze' : 'fehlt')); }
       // 3.45: Minimum = Mindestdosis – kurz, keine Zusatz-Vorschläge fürs Volumen, jede Grundübung höchstens 2 Sätze, Grundübungen bleiben drin
-      if (ti === 3) { if (X.time.total > (X.items.some(it => it.pair) ? 68 : 65)) bad('Minimum-Einheit zu lang (über 65 min, mit Übung am selben Gerät 68; 4.12: Untergrenze je Training)', ctx, X.time.total + ' min');
+      if (ti === 3) {
         if (X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Minimum mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
         for (const it of X.items) if (it.ex.role === 'c' && it.sets > 3) bad('Minimum: Grundübung mit mehr als 3 Sätzen (4.12: Untergrenze 3)', ctx, it.ex.name + ' ' + it.sets);
-        const X1 = S.startCalc({ swAll: true,  d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
+        const X1 = S.startCalc({ swAll: true,  d: di, l: loc, ti: 1, acc: null, sg: {} }); const cov = new Set(X.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : [])); const lost = [...new Set(X1.items.flatMap(it => it.ex.role === 'c' ? it.ex.prim : []))].filter(m => !cov.has(m)); if (lost.length && !(X.fit && X.fit.removed.length)) bad('Minimum: Muskel ohne Grundübung', ctx, lost.join(', ')); }
+      // 4.36 (Nutzerwunsch 25.12.): Höchstdauer je Zeit-Knopf (Einstellungen) – eingehalten bis +5 min, kürzerer Knopf nie länger, Mindestmenge fällt nur mit Ansage und nur, wenn die Zeit wirklich voll ist
+      { const caps = E.btnCaps(pr); const next = { 3: 0, 0: 1, 1: 2 }[ti];
+        for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) { if (!caps[ti] && Y.fit) bad('„Viel“ wird wegen der Zeit gekürzt (Nutzerwunsch 25.12.: kein Limit)', ctx + tag, Y.time.total + ' min'); if (Y.time.total > caps[ti] + E.BTN_TOL) bad('Zeit-Knopf überschritten (Einstellung + 5 min)', ctx + tag, Y.time.total + ' > ' + caps[ti]);
+          if (Y.items.length < Math.min(2, pl.days[di].slots.filter(sl => sl.ex && sl.ex[loc]).length) && !rd.sick && !pain.length && !Object.keys(rd.sore).length) bad('Zeit-Knopf: zu wenige Übungen übrig', ctx + tag, Y.items.length + '');
+          if (Y.fit && Y.fit.short.length && Y.time.total < caps[ti] - 8) bad('Mindestmenge unterschritten, obwohl noch Zeit frei ist', ctx + tag, Y.time.total + ' von ' + caps[ti] + ' min · ' + Y.fit.short.map(x => x.label).join(', ')); }
+        if (next != null) { const N = S.startCalc({ swAll: true, d: di, l: loc, ti: next, acc: null, sg: null }); cov.time = (cov.time || 0) + 1; if (X.time.total > N.time.total) bad('Kürzerer Zeit-Knopf dauert länger als der nächste', ctx, X.time.total + ' > ' + N.time.total + ' min'); } }
       // 4.12: angenommene „+1 Satz“-Vorschläge müssen wirken (4.11.1 hatte sie versehentlich abgeschaltet)
       // 4.17 (Nutzerwunsch 21.12.): ohne Antwort wird keine Übung getauscht
       { const U = S.startCalc({ d: di, l: loc, ti, acc: null, sg: {} }); for (const it of U.items) if (String(it.slotId || '').startsWith('add-')) bad('Neue Übung ohne Frage dazu (Nutzerwunsch 22.12.)', ctx, it.ex.name); const planned = new Set(pl.days[di].slots.map(sl => sl.id + ':' + sl.ex[loc]));
@@ -108,15 +116,14 @@ function runAll(max) {
         const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = new Set([...E.skipMuscles(pr), ...E.lowMuscles(pr)]);
         const hit = (ex, ms) => ex && ex.prim.some(m => ms.includes(m)); const exOk = ex => !(ex.inj || []).some(t => strongInj.has(t));
         const groups = E.FLOOR_G.map(([l, ms, n]) => [l, ms, n]).concat([...E.prioMuscles(pr)].map(m => [m, [m], 3]));
-        for (const [l, ms0, n] of groups) { const ms = ms0.filter(m => !skipS.has(m) && !((rd.sore[M2Gs[m]] || 0) >= 3)); if (!ms.length) continue;
+        for (const [l, ms0, n] of groups) { const ms = ms0.filter(m => !skipS.has(m) && !((rd.sore[M2Gs[m]] || 0) >= 3) && !(['lats', 'upperback'].includes(m) && rd.sore.ruecken >= 3 /* alter Name = beide */)); if (!ms.length) continue;
           const planN = base.slots.reduce((t, sl) => { const ex = sl.ex && getEx(sl.ex[loc]); return t + (hit(ex, ms) && exOk(ex) ? sl.sets : 0); }, 0);
           const got = X.items.reduce((t, it) => t + (hit(it.ex, ms) ? it.sets : 0), 0);
-          if (planN >= n && got < n && X.items.some(it => hit(it.ex, ms))) bad('Untergrenze je Training unterschritten (Nutzerwunsch 21.12.)', ctx, l + ': ' + got + ' < ' + n); } }
+          if (planN >= n && got < n && X.items.some(it => hit(it.ex, ms)) && !(X.fit && X.fit.short.some(x => x.label === l || x.label === (D.MUSCLES[l] || l)))) bad('Untergrenze je Training unterschritten (Nutzerwunsch 21.12.)', ctx, l + ': ' + got + ' < ' + n); } }
       for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) {
         Y.items.forEach((it, i) => { if (it.pair && !(Y.items[i - 1] && Y.items[i - 1].slotId === it.pair)) bad('Übung am selben Gerät steht nicht direkt nach ihrer Partner-Übung (4.16.2)', ctx + tag, it.ex.name); if (it.pair && it.sets > 2) bad('Übung am selben Gerät mit mehr als 2 Sätzen (4.16.2)', ctx + tag, it.ex.name); });
         const T = Y.time;
         if (!(T.total > 0) || !isFinite(T.total) || [T.work, T.rest, T.warm].some(v => !isFinite(v))) bad('Dauer ungültig (NaN/0)', ctx + tag, JSON.stringify(T));
-        else if (T.total > (ti === 2 ? 135 : 122)) bad('Einheit zu lang (über ' + (ti === 2 ? 135 : 122) + ' min)', ctx + tag, T.total + ' min');
         const ids = new Set();
         for (const it of Y.items) {
           const e = it.ex; if (!e) { bad('Übung fehlt', ctx + tag, it.slotId); continue; }
