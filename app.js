@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.41.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.42'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -720,6 +720,7 @@
     return `<div class="topbar"><h1>Mehr</h1></div><div class="stack">
       <div class="card list4 more1">${ownCheck() ? row('qckOpen', I.check, 'Wie geht\'s dir heute?', 'Gefühl, Muskelkater, Schmerz') : ''}${SOLO ? row('trainer', I.user, 'Deine Woche', 'Wie oft du diese Woche trainierst') : row('trainer', I.user, 'Nachricht an den Trainer', 'Wünsche, Fragen, Wochenfrage')}${row('tab', I.timer, 'Timer', 'Pause, Intervall, Stoppuhr', 'data-k="timer"')}${row('formwerkSheet', I.chart, SOLO ? 'Uhr verbinden' : 'Formwerk', FW.configured() ? 'Verbunden' : SOLO ? 'Garmin – für später, geht auch ohne' : 'Erholung und Schlaf')}</div>
       <div class="card list4 more2">${row('settings', I.gear, 'Einstellungen', 'Training, Muskeln, Signale, Anzeige')}${row('settings', I.check, 'Sicherung & Export', 'Stände, Backup, Import', 'data-sec="daten"')}${row('decOpen', I.note, 'Warum geändert?', 'Protokoll der Anpassungen')}</div>
+      ${SOLO ? `<div class="card list4 more3">${row('tourOpen', I.info, 'Einführung', 'Alles Schritt für Schritt, auch einzelne Kapitel')}</div>` : ''}
       <button class="btn ghost sm" data-a="umbau">Was ist wo?</button>
       <div class="tiny muted" style="text-align:center">Satzwerk ${APP_VERSION} · ${BodyFig.credit}</div></div>`;
   }
@@ -3313,6 +3314,7 @@
     hints() { openSheet({ type: 'hints' }); },
     gapSee(t) { openSheet({ type: 'gap', m: t.dataset.m }); },
     umbau() { openSheet({ type: 'umbau' }); },
+    tourOpen() { if (window.SatzTour) window.SatzTour.menu(); },
     setSec(t) { st.sheet = { type: 'settings', sec: t.dataset.sec || '' }; renderSheet(); },
     histAll() { st.histAll = true; render(); },
     musFlip() { st.musView = st.musView === 'back' ? 'front' : 'back'; render(); },
@@ -4313,6 +4315,7 @@
       for (const m of ex.prim) { let n = 0; for (const e2 of st.active.exercises) { const x = getEx(e2.exId); if (!x) continue; const k = exState(e2).planned + (e2 === en ? 1 : 0); if (x.prim.includes(m)) n += k; else if ((x.sec || []).includes(m)) n += k * 0.5; } if (n > 11) out.push(MN(m) + ': ' + fmt(n, 1) + ' Sätze heute – mehr als ≈ 11 bringt in einer Einheit kaum noch etwas.'); }
       return out; });
   }
+  if (SOLO) window.SatzApi = { st, P, plan, getEx, render, openSheet, closeSheet, toast, loc: () => st.homeLoc || defLoc(), save: () => Store.saveProfile() }; // 4.42: für die Einführung (tour.js)
   (async function boot() {
     try { wrapGuards(); } catch (e) { }
     await Store.init();
