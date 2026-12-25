@@ -47,5 +47,6 @@ jobs:
           for p in formwerk/index.html kochwerk/index.html stunden/index.html toleranzen/index.html; do node tools/uicheck.js $p --width 375,390; done
           node tools/offline.test.js docs
           node tools/backup.test.js pwa/dist
+          node tools/app.test.js pwa/dist
           node tools/solo.test.js docs
           node tools/stunden.test.js

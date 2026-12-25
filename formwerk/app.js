@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.4.3';
+  const VERSION = '2.4.4';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -182,7 +182,7 @@
     if (stt && stt.errorKind === 'key') h += `<div class="banner bad"><div><b>Garmin-Schlüssel abgelaufen oder ungültig.</b> Es kommen keine neuen Werte. So erneuern:
       <ol style="margin:6px 0 0;padding-left:18px"><li>In Safari <b>connect.garmin.com/app/settings/personalApiToken</b> → „Create Key“, längste Gültigkeit, kopieren.</li>
       <li>Cloudflare → Workers → <b>formwerk</b> → Settings → Variables and Secrets → bei <b>GARMIN_API_KEY</b> auf den Stift → neuen Schlüssel einfügen → Deploy.</li>
-      <li>Hier nach unten ziehen.</li></ol>${stt.lastOk ? `<div class="tiny muted" style="margin-top:6px">Letzte Werte von ${dShort(new Date(stt.lastOk).toISOString().slice(0, 10))}</div>` : ''}</div></div>`;
+      <li>Hier nach unten ziehen.</li></ol>${stt.lastOk ? `<div class="tiny muted" style="margin-top:6px">Letzte Werte von ${dShort((x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'))(new Date(stt.lastOk)))}</div>` : ''}</div></div>`;
     else if (stt && stt.errorKind === 'rate') h += `<div class="banner warn"><div><b>Garmin bremst gerade.</b> Zu viele Abrufe – Formwerk versucht es in ein paar Minuten von selbst wieder.</div></div>`;
     else if (stt && stt.error) h += `<div class="banner warn"><div><b>Garmin meldet ein Problem.</b> ${esc(stt.error)}</div></div>`;
     // Uhr synchronisiert seit vielen Stunden nicht (Akku leer, Bluetooth aus, Garmin-App beendet)
