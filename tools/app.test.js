@@ -65,10 +65,10 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
       const r = await pg.evaluate(() => [JSON.parse(localStorage.getItem('satzwerk.profile')).checks, JSON.parse(localStorage.getItem('satzwerk.workouts')).length]); ok(r[0] && r[0]['2026-12-01'] && r[1] === fx.workouts.length, 'Zusammenführen übernimmt Tagesangaben, nichts doppelt', r); }
     await pg.context().close();
   }
-  for (const W of [375, 430]) { // 6) Name berührt weder Bild noch Level-Anzeige
-    const pg = await open(fx, { viewport: { width: W, height: 812 } });
+  for (const [W, font] of [[375, ''], [430, ''], [375, 'DejaVu Sans, Verdana, Liberation Sans, sans-serif']]) { // 6) Name berührt weder Bild noch Level-Anzeige – auch mit breiterer Ersatzschrift, solange Inter noch lädt
+    const pg = await open(fx, { viewport: { width: W, height: 812 } }); if (font) await pg.addStyleTag({ content: 'h2{font-family:' + font + ' !important}' });
     const r = await pg.evaluate(() => { const out = []; for (const ex of EXDB.list) { tap('exInfo', { id: ex.id }); const o = document.querySelector('#layer .stage'); if (!o) { out.push('kein Fenster ' + ex.id); continue; } const g = document.createRange(); g.selectNodeContents(o.querySelector('h2')); const rs = [...g.getClientRects()]; if (Math.max(...rs.map(x => x.right)) > o.querySelector('.fig').getBoundingClientRect().left + 1 || Math.max(...rs.map(x => x.bottom)) > o.querySelector('.setpill').getBoundingClientRect().top + 2) out.push(ex.name); } return out; });
-    ok(!r.length && !pg.errs.length, 'Übungsnamen passen neben das Bild (' + W + ' px)', r.concat(pg.errs)); await pg.context().close();
+    ok(!r.length && !pg.errs.length, 'Übungsnamen passen neben das Bild (' + W + ' px' + (font ? ', Ersatzschrift' : '') + ')', r.concat(pg.errs)); await pg.context().close();
   }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();
