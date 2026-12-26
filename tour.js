@@ -43,7 +43,7 @@
   ];
 
   const CSS = `.tour{position:fixed;inset:0;z-index:9000;touch-action:none}
-.tour .hole{position:fixed;border-radius:18px;border:2px solid var(--accent,#2F7BFF);box-shadow:0 0 0 200vmax rgba(2,5,11,.74),0 0 22px rgba(47,123,255,.55);pointer-events:none;transition:top .18s,left .18s,width .18s,height .18s}
+.tour .hole{position:fixed;border-radius:18px;border:2px solid var(--accent,#2F7BFF);box-shadow:0 0 0 200vmax rgba(2,5,11,.74),0 0 22px rgba(var(--a,47,123,255),.55);pointer-events:none;transition:top .18s,left .18s,width .18s,height .18s}
 .tour .hole.none{border:0;box-shadow:0 0 0 200vmax rgba(2,5,11,.74);width:0;height:0;top:-10px;left:-10px}
 .tour .hole.tap{cursor:pointer;pointer-events:auto}
 .tour .tc{position:fixed;left:12px;right:12px;max-width:440px;margin:0 auto;background:var(--surface,#0D1422);color:var(--ink,#EEF2F7);border:1px solid var(--line,#22304A);border-radius:22px;padding:14px 16px;box-shadow:0 12px 40px rgba(0,0,0,.5);max-height:calc(100% - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
@@ -62,7 +62,7 @@
 .tour .rir{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tour .rir button{min-height:56px;border-radius:14px;border:1px solid var(--line,#22304A);background:none;color:inherit}
 .tour .rir button.sug{border:2px solid var(--accent,#2F7BFF)}.tour .rir b{display:block;font-size:19px}.tour .rir span{font-size:11px;color:var(--muted,#8D97A8)}
 .tour .tools{display:flex;gap:8px}.tour .tools button{flex:1;min-height:52px;border-radius:14px;border:1px solid var(--line,#22304A);background:none;color:inherit;font-size:13px;font-weight:700}
-.tour .tools button[aria-pressed="true"]{border-color:var(--accent,#2F7BFF);background:rgba(47,123,255,.16)}
+.tour .tools button[aria-pressed="true"]{border-color:var(--accent,#2F7BFF);background:rgba(var(--a,47,123,255),.16)}
 .tour .clock{font-size:44px;font-weight:900;text-align:center;font-variant-numeric:tabular-nums}
 .tour .menu{display:grid;gap:8px;margin-top:12px}.tour .menu button{min-height:48px;text-align:left;border-radius:14px;border:1px solid var(--line,#22304A);background:none;color:inherit;padding:0 14px;font-weight:700}
 @media (prefers-reduced-motion:reduce){.tour .hole{transition:none}}`;
