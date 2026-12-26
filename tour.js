@@ -30,7 +30,8 @@
     { ch: 2, demo: 'rir', t: 'Die wichtigste Frage', x: 'Waren es andere kg oder Wdh.? Dann ändere sie hier. Dann: Wie viele wären noch gegangen? Schätze ehrlich, danach richtet sich alles.' },
     { ch: 2, demo: 'rest', t: 'Pause und nächster Satz', x: 'Die Pause läuft von allein. Darunter steht, was die App dir für den nächsten Satz vorschlägt.' },
     { ch: 3, demo: 'tools', t: 'Wenn etwas nicht passt', x: 'Tippe die drei Knöpfe an. Du findest sie im Training unter der Übung.' },
-    { ch: 4, tab: 'plan', sel: '.dayscard', t: 'Dein Plan', x: 'Das sind deine Trainingstage. Ein Tipp öffnet einen Tag. Mit dem Schalter schaltest du einen Tag aus, den du gerade nicht machen willst.' },
+    { ch: 4, tab: 'plan', sel: '.dayscard:not(.planscard)', t: 'Dein Plan', x: 'Das sind deine Trainingstage. Ein Tipp öffnet einen Tag. Mit dem Schalter schaltest du einen Tag aus, den du gerade nicht machen willst.' },
+    { ch: 4, tab: 'plan', sel: '.planscard', t: 'Mehrere Pläne', x: 'Unter „Neuer Plan“ baust du einen Plan für 1, 2 oder 3 Trainings pro Woche – selbst oder als Vorschlag der App.' },
     { ch: 4, tab: 'plan', sel: '.cyccard', t: 'Leichtere Woche', x: 'Nach harten Wochen kommt eine leichtere. Die App schlägt sie vor, wenn du sie brauchst.' },
     { ch: 4, tab: 'fortschritt', seg: 'muscles', sel: '.muslist', t: 'Sätze je Muskel', x: 'Links dein Stand der letzten 7 Tage gegen das Ziel, daneben die Erholung.' },
     { ch: 4, tab: 'fortschritt', seg: 'overview', sel: '.trainseg', t: 'Analyse und Wochenbericht', x: 'Hier findest du Kraftkurven, Rekorde und alte Trainings. Sonntags ab 18 Uhr kommt ein Wochenbericht.' },
@@ -120,7 +121,7 @@
   function prepare() {
     const s = S[i], a = api(), st = a.st;
     if (st.sheet) a.closeSheet();
-    if (s.tab) { const same = st.tab === s.tab && !st.planDay && (s.tab !== 'fortschritt' || st.progSeg === s.seg); if (!same) { st.tab = s.tab; st.planDay = null; if (s.tab === 'plan' || s.tab === 'fortschritt') st.trainSeg = s.tab; if (s.seg) { st.progSeg = s.seg; st.anaFrom = ''; } a.render(); } window.scrollTo(0, 0); }
+    if (s.tab) { const same = st.tab === s.tab && !st.planDay && !st.planSee && (s.tab !== 'fortschritt' || st.progSeg === s.seg); if (!same) { st.tab = s.tab; st.planDay = null; st.planSee = null; if (s.tab === 'plan' || s.tab === 'fortschritt') st.trainSeg = s.tab; if (s.seg) { st.progSeg = s.seg; st.anaFrom = ''; } a.render(); } window.scrollTo(0, 0); }
     if (s.open) { press(s.open); if (s.then) press(s.then); }
   }
   const target = () => { const s = S[i]; if (menuOpen || s.demo || !s.sel) return null; return typeof s.sel === 'function' ? s.sel() : $(s.sel); };

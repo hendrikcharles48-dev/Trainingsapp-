@@ -543,5 +543,24 @@ t('4.40: von Hand gestartete leichtere Woche endet nach 7 Tagen (ohne Datum wie 
   p.forceDeload = true; assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(3); assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(0); assert.equal(E.weekInfo(p, pr).deload, false);
 });
 
+t('4.43: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original unverändert', () => {
+  const first = { name: 'Ganzkörper A', slots: mkPlan().days[0].slots };
+  const V = [['gym', {}], ['gym', { lowM: ['quads', 'hams', 'abs'], skipM: ['calves', 'glutes'], prioM: ['chest', 'lats'] }], ['gym', { capMin: 45 }], ['gym', { capMin: 60 }], ['home', {}]];
+  for (const [loc, se] of V) for (const n of [1, 2, 3]) for (const keep of loc === 'gym' && n > 1 ? [true, false] : [false]) {
+    const pr = profile(); Object.assign(pr.settings, se); pr.favs = ['machine-high-row', 'leg-press-single']; if (loc === 'home') Object.assign(pr.answers, { location: 'home', equipment: ['bar', 'rings', 'db'], dbSetup: { count: 2, type: 'adj', min: 2.5, max: 30, step: 2.5 } });
+    const vor = JSON.stringify([pr, first]); const pl = E.buildSplit(pr, loc, n, { goal: 'muscle', first: keep ? first : null }); const c = loc + ' ' + n + '× ' + JSON.stringify(se) + (keep ? ' mit A' : '');
+    assert.equal(JSON.stringify([pr, first]), vor, 'Profil oder Original verändert: ' + c); assert.equal(pl.days.length, n, c);
+    if (keep) assert.deepEqual(pl.days[0].slots.map(s => [s.ex.gym, s.sets]), first.slots.map(s => [s.ex.gym, s.sets]), c);
+    assert.equal(new Set(pl.days.map(d => d.name)).size, n, 'Namen doppelt: ' + c);
+    pl.days.slice(keep ? 1 : 0).forEach(d => {
+      const ids = d.slots.map(s => s.ex[loc]); assert.ok(ids.length >= 3 && new Set(ids).size === ids.length, c + ' ' + ids); assert.ok(d.slots.every(s => s.sets >= 2 && s.sets <= 4), c);
+      assert.ok(E.dayTime(d, loc, pr, pl) <= (se.capMin || E.btnCaps(pr)[1]), 'zu lang: ' + c);
+      const v = {}; for (const s of d.slots) { const e = D.byId[s.ex[loc]]; for (const m of e.prim) v[m] = (v[m] || 0) + s.sets; for (const m of e.sec || []) v[m] = (v[m] || 0) + s.sets / 2; assert.ok(!(se.skipM || []).includes(e.prim[0]), 'nicht trainieren: ' + e.id); }
+      assert.ok(Math.max(...Object.values(v)) <= 11, c + ' ' + JSON.stringify(v)); assert.ok(v.chest >= 2 && (v.lats || 0) + (v.upperback || 0) >= 2, 'Brust/Rücken fehlt: ' + c);
+    });
+    if (loc === 'gym') { const all = pl.days.flatMap(d => d.slots.map(s => s.ex[loc])); assert.equal(new Set(all).size, all.length, 'Übung doppelt im Split: ' + c + all); }
+  }
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

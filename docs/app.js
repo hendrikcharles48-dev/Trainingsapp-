@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.42'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.43'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -324,11 +324,15 @@
   const autoPlan = p => p && !p.custom && !p.edited;
   function activatePlan(id) {
     const pr = P(); const np = (pr.plans || []).find(x => x.id === id); if (!np) return false;
-    pr.plan = np; pr.planId = id; st.homeDay = null; st.planDay = null;
+    pr.plan = np; pr.planId = id; delete pr.planBack; st.homeDay = null; st.planDay = null;
     const l = np.place || curLoc(); pr.planBy = Object.assign({}, pr.planBy, { [l]: id });
     if (np.place && np.place !== curLoc()) { st.homeLoc = np.place; st.planLoc = np.place; const se = pr.settings = pr.settings || {}; se.homeLoc = np.place; }
     Store.saveProfile(true); return true;
   }
+  /* 4.43: Training aus einem nicht aktivierten Split starten – der Split ist nur für dieses Training der Plan (`profile.planBack` = eigentlich aktiver Plan),
+     danach (oder nach Abbruch im Startfenster) kommt der aktive Plan von selbst zurück. Übersteht auch einen Neustart der App. */
+  const actPlanId = () => P().planBack || P().planId;
+  function planBackSoon() { if (P() && P().planBack && !st.active) setTimeout(() => { const pr = P(); if (!pr || !pr.planBack || st.active || st.sheet || st.ov) return; const id = pr.planBack; if (!activatePlan(id)) { delete pr.planBack; Store.saveProfile(true); } render(); }, 0); }
   /* Pläne pro Ort (3.18, Nutzerwunsch 18.11.): plan.place = 'home' | 'gym' (ohne = alter Plan für beide Orte).
      profile.planBy = {home, gym} merkt den aktiven Plan je Ort; profile.plan/planId bleibt der Plan des gewählten Orts. */
   const curLoc = () => st.homeLoc || defLoc();
@@ -336,7 +340,7 @@
   // 4.40: zuletzt gewählter Ort mit seinem Plan – beim Start und nach dem Laden einer Sicherung (vorher erst nach einem Neustart richtig)
   function applyHomeLoc() { if (!P() || !plan()) return; const hl = (P().settings || {}).homeLoc; if (hl && locs().includes(hl)) st.homeLoc = hl; if (locs().length > 1 && !st.active) switchLoc(curLoc()); st.planLoc = curLoc(); }
   function switchLoc(l) {
-    setHomeLoc(l); st.planLoc = l; st.homeDay = null; st.planDay = null;
+    setHomeLoc(l); st.planLoc = l; st.homeDay = null; st.planDay = null; st.planSee = null;
     if (st.active) return;
     const pr = P(); const cur = plan(); const all = pr.plans || [];
     let np = all.find(x => x.id === (pr.planBy || {})[l] && (!x.place || x.place === l));
@@ -733,7 +737,7 @@
   const motionOk = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) && typeof Element !== 'undefined' && Element.prototype.animate;
   const Nav = {
     key: null, dep: 0, drag: null,
-    cur() { if (!P() || !P().plan) return { k: 'welcome', d: 0 }; const t = st.tab; const d = (t === 'plan' && st.planDay) || t === 'timer' || (t === 'fortschritt' && PSUB[st.progSeg]) ? 1 : 0; return { k: t + '|' + (t === 'plan' ? st.planDay || '' : t === 'fortschritt' ? st.progSeg || '' : ''), d, t }; },
+    cur() { if (!P() || !P().plan) return { k: 'welcome', d: 0 }; const t = st.tab; const d = (t === 'plan' && (st.planDay || st.draft || st.planSee)) || t === 'timer' || (t === 'fortschritt' && PSUB[st.progSeg]) ? 1 : 0; return { k: t + '|' + (t === 'plan' ? st.planDay || (st.draft ? 'draft' : st.planSee) || '' : t === 'fortschritt' ? st.progSeg || '' : ''), d, t }; },
     before() {
       const c = this.cur(); const prev = this.key; this.key = c.k; const pd = this.dep; this.dep = c.d;
       if (prev == null || prev === c.k || !motionOk()) return null;
@@ -795,7 +799,7 @@
      Reihenfolge je Seite in settings.tileOrder[seite] (Liste von Schlüsseln); unbekannte/neue Kacheln bleiben an ihrem Platz. */
   const Tiles = (() => {
     const page = () => st.tab + (st.tab === 'fortschritt' ? ':' + (st.progSeg || '') : '');
-    const root = () => { const a = $('#app'); return a && [...a.children].find(c => c.classList.contains('stack')); };
+    const root = () => { const a = $('#app'); return a && [...a.children].find(c => c.classList.contains('stack') && !c.classList.contains('spl')); }; // .spl = Trainings eines Splits, feste Reihenfolge
     const FIX = /(^|\s)(chips|seg|toptabs|topbar|trainseg|homebar|empty)(\s|$)/; // 4.9.5: alles andere verschiebbar (auch Begrüßung)
     const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
     const keysOf = list => {
@@ -855,7 +859,7 @@
     const v = { heute: homeView, plan: planView, uebungen: libView, fortschritt: progView, timer: timerView, mehr: moreView }[st.tab] || homeView;
     const nav = Nav.before();
     app.innerHTML = v(); Tiles.apply();
-    renderTabs(true); renderLayer(); Nav.after(nav);
+    renderTabs(true); renderLayer(); Nav.after(nav); planBackSoon();
   }
   function renderTabs(show) {
     let t = $('#tabs');
@@ -915,7 +919,7 @@
   }
   function renderToast() { const el = layerEl('ts'); el.innerHTML = st.toast ? `<div class="toast ${st.ov ? 'top' : ''}" role="status"><span>${esc(st.toast)}</span>${st.toastAct ? `<button class="tbtn" data-a="${st.toastAct.a}">${esc(st.toastAct.l)}</button>` : ''}</div>` : ''; }
   function openSheet(s) { st.sheet = s; renderSheet(); }
-  function closeSheet() { if (st.sheet && st.sheet.type === 'umbau') umbauSeen(); st.sheet = null; renderSheet(); }
+  function closeSheet() { if (st.sheet && st.sheet.type === 'umbau') umbauSeen(); st.sheet = null; renderSheet(); planBackSoon(); }
 
   /* ================= Willkommen ================= */
   function welcomeView() {
@@ -1398,7 +1402,7 @@
   // 3.64: Lücken im Wochenplan (Muskeln unter 60 % des Wochenziels) mit Vorschlag – ein Tipp fügt die Übung hinzu, der Plan ändert sich nie von selbst
   function gapCard(p, loc) {
     if (locDormant(loc)) return ''; let g = []; try { g = E.planGaps(p, P(), loc, 3); } catch (e) { g = []; } if (!g.length) return '';
-    return `<div class="card gapcard stack" style="gap:14px"><b class="ctitle">Zu wenig Sätze pro Woche</b>${g.map(x => `<div class="row" style="gap:12px"><div class="grow" style="min-width:0"><div class="row between"><b class="gapn ell">${esc(x.name)}</b><span class="small muted num nowrap">${fmt(x.have)} von ${x.target}</span></div>${pbar(x.have, x.target)}</div><button class="btn sm" data-a="gapSee" data-m="${x.m}">Ansehen</button></div>`).join('')}</div>`;
+    return `<div class="card gapcard stack" style="gap:14px"><b class="ctitle">Zu wenig Sätze pro Woche</b>${g.map(x => `<div class="row" style="gap:12px"><div class="grow" style="min-width:0"><b class="gapn">${esc(x.name)}</b><div class="row" style="gap:10px;margin-top:6px"><div class="grow">${pbar(x.have, x.target)}</div><span class="small muted num" style="white-space:nowrap;flex:none">${fmt(x.have)} von ${x.target}</span></div></div><button class="btn sm" data-a="gapSee" data-m="${x.m}">Ansehen</button></div>`).join('')}</div>`;
   }
   // 3.66: Tag B passend zu Tag A – nur wenn an diesem Ort ein Tag in 8 Wochen ≥ 3× lief und ein anderer nie (E.complementDay)
   function tagbInfo() {
@@ -1416,7 +1420,46 @@
     const t = tagbInfo(); if (!t) return ''; const a = t.p.days[t.aIdx], b = t.p.days[t.bIdx];
     return `<div class="card stack" style="gap:10px"><div><div class="eyebrow">Passend zu ${esc(a.name)} · ${LOCN[t.loc]}</div><b style="font-size:17px">Ein zweiter Tag, der Spaß macht</b></div><div class="small muted">${esc(a.name)} lief zuletzt immer, ${esc(b.name)} nie. Neuer Vorschlag für ${esc(b.name)}: ${esc(t.r.slots.map(sl => getEx(sl.ex[t.loc]).name).join(', '))} – ergänzt genau, was ${esc(a.name)} fehlt.</div><div class="row" style="gap:8px"><button class="btn sm grow" data-a="tagbShow">Ansehen</button><button class="btn ghost sm" data-a="tagbNo">Später</button></div></div>`;
   }
+  /* ================= Splits (4.43, Nutzerwunsch 26.12.) =================
+     Jeder Split ist ein eigener Plan in `profile.plans` (`sp` = 1–3 Trainings). Liste unter „Trainingstage“ (`plansCard`), Tipp → `splitView`: die Trainings groß,
+     jedes startbar (auch ohne Aktivieren), Übungen antippen = tauschen/Sätze/entfernen (`SHEETS.spEx`). Vorschlag der App = `st.draft`, gespeichert erst auf Tipp. */
+  const spKind = x => x.sp ? ['', 'Ein Training', 'Zweier-Split', 'Dreier-Split'][x.sp] : x.days.length + (x.days.length === 1 ? ' Training' : ' Trainings');
+  const spLoc = x => x.place || curLoc();
+  const spCur = () => st.draft || ((P().plans || []).find(x => x.id === st.planSee) || null);
+  const spSaved = x => { if (st.draft === x) return; if (!x.custom) x.edited = true; Store.saveProfile(); };
+  const spMin = (x, d, loc) => { const m = estMinutes(d, loc, P(), x); return SOLO ? m : Math.min(m, E.btnCaps(P())[1]); };
+  const spNext = x => x.id === P().planId ? nextDayIdx() : (x.next || 0) % x.days.length;
+  // Einheit, die als erstes Training übernommen werden kann: die in 8 Wochen am häufigsten trainierte an diesem Ort, sonst die erste gefüllte im aktiven Plan
+  function spFirst(loc) {
+    const cut = E.todayISO(new Date(Date.now() - 56 * 864e5)); const c = {}; for (const w of st.workouts) if (w.loc === loc && w.date >= cut && w.dayId) c[(w.planId || '') + '|' + w.dayId] = (c[(w.planId || '') + '|' + w.dayId] || 0) + 1;
+    let best = null; const act = actPlanId();
+    for (const p of P().plans || []) for (const d of p.days) { if (d.slots.filter(sl => sl.ex && sl.ex[loc]).length < 3) continue; const v = (c[p.id + '|' + d.id] || 0) * 10 + (p.id === act ? 5 : 0) + (d.off ? 0 : 1); if (!best || v > best.v) best = { v, d }; }
+    return best && best.d;
+  }
+  function plansCard(loc) {
+    const act = actPlanId(); const L = (P().plans || []).filter(x => !x.place || x.place === loc).sort((a, b) => (b.id === act) - (a.id === act));
+    return `<div class="card planscard dayscard"><div class="row between dch"><b class="ctitle">Pläne</b></div>
+      ${L.map(x => `<button class="dayrow row planrow" data-a="spOpen" data-id="${x.id}"><span class="grow dayb"><b class="ell">${esc(x.name || x.splitName)}</b><span class="small muted ell">${spKind(x)}${x.id === act ? ' · aktiv' : ''}</span></span><span class="chev">${I.chev}</span></button>`).join('')}
+      <button class="btn ghost sm dayadd" data-a="planNew">Neuer Plan</button></div>`;
+  }
+  function splitView(x) {
+    const loc = spLoc(x), draft = st.draft === x, act = !draft && x.id === actPlanId(), nx = spNext(x), many = x.days.length > 1, word = x.sp > 1 ? 'Split' : 'Plan';
+    const card = (d, i) => {
+      const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const h = heroEx(d, loc); const open = draft || !sl.length || (st.spOpen || {})[d.id];
+      return `<div class="card navy spday stack" style="gap:12px"><div class="row" style="gap:14px"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow">Training ${i + 1}${!draft && many && i === nx && !d.off ? ' · als Nächstes' : ''}</div><h2 class="clamp2" style="font-size:26px">${esc(d.name)}</h2><div class="small ink2 num">${sl.length ? `${exN(sl.length)} · ${sl.reduce((t, q) => t + q.sets, 0)} Sätze · ${spMin(x, d, loc)} min` : 'Noch leer'}</div></div>${h ? `<div class="figtile" style="width:80px;height:80px">${figSVG(h)}</div>` : ''}</div>
+        ${!draft && sl.length ? (st.active ? '' : `<button class="btn primary big" data-a="spStart" data-d="${i}">Training starten</button>`) : ''}
+        ${open ? `<div class="spex">${d.slots.map((q, k) => { const ex = q.ex[loc] && getEx(q.ex[loc]); return ex ? `<button class="row" data-a="spEx" data-d="${i}" data-s="${k}"><span class="grow ell">${esc(ex.name)}</span><span class="small muted num">${q.sets} Sätze</span><span class="chev">${I.chev}</span></button>` : ''; }).join('')}</div>
+          <div class="row" style="gap:8px"><button class="btn sm grow" data-a="pickEx" data-mode="sp" data-d="${i}">Übung hinzufügen</button><button class="btn sm" data-a="spName" data-d="${i}">Name</button></div>` : ''}
+        ${!draft && sl.length ? `<button class="btn ghost sm" data-a="spFold" data-id="${d.id}">${open ? 'Übungen einklappen' : 'Übungen ansehen'}</button>` : ''}</div>`; };
+    return `<div class="topbar"><button class="iconbtn" data-a="spBack" aria-label="Zurück">${I.back}</button><div class="grow" style="min-width:0"><div class="eyebrow ell">${draft ? 'Vorschlag · ' : ''}${spKind(x)}${act ? ' · aktiv' : ''}</div><h1 class="clamp2" style="font-size:${(x.name || x.splitName || '').length > 14 ? 22 : 28}px;line-height:1.15">${esc(x.name || x.splitName)}</h1></div>${draft ? '' : `<button class="iconbtn" data-a="planOpen" data-id="${x.id}" aria-label="Plan verwalten">${I.more}</button>`}</div>
+    <div class="stack spl">${draft ? '<div class="small muted spnote">Noch nicht gespeichert. Tippe eine Übung an, um sie zu tauschen, zu ändern oder zu entfernen.</div>' : ''}
+      ${x.days.map(card).join('')}
+      ${draft ? `<div class="stack spfoot" style="gap:10px"><button class="btn primary big" data-a="spSave" data-act="1">Speichern und aktivieren</button><button class="btn" data-a="spSave">Nur speichern</button><button class="btn ghost" data-a="spDrop">Verwerfen</button></div>`
+        : act ? (many ? '<div class="small muted spnote">Aktiv: Die Trainings kommen auf der Übersicht immer abwechselnd.</div>' : '') : `<div class="stack spfoot" style="gap:8px"><button class="btn primary big" data-a="spAct" data-id="${x.id}">${word} aktivieren</button><div class="small muted">${many ? 'Dann kommen die Trainings auf der Übersicht immer abwechselnd. ' : ''}Dein bisheriger Plan bleibt gespeichert.</div></div>`}
+    </div>`;
+  }
   function planView() {
+    if (st.draft || st.planSee) { const x = spCur(); if (x) return splitView(x); st.planSee = null; }
     if (placeMismatch()) return `<div class="topbar"><h1>Plan</h1><button class="btn sm" data-a="plans" style="margin-left:auto">Pläne</button></div><div class="stack">${noPlanCard()}</div>`;
     const p = plan(); const loc = p.place || st.planLoc || defLoc(); const wi = E.weekInfo(p, P());
     if (st.planDay) { const di = p.days.findIndex(d => d.id === st.planDay); if (di >= 0) return dayView(p, di, loc); st.planDay = null; }
@@ -1424,9 +1467,9 @@
     const nd = nextDayIdx(), multi = p.days.length > 1; let low = false; try { low = !deloadNeeded() && !!st.dlLow; } catch (e) { }
     const lastCi = (P().checkins || []).slice(-1)[0]; const ciTxt = { deload: 'leichtere Woche', less: 'weniger Volumen', more: 'mehr Volumen', same: 'Volumen wie geplant' };
     const sub = [goalN, lastCi && ciTxt[lastCi.result] ? 'letzter Check-in: ' + ciTxt[lastCi.result] : '', low ? 'keine leichtere Woche nötig' : ''].filter(Boolean).join(' · ');
-    const nm = p.name || p.splitName || 'Plan', nPl = (P().plans || []).length;
+    const nm = p.name || p.splitName || 'Plan';
     // 4.24: Titel = Planname; Wochenleiste nur noch auf der Übersicht; „Aktive Trainingstage“ + „Einheiten“ = eine Karte mit Schalter je Tag
-    return `${trainSegHtml()}<div class="topbar"><h1 class="ell${nm.length > 12 ? ' long' : ''}">${esc(nm)}</h1><button class="btn sm nowrap" data-a="plans">Pläne${nPl > 1 ? ' (' + nPl + ')' : ''}</button><button class="iconbtn" data-a="planTools" aria-label="Plan verwalten">${I.more}</button></div>
+    return `${trainSegHtml()}<div class="topbar"><h1 class="ell${nm.length > 12 ? ' long' : ''}">${esc(nm)}</h1><button class="iconbtn" data-a="planTools" aria-label="Plan verwalten">${I.more}</button></div>
     <div class="stack">
       ${(() => { const n = betterList(p, loc).length; return n ? `<button class="card row bettercard" style="width:100%;text-align:left;gap:12px" data-a="betterOpen"><div class="grow" style="min-width:0"><b>Bessere Übungen gefunden</b><div class="small muted ell">${n === 1 ? 'Für 1 Übung' : 'Für ' + n + ' Übungen'} gibt es passendere – du entscheidest</div></div><span class="chev">${I.chev}</span></button>` : ''; })()}
       <button class="card cyccard stack" data-a="cycleSheet"><span class="row between"><b class="ctitle">Woche ${wi.w} · ${wi.label}</b><span class="lnk">Zyklus</span></span>
@@ -1435,6 +1478,7 @@
       <div class="card dayscard"><div class="row between dch"><b class="ctitle">Trainingstage</b>${p.place ? locSeg('mini-seg') : locs().length > 1 ? `<div class="seg mini-seg">${['home', 'gym'].map(l => `<button data-a="planLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}</div>
         ${p.days.map((d, di) => `<div class="dayrow row"><button class="grow dayb" data-a="dayOpen" data-d="${di}"><b class="ell">${esc(d.name)}</b><span class="small muted ell">${exN(d.slots.filter(s => s.ex[loc]).length)} · ${dayMin(d, loc)} min${d.off ? ' · ausgeschaltet' : di === nd ? ' · als Nächstes' : ''}</span></button>${multi ? `<button class="swt ${d.off ? '' : 'on'}" role="switch" aria-checked="${!d.off}" aria-label="${esc(d.name)} aktiv" data-a="dayOnOff" data-d="${di}"><i></i></button>` : `<span class="chev">${I.chev}</span>`}</div>`).join('')}
         <button class="btn ghost sm dayadd" data-a="dayAdd">Tag hinzufügen</button></div>
+      ${plansCard(loc)}
       ${tagbCard()}${tagbInfo() ? '' : gapCard(p, loc)}
     </div>`;
   }
@@ -3057,9 +3101,32 @@
         ${(pr.plans || []).length > 1 ? (s.confirm ? `<button class="btn danger" data-a="planDelYes" data-id="${x.id}">Wirklich löschen</button>` : `<button class="btn ghost" data-a="planDel">Plan löschen</button>`) : ''}
         <button class="btn ghost" data-a="plans">Zurück zur Liste</button></div>`;
     },
-    planNew(s) {
+    planNew(s) { // 4.43: erst wie oft (1/2/3), dann Name und Weg
+      const loc = curLoc(); const two = locs().length > 1;
+      if (!s.n) return `<div class="stack"><div>${two ? `<div class="eyebrow">${LOCN[loc]}</div>` : ''}<h2>Wie oft willst du trainieren?</h2></div>
+        ${[[1, 'Ein Training pro Woche'], [2, 'Zweier-Split: zwei Trainings im Wechsel'], [3, 'Dreier-Split: drei Trainings im Wechsel']].map(([n, t]) => `<button class="opt" data-a="spN" data-n="${n}"><span class="grow"><b>${n}× pro Woche</b><small>${t}</small></span><span class="chev">${I.chev}</span></button>`).join('')}
+        <button class="btn ghost sm" data-a="planNewOld">Mehr Tage, Vorlage oder Kopie</button></div>`;
+      const f = s.n > 1 && spFirst(loc);
+      return `<div class="stack"><div><div class="eyebrow">${s.n}× pro Woche${two ? ' · ' + LOCN[loc] : ''}</div><h2>${s.n > 1 ? spKind({ sp: s.n }) : 'Neuer Plan'}</h2></div>
+        <div><label class="lbl" for="pn-name">Name</label><input class="field" id="pn-name" data-in="pnName" maxlength="40" value="${esc(s.name)}"></div>
+        ${f ? `<div><div class="lbl">Erstes Training</div><div class="seg"><button data-a="spKeep" data-v="1" aria-pressed="${s.keep}"><span class="ell">${esc(f.name)}</span></button><button data-a="spKeep" data-v="" aria-pressed="${!s.keep}">Neu</button></div><div class="tiny muted" style="margin-top:6px">${s.keep ? esc(f.name) + ' kommt als Kopie hinein, dein Original bleibt unverändert.' : 'Alle Trainings werden neu zusammengestellt.'}</div></div>` : ''}
+        <button class="btn primary big" data-a="spBuild">Bauen lassen</button><div class="tiny muted">Satzwerk stellt die Trainings passend zueinander zusammen: deine Favoriten, Schwerpunkte und Dauer. Du siehst erst einen Vorschlag.</div>
+        <button class="btn" data-a="spOwn">Selbst bauen</button><button class="btn ghost" data-a="spN" data-n="0">Zurück</button></div>`;
+    },
+    spEx(s) {
+      const x = spCur(), d = x && x.days[s.d], sl = d && d.slots[s.s]; if (!sl) return '<div class="stack"><h2>Übung nicht gefunden</h2></div>'; const loc = spLoc(x), ex = getEx(sl.ex[loc]);
+      const alts = swapAlts(ex, sl, loc, d.slots.filter(q => q !== sl).map(q => q.ex[loc])).slice(0, 8);
+      return `<div class="stack"><div><div class="eyebrow">${esc(d.name)}</div><h2>${esc(ex.name)}</h2><div class="small muted">${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div></div>
+        <div><div class="lbl">Sätze</div><div class="mini" style="max-width:180px"><button data-a="spSets" data-v="-1" aria-label="weniger">−</button><b class="num" style="flex:1;text-align:center">${sl.sets}</b><button data-a="spSets" data-v="1" aria-label="mehr">+</button></div></div>
+        <div class="lbl">Tauschen gegen</div><div class="list">${alts.map(a => `<button class="li" data-a="spSwap" data-id="${a.ex.id}"><div class="grow" style="min-width:0"><b class="ell">${favMark(a.ex.id)}${esc(a.ex.name)}</b><div class="small muted ell">${a.ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div></div></button>`).join('') || '<div class="li small muted">Keine passende Übung gefunden.</div>'}</div>
+        <button class="btn" data-a="pickEx" data-mode="sp" data-d="${s.d}" data-s="${s.s}">Aus allen Übungen wählen</button>
+        <button class="btn ghost" data-a="spDel">Übung entfernen</button><button class="btn primary" data-a="closeSheet">Fertig</button></div>`;
+    },
+    spName(s) { const x = spCur(), d = x && x.days[s.d]; return d ? `<div class="stack"><h2>Training benennen</h2><input class="field" id="sp-day" data-in="spDay" maxlength="40" value="${esc(d.name)}" aria-label="Name des Trainings"><button class="btn primary" data-a="spNameOk">Fertig</button></div>` : ''; },
+    spDrop() { return `<div class="stack"><h2>Vorschlag verwerfen?</h2><div class="small muted">Er ist noch nicht gespeichert.</div><button class="btn primary" data-a="spSave">Speichern</button><button class="btn danger" data-a="spDropYes">Verwerfen</button><button class="btn ghost" data-a="closeSheet">Weiter ansehen</button></div>`; },
+    planNewOld(s) {
       const segN = [1, 2, 3, 4, 5, 6].map(n => `<button data-a="pnN" data-n="${n}" aria-pressed="${s.n === n}">${n}</button>`).join('');
-      return `<div class="stack"><h2>Neuer Plan</h2>
+      return `<div class="stack"><h2>Mehr Tage, Vorlage oder Kopie</h2>
         <div><label class="lbl" for="pn-name">Name</label><input class="field" id="pn-name" data-in="pnName" value="${esc(s.name)}"></div>
         <div><div class="lbl">Tage pro Woche</div><div class="seg">${segN}</div></div>
         <button class="btn primary" data-a="pnCreate" data-k="empty">Leer anfangen (${s.n} Tage)</button>
@@ -3303,7 +3370,7 @@
     plateStep(t) { st.sheet.w = Math.max(0, (st.sheet.w || 0) + +t.dataset.d); renderSheet(); },
     plateBar(t) { st.sheet.bar = +t.dataset.b; renderSheet(); },
     tab(t) { let k = t.dataset.k;
-      if (k === 'plan') { if (st.tab === 'plan') st.planDay = null; else if (st.tab !== 'fortschritt' && st.trainSeg === 'fortschritt') k = 'fortschritt'; }
+      if (k === 'plan') { st.planSee = null; if (st.tab === 'plan') st.planDay = null; else if (st.tab !== 'fortschritt' && st.trainSeg === 'fortschritt') k = 'fortschritt'; }
       if (k === 'timer') st.navFrom = tabOf(st.tab);
       st.anaFrom = ''; st.tab = k; if (k === 'plan' || k === 'fortschritt') st.trainSeg = k;
       if (st.ov && st.ov.type === 'workout') st.ov = null; render(); window.scrollTo(0, 0); },
@@ -3375,7 +3442,45 @@
       Store.saveProfile(true); openSheet({ type: 'plans' }); render(); toast('Plan gelöscht');
     },
     planNewAt(t) { switchLoc(t.dataset.l); render(); A.planNew(); },
-    planNew() { openSheet({ type: 'planNew', n: 3, split: 'fb', name: 'Eigener Plan ' + (((P().plans || []).filter(x => x.custom).length) + 1) }); },
+    planNew() { openSheet({ type: 'planNew', n: 0, name: '', keep: true }); },
+    spN(t) { const s = st.sheet; s.n = +t.dataset.n; const base = ['', 'Mein Training', 'Zweier-Split', 'Dreier-Split'][s.n]; const has = new Set((P().plans || []).map(x => x.name)); let nm = base, k = 2; while (s.n && has.has(nm)) nm = base + ' ' + k++; s.name = nm; renderSheet(); },
+    spKeep(t) { st.sheet.keep = !!t.dataset.v; renderSheet(); },
+    spBuild() {
+      const s = st.sheet, loc = curLoc(); const known = new Set(st.workouts.flatMap(w => w.exercises.map(e => e.exId))); const f = s.n > 1 && s.keep && spFirst(loc);
+      let np = null; try { np = E.buildSplit(P(), loc, s.n, { goal: (plan() || {}).goal, first: f || null, known }); } catch (e) { np = null; }
+      if (!np || np.days.some(d => !d.slots.length)) { toast('Dafür fehlen passende Übungen – prüfe deine Geräte im Fragebogen'); return; }
+      Object.assign(np, { id: 'p' + uid(), name: (s.name || '').trim() || spKind({ sp: s.n }), custom: true, sp: s.n, split: 'custom', splitName: spKind({ sp: s.n }), created: new Date().toISOString() });
+      if (locs().length > 1) np.place = loc; if (E.timeCap(P())) np.capMin = E.timeCap(P());
+      st.draft = np; st.planDay = null; st.planSee = null; closeSheet(); st.tab = st.trainSeg = 'plan'; render(); window.scrollTo(0, 0);
+    },
+    spOwn() {
+      const s = st.sheet, loc = curLoc(); const np = emptyPlan((s.name || '').trim() || spKind({ sp: s.n }), s.n); np.sp = s.n; np.splitName = spKind({ sp: s.n }); np.days.forEach((d, i) => { d.off = false; d.name = 'Training ' + 'ABC'[i]; });
+      const f = s.n > 1 && s.keep && spFirst(loc); if (f) { const c = onlyLoc({ days: [clone(f)] }, loc).days[0]; c.id = 'd' + uid(); c.off = false; for (const sl of c.slots) sl.id = 's' + uid(); np.days[0] = c; }
+      addPlan(np, false); st.planSee = np.id; st.draft = null; st.planDay = null; closeSheet(); st.tab = st.trainSeg = 'plan'; render(); window.scrollTo(0, 0); toast('Angelegt – füge jetzt deine Übungen hinzu');
+    },
+    spOpen(t) { st.planSee = t.dataset.id; render(); window.scrollTo(0, 0); },
+    spBack() { if (st.draft) { openSheet({ type: 'spDrop' }); return; } st.planSee = null; render(); window.scrollTo(0, 0); },
+    spDrop() { openSheet({ type: 'spDrop' }); },
+    spDropYes() { st.draft = null; closeSheet(); render(); window.scrollTo(0, 0); },
+    spSave(t) {
+      const x = st.draft; if (!x) return; if (x.days.some(d => !d.slots.length)) { closeSheet(); toast('Ein Training ist noch leer – füge erst eine Übung hinzu'); return; }
+      Backup.snapshot('vor-split'); const act = t.dataset.act && !st.active; st.draft = null; addPlan(x, !!act); st.planSee = x.id; closeSheet(); render(); window.scrollTo(0, 0);
+      toast(act ? x.name + ' ist aktiv' : t.dataset.act ? 'Gespeichert – aktivieren kannst du nach dem Training' : 'Gespeichert');
+    },
+    spAct(t) { if (st.active) { toast('Erst das laufende Training beenden'); return; } const x = spCur(); if (!x) return; if (x.days.some(d => !d.off && !d.slots.some(q => q.ex[spLoc(x)]))) { toast('Ein Training ist noch leer – füge erst Übungen hinzu'); return; } if (activatePlan(t.dataset.id)) { render(); toast(plan().name + ' ist aktiv'); } },
+    spStart(t) {
+      if (st.active) { openWorkout(); return; } const x = spCur(); if (!x || st.draft) return; const cur = actPlanId();
+      if (x.id !== P().planId) { activatePlan(x.id); if (cur !== x.id) P().planBack = cur; Store.saveProfile(true); }
+      A.startWorkout({ dataset: { d: t.dataset.d, l: spLoc(x) } });
+    },
+    spFold(t) { st.spOpen = Object.assign({}, st.spOpen, { [t.dataset.id]: !(st.spOpen || {})[t.dataset.id] }); render(); },
+    spEx(t) { openSheet({ type: 'spEx', d: +t.dataset.d, s: +t.dataset.s }); },
+    spName(t) { openSheet({ type: 'spName', d: +t.dataset.d }); },
+    spNameOk() { closeSheet(); render(); },
+    spSets(t) { const s = st.sheet, x = spCur(), sl = x.days[s.d].slots[s.s]; sl.sets = Math.max(2, Math.min(10, (sl.sets || 3) + +t.dataset.v)); spSaved(x); renderSheet(); render(); },
+    spSwap(t) { const s = st.sheet; spPut(s.d, s.s, t.dataset.id); },
+    spDel() { const s = st.sheet, x = spCur(), d = x.days[s.d], loc = spLoc(x), sl = d.slots[s.s]; if (st.draft !== x) Backup.snapshot('vor-uebung'); delete sl.ex[loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots.splice(s.s, 1); spSaved(x); closeSheet(); render(); toast('Übung entfernt'); },
+    planNewOld() { openSheet({ type: 'planNewOld', n: 3, split: 'fb', name: 'Eigener Plan ' + (((P().plans || []).filter(x => x.custom).length) + 1) }); },
     pnN(t) { st.sheet.n = +t.dataset.n; renderSheet(); },
     pnSplit(t) { st.sheet.split = t.dataset.k; renderSheet(); },
     pnCreate(t) {
@@ -3836,11 +3941,20 @@
     restAdj(t) { if (!st.rest) return; liveSend(); st.rest.end += +t.dataset.s * 1000; st.rest.len = Math.max(0, (st.rest.len ?? st.rest.total) + +t.dataset.s); const o = $('#restOf'); if (o) { o.textContent = 'von ' + mmss(st.rest.len) + (o.closest('.ring') ? '' : ' Pause'); o.classList.toggle('long', o.textContent.length > 8); } st.rest.total = Math.max(st.rest.total, (st.rest.end - Date.now()) / 1000); st.rest.fired = false; tickRest(Date.now()); },
     restSkip() { st.rest = null; renderRest(); liveSend(); }
   };
+  // 4.43: Übung in einem Split setzen (Platz k) oder anhängen – gilt für jeden Plan, auch nicht aktive und den ungespeicherten Vorschlag
+  function spPut(di, k, id) {
+    const x = spCur(), d = x && x.days[di], ex = getEx(id); if (!d || !ex) return; const loc = spLoc(x);
+    if (d.slots.some((q, j) => j !== k && q.ex[loc] === id)) { toast(ex.name + ' ist in diesem Training schon drin'); return; }
+    if (k != null) { const sl = d.slots[k]; sl.ex[loc] = id; sl.why = Object.assign({}, sl.why, { [loc]: ['Von dir gewählt'] }); sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (!(sl.p || []).includes(ex.pat)) sl.p = [ex.pat, ...(sl.p || [])]; delete sl.custRR; }
+    else { const r = ex.role === 'c' && d.slots.filter(q => q.r === 'main').length < 2 ? 'main' : roleOfEx(ex); d.slots.push({ id: 's' + uid(), p: [ex.pat], r, sets: 3, rest: E.defaultRest(r, x.goal), rr: (E.goalRanges(x.goal) || {})[r] || null, ex: { [loc]: id }, why: { [loc]: ['Von dir hinzugefügt'] }, locked: { [loc]: true } }); }
+    spSaved(x); closeSheet(); render(); toast(ex.name + (k != null ? ' eingetauscht' : ' hinzugefügt'));
+  }
   function applyPick(s, id) {
       const ex = getEx(id);
       if (s.mode === 'workout') { addToWorkout(id); return; }
       if (s.mode === 'swapWorkout') { doSwapWorkout(s.i, id, !!s.plan); return; }
       if (s.mode === 'plan') { addToPlan(s.d, id); return; }
+      if (s.mode === 'sp') { spPut(s.d, s.s, id); return; }
       if (s.mode === 'slot') { const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); sl.ex[loc] = id; sl.why[loc] = ['Von dir gewählt']; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(ex.name + ' im Plan'); }
     }
   function addToWorkout(id) {
@@ -4139,6 +4253,7 @@
     editSet(t) { const s = st.sheet; const entry = st.active.exercises[s.i]; const set = entry.sets.filter(x => x.done)[s.s]; const v = num(t.value); if (!set || v == null) return; set[t.dataset.k] = Math.min(t.dataset.k === 'sec' ? 7200 : 1500, Math.max(0, v)); Store.saveActive(); }, // 4.39: leeres Feld ändert nichts (vorher 0), sofort gespeichert
     planName(t) { const x = (P().plans || []).find(p => p.id === t.dataset.id); if (x) { x.name = t.value; Store.saveProfile(); later('plR', 400, () => { if (!st.ov) render(); }); } },
     pnName(t) { st.sheet.name = t.value; },
+    spDay(t) { const x = spCur(), d = x && x.days[st.sheet.d]; if (d && t.value.trim()) { d.name = t.value.trim(); spSaved(x); } },
     dayName(t) { const d = plan().days[st.sheet.d]; if (d) { d.name = t.value; touchPlan(); Store.saveProfile(); later('dnR', 400, () => { if (!st.ov) render(); }); } },
     slot(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const v = num(t.value); if (v == null) return; const k = t.dataset.k; touchPlan();
       if (k === 'sets') sl.sets = Math.max(1, Math.min(10, Math.round(v))); else if (k === 'rest') sl.rest = Math.max(15, Math.min(600, Math.round(v)));
@@ -4215,6 +4330,7 @@
       st.ov = null; render(); return true;
     }
     if (st.tab === 'plan' && st.planDay) { A.dayBack(); return true; }
+    if (st.tab === 'plan' && (st.draft || st.planSee)) { A.spBack(); return true; }
     // Unteransichten: Fortschritt-Segment, ausgewählter Tag auf Heute, sonst zurück auf Heute
     if (st.tab === 'fortschritt' && st.anaFrom) { st.tab = st.anaFrom; st.anaFrom = ''; render(); window.scrollTo(0, 0); return true; }
     if (st.tab === 'fortschritt' && PSUB[st.progSeg]) { st.progSeg = PSUB[st.progSeg]; render(); window.scrollTo(0, 0); return true; }
