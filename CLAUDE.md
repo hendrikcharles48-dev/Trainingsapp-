@@ -2,15 +2,17 @@
 
 Trainings-PWA (Vanilla JS). Quellen im Repo-Root: `index.html`, `app.js`, `engine.js`,
 `exercises.js`, `howto.js`, `figures.js`. `node pwa/build.js` baut nach `pwa/dist`, danach
-`pwa/dist/*` nach `docs/` kopieren (GitHub Pages läuft aus `main:/docs`).
+`node tools/deploy.js` kopiert nach `docs/` (GitHub Pages läuft aus `main:/docs`; nie `cp` – das überschriebe die Ausgabe für Freunde).
 Achtung: `docs/satzwerk/` ist die Ausgabe für Freunde (entsteht im Build); `docs/toleranzen/`, `docs/stunden/`, `docs/kochwerk/`, `docs/formwerk/` und `docs/geldwerk/` gehören zu anderen Apps – nie löschen oder überschreiben
 (also kein `rm -rf docs/*`). Bei jedem Release `CACHE` in `pwa/sw.js` hochzählen.
 
 ## Ausgabe für Freunde (4.33, Nutzerwunsch 24.12.: „Kopie von Satzwerk ohne die Anbindung“, verbindbar halten)
-- Zweite Ausgabe unter `docs/satzwerk/` (Adresse `…/Trainingsapp-/satzwerk/`), entsteht im selben Build aus denselben Quellen (`pwa/build.js` → `pwa/dist/satzwerk/`, kommt beim Kopieren nach `docs/` mit). Nie dort direkt ändern.
-  Verbesserungen landen so in beiden; **das Satzwerk des Nutzers verhält sich dabei unverändert** – alles Eigene hängt an `SOLO` (`window.SOLO` aus `solo.js`) bzw. an `settings.capMin`.
+- Zweite Ausgabe unter `docs/satzwerk/` (Adresse `…/Trainingsapp-/satzwerk/`), entsteht im selben Build aus denselben Quellen (`pwa/build.js` → `pwa/dist/satzwerk/`). Nie dort direkt ändern.
+  **Eigene Freigabe (Nutzerwunsch 26.12.):** `node tools/deploy.js` lässt `docs/satzwerk/` stehen. Bei JEDEM Update prüfen, ob die Änderung auch für Freunde Sinn macht (Fehlerbehebung, allgemein nützlich; nichts nur auf ihn Zugeschnittenes) – wenn ja: läuft die Sitzung im stärksten Modell, selbst entscheiden und ihm kurz sagen, was auch bei den Freunden ankommt (Nutzerwunsch 26.12.); mit einem kleineren Modell ihn fragen „für beide aktualisieren?“. Dann `node tools/deploy.js --freunde` (bringt den ganzen aktuellen Stand; vorher `solo.test` und kurz nennen, was für Freunde alles neu ist). Im Zweifel nicht ausliefern, sondern fragen. `docs/satzwerk/stand.json` = freigegebener Stand, `deploy.js --check` (in `pruefen.yml`).
+  Übungsbilder `ex/` sind gemeinsam (nie welche löschen/umbenennen, die der freigegebene Stand nutzt).
+  Verbesserungen kommen so mit der Freigabe in beide; **das Satzwerk des Nutzers verhält sich dabei unverändert** – alles Eigene hängt an `SOLO` (`window.SOLO` aus `solo.js`) bzw. an `settings.capMin`.
 - Speicher getrennt: der Build tauscht `satzwerk.*` gegen `satzsolo.*` (auch IndexedDB, Cache) und bricht ab, wenn etwas übrig bleibt. Übungsbilder kommen aus `../ex/`.
-- Anmeldung (`solo.js`, eigenständig, nichts aus Toleranzen): einmal Name + Passwort, danach auch offline angemeldet. Im Repo steht nur der Prüfwert. Neue Zugangsdaten: `node tools/solo-login.js <name>`, bauen, live stellen.
+- Anmeldung (`solo.js`, eigenständig, nichts aus Toleranzen): einmal Name + Passwort, danach auch offline angemeldet. Im Repo steht nur der Prüfwert. Neue Zugangsdaten: `node tools/solo-login.js <name>`, bauen, `deploy.js --freunde`, live stellen.
   Name und Passwort nur im Chat nennen, nie in Dateien, Commits oder PRs.
 - Daten liegen nur auf dem Handy des Freundes, auf Wunsch zusätzlich online **bei ihm** (Datei in seiner Cloud oder sein eigenes privates GitHub-Repository) – nie auf dem Worker des Nutzers.
 - Ohne Uhr: „Wie geht's dir heute?“ speichert in `profile.checks[datum]` (`E.localReady`/`E.localVol` = gleiche Form wie Worker `/v1/readiness` und Volumen-Signale). „Uhr verbinden“ = Formwerk-Fenster mit eigenem Worker; verbunden gilt Formwerk.
