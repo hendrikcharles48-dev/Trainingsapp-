@@ -850,7 +850,7 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:inset 0 0 0 2px 
 .macro-w{font-size:13px;color:var(--label-2);font-weight:600;text-align:right}
 .macro-bar{display:flex;height:12px;gap:3px}
 .macro-bar i{display:block;border-radius:99px;min-width:6px}
-.macro-bar .p,.macro-leg .p i{background:var(--prot)}.macro-bar .c,.macro-leg .c i{background:var(--saffron)}.macro-bar .f,.macro-leg .f i{background:var(--accent)}
+.macro-bar .p,.macro-leg .p i{background:var(--prot)}.macro-bar .c,.macro-leg .c i{background:var(--saffron)}.macro-bar .f,.macro-leg .f i{background:var(--c-main)}
 .macro-leg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .macro-leg div{display:flex;flex-direction:column;gap:1px;min-width:0}
 .macro-leg i{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:1px}
@@ -956,3 +956,31 @@ input:focus,select:focus,textarea:focus{outline:none;box-shadow:inset 0 0 0 2px 
 .searching .feature{display:none}
 .kit-acts .btn svg{flex:none}
 .backupcard .em svg{width:30px;height:30px;color:var(--accent)}
+
+/* Farbe wählbar (Nutzerwunsch 26.12.): ohne data-accent gilt die Standardfarbe. Farben mit Bedeutung (Kategorien, Status) bleiben fest. */
+:root[data-accent="blue"]{--accent:#1D5FE0;--accent-soft:rgba(29,95,224,0.11);--on-accent:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="blue"]:not([data-theme="light"]){--accent:#6BA5FF;--accent-soft:rgba(107,165,255,0.17);--on-accent:#1A0F09}}
+:root[data-accent="blue"][data-theme="dark"]{--accent:#6BA5FF;--accent-soft:rgba(107,165,255,0.17);--on-accent:#1A0F09}
+:root[data-accent="teal"]{--accent:#0B7377;--accent-soft:rgba(11,115,119,0.11);--on-accent:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="teal"]:not([data-theme="light"]){--accent:#3CCFC6;--accent-soft:rgba(60,207,198,0.17);--on-accent:#1A0F09}}
+:root[data-accent="teal"][data-theme="dark"]{--accent:#3CCFC6;--accent-soft:rgba(60,207,198,0.17);--on-accent:#1A0F09}
+:root[data-accent="green"]{--accent:#0B7A52;--accent-soft:rgba(11,122,82,0.11);--on-accent:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="green"]:not([data-theme="light"]){--accent:#4BD292;--accent-soft:rgba(75,210,146,0.17);--on-accent:#1A0F09}}
+:root[data-accent="green"][data-theme="dark"]{--accent:#4BD292;--accent-soft:rgba(75,210,146,0.17);--on-accent:#1A0F09}
+:root[data-accent="violet"]{--accent:#6A3FE0;--accent-soft:rgba(106,63,224,0.11);--on-accent:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="violet"]:not([data-theme="light"]){--accent:#AD91FF;--accent-soft:rgba(173,145,255,0.17);--on-accent:#1A0F09}}
+:root[data-accent="violet"][data-theme="dark"]{--accent:#AD91FF;--accent-soft:rgba(173,145,255,0.17);--on-accent:#1A0F09}
+:root[data-accent="pink"]{--accent:#C02268;--accent-soft:rgba(192,34,104,0.11);--on-accent:#fff}
+@media (prefers-color-scheme:dark){:root[data-accent="pink"]:not([data-theme="light"]){--accent:#FF86B4;--accent-soft:rgba(255,134,180,0.17);--on-accent:#1A0F09}}
+:root[data-accent="pink"][data-theme="dark"]{--accent:#FF86B4;--accent-soft:rgba(255,134,180,0.17);--on-accent:#1A0F09}
+:root[data-accent="blue"] #cook{--accent:#6BA5FF;--accent-soft:rgba(107,165,255,0.18)}
+:root[data-accent="teal"] #cook{--accent:#3CCFC6;--accent-soft:rgba(60,207,198,0.18)}
+:root[data-accent="green"] #cook{--accent:#4BD292;--accent-soft:rgba(75,210,146,0.18)}
+:root[data-accent="violet"] #cook{--accent:#AD91FF;--accent-soft:rgba(173,145,255,0.18)}
+:root[data-accent="pink"] #cook{--accent:#FF86B4;--accent-soft:rgba(255,134,180,0.18)}
+.fcols{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.fcol{all:unset;box-sizing:border-box;cursor:pointer;min-height:64px;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:var(--label-2);-webkit-tap-highlight-color:transparent}
+.fcol i{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 3px var(--card),0 0 0 4px var(--sep)}
+.fcol[aria-pressed="true"]{color:var(--label)}.fcol[aria-pressed="true"] i{box-shadow:0 0 0 3px var(--card),0 0 0 5.5px var(--label)}
+.fcol:focus-visible{outline:2px solid var(--label);border-radius:12px}
+.fcolset{padding:12px 12px 10px}

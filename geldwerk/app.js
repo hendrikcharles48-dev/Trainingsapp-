@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const G = window.GW, S = G.Store, LS = S.LS, Y = G.Y;
-  const VERSION = '1.4.3';
+  const VERSION = '1.5';
   const RULE_YEARS = [2026, 2027];
   const $ = (s, r = document) => r.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -740,7 +740,7 @@
     h += '<div class="flabel" style="margin-top:16px">SCHULE (' + esc(s.school.place) + ')</div><div class="two"><input class="inp" type="date" aria-label="Schule von" value="' + s.school.from + '" data-ch="setRange" data-k="school" data-f="from"><input class="inp" type="date" aria-label="Schule bis" value="' + s.school.to + '" data-ch="setRange" data-k="school" data-f="to"></div><div style="margin-top:8px">' + dayChips('school', s.school.days) + '</div>';
     h += '<div class="flabel" style="margin-top:16px">MINIJOB (ZÄHLT NICHT)</div>' + dayChips('jobDays', s.jobDays) + '</div>';
     const th = LS.get('theme', 'auto');
-    h += '<div class="sec-h"><h2>Darstellung</h2></div><div class="card"><div class="seg">' + [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => '<button type="button" class="' + (th === k ? 'on' : '') + '" data-a="theme" data-t="' + k + '">' + l + '</button>').join('') + '</div><p class="hint">Automatisch folgt dem iPhone (hell am Tag, dunkel wenn das iPhone dunkel ist).</p></div>';
+    h += '<div class="sec-h"><h2>Darstellung</h2></div><div class="card"><div class="seg">' + [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => '<button type="button" class="' + (th === k ? 'on' : '') + '" data-a="theme" data-t="' + k + '">' + l + '</button>').join('') + '</div><p class="hint">Automatisch folgt dem iPhone (hell am Tag, dunkel wenn das iPhone dunkel ist).</p><div class="fcols" role="group" aria-label="Farbe">' + TINTS.map(([k, l, c]) => '<button type="button" class="fcol" data-a="tint" data-t="' + k + '" aria-pressed="' + (tintOf() === k) + '"><i style="background:' + c + '"></i>' + l + '</button>').join('') + '</div></div>';
     h += '<div class="sec-h"><h2>Profil</h2></div><div class="card"><label class="field" style="margin-top:0"><span>Dein Name (Begrüßung, Kündigungen)</span><input class="inp" type="text" autocomplete="name" value="' + esc(s.name || '') + '" placeholder="Vor- und Nachname" data-ch="myName"></label></div>';
     h += '<div class="sec-h"><h2>Steuer</h2></div><div class="card"><button type="button" class="toggle' + (s.kontofuehrung !== false ? ' on' : '') + '" data-a="toggleKonto"><span class="main"><b>Kontoführungspauschale 16 €</b><div class="muted" style="font-size:13.5px">Verwaltungspraxis, ungeprüft – nur in Jahren mit Lohn</div></span><span class="sw"></span></button></div>';
     // Sicherung
@@ -1116,6 +1116,7 @@
     else if (c === 'belege') { const k = spendByMonth(st.spanN || 6)[i].k; st.month = st.month === k ? null : k; render(); }
     else if (c === 'cal') { const p = st.stack[st.stack.length - 1]; p.month = i; renderPage(); }
   };
+  A.tint = el => { LS.set('tint', el.dataset.t); applyTheme(); renderPage(); };
   A.theme = el => { const t = el.dataset.t; LS.set('theme', t); applyTheme(); renderPage(); };
   A.spanN = el => { st.spanN = +el.dataset.n; st.month = null; render(); };
   A.monthClear = () => { st.month = null; render(); };
@@ -1317,8 +1318,11 @@
 
   /* ================= Start ================= */
   // Kein Zoomen: Doppeltipp und Zwei-Finger-Zoom abfangen (zusätzlich zu viewport und touch-action)
+  const TINTS = [['', 'Indigo', '#5B4FE0'], ['blue', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E']]; // Werte in style.css (data-accent)
+  function tintOf() { const c = LS.get('tint', ''); return TINTS.some(x => x[0] === c) ? c : ''; }
   function applyTheme() {
     const t = LS.get('theme', 'auto'), r = document.documentElement;
+    if (tintOf()) r.setAttribute('data-accent', tintOf()); else r.removeAttribute('data-accent');
     if (t === 'light' || t === 'dark') r.setAttribute('data-theme', t); else r.removeAttribute('data-theme');
     const dark = t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.setAttribute('content', dark ? '#0E1020' : '#F3F4FA'); if (t !== 'auto') m.removeAttribute('media'); });

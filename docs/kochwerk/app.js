@@ -5,7 +5,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KEY = 'kochwerk_data', KEY_UI = 'kochwerk_ui', KEY_DEV = 'kochwerk_device';
-  const VERSION = '5.0';
+  const VERSION = '5.1';
 
   // ---------- Speicher ----------
   function load() {
@@ -36,7 +36,10 @@
   };
   let tt;
   function toast(t) { const x = $('#toast'); x.textContent = t; x.hidden = false; clearTimeout(tt); tt = setTimeout(() => { x.hidden = true; }, 2200); }
+  const TINTS = [['', 'Rot', '#C0391B'], ['blue', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['violet', 'Violett', '#966BFF'], ['pink', 'Pink', '#FF5F9E']]; // Werte in style.css (data-accent)
+  const tintOf = () => TINTS.some(x => x[0] === ui.tint) ? ui.tint : '';
   function applyTheme() {
+    if (tintOf()) document.documentElement.dataset.accent = tintOf(); else delete document.documentElement.dataset.accent;
     if (ui.theme === 'light' || ui.theme === 'dark') document.documentElement.dataset.theme = ui.theme;
     else delete document.documentElement.dataset.theme;
     // Statusleiste in der gewählten Farbe (sonst bleibt sie im hellen Modus schwarz, wenn das iPhone dunkel eingestellt ist)
@@ -982,7 +985,8 @@
       <button class="act" data-act="sample"><span class="sl"><span class="si">${ICON.book}</span>Beispielrezepte laden</span><span class="chev">${IC.chev}</span></button>
       ${bad ? `<button class="act" data-act="showbad"><span class="sl"><span class="si">${ICON.archive}</span>Zum Aussortieren</span><small>${bad}</small></button>` : ''}</div>
       <div class="group-title">Darstellung</div><div class="set">
-      <div class="it"><span class="sl"><span class="si">${ICON.palette}</span>Farben</span><div class="seg" style="width:220px">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${ui.theme === v}">${l}</button>`).join('')}</div></div></div>
+      <div class="it"><span class="sl"><span class="si">${ICON.palette}</span>Modus</span><div class="seg" style="width:220px">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button data-act="theme" data-v="${v}" aria-pressed="${ui.theme === v}">${l}</button>`).join('')}</div></div>
+      <div class="fcolset"><div class="fcols" role="group" aria-label="Farbe">${TINTS.map(([v, l, c]) => `<button class="fcol" data-act="tint" data-v="${v}" aria-pressed="${tintOf() === v}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div></div>
       <div class="group-title">Abgleich & Sicherung</div><div class="set">
       <button class="act" data-act="sync-open"><span class="sl"><span class="si">${ICON.sync}</span>Abgleich mit dem iPad</span><small>${SC.on ? (SC.err ? '⚠️ Problem' : '✓ ' + esc(whenText(SC.last))) : 'aus'}</small></button>
       <button class="act" data-act="backup-export"><span class="sl"><span class="si">${ICON.upload}</span>Sicherung exportieren</span><small>${ui.lastBackup ? esc(whenText(ui.lastBackup)) : ''}</small></button>
@@ -1520,6 +1524,7 @@ Schritte:
     showbad: () => { S.filter = 'bad'; go({ tab: 'rezepte', recipeId: null }); },
     format: () => openSheet(formatSheet),
     'copy-format': async () => { try { await navigator.clipboard.writeText(FORMAT_SHORT); toast('Kopiert'); } catch (e) { toast('Kopieren nicht möglich'); } },
+    tint: b => { ui.tint = b.dataset.v; saveUi(); applyTheme(); render(true); },
     theme: b => { ui.theme = b.dataset.v; saveUi(); applyTheme(); render(true); },
     'im-check': () => checkImport(),
     'im-back': () => { IM.res = null; refreshSheet(); },
