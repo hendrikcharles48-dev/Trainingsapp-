@@ -558,7 +558,7 @@ t('4.43: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original
       const v = {}; for (const s of d.slots) { const e = D.byId[s.ex[loc]]; for (const m of e.prim) v[m] = (v[m] || 0) + s.sets; for (const m of e.sec || []) v[m] = (v[m] || 0) + s.sets / 2; assert.ok(!(se.skipM || []).includes(e.prim[0]), 'nicht trainieren: ' + e.id); }
       assert.ok(Math.max(...Object.values(v)) <= 11, c + ' ' + JSON.stringify(v)); assert.ok(v.chest >= 2 && (v.lats || 0) + (v.upperback || 0) >= 2, 'Brust/Rücken fehlt: ' + c);
     });
-    if (loc === 'gym') { const all = pl.days.flatMap(d => d.slots.map(s => s.ex[loc])); assert.equal(new Set(all).size, all.length, 'Übung doppelt im Split: ' + c + all); }
+    pl.days.slice(keep ? 1 : 0).forEach(d => assert.ok(d.slots.length <= 7, 'mehr als 7 Übungen: ' + c)); // 4.44: lieber wenige, bekannte Übungen – im Split darf sich etwas wiederholen
   }
 });
 
