@@ -385,7 +385,7 @@ h1, .big, .mid, .q, .stat b, .cal-nav b, .count, .bigopt > span:last-child { fon
 .icon-btn { background: var(--surface); box-shadow: var(--shadow); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); }
 .yearseg { background: var(--surface); box-shadow: var(--shadow); }
-.bank { background: var(--card); color: var(--card-ink); box-shadow: 0 14px 30px rgba(75, 63, 214, .28); }
+.bank { background: var(--card); color: var(--card-ink); box-shadow: 0 14px 30px var(--card-sh, rgba(75, 63, 214, .28)); }
 :root[data-theme="dark"] .bank { box-shadow: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bank { box-shadow: none; } }
 .bank .big.green, .bank .green { color: var(--card-green); }
@@ -516,3 +516,27 @@ h1, .big, .mid, .q, .stat b, .cal-nav b, .count, .bigopt > span:last-child { fon
 .helpcard ul { margin: 10px 0 2px; padding-left: 20px; color: var(--ink2); font-size: 15px; line-height: 1.45; }
 .helpcard li + li { margin-top: 6px; }
 .top-row .icon-btn + .icon-btn { margin-left: 2px; }
+
+/* Farbe wählbar (Nutzerwunsch 26.12.): ohne data-accent gilt die Standardfarbe. Farben mit Bedeutung (Kategorien, Status) bleiben fest. */
+:root[data-accent="blue"]{--accent:#1D5FE0;--navy:#E8EFFC;--navy2:#DBE5FA;--card:#1B57CE;--card-muted:#DBE5FA;--card-sh:rgba(29,95,224,0.28);--toast-btn:#6BA5FF;--ch-bar:#6C97EB;--ch-area:rgba(29,95,224,0.12);--c1:#1D5FE0;--c1-ic:#1D5FE0;--c1-bg:#E4ECFB}
+@media (prefers-color-scheme:dark){:root[data-accent="blue"]:not([data-theme="light"]){--accent:#6BA5FF;--accent-ink:#10121C;--navy:#222C47;--navy2:#293758;--card:#184EB8;--card-muted:#DBE5FA;--toast-btn:#1D5FE0;--ch-bar:#527CC0;--ch-area:rgba(107,165,255,0.14);--c1:#6BA5FF;--c1-ic:#89B7FF;--c1-bg:rgba(107,165,255,0.18)}}
+:root[data-accent="blue"][data-theme="dark"]{--accent:#6BA5FF;--accent-ink:#10121C;--navy:#222C47;--navy2:#293758;--card:#184EB8;--card-muted:#DBE5FA;--toast-btn:#1D5FE0;--ch-bar:#527CC0;--ch-area:rgba(107,165,255,0.14);--c1:#6BA5FF;--c1-ic:#89B7FF;--c1-bg:rgba(107,165,255,0.18)}
+:root[data-accent="teal"]{--accent:#0B7377;--navy:#E7F1F1;--navy2:#D8E9E9;--card:#0A6A6D;--card-muted:#D8E9E9;--card-sh:rgba(11,115,119,0.28);--toast-btn:#3CCFC6;--ch-bar:#60A4A7;--ch-area:rgba(11,115,119,0.12)}
+@media (prefers-color-scheme:dark){:root[data-accent="teal"]:not([data-theme="light"]){--accent:#3CCFC6;--accent-ink:#10121C;--navy:#1C3140;--navy2:#1F3F4C;--card:#095E62;--card-muted:#D8E9E9;--toast-btn:#0B7377;--ch-bar:#319998;--ch-area:rgba(60,207,198,0.14)}}
+:root[data-accent="teal"][data-theme="dark"]{--accent:#3CCFC6;--accent-ink:#10121C;--navy:#1C3140;--navy2:#1F3F4C;--card:#095E62;--card-muted:#D8E9E9;--toast-btn:#0B7377;--ch-bar:#319998;--ch-area:rgba(60,207,198,0.14)}
+:root[data-accent="green"]{--accent:#0B7A52;--navy:#E7F2EE;--navy2:#D8EAE3;--card:#0A704B;--card-muted:#D8EAE3;--card-sh:rgba(11,122,82,0.28);--toast-btn:#4BD292;--ch-bar:#60A98F;--ch-area:rgba(11,122,82,0.12)}
+@media (prefers-color-scheme:dark){:root[data-accent="green"]:not([data-theme="light"]){--accent:#4BD292;--accent-ink:#10121C;--navy:#1E313A;--navy2:#224042;--card:#096443;--card-muted:#D8EAE3;--toast-btn:#0B7A52;--ch-bar:#3C9B74;--ch-area:rgba(75,210,146,0.14)}}
+:root[data-accent="green"][data-theme="dark"]{--accent:#4BD292;--accent-ink:#10121C;--navy:#1E313A;--navy2:#224042;--card:#096443;--card-muted:#D8EAE3;--toast-btn:#0B7A52;--ch-bar:#3C9B74;--ch-area:rgba(75,210,146,0.14)}
+:root[data-accent="orange"]{--accent:#B84A0A;--navy:#F8EDE6;--navy2:#F4E2D8;--card:#A94409;--card-muted:#F4E2D8;--card-sh:rgba(184,74,10,0.28);--toast-btn:#FF9F5C;--ch-bar:#D18960;--ch-area:rgba(184,74,10,0.12)}
+@media (prefers-color-scheme:dark){:root[data-accent="orange"]:not([data-theme="light"]){--accent:#FF9F5C;--accent-ink:#10121C;--navy:#342B34;--navy2:#463537;--card:#973D08;--card-muted:#F4E2D8;--toast-btn:#B84A0A;--ch-bar:#BA774E;--ch-area:rgba(255,159,92,0.14)}}
+:root[data-accent="orange"][data-theme="dark"]{--accent:#FF9F5C;--accent-ink:#10121C;--navy:#342B34;--navy2:#463537;--card:#973D08;--card-muted:#F4E2D8;--toast-btn:#B84A0A;--ch-bar:#BA774E;--ch-area:rgba(255,159,92,0.14)}
+:root[data-accent="pink"]{--accent:#C02268;--navy:#F9E9F0;--navy2:#F5DCE7;--card:#B11F60;--card-muted:#F5DCE7;--card-sh:rgba(192,34,104,0.28);--toast-btn:#FF86B4;--ch-bar:#D66F9D;--ch-area:rgba(192,34,104,0.12)}
+@media (prefers-color-scheme:dark){:root[data-accent="pink"]:not([data-theme="light"]){--accent:#FF86B4;--accent-ink:#10121C;--navy:#34283E;--navy2:#463049;--card:#9D1C55;--card-muted:#F5DCE7;--toast-btn:#C02268;--ch-bar:#BA668C;--ch-area:rgba(255,134,180,0.14)}}
+:root[data-accent="pink"][data-theme="dark"]{--accent:#FF86B4;--accent-ink:#10121C;--navy:#34283E;--navy2:#463049;--card:#9D1C55;--card-muted:#F5DCE7;--toast-btn:#C02268;--ch-bar:#BA668C;--ch-area:rgba(255,134,180,0.14)}
+.fcols{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.fcol{all:unset;box-sizing:border-box;cursor:pointer;min-height:64px;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:var(--muted);-webkit-tap-highlight-color:transparent}
+.fcol i{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--line)}
+.fcol[aria-pressed="true"]{color:var(--ink)}.fcol[aria-pressed="true"] i{box-shadow:0 0 0 3px var(--surface),0 0 0 5.5px var(--ink)}
+.fcol:focus-visible{outline:2px solid var(--ink);border-radius:12px}
+.fcols { margin-top: 16px; }
+:root[data-accent] .bank { --ch-pill-ink: var(--card); }

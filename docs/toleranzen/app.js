@@ -437,6 +437,9 @@
   }
 
 
+  const TINTS = [['', 'Indigo', '#5856D6'], ['blue', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E']]; // Werte in style.css (data-accent)
+  const tintOf = () => { const c = store.get('tint', ''); return TINTS.some(x => x[0] === c) ? c : ''; };
+  function applyTint() { const c = tintOf(), r = document.documentElement; if (c) r.setAttribute('data-accent', c); else r.removeAttribute('data-accent'); }
   let themeSet = false;
   function applyTheme(t) {
     const r = document.documentElement;
@@ -2720,6 +2723,7 @@
     return `<section class="card">
       <span class="seg-label">Darstellung</span>
       ${segHTML('theme', theme, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']])}
+      <div class="fcols" data-k="tint" role="group" aria-label="Farbe">${TINTS.map(([v, l, c]) => `<button type="button" class="fcol" data-v="${v}" aria-pressed="${tintOf() === v}"><i style="background:${c}"></i>${l}</button>`).join('')}</div>
     </section>
     ${cardAccess()}
     <section class="card prose">
@@ -2905,6 +2909,7 @@
     if (group.dataset.k) {
       setPressed(group, t);
       const k = group.dataset.k;
+      if (k === 'tint') { store.set('tint', v); applyTint(); return; }
       if (k === 'theme') { store.set('theme', v); applyTheme(v); return; }
       setK(k, v);
       onApplyChange(k);
@@ -2992,7 +2997,7 @@
     });
   }
 
-  applyTheme(store.get('theme', 'auto'));
+  applyTheme(store.get('theme', 'auto')); applyTint();
   // ---------- Zugänge ----------
   // Beim ersten Öffnen Passwort, danach merkt sich das Gerät die Freigabe ({f, h}).
   // Liste in docs/toleranzen/access.json (öffentlich): je Kennung nur ein PBKDF2-Hash, Namen und Passwörter

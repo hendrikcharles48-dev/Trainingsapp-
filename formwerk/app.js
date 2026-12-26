@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.4.5';
+  const VERSION = '2.5';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -195,7 +195,7 @@
   }
 
   /* ----- Design 2.0 (Nutzerwunsch 17.12.: 1:1 wie die Vorlage, Navigation wie auf dem iPhone) ----- */
-  const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lgF" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1E5BFF"/><stop offset=".6" stop-color="#2FA6FF"/><stop offset="1" stop-color="#3DE0B0"/></linearGradient></defs><path fill="url(#lgF)" d="M4 20c0-9 6-15 17-16-1 10-6 16-15 16.5 3-4 6-7 9.5-10-4 2.2-7.6 5.4-11.5 9.5z"/></svg>';
+  const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lgF" x1="0" y1="1" x2="1" y2="0"><stop offset="0" style="stop-color:var(--b2,#1E5BFF)"/><stop offset=".6" style="stop-color:var(--g1,#2FA6FF)"/><stop offset="1" style="stop-color:var(--g2,#3DE0B0)"/></linearGradient></defs><path fill="url(#lgF)" d="M4 20c0-9 6-15 17-16-1 10-6 16-15 16.5 3-4 6-7 9.5-10-4 2.2-7.6 5.4-11.5 9.5z"/></svg>';
   const FG = { brust: ['chest'], lat: ['lats'], trapez: ['upperback'], ruecken: ['lats', 'upperback'], schultern: ['fdelt', 'sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], griff: ['forearms'], rumpf: ['abs', 'obliques', 'lowback'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'] };
   const REG = { Oberkörper: ['brust', 'lat', 'trapez', 'ruecken', 'schultern', 'rumpf'], Arme: ['bizeps', 'trizeps', 'griff'], Beine: ['vorn', 'hinten', 'waden'] };
   const LVS = [['on', 'Gut erholt', 'trainieren'], ['mid', 'Teilweise erholt', 'mit Vorsicht'], ['low', 'Stark ermüdet', 'nicht trainieren']];
@@ -337,7 +337,7 @@
     void hrvDelta; void rhrDelta; void sl;
     return `<div class="card ringcard hero2"><div class="rtop">
       <div class="rside"><h1 class="hi">${hi}${nm ? ',<br>' + esc(nm) + '!' : '!'}</h1>${say ? `<p class="say">${say}</p>` : ''}${status}</div>
-      <div class="ring" data-a="why"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset=".55" stop-color="#2FB8F5"/><stop offset="1" stop-color="#3DE0A6"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
+      <div class="ring" data-a="why"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--b1,#2A6BFF)"/><stop offset=".55" style="stop-color:var(--g1,#2FB8F5)"/><stop offset="1" style="stop-color:var(--g2,#3DE0A6)"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
         <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="url(#rgF)" stroke-width="16" stroke-linecap="round" ${r.estimated ? 'opacity=".55"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
         <div class="center">${center}</div></div></div>
     </div>`;
@@ -772,7 +772,10 @@
 
   /* ----- Mehr ----- */
   function themeOf() { try { const t = localStorage.getItem('formwerk_theme'); return t === 'light' || t === 'auto' ? t : 'dark'; } catch (e) { return 'dark'; } }
+  const TINTS = [['', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['violet', 'Violett', '#966BFF'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E']]; // wie Satzwerk, Werte in style.css (data-accent)
+  function tintOf() { try { const c = localStorage.getItem('formwerk_tint'); return TINTS.some(x => x[0] === c) ? c : ''; } catch (e) { return ''; } }
   function applyTheme() {
+    if (tintOf()) document.documentElement.setAttribute('data-accent', tintOf()); else document.documentElement.removeAttribute('data-accent');
     const t = themeOf(); const light = t === 'light' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
     document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
     document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', light ? '#F2F4F8' : '#090B0F'));
@@ -784,7 +787,8 @@
     const status = d && d.status;
     return header('Mehr') + `<div class="stack">
       ${fold('dar', 'Anzeige', 'Design, Kacheln, Reiter', `
-      <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1;min-height:44px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
+      <div class="card stack" style="gap:8px"><div class="row" style="display:flex;gap:6px">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button class="btn" style="flex:1 1 auto;min-width:0;min-height:44px;padding:0 8px;font-size:15px;${themeOf() === v ? 'background:var(--navy);color:var(--accent);border-color:var(--accent)' : ''}" data-a="theme" data-v="${v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem iPhone.</div></div>
+      <div class="card stack" style="gap:12px"><b>Farbe</b><div class="fcols" role="group" aria-label="Farbe">${TINTS.map(([v, l, c]) => `<button class="fcol" data-a="tint" data-v="${v}" aria-pressed="${tintOf() === v}"><i style="background:${c}"></i>${l}</button>`).join('')}</div></div>
       <div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="small muted">Eine Kachel 1 Sekunde gedrückt halten, dann verschieben.</div><button class="btn" data-a="tileReset" style="min-height:44px">Anordnung zurücksetzen</button></div>
       <div class="card flat stack" style="gap:6px"><b>Reiter anordnen</b><div class="small muted">Reihenfolge der unteren Leiste. „Mehr“ bleibt rechts.</div>${tabOrder().map((k, i, a) => `<div class="goalrow"><b>${({ heute: 'Übersicht', verlauf: 'Analyse', schlaf: 'Schlaf' })[k]}</b><div class="stepper"><button data-a="tabMove" data-k="${k}" data-d="-1" aria-label="Nach links" ${i === 0 ? 'disabled' : ''}>←</button><b class="num">${i + 1}</b><button data-a="tabMove" data-k="${k}" data-d="1" aria-label="Nach rechts" ${i === a.length - 1 ? 'disabled' : ''}>→</button></div></div>`).join('')}</div>
       `)}
@@ -942,6 +946,7 @@
     },
     rhMode(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; C[k] = Object.assign({}, C[k], { mode: t.dataset.v }); LS.set('sleepcfg', C); render(); },
     rhWake(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; const cur = C[k] && C[k].wake != null ? C[k].wake : (k === 'work' ? 390 : 480); C[k] = Object.assign({}, C[k], { mode: 'wake', wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepcfg', C); render(); },
+    tint(t) { try { localStorage.setItem('formwerk_tint', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     theme(t) { try { localStorage.setItem('formwerk_theme', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
     async sgw(t) { const s = Object.assign({ stepGoal: 7500 }, st.data && st.data.settings); await saveSettings({ stepGoal: Math.min(20000, Math.max(3000, (s.stepGoal || 7500) + 500 * t.dataset.d)) }); },
