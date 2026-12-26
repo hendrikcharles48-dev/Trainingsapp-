@@ -611,6 +611,64 @@
     const covered = Object.keys(B).filter(m => T[m] > 0 && !skip.has(m)).map(m => ({ m, a: Math.round((have[m] || 0) * 2) / 2, b: Math.round(B[m] * 2) / 2, t: T[m] }));
     return { slots, total, covered, aSets };
   }
+  /* 4.42 (Nutzerwunsch 26.12.): Split aus 1–3 Ganzkörper-Einheiten, die zusammen das Wochenziel füllen. opts.first = {name, slots} = vorhandene
+     Einheit unverändert als erstes Training (Kopie); die übrigen teilen sich, was ihr je Muskel fehlt. Je neue Einheit zuerst Brust, Rücken, Beine
+     (je eine Mehrgelenksübung), danach nach Bedarf (Priorität zuerst, Bauch zuletzt), Favoriten bevorzugt, keine Übung doppelt, solange es Auswahl gibt.
+     Grenzen: ≤ 11 anteilige Sätze je Muskel und Einheit, Dauer ≤ Knopf „Normal“ bzw. Wunschdauer. Rein: ändert nichts am Profil. */
+  function buildSplit(profile0, loc, n, opts) {
+    opts = opts || {}; n = Math.max(1, Math.min(3, +n || 2));
+    const profile = Object.assign({}, profile0, { weekN: null, settings: Object.assign({}, profile0.settings, { freq: n }) });
+    const rnd = () => Math.random().toString(36).slice(2, 7); const goal = opts.goal || (profile.answers || {}).goal || 'muscle';
+    const plan = { v: PLAN_VERSION, goal, locs: [loc], days: [], meso: { start: todayISO(), len: 6 }, next: 0, bal: true, restV: 3 };
+    for (let i = 0; i < n; i++) plan.days.push({ id: 'd' + i + rnd(), key: 'C', name: 'Ganzkörper ' + 'ABC'[i], focus: 'full', off: false, slots: [] });
+    const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id)); const used = new Set(); used.favN = {};
+    const add = (o, e, k) => { for (const m of e.prim) o[m] = (o[m] || 0) + k; for (const m of e.sec || []) o[m] = (o[m] || 0) + k * 0.5; };
+    const have = {}; let start = 0;
+    if (opts.first) { const d = plan.days[0]; d.name = opts.first.name || d.name; start = 1;
+      d.slots = JSON.parse(JSON.stringify(opts.first.slots.filter(sl => sl.ex && sl.ex[loc]))).map((sl, i) => Object.assign(sl, { id: 's' + i + rnd(), ex: { [loc]: sl.ex[loc] }, why: { [loc]: (sl.why || {})[loc] || [] }, locked: { [loc]: true } }));
+      for (const sl of d.slots) { const e = exOf(sl.ex[loc]); if (e) { used.add(e.id); if (e.role !== 's' && e.role !== 'x') add(have, e, sl.sets); } if (sl.ss && !d.slots.some(o => o !== sl && o.ss === sl.ss)) delete sl.ss; } }
+    const T = volTargets(profile, plan), skip = skipMuscles(profile), pm = prioMuscles(profile), eq = locEquip(profile, loc), fav = new Set(profile.favs || []), low = lowMuscles(profile), known = opts.known || new Set();
+    const names = new Set(start ? [plan.days[0].name] : []); for (let i = start, k = 0; i < n; i++) { while (names.has('Ganzkörper ' + 'ABCDEF'[k])) k++; plan.days[i].name = 'Ganzkörper ' + 'ABCDEF'[k]; names.add(plan.days[i].name); }
+    const open = plan.days.slice(start).map(d => ({ d, v: {}, picks: [], pats: {}, no: new Set() }));
+    if (open.length) {
+      const share = {}; for (const m in T) if (T[m] > 0 && !skip.has(m)) share[m] = Math.min(11, Math.max(0, T[m] - (have[m] || 0)) / open.length);
+      const cap = timeCap(profile) || btnCaps(profile)[1]; const ctx = { profile, loc, eqSet: eq, used, dayUsed: new Set(), ab: abilities(profile.answers || {}), seed: 'split' };
+      const R = goalRanges(goal) || {};
+      const slotOf = (p, i) => { const r = p.ex.role === 'c' ? (i < 2 ? 'main' : 'sec') : p.ex.role === 'k' ? 'core' : 'iso'; return { id: 's' + i + rnd(), p: [p.ex.pat], r, sets: p.sets, rest: defaultRest(r, goal), rr: R[r] || null, ex: { [loc]: p.ex.id }, why: { [loc]: p.why }, locked: { [loc]: true } }; };
+      const sorted = o => { const ord = { c: 0, i: 1, k: 2 }; return o.picks.slice().sort((a, b) => (ord[a.ex.role] ?? 1) - (ord[b.ex.role] ?? 1) || pm.has(b.ex.prim[0]) - pm.has(a.ex.prim[0]) || a.k - b.k); };
+      const time = o => dayTime(Object.assign({}, o.d, { slots: sorted(o).map(slotOf) }), loc, profile, plan);
+      const pick = (o, m, comp) => { // beste Übung für Muskel m an diesem Tag; false = nichts Passendes oder keine Zeit
+        let best = null;
+        for (const e of allExercises(profile)) {
+          if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || e.kind === 'int' || (comp && e.role !== 'c') || o.picks.some(p => p.ex.id === e.id) || !available(e, eq)) continue;
+          const r = scoreExercise(e, { id: 'split', p: [e.pat], r: e.role === 'c' ? 'sec' : e.role === 'k' ? 'core' : 'iso', sets: 3 }, ctx); if (!r) continue;
+          const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable');
+          const sc = r.s + (fav.has(e.id) ? 3 : 0) + (known.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (o.pats[e.pat] || 0) * 2.5 - (used.has(e.id) ? 9 : 0)
+            - (r.bad ? 4 : 0) - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0)
+            - e.prim.concat(e.sec || []).filter(k => k !== m && (o.v[k] || 0) >= 9).length * 2;
+          if (!best || sc > best.s) best = { ex: e, s: sc };
+        }
+        if (!best) return false; const e = best.ex; const lack = (share[m] || 0) - (o.v[m] || 0);
+        const room = Math.min(...e.prim.map(k => 11 - (o.v[k] || 0)), ...(e.sec || []).map(k => (11 - (o.v[k] || 0)) * 2));
+        let sets = Math.min(Math.floor(room), lack >= 5 && comp && !low.has(m) ? 4 : Math.max(comp && pm.has(m) ? 3 : 2, Math.min(3, Math.round(lack)))); if (sets < 2) return false;
+        const p = { ex: e, sets, k: o.picks.length, why: [(fav.has(e.id) ? 'Dein Favorit, ' : '') + 'im Split für ' + DB.MUSCLES[m]] }; o.picks.push(p);
+        while (p.sets > 2 && time(o) > cap) p.sets--;
+        if (time(o) > cap) { o.picks.pop(); return false; }
+        used.add(e.id); o.pats[e.pat] = (o.pats[e.pat] || 0) + 1; add(o.v, e, p.sets); return true;
+      };
+      const base = [['chest'], ['lats', 'upperback'], ['quads', 'hams', 'glutes']];
+      for (const g of base) open.forEach((o, i) => { const ms = g.filter(m => T[m] > 0 && !skip.has(m)).sort((a, b) => ((share[b] - (o.v[b] || 0)) - (share[a] - (o.v[a] || 0))) || 0); const fv = m => T[m] > 0 && [...fav].some(id => { const e = exOf(id); return e && e.role === 'c' && e.prim[0] === m && !used.has(id) && available(e, eq); }); if (g[0] === 'quads') ms.sort((a, b) => fv(b) - fv(a)); else if (g.length > 1 && i % 2 && ms.length > 1 && share[ms[1]] >= 2) ms.reverse(); for (const m of ms) if (pick(o, m, true)) break; });
+      for (let guard = 0; guard < 40; guard++) { let any = false;
+        for (const o of open) { if (o.picks.length >= 9) continue;
+          const gap = m => 1 - (o.v[m] || 0) / share[m] + (pm.has(m) ? 0.15 : 0) - (low.has(m) ? 0.3 : 0); // anteilig, damit Arme und Schultern nicht leer ausgehen
+          const wk = k => (have[k] || 0) + open.reduce((t, q) => t + (q.v[k] || 0), 0); // „Wenig“-Muskeln: über die Woche reichen gut 60 % aus der Pflichtübung
+          const m = Object.keys(share).filter(k => !o.no.has(k) && share[k] - (o.v[k] || 0) >= 1.5 && !(low.has(k) && k !== 'abs' && wk(k) >= T[k] * 0.6)).sort((a, b) => ((a === 'abs') - (b === 'abs')) || gap(b) - gap(a))[0];
+          if (!m) continue; any = true; if (!pick(o, m, false)) o.no.add(m); }
+        if (!any) break; }
+      for (const o of open) o.d.slots = sorted(o).map(slotOf);
+    }
+    return plan;
+  }
   // Tin: eigene Ziele (z. B. schrittweise beim automatischen Anpassen), tol: erlaubte Abweichung bevor etwas geändert wird
   function balancePlan(plan0, profile, Tin, tol, opts) {
     const plan = activeView(plan0); // 4.17: nur aktive Trainingstage anpassen
@@ -1904,7 +1962,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

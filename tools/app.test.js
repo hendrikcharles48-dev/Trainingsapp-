@@ -97,5 +97,26 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     const r = await pg.evaluate(() => { const out = []; for (const ex of EXDB.list) { tap('exInfo', { id: ex.id }); const o = document.querySelector('#layer .stage'); if (!o) { out.push('kein Fenster ' + ex.id); continue; } const g = document.createRange(); g.selectNodeContents(o.querySelector('h2')); const rs = [...g.getClientRects()]; if (Math.max(...rs.map(x => x.right)) > o.querySelector('.fig').getBoundingClientRect().left + 1 || Math.max(...rs.map(x => x.bottom)) > o.querySelector('.setpill').getBoundingClientRect().top + 2) out.push(ex.name); } return out; });
     ok(!r.length && !pg.errs.length, 'Übungsnamen passen neben das Bild (' + W + ' px' + (font ? ', Ersatzschrift' : '') + ')', r.concat(pg.errs)); await pg.context().close();
   }
+  { // 4.42) Split: bauen lassen, einzeln starten ohne Aktivieren, aktivieren, selbst bauen – vorhandene Pläne bleiben unverändert
+    const pg = await open(fx); const S = (f, a) => pg.evaluate(f, a); await S(() => { tap('homeLoc', { l: 'gym' }); tap('tab', { k: 'plan' }); }); await wait(pg, 200);
+    const vor = await S(() => JSON.stringify(__SATZ.P().plans)), id0 = await S(() => __SATZ.P().planId), n0 = await S(() => __SATZ.P().plans.length);
+    await S(() => { tap('planNew'); tap('spN', { n: 3 }); tap('spBuild'); }); await wait(pg, 300);
+    let r = await S(() => ({ d: __SATZ.st.draft && __SATZ.st.draft.days.map(d => d.slots.length), n: __SATZ.P().plans.length, c: document.querySelectorAll('.spday').length }));
+    ok(r.d && r.d.length === 3 && r.d.every(x => x >= 3) && r.n === n0 && r.c === 3, 'Split: Vorschlag mit 3 Trainings, noch nicht gespeichert', r);
+    ok(await S(() => { const x = __SATZ.st.draft; tap('spEx', { d: 1, s: 0 }); const b = document.querySelector('#layer [data-a="spSwap"]'); const id = b.dataset.id; b.click(); return Object.values(x.days[1].slots[0].ex)[0] === id; }), 'Split: Übung im Vorschlag tauschen');
+    await S(() => tap('spSave')); await wait(pg, 200);
+    ok(await S(() => __SATZ.P().plans.length) === n0 + 1 && await S(() => __SATZ.P().planId) === id0 && await S(n => JSON.stringify(__SATZ.P().plans.slice(0, n)), n0) === vor, 'Split: gespeichert, alte Pläne unverändert und weiter aktiv');
+    await S(() => tap('spStart', { d: 1 })); await wait(pg, 300); r = await S(() => ({ s: (__SATZ.st.sheet || {}).type, d: (__SATZ.st.sheet || {}).d, b: __SATZ.P().planBack })); ok(r.s === 'time' && r.d === 1 && r.b === id0, 'Split: Training 2 startet ohne Aktivieren', r);
+    await S(() => tap('closeSheet')); await wait(pg, 200); ok(await S(() => __SATZ.P().planId) === id0 && !(await S(() => __SATZ.P().planBack)), 'Split: Start abgebrochen → alter Plan wieder aktiv');
+    const run = d => S(async d => { const w = ms => new Promise(r => setTimeout(r, ms)); if (d != null) tap('spStart', { d }); else tap('startWorkout', { d: __SATZ.nextDayIdx(), l: 'gym' }); await w(150);
+      for (let i = 0; i < 20; i++) { const b = [...document.querySelectorAll('#layer [data-a="swAns"][data-v="no"]')].find(x => x.getAttribute('aria-pressed') !== 'true'); if (!b) break; b.click(); }
+      tap('tfGo'); await w(150); const a = __SATZ.st.active; if (!a) return 'kein Training'; a.exercises[0].sets.push({ done: true, w: 20, reps: 8, rir: 2, t: Date.now() }); tap('finishSave'); await w(300); tap('closeSheet'); await w(200); return a.dayIdx; }, d);
+    const sid = await S(() => __SATZ.P().plans.slice(-1)[0].id); await S(i => { tap('tab', { k: 'plan' }); tap('spOpen', { id: i }); }, sid);
+    const d1 = await run(1); r = await S(() => ({ id: __SATZ.P().planId, b: __SATZ.P().planBack || null, a: !!__SATZ.st.active, nx: __SATZ.P().plans.slice(-1)[0].next })); ok(d1 === 1 && r.id === id0 && !r.b && !r.a && r.nx === 2, 'Split: nach dem Training wieder der alte Plan, Split merkt sich das nächste', [d1, r]);
+    await S(i => { tap('tab', { k: 'plan' }); tap('spOpen', { id: i }); tap('spAct', { id: i }); }, sid); const seq = [await run(null), await run(null), await run(null), await run(null)]; ok(JSON.stringify(seq) === '[2,0,1,2]' && await S(() => __SATZ.P().planId) === sid, 'Split aktiviert: Trainings kommen reihum', seq);
+    await S(() => { tap('tab', { k: 'plan' }); tap('planNew'); tap('spN', { n: 2 }); tap('spKeep', { v: '' }); tap('spOwn'); }); await wait(pg, 200);
+    r = await S(() => { const x = __SATZ.P().plans.slice(-1)[0]; tap('pickEx', { mode: 'sp', d: 0 }); tap('pickDo', { id: 'bench' }); tap('spAct', { id: x.id }); return { n: x.days.map(d => d.slots.length), act: __SATZ.P().planId === x.id }; }); ok(JSON.stringify(r.n) === '[1,0]' && !r.act, 'Selbst bauen: Übung hinzufügen; leeres Training lässt sich nicht aktivieren', r);
+    ok(!pg.errs.length, 'Split: keine Programmfehler', pg.errs); await pg.context().close();
+  }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();
