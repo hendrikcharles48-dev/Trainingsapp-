@@ -34,7 +34,7 @@ jobs:
       - name: Auslieferung (docs/) stimmt mit dem Build überein
         run: |
           for f in app.js engine.js exercises.js howto.js figures.js formwerk-link.js model.js index.html sw.js manifest.webmanifest; do cmp pwa/dist/$f docs/$f || { echo "docs/$f weicht vom Build ab (pwa/build.js, dann nach docs/ kopieren)"; exit 1; }; done
-          diff -r pwa/dist/satzwerk docs/satzwerk || { echo "docs/satzwerk (Ausgabe für Freunde) weicht vom Build ab"; exit 1; }
+          node tools/deploy.js --check
           for f in app.js index.html style.css sw.js manifest.webmanifest; do cmp formwerk/$f docs/formwerk/$f || { echo "docs/formwerk/$f weicht ab"; exit 1; }; done
       - name: Trainingslogik prüfen (Plausibilität + Sportwissenschaft)
         run: |
@@ -48,5 +48,5 @@ jobs:
           node tools/offline.test.js docs
           node tools/backup.test.js pwa/dist
           node tools/app.test.js pwa/dist
-          node tools/solo.test.js docs
+          node tools/solo.test.js pwa/dist
           node tools/stunden.test.js

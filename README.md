@@ -20,7 +20,7 @@ Trainings-App für Zuhause (Klimmzugstange, Ringe, Kurzhantel, Seilzug) und Stud
 - `pwa/`: eigenständige, offline-fähige Version (`node pwa/build.js` baut nach `pwa/dist`)
 
 ## Als echte App installieren (eigenes Hosting)
-1. GitHub Pages: Settings → Pages → „Deploy from a branch“ → Branch `main`, Ordner `/docs`. (Nach Änderungen `node pwa/build.js && cp -r pwa/dist/. docs/` ausführen.)
+1. GitHub Pages: Settings → Pages → „Deploy from a branch“ → Branch `main`, Ordner `/docs`. (Nach Änderungen `node pwa/build.js && node tools/deploy.js` ausführen.)
 2. Die Seite auf dem Handy öffnen.
 3. iPhone: Safari → Teilen → „Zum Home-Bildschirm“. Android: Chrome → Menü → „App installieren“.
 
