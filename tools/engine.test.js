@@ -543,7 +543,7 @@ t('4.40: von Hand gestartete leichtere Woche endet nach 7 Tagen (ohne Datum wie 
   p.forceDeload = true; assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(3); assert.equal(E.weekInfo(p, pr).deload, true); p.forceUntil = iso(0); assert.equal(E.weekInfo(p, pr).deload, false);
 });
 
-t('4.42: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original unverändert', () => {
+t('4.43: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original unverändert', () => {
   const first = { name: 'Ganzkörper A', slots: mkPlan().days[0].slots };
   const V = [['gym', {}], ['gym', { lowM: ['quads', 'hams', 'abs'], skipM: ['calves', 'glutes'], prioM: ['chest', 'lats'] }], ['gym', { capMin: 45 }], ['gym', { capMin: 60 }], ['home', {}]];
   for (const [loc, se] of V) for (const n of [1, 2, 3]) for (const keep of loc === 'gym' && n > 1 ? [true, false] : [false]) {

@@ -97,7 +97,7 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     const r = await pg.evaluate(() => { const out = []; for (const ex of EXDB.list) { tap('exInfo', { id: ex.id }); const o = document.querySelector('#layer .stage'); if (!o) { out.push('kein Fenster ' + ex.id); continue; } const g = document.createRange(); g.selectNodeContents(o.querySelector('h2')); const rs = [...g.getClientRects()]; if (Math.max(...rs.map(x => x.right)) > o.querySelector('.fig').getBoundingClientRect().left + 1 || Math.max(...rs.map(x => x.bottom)) > o.querySelector('.setpill').getBoundingClientRect().top + 2) out.push(ex.name); } return out; });
     ok(!r.length && !pg.errs.length, 'Übungsnamen passen neben das Bild (' + W + ' px' + (font ? ', Ersatzschrift' : '') + ')', r.concat(pg.errs)); await pg.context().close();
   }
-  { // 4.42) Split: bauen lassen, einzeln starten ohne Aktivieren, aktivieren, selbst bauen – vorhandene Pläne bleiben unverändert
+  { // 4.43) Split: bauen lassen, einzeln starten ohne Aktivieren, aktivieren, selbst bauen – vorhandene Pläne bleiben unverändert
     const pg = await open(fx); const S = (f, a) => pg.evaluate(f, a); await S(() => { tap('homeLoc', { l: 'gym' }); tap('tab', { k: 'plan' }); }); await wait(pg, 200);
     const vor = await S(() => JSON.stringify(__SATZ.P().plans)), id0 = await S(() => __SATZ.P().planId), n0 = await S(() => __SATZ.P().plans.length);
     await S(() => { tap('planNew'); tap('spN', { n: 3 }); tap('spBuild'); }); await wait(pg, 300);

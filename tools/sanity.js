@@ -28,7 +28,7 @@ function runAll(max) {
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
   const plans = (pr.plans || []).filter(p => (p.days || []).length);
-  // 4.42: von der App gebaute Splits (2×/3×, mit und ohne vorhandene Einheit als erstes Training) durch dieselben Regeln schicken
+  // 4.43: von der App gebaute Splits (2×/3×, mit und ohne vorhandene Einheit als erstes Training) durch dieselben Regeln schicken
   for (const loc of ((pr.answers || {}).location === 'both' ? ['gym', 'home'] : [(pr.answers || {}).location === 'gym' ? 'gym' : 'home'])) for (const n of [2, 3]) { const f = (pr.plan.days || []).find(d => d.slots.filter(sl => sl.ex && sl.ex[loc]).length >= 3); const sp = E.buildSplit(pr, loc, n, { goal: pr.plan.goal, first: n === 2 && f ? f : null }); Object.assign(sp, { id: 'split' + loc + n, name: 'Split ' + n + '×', custom: true, sp: n, place: loc }); (pr.plans = pr.plans || []).push(sp); plans.push(sp); }
   // 4.19: Plateau-Finder – übernommene Änderung darf Wochen-/Tagesgrenzen nicht sprengen (Zusatzsatz an je einer Übung mit laufender Änderung)
   pr.plat = pr.plat || {}; { let n = 0; for (const pl of plans) for (const d of pl.days) for (const sl of d.slots) { const id = Object.values(sl.ex || {})[0]; if (n < 3 && id && (sl.r === 'main' || sl.r === 'sec') && sl.sets < 5 && !pr.plat[id]) { pr.plat[id] = { st: 'yes', kind: 'set', slotId: sl.id, planId: pl.id, old: sl.sets, neu: sl.sets + 1, at: '2026-01-01', tried: ['set'], base: { val: 1e9, maxW: 1e9 }, pf: { dates: [], best: {} }, why: { cause: 'sets' } }; sl.sets++; n++; } } }

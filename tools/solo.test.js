@@ -101,5 +101,18 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? 'ok     '
     const { c, p } = await open(CHECK); await p.evaluate(() => navigator.serviceWorker.ready.then(() => new Promise(r => setTimeout(r, 1500)))); await p.reload(); await wait(p, 500); await p.evaluate(() => fetch('../ex/bench-s.webp?v=1').then(r => r.blob())); await wait(p, 300);
     await c.setOffline(true); await p.reload({ waitUntil: 'load' }); await wait(p, 800);
     const o = await p.evaluate(async () => ({ txt: document.querySelector('#app').innerText.length, img: await fetch('../ex/bench-s.webp?v=1').then(r => r.ok, () => false), scope: (await navigator.serviceWorker.ready).scope, caches: await caches.keys() })); ok(o.txt > 50 && o.img && /\/satzwerk\/$/.test(o.scope) && o.caches.every(x => !x.startsWith('satzwerk-')), 'offline: App und angesehene Übungsbilder da, eigener Cache', o); await c.close(); }
+  { // 11. Einführung (4.42): Start nach „Plan übernehmen“, Fortsetzen, Überspringen, nie über einem Training, speichert keine Trainings
+    const { c, p } = await open(CHECK); await p.goto(base + '?sanity=1&tour=1'); await wait(p, 1800);
+    const t = () => p.evaluate(() => { const e = document.querySelector('.tour'); return e ? e.querySelector('h2').textContent : ''; });
+    ok(await t() === '', 'Einführung: nicht vor dem Fragebogen'); await quiz(p, { name: 'Test', sex: 'm', age: 28, bw: 80, location: 'gym', days: '3', duration: '60', goal: 'muscle', exp: 'some' }); ok(await t() === '', 'Einführung: nicht auf der Ergebnisseite');
+    await click(p, '[data-a="acceptPlan"]'); await wait(p, 1800); ok(await t() === 'Hallo!', 'Einführung startet nach „Plan übernehmen“', await t());
+    await p.click('.tour .go'); await wait(p); await p.click('.tour .go'); await wait(p); const at = await t(); await p.reload(); await wait(p, 1800); ok(await t() === at, 'nach dem Schließen geht es an derselben Stelle weiter', at + ' / ' + await t());
+    await p.click('.tour [data-t="skip"]'); await wait(p); ok(await t() === '' && await p.evaluate(() => window.__SATZ.P().seen.tour === true), 'Überspringen beendet die Einführung'); await p.reload(); await wait(p, 1800); ok(await t() === '', 'kommt danach nicht wieder');
+    await click(p, '[data-a="tab"][data-k="mehr"]'); await wait(p); await click(p, '[data-a="tourOpen"]'); await wait(p); ok(await t() === 'Was möchtest du sehen?', 'Mehr → Einführung zeigt die Kapitel');
+    await p.click('.tour .menu button:nth-child(4)'); await wait(p); ok(await t() === 'Probe-Satz', 'Kapitel einzeln wählbar', await t()); await p.click('.tour .go'); await wait(p); await p.click('.tour [data-r="1"]'); await wait(p);
+    ok(/Vorschlag für Satz 2/.test(await p.evaluate(() => document.querySelector('.tour .demo').innerText)) && await p.evaluate(() => !window.__SATZ.st.active && window.__SATZ.st.workouts.length === 0 && !localStorage.getItem('satzsolo.active')), 'Probe-Satz rechnet vor und speichert kein Training');
+    await shot(p, '18-probesatz'); await p.evaluate(() => window.__SATZ.startWorkout(window.__SATZ.nextDayIdx(), 'gym', 0)); await wait(p, 600); ok(await t() === '', 'während eines Trainings ist die Einführung weg');
+    await c.close(); }
+
   ok(!errs.length, 'keine Programmfehler', errs.slice(0, 4)); await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ausgabe für Freunde: alles in Ordnung'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('FEHLER Abbruch', e.message.slice(0, 500)); process.exit(1); });

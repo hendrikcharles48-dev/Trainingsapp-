@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.42'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.43'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -329,7 +329,7 @@
     if (np.place && np.place !== curLoc()) { st.homeLoc = np.place; st.planLoc = np.place; const se = pr.settings = pr.settings || {}; se.homeLoc = np.place; }
     Store.saveProfile(true); return true;
   }
-  /* 4.42: Training aus einem nicht aktivierten Split starten – der Split ist nur für dieses Training der Plan (`profile.planBack` = eigentlich aktiver Plan),
+  /* 4.43: Training aus einem nicht aktivierten Split starten – der Split ist nur für dieses Training der Plan (`profile.planBack` = eigentlich aktiver Plan),
      danach (oder nach Abbruch im Startfenster) kommt der aktive Plan von selbst zurück. Übersteht auch einen Neustart der App. */
   const actPlanId = () => P().planBack || P().planId;
   function planBackSoon() { if (P() && P().planBack && !st.active) setTimeout(() => { const pr = P(); if (!pr || !pr.planBack || st.active || st.sheet || st.ov) return; const id = pr.planBack; if (!activatePlan(id)) { delete pr.planBack; Store.saveProfile(true); } render(); }, 0); }
@@ -724,6 +724,7 @@
     return `<div class="topbar"><h1>Mehr</h1></div><div class="stack">
       <div class="card list4 more1">${ownCheck() ? row('qckOpen', I.check, 'Wie geht\'s dir heute?', 'Gefühl, Muskelkater, Schmerz') : ''}${SOLO ? row('trainer', I.user, 'Deine Woche', 'Wie oft du diese Woche trainierst') : row('trainer', I.user, 'Nachricht an den Trainer', 'Wünsche, Fragen, Wochenfrage')}${row('tab', I.timer, 'Timer', 'Pause, Intervall, Stoppuhr', 'data-k="timer"')}${row('formwerkSheet', I.chart, SOLO ? 'Uhr verbinden' : 'Formwerk', FW.configured() ? 'Verbunden' : SOLO ? 'Garmin – für später, geht auch ohne' : 'Erholung und Schlaf')}</div>
       <div class="card list4 more2">${row('settings', I.gear, 'Einstellungen', 'Training, Muskeln, Signale, Anzeige')}${row('settings', I.check, 'Sicherung & Export', 'Stände, Backup, Import', 'data-sec="daten"')}${row('decOpen', I.note, 'Warum geändert?', 'Protokoll der Anpassungen')}</div>
+      ${SOLO ? `<div class="card list4 more3">${row('tourOpen', I.info, 'Einführung', 'Alles Schritt für Schritt, auch einzelne Kapitel')}</div>` : ''}
       <button class="btn ghost sm" data-a="umbau">Was ist wo?</button>
       <div class="tiny muted" style="text-align:center">Satzwerk ${APP_VERSION} · ${BodyFig.credit}</div></div>`;
   }
@@ -1419,7 +1420,7 @@
     const t = tagbInfo(); if (!t) return ''; const a = t.p.days[t.aIdx], b = t.p.days[t.bIdx];
     return `<div class="card stack" style="gap:10px"><div><div class="eyebrow">Passend zu ${esc(a.name)} · ${LOCN[t.loc]}</div><b style="font-size:17px">Ein zweiter Tag, der Spaß macht</b></div><div class="small muted">${esc(a.name)} lief zuletzt immer, ${esc(b.name)} nie. Neuer Vorschlag für ${esc(b.name)}: ${esc(t.r.slots.map(sl => getEx(sl.ex[t.loc]).name).join(', '))} – ergänzt genau, was ${esc(a.name)} fehlt.</div><div class="row" style="gap:8px"><button class="btn sm grow" data-a="tagbShow">Ansehen</button><button class="btn ghost sm" data-a="tagbNo">Später</button></div></div>`;
   }
-  /* ================= Splits (4.42, Nutzerwunsch 26.12.) =================
+  /* ================= Splits (4.43, Nutzerwunsch 26.12.) =================
      Jeder Split ist ein eigener Plan in `profile.plans` (`sp` = 1–3 Trainings). Liste unter „Trainingstage“ (`plansCard`), Tipp → `splitView`: die Trainings groß,
      jedes startbar (auch ohne Aktivieren), Übungen antippen = tauschen/Sätze/entfernen (`SHEETS.spEx`). Vorschlag der App = `st.draft`, gespeichert erst auf Tipp. */
   const spKind = x => x.sp ? ['', 'Ein Training', 'Zweier-Split', 'Dreier-Split'][x.sp] : x.days.length + (x.days.length === 1 ? ' Training' : ' Trainings');
@@ -3100,7 +3101,7 @@
         ${(pr.plans || []).length > 1 ? (s.confirm ? `<button class="btn danger" data-a="planDelYes" data-id="${x.id}">Wirklich löschen</button>` : `<button class="btn ghost" data-a="planDel">Plan löschen</button>`) : ''}
         <button class="btn ghost" data-a="plans">Zurück zur Liste</button></div>`;
     },
-    planNew(s) { // 4.42: erst wie oft (1/2/3), dann Name und Weg
+    planNew(s) { // 4.43: erst wie oft (1/2/3), dann Name und Weg
       const loc = curLoc(); const two = locs().length > 1;
       if (!s.n) return `<div class="stack"><div>${two ? `<div class="eyebrow">${LOCN[loc]}</div>` : ''}<h2>Wie oft willst du trainieren?</h2></div>
         ${[[1, 'Ein Training pro Woche'], [2, 'Zweier-Split: zwei Trainings im Wechsel'], [3, 'Dreier-Split: drei Trainings im Wechsel']].map(([n, t]) => `<button class="opt" data-a="spN" data-n="${n}"><span class="grow"><b>${n}× pro Woche</b><small>${t}</small></span><span class="chev">${I.chev}</span></button>`).join('')}
@@ -3369,7 +3370,7 @@
     plateStep(t) { st.sheet.w = Math.max(0, (st.sheet.w || 0) + +t.dataset.d); renderSheet(); },
     plateBar(t) { st.sheet.bar = +t.dataset.b; renderSheet(); },
     tab(t) { let k = t.dataset.k;
-      if (k === 'plan') { if (st.tab === 'plan') { st.planDay = null; st.planSee = null; } else if (st.tab !== 'fortschritt' && st.trainSeg === 'fortschritt') k = 'fortschritt'; }
+      if (k === 'plan') { st.planSee = null; if (st.tab === 'plan') st.planDay = null; else if (st.tab !== 'fortschritt' && st.trainSeg === 'fortschritt') k = 'fortschritt'; }
       if (k === 'timer') st.navFrom = tabOf(st.tab);
       st.anaFrom = ''; st.tab = k; if (k === 'plan' || k === 'fortschritt') st.trainSeg = k;
       if (st.ov && st.ov.type === 'workout') st.ov = null; render(); window.scrollTo(0, 0); },
@@ -3380,6 +3381,7 @@
     hints() { openSheet({ type: 'hints' }); },
     gapSee(t) { openSheet({ type: 'gap', m: t.dataset.m }); },
     umbau() { openSheet({ type: 'umbau' }); },
+    tourOpen() { if (window.SatzTour) window.SatzTour.menu(); },
     setSec(t) { st.sheet = { type: 'settings', sec: t.dataset.sec || '' }; renderSheet(); },
     histAll() { st.histAll = true; render(); },
     musFlip() { st.musView = st.musView === 'back' ? 'front' : 'back'; render(); },
@@ -3939,7 +3941,7 @@
     restAdj(t) { if (!st.rest) return; liveSend(); st.rest.end += +t.dataset.s * 1000; st.rest.len = Math.max(0, (st.rest.len ?? st.rest.total) + +t.dataset.s); const o = $('#restOf'); if (o) { o.textContent = 'von ' + mmss(st.rest.len) + (o.closest('.ring') ? '' : ' Pause'); o.classList.toggle('long', o.textContent.length > 8); } st.rest.total = Math.max(st.rest.total, (st.rest.end - Date.now()) / 1000); st.rest.fired = false; tickRest(Date.now()); },
     restSkip() { st.rest = null; renderRest(); liveSend(); }
   };
-  // 4.42: Übung in einem Split setzen (Platz k) oder anhängen – gilt für jeden Plan, auch nicht aktive und den ungespeicherten Vorschlag
+  // 4.43: Übung in einem Split setzen (Platz k) oder anhängen – gilt für jeden Plan, auch nicht aktive und den ungespeicherten Vorschlag
   function spPut(di, k, id) {
     const x = spCur(), d = x && x.days[di], ex = getEx(id); if (!d || !ex) return; const loc = spLoc(x);
     if (d.slots.some((q, j) => j !== k && q.ex[loc] === id)) { toast(ex.name + ' ist in diesem Training schon drin'); return; }
@@ -4429,6 +4431,7 @@
       for (const m of ex.prim) { let n = 0; for (const e2 of st.active.exercises) { const x = getEx(e2.exId); if (!x) continue; const k = exState(e2).planned + (e2 === en ? 1 : 0); if (x.prim.includes(m)) n += k; else if ((x.sec || []).includes(m)) n += k * 0.5; } if (n > 11) out.push(MN(m) + ': ' + fmt(n, 1) + ' Sätze heute – mehr als ≈ 11 bringt in einer Einheit kaum noch etwas.'); }
       return out; });
   }
+  if (SOLO) window.SatzApi = { st, P, plan, getEx, render, openSheet, closeSheet, toast, loc: () => st.homeLoc || defLoc(), save: () => Store.saveProfile() }; // 4.42: für die Einführung (tour.js)
   (async function boot() {
     try { wrapGuards(); } catch (e) { }
     await Store.init();

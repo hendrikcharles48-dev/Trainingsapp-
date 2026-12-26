@@ -611,7 +611,7 @@
     const covered = Object.keys(B).filter(m => T[m] > 0 && !skip.has(m)).map(m => ({ m, a: Math.round((have[m] || 0) * 2) / 2, b: Math.round(B[m] * 2) / 2, t: T[m] }));
     return { slots, total, covered, aSets };
   }
-  /* 4.42 (Nutzerwunsch 26.12.): Split aus 1–3 Ganzkörper-Einheiten, die zusammen das Wochenziel füllen. opts.first = {name, slots} = vorhandene
+  /* 4.43 (Nutzerwunsch 26.12.): Split aus 1–3 Ganzkörper-Einheiten, die zusammen das Wochenziel füllen. opts.first = {name, slots} = vorhandene
      Einheit unverändert als erstes Training (Kopie); die übrigen teilen sich, was ihr je Muskel fehlt. Je neue Einheit zuerst Brust, Rücken, Beine
      (je eine Mehrgelenksübung), danach nach Bedarf (Priorität zuerst, Bauch zuletzt), Favoriten bevorzugt, keine Übung doppelt, solange es Auswahl gibt.
      Grenzen: ≤ 11 anteilige Sätze je Muskel und Einheit, Dauer ≤ Knopf „Normal“ bzw. Wunschdauer. Rein: ändert nichts am Profil. */
