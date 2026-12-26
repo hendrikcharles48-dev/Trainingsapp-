@@ -511,8 +511,8 @@
     loc = loc || mainLoc(plan, profile);
     const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id));
     const week = {}, perDay = []; for (const m in DB.MUSCLES) week[m] = 0;
-    // 4.17: ausgeschaltete Trainingstage (day.off) zählen nicht; die aktiven kommen dafür öfter dran (z. B. nur A bei 2×/Woche = A zweimal)
-    const nOn = plan.days.filter(d => !d.off).length; const rep = nOn && nOn < plan.days.length ? Math.max(1, freqOf(profile) / nOn) : 1;
+    // 4.17: ausgeschaltete Trainingstage (day.off) zählen nicht; die aktiven kommen dafür öfter dran (z. B. nur A bei 2×/Woche = A zweimal); 4.44: ebenso ein Plan mit nur einem Training (`sp` 1), leere Tage zählen nicht
+    const nOn = plan.days.filter(d => !d.off && (d.slots || []).length).length; const rep = nOn && (nOn < plan.days.length || plan.sp === 1) ? Math.max(1, freqOf(profile) / nOn) : 1;
     for (const d of plan.days) {
       const dv = {}; for (const m in DB.MUSCLES) dv[m] = 0;
       if (nOn && d.off) { perDay.push(dv); continue; }
@@ -613,14 +613,15 @@
   }
   /* 4.43 (Nutzerwunsch 26.12.): Split aus 1–3 Ganzkörper-Einheiten, die zusammen das Wochenziel füllen. opts.first = {name, slots} = vorhandene
      Einheit unverändert als erstes Training (Kopie); die übrigen teilen sich, was ihr je Muskel fehlt. Je neue Einheit zuerst Brust, Rücken, Beine
-     (je eine Mehrgelenksübung), danach nach Bedarf (Priorität zuerst, Bauch zuletzt), Favoriten bevorzugt, keine Übung doppelt, solange es Auswahl gibt.
+     (je eine Mehrgelenksübung), danach nach Bedarf (Priorität zuerst, Bauch zuletzt), Favoriten und Bekanntes bevorzugt.
+     4.44 (Nutzerwunsch 26.12.: „nicht so viele verschiedene Übungen“): Bekanntes darf sich im Split wiederholen, erst mehr Sätze statt neuer Übung, höchstens 7 Übungen je Training.
      Grenzen: ≤ 11 anteilige Sätze je Muskel und Einheit, Dauer ≤ Knopf „Normal“ bzw. Wunschdauer. Rein: ändert nichts am Profil. */
   function buildSplit(profile0, loc, n, opts) {
     opts = opts || {}; n = Math.max(1, Math.min(3, +n || 2));
     const profile = Object.assign({}, profile0, { weekN: null, settings: Object.assign({}, profile0.settings, { freq: n }) });
     const rnd = () => Math.random().toString(36).slice(2, 7); const goal = opts.goal || (profile.answers || {}).goal || 'muscle';
     const plan = { v: PLAN_VERSION, goal, locs: [loc], days: [], meso: { start: todayISO(), len: 6 }, next: 0, bal: true, restV: 3 };
-    for (let i = 0; i < n; i++) plan.days.push({ id: 'd' + i + rnd(), key: 'C', name: 'Ganzkörper ' + 'ABC'[i], focus: 'full', off: false, slots: [] });
+    for (let i = 0; i < n; i++) plan.days.push({ id: 'd' + i + rnd(), key: 'C', name: (opts.first ? 'Ganzkörper ' : 'Training ') + 'ABC'[i], focus: 'full', off: false, slots: [] });
     const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id)); const used = new Set(); used.favN = {};
     const add = (o, e, k) => { for (const m of e.prim) o[m] = (o[m] || 0) + k; for (const m of e.sec || []) o[m] = (o[m] || 0) + k * 0.5; };
     const have = {}; let start = 0;
@@ -628,13 +629,14 @@
       d.slots = JSON.parse(JSON.stringify(opts.first.slots.filter(sl => sl.ex && sl.ex[loc]))).map((sl, i) => Object.assign(sl, { id: 's' + i + rnd(), ex: { [loc]: sl.ex[loc] }, why: { [loc]: (sl.why || {})[loc] || [] }, locked: { [loc]: true } }));
       for (const sl of d.slots) { const e = exOf(sl.ex[loc]); if (e) { used.add(e.id); if (e.role !== 's' && e.role !== 'x') add(have, e, sl.sets); } if (sl.ss && !d.slots.some(o => o !== sl && o.ss === sl.ss)) delete sl.ss; } }
     const T = volTargets(profile, plan), skip = skipMuscles(profile), pm = prioMuscles(profile), eq = locEquip(profile, loc), fav = new Set(profile.favs || []), low = lowMuscles(profile), known = opts.known || new Set();
-    const names = new Set(start ? [plan.days[0].name] : []); for (let i = start, k = 0; i < n; i++) { while (names.has('Ganzkörper ' + 'ABCDEF'[k])) k++; plan.days[i].name = 'Ganzkörper ' + 'ABCDEF'[k]; names.add(plan.days[i].name); }
+    const names = new Set(start ? [plan.days[0].name] : []); if (start) for (let i = start, k = 0; i < n; i++) { while (names.has('Ganzkörper ' + 'ABCDEF'[k])) k++; plan.days[i].name = 'Ganzkörper ' + 'ABCDEF'[k]; names.add(plan.days[i].name); }
     const open = plan.days.slice(start).map(d => ({ d, v: {}, picks: [], pats: {}, no: new Set() }));
     if (open.length) {
       const share = {}; for (const m in T) if (T[m] > 0 && !skip.has(m)) share[m] = Math.min(11, Math.max(0, T[m] - (have[m] || 0)) / open.length);
       const cap = timeCap(profile) || btnCaps(profile)[1]; const ctx = { profile, loc, eqSet: eq, used, dayUsed: new Set(), ab: abilities(profile.answers || {}), seed: 'split' };
       const R = goalRanges(goal) || {};
       const slotOf = (p, i) => { const r = p.ex.role === 'c' ? (i < 2 ? 'main' : 'sec') : p.ex.role === 'k' ? 'core' : 'iso'; return { id: 's' + i + rnd(), p: [p.ex.pat], r, sets: p.sets, rest: defaultRest(r, goal), rr: R[r] || null, ex: { [loc]: p.ex.id }, why: { [loc]: p.why }, locked: { [loc]: true } }; };
+      const uses = {}, pulls = new Set(); // Zugrichtungen, die im Split schon vorkommen
       const sorted = o => { const ord = { c: 0, i: 1, k: 2 }; return o.picks.slice().sort((a, b) => (ord[a.ex.role] ?? 1) - (ord[b.ex.role] ?? 1) || pm.has(b.ex.prim[0]) - pm.has(a.ex.prim[0]) || a.k - b.k); };
       const time = o => dayTime(Object.assign({}, o.d, { slots: sorted(o).map(slotOf) }), loc, profile, plan);
       const pick = (o, m, comp) => { // beste Übung für Muskel m an diesem Tag; false = nichts Passendes oder keine Zeit
@@ -643,7 +645,8 @@
           if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || e.kind === 'int' || (comp && e.role !== 'c') || o.picks.some(p => p.ex.id === e.id) || !available(e, eq)) continue;
           const r = scoreExercise(e, { id: 'split', p: [e.pat], r: e.role === 'c' ? 'sec' : e.role === 'k' ? 'core' : 'iso', sets: 3 }, ctx); if (!r) continue;
           const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable');
-          const sc = r.s + (fav.has(e.id) ? 3 : 0) + (known.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (o.pats[e.pat] || 0) * 2.5 - (used.has(e.id) ? 9 : 0)
+          const sc = r.s + (fav.has(e.id) ? 3 : 0) + (known.has(e.id) ? 2 : 0) + (e.role === 'c' ? 1 : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0) - (o.pats[e.pat] || 0) * 2.5 - (comp && (m === 'lats' || m === 'upperback') && pulls.has(e.pat) ? 6 : 0) // Rücken: im Split einmal rudern, einmal von oben ziehen
+            - (used.has(e.id) ? (fav.has(e.id) || known.has(e.id) ? 2.5 : 5) + ((uses[e.id] || 0) > 1 ? 3 : 0) : 0)
             - (r.bad ? 4 : 0) - (e.role === 'c' && (e.eq || []).includes('bb') && e.pat === 'hinge' ? 2 : 0)
             - e.prim.concat(e.sec || []).filter(k => k !== m && (o.v[k] || 0) >= 9).length * 2;
           if (!best || sc > best.s) best = { ex: e, s: sc };
@@ -654,16 +657,20 @@
         const p = { ex: e, sets, k: o.picks.length, why: [(fav.has(e.id) ? 'Dein Favorit, ' : '') + 'im Split für ' + DB.MUSCLES[m]] }; o.picks.push(p);
         while (p.sets > 2 && time(o) > cap) p.sets--;
         if (time(o) > cap) { o.picks.pop(); return false; }
-        used.add(e.id); o.pats[e.pat] = (o.pats[e.pat] || 0) + 1; add(o.v, e, p.sets); return true;
+        used.add(e.id); uses[e.id] = (uses[e.id] || 0) + 1; if (comp && (m === 'lats' || m === 'upperback')) { if (pulls.has(e.pat)) pulls.clear(); pulls.add(e.pat); } o.pats[e.pat] = (o.pats[e.pat] || 0) + 1; add(o.v, e, p.sets); return true;
       };
       const base = [['chest'], ['lats', 'upperback'], ['quads', 'hams', 'glutes']];
-      for (const g of base) open.forEach((o, i) => { const ms = g.filter(m => T[m] > 0 && !skip.has(m)).sort((a, b) => ((share[b] - (o.v[b] || 0)) - (share[a] - (o.v[a] || 0))) || 0); const fv = m => T[m] > 0 && [...fav].some(id => { const e = exOf(id); return e && e.role === 'c' && e.prim[0] === m && !used.has(id) && available(e, eq); }); if (g[0] === 'quads') ms.sort((a, b) => fv(b) - fv(a)); else if (g.length > 1 && i % 2 && ms.length > 1 && share[ms[1]] >= 2) ms.reverse(); for (const m of ms) if (pick(o, m, true)) break; });
+      for (const g of base) open.forEach((o, i) => { const ms = g.filter(m => T[m] > 0 && !skip.has(m)).sort((a, b) => ((share[b] - (o.v[b] || 0)) - (share[a] - (o.v[a] || 0))) || 0); const fv = m => T[m] > 0 && [...fav].some(id => { const e = exOf(id); return e && e.role === 'c' && e.prim[0] === m && !used.has(id) && available(e, eq); }); if (g[0] === 'quads') ms.sort((a, b) => fv(b) - fv(a)); for (const m of ms) if (pick(o, m, true)) break; });
       for (let guard = 0; guard < 40; guard++) { let any = false;
-        for (const o of open) { if (o.picks.length >= 9) continue;
+        for (const o of open) { 
           const gap = m => 1 - (o.v[m] || 0) / share[m] + (pm.has(m) ? 0.15 : 0) - (low.has(m) ? 0.3 : 0); // anteilig, damit Arme und Schultern nicht leer ausgehen
           const wk = k => (have[k] || 0) + open.reduce((t, q) => t + (q.v[k] || 0), 0); // „Wenig“-Muskeln: über die Woche reichen gut 60 % aus der Pflichtübung
           const m = Object.keys(share).filter(k => !o.no.has(k) && share[k] - (o.v[k] || 0) >= 1.5 && !(low.has(k) && k !== 'abs' && wk(k) >= T[k] * 0.6)).sort((a, b) => ((a === 'abs') - (b === 'abs')) || gap(b) - gap(a))[0];
-          if (!m) continue; any = true; if (!pick(o, m, false)) o.no.add(m); }
+          if (!m) continue; any = true;
+          // 4.44: erst mehr Sätze an einer vorhandenen Übung (bis 4), dann erst eine weitere – höchstens 7 Übungen
+          const q = o.picks.filter(p => p.ex.prim[0] === m && p.sets < 4).sort((a, b) => a.sets - b.sets)[0];
+          if (q && ![...q.ex.prim, ...(q.ex.sec || [])].some(k => (o.v[k] || 0) >= 11)) { q.sets++; if (time(o) <= cap) { add(o.v, q.ex, 1); continue; } q.sets--; o.no.add(m); continue; }
+          if (o.picks.length >= 7 || !pick(o, m, false)) o.no.add(m); }
         if (!any) break; }
       for (const o of open) o.d.slots = sorted(o).map(slotOf);
     }
