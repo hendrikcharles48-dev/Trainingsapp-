@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.45.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.46'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1458,10 +1458,22 @@
     const nx = act && x.days[spNext(x)]; return nx ? 'Als Nächstes: ' + esc(nx.name) : D_.length + ' Trainings im Wechsel';
   }
   function plansCard(loc, seg) {
-    const act = actPlanId(); const L = (P().plans || []).filter(x => !x.place || x.place === loc).sort((a, b) => (b.id === act) - (a.id === act));
-    return `<div class="card planscard dayscard"><div class="row between dch"><b class="ctitle">Trainingspläne</b>${seg || ''}</div>
+    const act = actPlanId(); const L = (P().plans || []).filter(x => !x.place || x.place === loc).filter(x => x.id !== act || plan() !== x);
+    return `<div class="card planscard dayscard"><div class="row between dch"><b class="ctitle">Weitere Pläne</b>${seg || ''}</div>
       ${L.map(x => `<button class="dayrow row planrow" data-a="spOpen" data-id="${x.id}"><span class="grow dayb"><b class="ell">${esc(x.name || x.splitName)}</b><span class="small muted ell">${planSub(x, loc, x.id === act)}</span></span>${x.id === act ? '<span class="lnk">Aktiv</span>' : ''}<span class="chev">${I.chev}</span></button>`).join('')}
       <button class="btn ghost sm dayadd" data-a="planNew">Neuer Plan</button></div>`;
+  }
+  /* 4.46 (Nutzerwunsch 26.12.: „Training Reiter ist jetzt so leer“): aktiver Plan offen im Plan-Reiter – Trainings zum Umschalten (nächstes vorgewählt, `st.planSel`), alle Übungen mit
+     Bild, Sätzen und Wdh.; Übung antippen = Erklärung, Ändern nur über „Bearbeiten“ (`dayView`). */
+  function activeCard(p, loc) {
+    const D_ = p.days, many = D_.length > 1, nx = spNext(p); let i = D_.findIndex(d => d.id === st.planSel); if (i < 0) i = Math.max(0, nx); const d = D_[i]; if (!d) return '';
+    const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const R = sl.map(q => ({ ex: getEx(q.ex[loc]), pr: E.prescription(q, getEx(q.ex[loc]), P(), p) }));
+    const info = sl.length ? `${exN(sl.length)} · ${R.reduce((t, r) => t + r.pr.sets, 0)} Sätze · ${spMin(p, d, loc)} min` : 'Noch leer';
+    const tag = d.off ? 'Ausgeschaltet' : many && i === nx ? 'Als Nächstes' : '';
+    return `<div class="card actcard stack">${many ? (D_.length <= 3 ? `<div class="seg">${D_.map((x, k) => `<button data-a="planSel" data-id="${x.id}" aria-pressed="${k === i}"><span class="ell">${esc(x.name)}</span></button>`).join('')}</div>` : `<div class="chips gchips">${D_.map((x, k) => `<button class="gchip ${k === i ? 'on' : ''}" data-a="planSel" data-id="${x.id}" aria-pressed="${k === i}">${esc(x.name)}</button>`).join('')}</div>`) : ''}
+      <div class="row between actinfo"><span class="small ink2 num">${info}</span>${tag ? `<span class="small acttag">${tag}</span>` : ''}</div>
+      ${R.length ? `<div class="actlist">${R.map(({ ex, pr }) => `<button class="row" data-a="exInfo" data-id="${ex.id}">${thumb(ex)}<span class="grow"><b class="ell">${esc(ex.name)}</b><span class="small muted num">${pr.sets} × ${rrText(pr.rr, ex)}${ex.uni ? ' pro Seite' : ''}</span></span><span class="chev">${I.chev}</span></button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:8px"><button class="btn ${sl.length && !st.active ? '' : 'grow'}" data-a="dayOpen" data-d="${i}">Bearbeiten</button>${sl.length && !st.active ? `<button class="btn primary grow" data-a="startWorkout" data-d="${i}" data-l="${loc}">Starten</button>` : ''}</div></div>`;
   }
   function splitView(x) {
     const loc = spLoc(x), draft = st.draft === x, act = !draft && x.id === actPlanId(), nx = spNext(x), many = x.days.length > 1, word = x.sp > 1 ? 'Split' : 'Plan', live = !draft && x.id === P().planId; // live = aktiver Plan: volle Bearbeitung (Wdh., Pausen, Reihenfolge) und an/aus
@@ -1484,18 +1496,14 @@
     if (placeMismatch()) return `<div class="topbar"><h1>Plan</h1><button class="btn sm" data-a="plans" style="margin-left:auto">Pläne</button></div><div class="stack">${noPlanCard()}</div>`;
     const p = plan(); const loc = p.place || st.planLoc || defLoc(); const wi = E.weekInfo(p, P());
     if (st.planDay) { const di = p.days.findIndex(d => d.id === st.planDay); if (di >= 0) return dayView(p, di, loc); st.planDay = null; }
-    const goalN = { muscle: 'Muskelaufbau', recomp: 'Fett weg & Muskeln', strength: 'Maximalkraft', skills: 'Calisthenics-Skills', fit: 'Fitness & Fettabbau', health: 'Gesund & beweglich' }[p.goal] || '';
-    let low = false; try { low = !deloadNeeded() && !!st.dlLow; } catch (e) { }
-    const lastCi = (P().checkins || []).slice(-1)[0]; const ciTxt = { deload: 'leichtere Woche', less: 'weniger Volumen', more: 'mehr Volumen', same: 'Volumen wie geplant' };
-    const sub = [goalN, lastCi && ciTxt[lastCi.result] ? 'letzter Check-in: ' + ciTxt[lastCi.result] : '', low ? 'keine leichtere Woche nötig' : ''].filter(Boolean).join(' · ');
     const nm = p.name || p.splitName || 'Plan';
-    // 4.24: Titel = Planname; Wochenleiste nur noch auf der Übersicht. 4.44: eine Karte „Trainingspläne“, die Trainings stehen im Plan (`splitView`)
+    // 4.24: Titel = Planname; Wochenleiste nur noch auf der Übersicht. 4.46: aktiver Plan offen (`activeCard`), darunter die übrigen („Weitere Pläne“, Tipp → `splitView`)
     return `${trainSegHtml()}<div class="topbar"><h1 class="ell${nm.length > 12 ? ' long' : ''}">${esc(nm)}</h1><button class="iconbtn" data-a="planTools" aria-label="Plan verwalten">${I.more}</button></div>
     <div class="stack">
       ${(() => { const n = betterList(p, loc).length; return n ? `<button class="card row bettercard" style="width:100%;text-align:left;gap:12px" data-a="betterOpen"><div class="grow" style="min-width:0"><b>Bessere Übungen gefunden</b><div class="small muted ell">${n === 1 ? 'Für 1 Übung' : 'Für ' + n + ' Übungen'} gibt es passendere – du entscheidest</div></div><span class="chev">${I.chev}</span></button>` : ''; })()}
-      <button class="card cyccard stack" data-a="cycleSheet"><span class="row between"><b class="ctitle">Woche ${wi.w} · ${wi.label}</b><span class="lnk">Zyklus</span></span>
-        <span class="cycbar">${wi.deload ? '<span class="cur"><i></i></span>' : Array.from({ length: wi.cyc }, (_, k) => `<span class="${k + 1 === wi.wave ? 'cur' : k + 1 < wi.wave ? 'past' : ''}"><i></i></span>`).join('')}</span>
-        ${sub ? `<span class="small muted">${esc(sub)}</span>` : ''}</button>
+      <button class="card cyccard row" data-a="cycleSheet"><b class="ctitle">Woche ${wi.w} · ${wi.label}</b>
+        <span class="cycbar grow">${wi.deload ? '<span class="cur"><i></i></span>' : Array.from({ length: wi.cyc }, (_, k) => `<span class="${k + 1 === wi.wave ? 'cur' : k + 1 < wi.wave ? 'past' : ''}"><i></i></span>`).join('')}</span><span class="chev">${I.chev}</span></button>
+      ${activeCard(p, loc)}
       ${plansCard(loc, p.place ? locSeg('mini-seg') : locs().length > 1 ? `<div class="seg mini-seg">${['home', 'gym'].map(l => `<button data-a="planLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : '')}
           </div>`;
   }
@@ -3297,7 +3305,7 @@
     // 4.24: Hinweise gebündelt, Vorschlag je Muskel, einmalige Einweisung nach dem Umbau
     hints() { const L = hintList(); return `<div class="stack"><h2>Hinweise</h2>${L.length ? L.map(x => x[1]).join('') : '<div class="small muted">Alles erledigt.</div><button class="btn primary" data-a="closeSheet">Fertig</button>'}</div>`; },
     umbau() {
-      const L = [['Mini-Einheit', 'Übersicht, unten in „Nächste Einheit“'], ['Hinweise', 'Übersicht, eine Zeile zum Öffnen'], ['Pläne und Splits', 'Training → Plan, Karte „Trainingspläne“'], ['Sätze und Erholung je Muskel', 'Analyse → Muskeln, oder Tipp auf Muskelstatus'], ['Serie, Rekorde, Kraftkurven', 'Analyse → Kurz und Kraft'], ['Alte Trainings, Gewicht, Erfolge', 'Analyse → Verlauf']];
+      const L = [['Mini-Einheit', 'Übersicht, unten in „Nächste Einheit“'], ['Hinweise', 'Übersicht, eine Zeile zum Öffnen'], ['Pläne und Splits', 'Training → Plan, unten „Weitere Pläne“ und „Neuer Plan“'], ['Sätze und Erholung je Muskel', 'Analyse → Muskeln, oder Tipp auf Muskelstatus'], ['Serie, Rekorde, Kraftkurven', 'Analyse → Kurz und Kraft'], ['Alte Trainings, Gewicht, Erfolge', 'Analyse → Verlauf']];
       return `<div class="stack"><div><h2>Aufgeräumt: Was ist wo?</h2><div class="small muted">Nichts ist weg, alles hat jetzt genau einen Platz.</div></div><div class="card list4 wolist">${L.map(x => `<div class="lrow"><span class="grow"><b>${x[0]}</b><em>${x[1]}</em></span></div>`).join('')}</div><button class="btn primary big" data-a="closeSheet">Verstanden</button><div class="tiny muted" style="text-align:center">Später wieder unter Mehr → „Was ist wo?“</div></div>`;
     },
     formwerk() { return FW.sheet(); },
@@ -3478,6 +3486,7 @@
       if (x.id !== P().planId) { activatePlan(x.id); if (cur !== x.id) P().planBack = cur; Store.saveProfile(true); }
       A.startWorkout({ dataset: { d: t.dataset.d, l: spLoc(x) } });
     },
+    planSel(t) { st.planSel = t.dataset.id; render(); },
     spFold(t) { st.spOpen = Object.assign({}, st.spOpen, { [t.dataset.id]: !(st.spOpen || {})[t.dataset.id] }); render(); },
     spEx(t) { openSheet({ type: 'spEx', d: +t.dataset.d, s: +t.dataset.s }); },
     spName(t) { openSheet({ type: 'spName', d: +t.dataset.d }); },
