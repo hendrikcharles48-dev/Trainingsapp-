@@ -559,7 +559,7 @@
     const ctx = { profile, loc, eqSet: eq, used: new Set(), dayUsed: new Set(), ab: abilities(profile.answers || {}), seed: 'add' };
     const avoid = new Set(opts.avoidPat || []); let best = null;
     for (const e of allExercises(profile)) {
-      if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || e.kind === 'int' || used.has(e.id) || !available(e, eq)) continue;
+      if (e.prim[0] !== m || e.role === 's' || e.role === 'x' || e.kind === 'hold' || e.kind === 'int' || (opts.iso && e.role !== 'i') || used.has(e.id) || !available(e, eq)) continue;
       const r = scoreExercise(e, { id: 'add', p: [e.pat], r: e.role === 'c' ? 'sec' : 'iso', sets: 2 }, ctx); if (!r) continue;
       const mach = (e.eq || []).some(q => q === 'mach' || q === 'gcable' || q === 'cable');
       const sc = r.s + (fav.has(e.id) ? 2 : 0) + (e.role === 'c' ? (opts.compound ? 2.5 : 1) : 0) + (loc === 'gym' && e.kind === 'load' ? 1.5 : 0) + (loc === 'gym' && mach ? 1 : 0)
@@ -614,7 +614,7 @@
   /* 4.43 (Nutzerwunsch 26.12.): Split aus 1–3 Ganzkörper-Einheiten, die zusammen das Wochenziel füllen. opts.first = {name, slots} = vorhandene
      Einheit unverändert als erstes Training (Kopie); die übrigen teilen sich, was ihr je Muskel fehlt. Je neue Einheit zuerst Brust, Rücken, Beine
      (je eine Mehrgelenksübung), danach nach Bedarf (Priorität zuerst, Bauch zuletzt), Favoriten und Bekanntes bevorzugt.
-     4.44 (Nutzerwunsch 26.12.: „nicht so viele verschiedene Übungen“): Bekanntes darf sich im Split wiederholen, erst mehr Sätze statt neuer Übung, höchstens 7 Übungen je Training.
+     4.44 (Nutzerwunsch 26.12.: „nicht so viele verschiedene Übungen“): Bekanntes darf sich im Split wiederholen, erst mehr Sätze statt neuer Übung, höchstens 7 Übungen je Training, dazu eine für den Trizeps (4.45).
      Grenzen: ≤ 11 anteilige Sätze je Muskel und Einheit, Dauer ≤ Knopf „Normal“ bzw. Wunschdauer. Rein: ändert nichts am Profil. */
   function buildSplit(profile0, loc, n, opts) {
     opts = opts || {}; n = Math.max(1, Math.min(3, +n || 2));
@@ -673,8 +673,29 @@
           if (o.picks.length >= 7 || !pick(o, m, false)) o.no.add(m); }
         if (!any) break; }
       for (const o of open) o.d.slots = sorted(o).map(slotOf);
+      for (const x of addTriceps(plan, profile, loc)) if (x.di >= start) plan.days[x.di].slots = x.slots;
     }
     return plan;
+  }
+  /* 4.45 (Nutzerwunsch 26.12.: „Trizeps ist gar nicht drin“): Drücken zählt den Trizeps schon voll mit, deshalb fehlte eine eigene Übung. Für jedes Training des Splits ohne
+     direkte Trizepsübung: eine dazu (2 Sätze, vor dem Rumpf); passt die Zeit nicht, geben kleine Übungen je einen Satz ab (mind. 2). Rein: gibt [{di, slots, slot, ex}] zurück. */
+  function addTriceps(plan, profile, loc) {
+    const T = volTargets(profile, plan); if (!(T.triceps > 0) || skipMuscles(profile).has('triceps')) return []; const pm = prioMuscles(profile);
+    const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id)); const exAt = sl => sl.ex && exOf(sl.ex[loc]); const cap = timeCap(profile) || btnCaps(profile)[1]; const out = [];
+    plan.days.forEach((d, di) => {
+      const E_ = d.slots.map(exAt).filter(Boolean); if (d.off || E_.length < 3 || E_.some(e => e.role === 'i' && e.prim[0] === 'triceps')) return;
+      const ex = pickAdd({ days: [d] }, profile, loc, 'triceps', { iso: true }); if (!ex) return;
+      const slots = d.slots.map(sl => Object.assign({}, sl)); const at = slots.findIndex(sl => sl.r === 'core' || sl.r === 'cond');
+      const was = dayTime(d, loc, profile, plan), lim = Math.max(cap, was); 
+      const slot = { id: 's' + Math.random().toString(36).slice(2, 9), p: [ex.pat], r: 'iso', sets: 2, rest: defaultRest('iso', plan.goal), rr: (goalRanges(plan.goal) || {}).iso || null, ex: { [loc]: ex.id }, why: { [loc]: ['eigene Übung für den Trizeps'] }, locked: { [loc]: true } };
+      slots.splice(at < 0 ? slots.length : at, 0, slot);
+      const time = () => dayTime(Object.assign({}, d, { slots }), loc, profile, plan);
+      while (time() > lim) {
+        const q = slots.map((sl, i) => ({ sl, i, e: exAt(sl) })).filter(x => x.e && x.e.role !== 'c' && x.e.role !== 's' && x.sl.sets > 2).sort((a, b) => b.sl.sets - a.sl.sets || pm.has(a.e.prim[0]) - pm.has(b.e.prim[0]) || b.i - a.i)[0];
+        if (!q) return; q.sl.sets--; }
+      out.push({ di, slots, slot, ex });
+    });
+    return out;
   }
   // Tin: eigene Ziele (z. B. schrittweise beim automatischen Anpassen), tol: erlaubte Abweichung bevor etwas geändert wird
   function balancePlan(plan0, profile, Tin, tol, opts) {
@@ -1969,7 +1990,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

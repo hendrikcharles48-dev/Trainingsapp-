@@ -547,7 +547,7 @@ t('4.43: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original
   const first = { name: 'Ganzkörper A', slots: mkPlan().days[0].slots };
   const V = [['gym', {}], ['gym', { lowM: ['quads', 'hams', 'abs'], skipM: ['calves', 'glutes'], prioM: ['chest', 'lats'] }], ['gym', { capMin: 45 }], ['gym', { capMin: 60 }], ['home', {}]];
   for (const [loc, se] of V) for (const n of [1, 2, 3]) for (const keep of loc === 'gym' && n > 1 ? [true, false] : [false]) {
-    const pr = profile(); Object.assign(pr.settings, se); pr.favs = ['machine-high-row', 'leg-press-single']; if (loc === 'home') Object.assign(pr.answers, { location: 'home', equipment: ['bar', 'rings', 'db'], dbSetup: { count: 2, type: 'adj', min: 2.5, max: 30, step: 2.5 } });
+    const pr = profile(); Object.assign(pr.settings, se); pr.favs = ['machine-high-row', 'leg-press-single']; if (loc === 'home') Object.assign(pr.answers, { location: 'home', homeEq: ['bar', 'rings', 'db'], dbSetup: { count: 2, type: 'adj', min: 2.5, max: 30, step: 2.5 } });
     const vor = JSON.stringify([pr, first]); const pl = E.buildSplit(pr, loc, n, { goal: 'muscle', first: keep ? first : null }); const c = loc + ' ' + n + '× ' + JSON.stringify(se) + (keep ? ' mit A' : '');
     assert.equal(JSON.stringify([pr, first]), vor, 'Profil oder Original verändert: ' + c); assert.equal(pl.days.length, n, c);
     if (keep) assert.deepEqual(pl.days[0].slots.map(s => [s.ex.gym, s.sets]), first.slots.map(s => [s.ex.gym, s.sets]), c);
@@ -558,7 +558,7 @@ t('4.43: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original
       const v = {}; for (const s of d.slots) { const e = D.byId[s.ex[loc]]; for (const m of e.prim) v[m] = (v[m] || 0) + s.sets; for (const m of e.sec || []) v[m] = (v[m] || 0) + s.sets / 2; assert.ok(!(se.skipM || []).includes(e.prim[0]), 'nicht trainieren: ' + e.id); }
       assert.ok(Math.max(...Object.values(v)) <= 11, c + ' ' + JSON.stringify(v)); assert.ok(v.chest >= 2 && (v.lats || 0) + (v.upperback || 0) >= 2, 'Brust/Rücken fehlt: ' + c);
     });
-    pl.days.slice(keep ? 1 : 0).forEach(d => assert.ok(d.slots.length <= 7, 'mehr als 7 Übungen: ' + c)); // 4.44: lieber wenige, bekannte Übungen – im Split darf sich etwas wiederholen
+    pl.days.slice(keep ? 1 : 0).forEach(d => { assert.ok(d.slots.length <= 8, 'mehr als 8 Übungen: ' + c); if (!se.capMin) assert.ok(d.slots.some(s => { const e = D.byId[s.ex[loc]]; return e.role === 'i' && e.prim[0] === 'triceps'; }), '4.45: keine Trizepsübung: ' + c + ' ' + d.slots.map(s => s.ex[loc])); }); // 4.44: lieber wenige, bekannte Übungen – im Split darf sich etwas wiederholen
   }
 });
 
