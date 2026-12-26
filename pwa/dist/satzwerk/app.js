@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.45'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.45.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1013,6 +1013,8 @@
   }
   const weekLite = () => { const w = P() && P().weekN; return !!(w && w.lite && w.wk === E.todayISO(E.startOfWeek())); };
   const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek()) && +w.n > 0); };
+  // 4.45 (Nutzer 26.12.: „zeitlich bedingt abgelehnt“): ein Nein gilt 14 Tage und nur im selben Plan (Schlüssel muskel@planId); ältere Einträge ohne Plan zählen nicht für Splits
+  const addNein = (m, p) => { const n = P().addNo || {}, t = E.todayISO(); return n[m + '@' + p.id] > t || (!(p.sp > 1) && n[m] > t); };
   function setSuggestions(day, di, loc, rd) {
     const pmS = E.prioMuscles(P());
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p, false, day); const sowIso = E.todayISO(E.startOfWeek());
@@ -1071,8 +1073,8 @@
     const exAt = id => { const q = slots.find(z => z.id === id); return q ? getEx(q.ex[loc]) : null; };
     const plusOf = m => out.filter(x => x.delta > 0 && exAt(x.slotId) && exAt(x.slotId).prim.includes(m)).reduce((t, x) => t + x.delta, 0);
     const projM = m => (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0) + plusOf(m); const direct = m => slots.some(sl => getEx(sl.ex[loc]).prim.includes(m));
-    const nein = P().addNo || {}; // 4.45: abgelehnter Muskel hat 14 Tage Ruhe und versperrt den anderen nicht mehr die Frage
-    const miss = Object.keys(T).filter(m => T[m] > 0 && !(nein[m] > E.todayISO()) && !(sore[M2G[m]] >= 1) && !direct(m) && (!(w21[m] > 0) && !(sess[m] > 0) || projM(m) < T[m] * 0.5)).sort((a, b) => (projM(a) / T[a] + (a === 'abs' ? 0.5 : 0)) - (projM(b) / T[b] + (b === 'abs' ? 0.5 : 0))); // Bauch bekommt von Grundübungen viel mit → große Muskeln zuerst
+    // 4.45: abgelehnter Muskel (addNein) versperrt den anderen nicht mehr die Frage
+    const miss = Object.keys(T).filter(m => T[m] > 0 && !addNein(m, p) && !(sore[M2G[m]] >= 1) && !direct(m) && (!(w21[m] > 0) && !(sess[m] > 0) || projM(m) < T[m] * 0.5)).sort((a, b) => (projM(a) / T[a] + (a === 'abs' ? 0.5 : 0)) - (projM(b) / T[b] + (b === 'abs' ? 0.5 : 0))); // Bauch bekommt von Grundübungen viel mit → große Muskeln zuerst
     if (miss.length && !dlW && !day._re && !day._min && !(rd && (rd.color === 'red' || rd.sick))) {
       const eq = E.locEquip(P(), loc); const favs = new Set(P().favs || []); const known = new Set(st.workouts.flatMap(w => (w.exercises || []).map(e => e.exId)));
       const inDay = new Set(slots.map(sl => sl.ex[loc]));
@@ -1173,7 +1175,7 @@
         const top = must && x.r != null && x.r < 0.5 && (x.delta > 0 || !!x.add); if (top) must = false;
         if (top || c <= 0 || t + c <= budget * 60) { autoOn.add(x.id); t += Math.max(0, c); } else x.why += ' · nicht vorgewählt: passt nicht in deine übliche Zeit (≈ ' + budget + ' min)'; } }
     const sgOn = id => (s.sg && id in s.sg ? s.sg[id] : autoOn.has(id) || (adjMode() === 'auto' && /^tq:/.test(id)));
-    const addNo = P().addNo || {}; for (let i = sug.length - 1; i >= 0; i--) if (sug[i].add && addNo[sug[i].add.m] > E.todayISO()) sug.splice(i, 1);
+    for (let i = sug.length - 1; i >= 0; i--) if (sug[i].add && addNein(sug[i].add.m, p)) sug.splice(i, 1);
     for (const x of sug) if (x.add) swaps.push({ id: x.id, text: 'Neu dazu (nur heute): ' + x.text.replace(/^\+ /, ''), why: x.why, labels: ['Nein', 'Hinzufügen'], answered: !!(s.swAll || (s.sg && x.id in s.sg)), yes: !!(s.sg && s.sg[x.id]), sug: x });
     const clampS = n => Math.max(2, Math.min(8, n)); /* 4.11.1: mindestens 2 Sätze je Übung */ const find = id => day.slots.find(q => q.id === id);
     for (const x of sug) if (sgOn(x.id)) { if (x.ssAuto) { ssPairs(day.slots, loc).forEach(([a, b], k) => { a.ss = b.ss = 'ssa' + k; }); continue; } if (x.add) { const ex = getEx(x.add.exId); if (ex && !day.slots.some(q => q.id === 'add-' + x.add.m)) day.slots.push({ id: 'add-' + x.add.m, p: ex.pat, r: ex.role === 'k' ? 'core' : 'iso', sets: 3, rr: ex.rr || [10, 15], rest: E.defaultRest(ex.role === 'k' ? 'core' : 'iso'), ex: { [loc]: ex.id }, why: { [loc]: [x.why] }, locked: {} }); continue; } const sl = find(x.slotId); if (!sl) continue; if (x.rr) { sl.custRR = x.rr; continue; } if (x.tech) sl.tech = x.tech; else sl.sets = clampS(sl.sets + x.delta); }
@@ -3562,7 +3564,7 @@
           if (!x.yes) pr.exNo = Object.assign({}, pr.exNo, { [exKey(q)]: E.todayISO() });
           else { if (q.kind === 'add') d.slots.push(q.slot); else { const sl = d.slots.find(z => z.id === q.slotId); if (sl) { delete sl.ex[q.loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots = d.slots.filter(z => z !== sl); } } touchPlan(); }
           try { decLog(q.kind === 'add' ? 'plan-neu' : 'plan-weg', 'Übung ' + nm, q.kind === 'add' ? '–' : nm, x.yes ? (q.kind === 'add' ? nm : 'gestrichen') : (q.kind === 'add' ? 'nicht dazu' : 'behalten'), 'Von dir entschieden', { exs: [q.exId] }); } catch (e) { } }
-        for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
+        for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m + '@' + plan().id]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
         Store.saveProfile(); }
       closeSheet(); try { recLogAdd(X, s); } catch (e) { }
       startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), reentry: !!X.reentry, rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items, timeOut: X.timeOut, min: X.time.total, notes: X.notes }); },
