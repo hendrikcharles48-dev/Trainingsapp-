@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.47'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.47.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -355,6 +355,8 @@
   const placeMismatch = () => { const p = plan(); return !!(p && p.place && p.place !== curLoc()); };
   // 4.40: zuletzt gewählter Ort mit seinem Plan – beim Start und nach dem Laden einer Sicherung (vorher erst nach einem Neustart richtig)
   function applyHomeLoc() { if (!P() || !plan()) return; const hl = (P().settings || {}).homeLoc; if (hl && locs().includes(hl)) st.homeLoc = hl; if (locs().length > 1 && !st.active) switchLoc(curLoc()); st.planLoc = curLoc(); }
+  // 4.47.1: Ort nach dem Fragebogen neu bestimmen – sonst blieb „Zuhause“ vom Start stehen und ein reiner Studio-Plan sah bis zum nächsten Öffnen leer aus
+  function locSync() { if (st.homeLoc && !locs().includes(st.homeLoc)) st.homeLoc = null; st.planLoc = curLoc(); st.planSee = null; st.planSel = null; }
   function switchLoc(l) {
     setHomeLoc(l); st.planLoc = l; st.homeDay = null; st.planDay = null; st.planSee = null;
     if (st.active) return;
@@ -1465,12 +1467,15 @@
   }
   /* 4.46 (Nutzerwunsch 26.12.: „Training Reiter ist jetzt so leer“): aktiver Plan offen im Plan-Reiter – Trainings zum Umschalten (nächstes vorgewählt, `st.planSel`), alle Übungen mit
      Bild, Sätzen und Wdh.; Übung antippen = Erklärung, Ändern nur über „Bearbeiten“ (`dayView`). */
+  // 4.47.1: Knöpfe je Training nie abgeschnitten: „Ganzkörper A/B/C“ → „Training A/B/C“ (Planname steht schon darüber); zu lange eigene Namen → Leiste zum Wischen
+  function dayTabs(D_) { const m = D_.map(d => /^(.{4,}) ([A-Z]|\d)$/.exec(d.name || '')); return m.every(x => x && x[1] === m[0][1]) && new Set(m.map(x => x[2])).size === m.length ? m.map(x => 'Training ' + x[2]) : D_.map(d => d.name || ''); }
   function activeCard(p, loc) {
     const D_ = p.days, many = D_.length > 1, nx = spNext(p); let i = D_.findIndex(d => d.id === st.planSel); if (i < 0) i = Math.max(0, nx); const d = D_[i]; if (!d) return '';
     const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const R = sl.map(q => ({ ex: getEx(q.ex[loc]), pr: E.prescription(q, getEx(q.ex[loc]), P(), p) }));
     const info = sl.length ? `${exN(sl.length)} · ${R.reduce((t, r) => t + r.pr.sets, 0)} Sätze · ${spMin(p, d, loc)} min` : 'Noch leer';
     const tag = d.off ? 'Ausgeschaltet' : many && i === nx ? 'Als Nächstes' : '';
-    return `<div class="card actcard stack">${many ? (D_.length <= 3 ? `<div class="seg">${D_.map((x, k) => `<button data-a="planSel" data-id="${x.id}" aria-pressed="${k === i}"><span class="ell">${esc(x.name)}</span></button>`).join('')}</div>` : `<div class="chips gchips">${D_.map((x, k) => `<button class="gchip ${k === i ? 'on' : ''}" data-a="planSel" data-id="${x.id}" aria-pressed="${k === i}">${esc(x.name)}</button>`).join('')}</div>`) : ''}
+    const tb = dayTabs(D_), fit = D_.length <= 3 && tb.every(n => n.length <= (D_.length === 3 ? 11 : 17));
+    return `<div class="card actcard stack">${many ? (fit ? `<div class="seg">${D_.map((x, k) => `<button data-a="planSel" data-id="${x.id}" aria-pressed="${k === i}"><span class="ell">${esc(tb[k])}</span></button>`).join('')}</div>` : `<div class="chips gchips">${D_.map((x, k) => `<button class="gchip ${k === i ? 'on' : ''}" data-a="planSel" data-id="${x.id}" aria-pressed="${k === i}">${esc(tb[k])}</button>`).join('')}</div>`) : ''}
       <div class="row between actinfo"><span class="small ink2 num">${info}</span>${tag ? `<span class="small acttag">${tag}</span>` : ''}</div>
       ${R.length ? `<div class="actlist">${R.map(({ ex, pr }) => `<button class="row" data-a="exInfo" data-id="${ex.id}">${thumb(ex)}<span class="grow"><b class="ell">${esc(ex.name)}</b><span class="small muted num">${pr.sets} × ${rrText(pr.rr, ex)}${ex.uni ? ' pro Seite' : ''}</span></span><span class="chev">${I.chev}</span></button>`).join('')}</div>` : ''}
       <div class="row" style="gap:8px"><button class="btn ${sl.length && !st.active ? '' : 'grow'}" data-a="dayOpen" data-d="${i}">Bearbeiten</button>${sl.length && !st.active ? `<button class="btn primary grow" data-a="startWorkout" data-d="${i}" data-l="${loc}">Starten</button>` : ''}</div></div>`;
@@ -3433,12 +3438,12 @@
       if (old && old.meso) r.plan.meso = clone(old.meso);
       if (!r.plan.name) r.plan.name = r.plan.splitName;
       if (old) Backup.snapshot('vor-plan');
-      prof.plan = r.plan; st.profile = prof; registerCustom(); normalizePlans();
+      prof.plan = r.plan; st.profile = prof; registerCustom(); normalizePlans(); locSync(); activatePlan(prof.plan.id);
       Store.saveProfile(true); st.ov = null; st.tab = 'heute'; render(); toast(old ? 'Neuer Plan aktiv – der alte bleibt unter „Pläne“' : 'Plan gespeichert. Viel Erfolg!');
     },
     resultOwn() {
-      const r = st.ov; const prof = r.prof; st.profile = prof; registerCustom();
-      const np = emptyPlan('Mein Plan', 3); prof.plan = np; normalizePlans();
+      const r = st.ov; const prof = r.prof; st.profile = prof; registerCustom(); locSync();
+      const np = emptyPlan('Mein Plan', 3); prof.plan = np; normalizePlans(); activatePlan(np.id);
       Store.saveProfile(true); st.ov = null; st.tab = 'plan'; render(); toast('Leerer Plan angelegt: füge jedem Tag Übungen hinzu');
     },
     plans() { openSheet({ type: 'plans' }); },
