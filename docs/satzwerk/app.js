@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.47.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.48'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';

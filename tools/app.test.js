@@ -137,5 +137,18 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     ok(r.gleich && r.n > 0 && !r.doppelt, 'Plan-Reiter: aktiver Plan mit allen Übungen, nicht noch einmal unter „Weitere Pläne“', r);
     ok(!pg.errs.length, 'Split: keine Programmfehler', pg.errs); await pg.context().close();
   }
+  for (const theme of ['light', 'dark']) { // 4.48) Figuren-Kacheln: hell im hellen, dunkel im dunklen Design (sonst harter Kontrast)
+    const d = JSON.parse(JSON.stringify(fx)); d.profile.settings = Object.assign({}, d.profile.settings, { theme }); const pg = await open(d);
+    const r = await pg.evaluate(async () => {
+      const w = ms => new Promise(r => setTimeout(r, ms)), out = [], sum = [];
+      const hell = e => { const s = getComputedStyle(e), m = (s.backgroundImage !== 'none' ? s.backgroundImage : s.backgroundColor).match(/rgba?\([^)]*\)/g) || []; return m.map(c => { const v = c.match(/[\d.]+/g).map(Number); return v[3] === 0 ? null : (v[0] * 3 + v[1] * 6 + v[2]) / 10; }).filter(x => x != null); };
+      const look = () => { for (const e of document.querySelectorAll('.figtile,.thumb,.tile,.stage>.fig')) { const h = hell(e); if (h.length) { sum.push(...h); } const i = e.querySelector('img'); if (i) out.push(getComputedStyle(i).filter !== 'none'); } };
+      look(); const hero = document.querySelector('.figtile.hero'), hi = hero && hero.querySelector('.fig'); const breit = hi ? hi.getBoundingClientRect().width / hero.getBoundingClientRect().width : 0;
+      for (const k of ['plan', 'uebungen']) { tap('tab', { k }); await w(150); look(); } tap('exInfo', { id: 'bench' }); await w(200); look();
+      return { n: sum.length, min: Math.round(Math.min(...sum)), max: Math.round(Math.max(...sum)), filter: out.filter(Boolean).length, bilder: out.length, breit };
+    });
+    ok(r.n > 10 && (theme === 'light' ? r.min > 200 && r.filter === r.bilder && r.breit > 0.9 : r.max < 90 && !r.filter), 'Figuren-Kacheln im Design ' + theme, r);
+    ok(!pg.errs.length, 'Figuren-Kacheln: keine Programmfehler', pg.errs); await pg.context().close();
+  }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();

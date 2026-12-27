@@ -1039,7 +1039,7 @@ html[data-theme="light"]{
   --r-main:#3D6A9E; --r-sec:#2F4F7A; --r-iso:#6E94BE; --r-skill:#3D6A9E; --r-core:#5E6A7C; --r-cond:#8D97A8;
   --ov:rgba(18,22,29,.07); --ov2:rgba(18,22,29,.05); --ovl:rgba(18,22,29,.16); --ov3:rgba(18,22,29,.22); --ovd:rgba(18,22,29,.04); --bgt:rgba(242,244,248,.82);
 }
-html[data-theme="light"] .tile,html[data-theme="light"] .thumb,html[data-theme="light"] .figtile,html[data-theme="light"] .stage .fig,html[data-theme="light"] .figtile.hero,html[data-theme="light"] .pl-row .thumb{background:#14203A}
+html[data-theme="light"] .tile,html[data-theme="light"] .thumb,html[data-theme="light"] .figtile,html[data-theme="light"] .stage .fig,html[data-theme="light"] .figtile.hero,html[data-theme="light"] .pl-row .thumb{background:var(--figbg)}
 html[data-theme="light"] .panel{background:#fff;border:1px solid var(--line)}
 html[data-theme="light"] .tabs{border:1px solid var(--line)}
 html[data-theme="light"] .scrim{background:rgba(18,22,29,.35)}
@@ -1149,6 +1149,11 @@ html[data-accent="orange"]{--g3:#FF6B6B;--a:255,138,61;--g1:#FF8A3D;--g2:#FFC24D
 html[data-accent="pink"]{--g3:#A07BFF;--a:255,95,158;--g1:#FF5F9E;--g2:#FF9A8B;--b1:#E94A8F;--b2:#C32A70;--gl:#C02268}
 html[data-accent]:not([data-theme="light"]){--accent-ink:#07101F}html[data-accent]:not([data-theme="light"]) .seg button[aria-pressed="true"]{background:linear-gradient(180deg,var(--b1),var(--b2))!important;color:#fff!important}
 .tints{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.tint{all:unset;box-sizing:border-box;cursor:pointer;min-height:64px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--muted)}.tint i{width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--line)}.tint[aria-pressed="true"]{color:var(--ink)}.tint[aria-pressed="true"] i{box-shadow:0 0 0 3px var(--surface),0 0 0 5.5px var(--ink)}
+/* 4.48 (Nutzerwunsch 27.12.): helles Design – Figuren-Kacheln hell statt Navy, Figuren per Filter in weichem Graublau (Bilddateien unverändert). Dunkles Design bleibt. */
+html[data-theme="light"]{--figbg:linear-gradient(180deg,#EDF2F9,#DAE3F0);--figf:brightness(1.8) contrast(.6) saturate(1.7) brightness(1.08);--bodyf:brightness(1.6) contrast(.68) saturate(1.5) brightness(1.05)}
+html[data-theme="light"] .exfig img{filter:var(--figf)}html[data-theme="light"] .bfig{filter:var(--bodyf)}
+html[data-theme="light"] .figtile.hero{display:block;position:relative}html[data-theme="light"] .figtile.hero .fig{position:absolute;inset:0}
+html[data-theme="light"] .toptabs{background:var(--ov)}
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>
