@@ -739,7 +739,7 @@
       const full = m2 => m2 !== under && T[m2] != null && week[m2] + 1 > T[m2]; // anderer Hauptmuskel schon am Ziel (z. B. Muskelkater-Deckel)
       // 4.11: Tagesdeckel (opts.maxDay Sätze, ≈ 2 h mit deinen Pausen) – mehr Volumen nur, solange die Einheit nicht zu lang wird
       const dSets = d => d.slots.reduce((a, y) => a + (exAt(y) ? y.sets : 0), 0); const roomD = (d, k) => (opts.maxDay == null || dSets(d) + k <= opts.maxDay) && timeRoom(d, k, profile, plan);
-      plan.days.forEach((d, di) => d.slots.forEach(sl => { if (hit(sl, under) === 1 && roomD(d, 1) && sl.sets < (sl.r === 'iso' || sl.r === 'core' ? 4 : 5) && sl.r !== 'skill' && perDay[di][under] < 8 && !(learned && exAt(sl).prim.some(full))) direct.push({ sl, d }); }));
+      plan.days.forEach((d, di) => d.slots.forEach(sl => { if (hit(sl, under) === 1 && roomD(d, 1) && sl.sets < (sl.r === 'core' && timeCap(profile) ? 3 : sl.r === 'iso' || sl.r === 'core' ? 4 : 5) /* 4.47.1: Wunschdauer – Bauch nie mit Restzeit auf 4 Sätze, während Grundübungen 2 haben */ && sl.r !== 'skill' && perDay[di][under] < 8 && !(learned && exAt(sl).prim.some(full))) direct.push({ sl, d }); }));
       direct.sort((a, b) => a.sl.sets - b.sl.sets);
       if (direct.length && week[under] >= T[under] - 6) { direct[0].sl.sets += 1; changes.push('+1 Satz ' + exAt(direct[0].sl).name); continue; }
       // neue Übung
