@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.49.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.49.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -433,7 +433,11 @@
   const plan = () => st.profile && st.profile.plan;
   const settings = () => Object.assign({ sound: true, vib: true, autoRest: true, bbStep: 2.5, stackStep: 2.5, rpe: false }, (st.profile && st.profile.settings) || {});
   function getEx(id) { return D.byId[id] || ((P() && P().custom) || []).find(e => e.id === id) || null; }
-  function registerCustom() { for (const c of (P() && P().custom) || []) D.byId[c.id] = c; }
+  function registerCustom() { for (const c of (P() && P().custom) || []) D.byId[c.id] = c; keepUnknown(); }
+  // 4.49.2: steht im laufenden Training eine Übung, die es nicht mehr gibt (gelöscht, andere Sicherung geladen), bekommt sie einen Platzhalter – sonst ließ sich das Training nicht mehr öffnen. Nichts wird gespeichert oder gelöscht.
+  function keepUnknown() {
+    for (const e of (st.active && st.active.exercises) || []) if (e.exId && !getEx(e.exId)) D.byId[e.exId] = { id: e.exId, name: 'Gelöschte Übung', hidden: true, pat: 'biceps', role: 'i', kind: 'load', eq: ['db'], prim: [], sec: [], lvl: 2, rr: (e.presc && e.presc.rr) || [8, 12], d: 'Diese Übung gibt es nicht mehr. Deine Sätze bleiben gespeichert.', c: [], std: 0.1 };
+  }
   /* Eigene Übungen ↔ eingebaute Übungen: gleiche Wörter (ohne Füllwörter, Plural-Endungen) oder Alias = gleiche Übung */
   const STOP = new Set(['an', 'am', 'mit', 'der', 'die', 'das', 'den', 'auf', 'im', 'in', 'zur', 'zum', 'und', 'von', 'kh', 'lh']);
   function nameKey(n) {
@@ -2010,7 +2014,7 @@
       return;
     }
     el.innerHTML = `<div class="panel">${S ? `<button class="pname" data-a="toFocus">${esc(S.ex.name)}</button>` : ''}<div class="cols"><div><small>Dauer</small><div class="v" id="pElapsed">${mmss((Date.now() - a.start) / 1000)}</div></div>
-      <div><small style="text-align:center" id="restLbl">${over ? 'Pause · bereit' : S ? 'Nächster Satz' : a.exercises.length ? 'Fertig' : 'Übung'}</small><div class="big" id="restT">${over ? restTxt(left) : S ? (S.ex.kind === 'hold' || S.ex.kind === 'int' ? fmt(S.rec.sec) + 's' : fmt(S.rec.reps) + '×') : a.exercises.length ? '✓' : '–'}</div>${resting ? `<div class="restof" id="restOf">von ${mmss(st.rest.len ?? st.rest.total)} Pause</div>` : ''}</div>
+      <div><small style="text-align:center" id="restLbl">${over ? 'Pause · bereit' : S && S.finished ? 'Fertig' : S ? 'Nächster Satz' : a.exercises.length ? 'Fertig' : 'Übung'}</small><div class="big" id="restT">${over ? restTxt(left) : S && S.finished ? '✓' : S ? (S.ex.kind === 'hold' || S.ex.kind === 'int' ? fmt(S.rec.sec) + 's' : fmt(S.rec.reps) + '×') : a.exercises.length ? '✓' : '–'}</div>${resting ? `<div class="restof" id="restOf">von ${mmss(st.rest.len ?? st.rest.total)} Pause</div>` : ''}</div>
       <div style="text-align:right"><small>Satz</small><div class="v">${S ? Math.min(S.done.length + 1, S.planned) + '/' + S.planned : '–'}</div></div></div>
       ${resting ? `<div class="prog"><i id="restProg" style="width:${Math.max(0, Math.min(100, (1 - left / st.rest.total) * 100))}%"></i></div>` : ''}
       <div class="ctrl">${resting ? `<button data-a="restAdj" data-s="-15">−15 s</button><button data-a="restAdj" data-s="15">+15 s</button><button class="go" data-a="restSkip">Weiter</button>` : S ? `<button data-a="manualRest">${I.timer.replace('<svg', '<svg width="16" height="16" style="vertical-align:-3px"')} Pause</button>${S.finished ? `<button class="go" data-a="nextOpen">Nächste Übung</button>` : `<button class="go" data-a="doneCur">Satz fertig ✓</button>`}` : `<button class="go" data-a="finishAsk">Training beenden</button>`}</div></div>`;
@@ -2076,7 +2080,7 @@
   const exCache = new Map();
   function exState(entry) {
     const last = entry.sets[entry.sets.length - 1];
-    const sig = [st.ev || 0, Store.wv, st.workouts.length, entry.exId, entry.sets.length, last ? last.t : 0, entry.band || '', entry.extra || 0, entry.closed ? 1 : 0, entry.ignoreStop ? 1 : 0, entry.presc && entry.presc.sets, E.todayISO()].join('|');
+    const sig = [st.ev || 0, Store.wv, st.workouts.length, entry.exId, entry.sets.length, last ? last.t : 0, entry.band || '', entry.extra || 0, entry.closed ? 1 : 0, entry.ignoreStop ? 1 : 0, entry.goBase ?? '', entry.presc && entry.presc.sets, E.todayISO()].join('|');
     const c = exCache.get(entry.key); if (c && c.sig === sig) return c.S;
     const S = exStateCalc(entry); exCache.set(entry.key, { sig, S }); return S;
   }
@@ -2087,13 +2091,17 @@
     let rec = E.recommend(ex, presc, done.filter(s => !s.nc), hist, { profile: P(), loc: st.active.loc, band: entry.band || null });
     // Modus „bestätigen“: Gewichtssteigerung erst nach Tipp (bis dahin gleiches Gewicht wie zuletzt, Wdh. oben)
     if (rec.up && adjMode() === 'confirm' && !entry.upOk && !done.length) rec = Object.assign({}, rec, { w: rec.up.from, reps: rec.up.reps0, upPending: rec.up, notes: rec.notes.filter(n => !/oben geschafft/.test(n)) });
-    let planned = Math.max(1, rec.setsRec + (entry.extra || 0));
+    // 4.49.2: nach „Trotzdem weiter“/„+ Satz“ gilt die beim Tippen gemerkte Satzzahl – rec.setsRec wächst nach einem Abbruch mit jedem Satz mit, die Übung wurde sonst nie fertig
+    let planned = Math.max(1, (rec.stop && entry.ignoreStop ? entry.goBase ?? presc.sets : rec.setsRec) + (entry.extra || 0));
     if (rec.stop && !entry.ignoreStop) planned = Math.max(done.length, 1);
     if (entry.closed && done.length) planned = done.length;
     planned = Math.max(planned, done.length);
     if (entry.cutAll && !done.length) return { ex, presc, done, rec, planned: 0, finished: true, hist, cutAll: true }; // 4.16: wegen Zeit ganz gestrichen
     return { ex, presc, done, rec, planned, finished: done.length >= planned && done.length > 0, hist };
   }
+  // 4.49.2: Übung von der App beendet, weil die Leistung stark fiel – wie viele geplante Sätze fallen weg, und warum
+  const stopLeft = (S, e) => S.finished && S.rec && S.rec.stop && !e.ignoreStop && !e.closed ? Math.max(0, S.presc.sets + (e.extra || 0) - S.done.length) : 0;
+  const stopWhy = S => { const m = /(\d+) ?%/.exec((S.rec.notes || []).find(n => /beenden/.test(n)) || ''); return 'Der letzte Satz war ' + (m ? m[1] + ' %' : 'deutlich') + ' schwächer als dein bester.'; };
   function curIndex() {
     const a = st.active; if (!a) return -1;
     // 3.26.1: bewusst angetippte (auch erledigte) Übung bleibt offen, bis ein Satz gespeichert oder eine andere gewählt wird
@@ -2216,14 +2224,14 @@
       wupHtml = !nw && rec.warmup && rec.warmup.length && !done.length ? `<div class="wup"><span>Aufwärmen</span>${rec.warmup.map(w => `<b>${fmt(w.w)} kg × ${w.reps}</b>`).join('')}<i>zählt nicht als Satz · kurze Pause</i></div>` : '';
       target = `<div class="target"><div class="row between"><span class="eyebrow">Satz ${n} von ${planned} · Empfehlung</span><span class="small" style="font-weight:800;opacity:.65">${settings().rpe && !isHold ? '' : 'Reserve '}${rirLabel(rec.rir, ex)}</span></div><b>${main}</b>
         ${rec.upPending ? `<button class="btn sm upbtn" data-a="upOk" data-i="${idx}">Alle Sätze oben geschafft – auf ${fmt(rec.upPending.to)} kg steigern?</button>` : ''}
-        ${rec.stop && !entry.ignoreStop ? `<div class="row"><button class="btn sm" data-a="ignoreStop" data-i="${idx}">Trotzdem weiter</button></div>` : ''}
       </div>`;
-      const tipOpen = !!st.tipOpen || !!(rec.stop && !entry.ignoreStop); // 4.37: Erklärung eingeklappt (bleibt offen, wenn die App vom Weitermachen abrät)
+      const tipOpen = !!st.tipOpen; // 4.37: Erklärung eingeklappt
       const last = prevSets[done.length] ? shortSet(ex, prevSets[done.length]) : '';
       tipBtn = `<button class="infob" data-a="tipToggle" aria-expanded="${tipOpen}"><span class="grow"><b>Ziel ${rrText(presc.rr, ex)}${unitNote}</b>${last ? `<em>Letztes Mal ${last}</em>` : ''}</span><span class="chev" style="transform:rotate(${tipOpen ? -90 : 90}deg)">${I.chev}</span></button>`;
       if (tipOpen) { const inner = recordLine(ex, S, nextW, nextR) + rec.notes.map(t => `<div class="note">${esc(t)}</div>`).join('') + (st.active.loc === 'gym' ? rirNote(rec.rir, ex) : ''); tRest = `<div class="card flat stack small tnotes" style="gap:6px">${inner || '<div class="note">Heute keine weiteren Hinweise.</div>'}</div>`; }
       lvlRow = st.active.loc === 'gym' && !SOLO ? '' : (() => { const nb = levelNeighbors(entry); if (!nb.easier && !nb.harder) return ''; const rc = levelRec(entry, S, nb); return `<div class="row"><button class="lvlpill" data-a="levelOpen" data-i="${idx}">${I.swap} Leichter / Schwerer${rc !== 'cur' ? `<span class="recdot">${rc === 'harder' ? '▲' : '▼'} Tipp</span>` : ''}</button></div>`; })();
-    } else target = `<div class="target"><b>Übung erledigt ✓</b><div class="note">Tippe unten auf die nächste Übung oder „+ Satz“ für mehr.</div></div>`;
+    } else if (stopLeft(S, entry) > 0) target = `<div class="target"><b>Für heute reicht's</b><div class="note">${esc(stopWhy(S))} Mehr Sätze bringen heute kaum etwas und kosten Erholung.</div><div class="row"><button class="btn sm" data-a="ignoreStop" data-i="${idx}">Trotzdem weiter</button></div></div>`;
+    else target = `<div class="target"><b>Übung erledigt ✓</b><div class="note">Tippe unten auf die nächste Übung oder „+ Satz“ für mehr.</div></div>`;
     const cols = isHold ? ['#', 'Vorher', 'Sek.', 'Res.', ''] : showW ? ['#', 'Vorher', kind === 'bw' ? '+kg' : 'kg', 'Wdh.', 'Res.', ''] : ['#', 'Vorher', 'Wdh.', 'Res.', ''];
     // 4.37 (Nutzerwunsch 25.12.): Werte nur beim Bestätigen ändern (Fenster `rir`); Felder nur, wo dieses Fenster nicht aufgeht
     const edit = kind === 'int' || (settings().quick && !nw); let rows = ''; const total = finished ? done.length : planned;
@@ -2332,7 +2340,8 @@
     if (after.finished) {
       a.cur = a.exercises.findIndex((e, i) => i > idx && !exState(e).finished);
       if (a.cur < 0) a.cur = a.exercises.findIndex(e => !exState(e).finished);
-      msg += a.cur >= 0 ? 'Übung fertig.' : 'Alle Übungen erledigt!';
+      if (stopLeft(after, entry) > 0) msg = typo + stopWhy(after) + ' Rest der Übung entfällt. Weitermachen: Übung in der Liste antippen.';
+      else msg += a.cur >= 0 ? 'Übung fertig.' : 'Alle Übungen erledigt!';
       const nextE = a.cur >= 0 ? a.exercises[a.cur] : null;
       if (nextE) startRest(Math.min(entry.presc.rest, 180), 'Nächste: ' + getEx(nextE.exId).name);
     } else {
@@ -2867,14 +2876,6 @@
       return `<div class="stack"><div class="card ${col} rings-bg stack" style="gap:8px"><div class="eyebrow">Ergebnis</div><h2 class="xl">${title}</h2><div style="font-weight:700">${esc(s.res.text)}</div></div>
         <div class="small muted">Gilt für diese Woche. Nächste Woche fragt die App erneut. Die Wochen des Zyklus (Aufbau, Peak, Deload) laufen normal weiter.</div>
         <button class="btn primary" data-a="closeSheet">Alles klar</button></div>`;
-    },
-    day(s) {
-      const p = plan(); const d = p.days[s.i]; const loc = s.loc || st.homeLoc || defLoc();
-      const sl = d.slots.filter(x => x.ex[loc]);
-      return `<div class="stack"><div class="card ${s.i % 2 ? 'lilac' : 'lav'} daycard" style="min-height:150px"><div class="txt"><h2>${esc(d.name)}</h2><span class="tag" style="align-self:flex-start">${sl.length} Übungen</span><div class="small" style="font-weight:800;margin-top:auto">${esc(dayFocus(d, loc))}</div></div><div class="minbadge">${dayMin(d, loc)}<small>min</small></div><div class="figwrap figdark">${figSVG(heroEx(d, loc), { anim: 2.8 })}</div></div>
-        ${locs().length > 1 ? `<div class="seg">${['home', 'gym'].map(l => `<button data-a="dayLoc" data-l="${l}" aria-pressed="${loc === l}">${LOCN[l]}</button>`).join('')}</div>` : ''}
-        <div class="list">${sl.map(x => { const ex = getEx(x.ex[loc]); const pr = E.prescription(x, ex, P(), p); return `<button class="li" data-a="exInfo" data-id="${ex.id}">${thumb(ex)}<div class="grow"><b>${favMark(ex.id)}${esc(ex.name)}</b>${noteChip(ex.id)}<div class="small muted">${pr.sets} × ${rrText(pr.rr, ex)}${ex.uni ? ' pro Seite' : ''}</div></div><span class="chev">${I.chev}</span></button>`; }).join('')}</div>
-        <button class="btn primary big" data-a="startWorkout" data-d="${s.i}" data-l="${loc}">${I.play} Training starten</button></div>`;
     },
     filter(s) {
       const F = st.libF || {}; let opts = [];
@@ -3412,8 +3413,6 @@
     },
     ciLater() { st.ciLater = true; render(); },
     homeFilter(t) { st.homeFilter = t.dataset.k; render(); },
-    dayOpen(t) { openSheet({ type: 'day', i: +t.dataset.i }); },
-    dayLoc(t) { st.sheet.loc = t.dataset.l; switchLoc(t.dataset.l); renderSheet(); render(); },
     progGo(t) { const from = st.tab; st.tab = st.trainSeg = 'fortschritt'; st.progSeg = t.dataset.k; st.anaFrom = from === 'heute' ? 'heute' : ''; render(); window.scrollTo(0, 0); },
     libTab(t) { st.libTab = t.dataset.k; render(); },
     libMore() { st.libMax = (st.libMax || 40) + 60; const el = $('#libRes'); if (el) el.innerHTML = libResults(); },
@@ -3722,7 +3721,7 @@
     editSet(t) { openSheet({ type: 'editSet', i: +t.dataset.i, s: +t.dataset.s }); },
     delSet() { st.sheet.confirm = true; renderSheet(); },
     delSetYes() { const s = st.sheet; const entry = st.active.exercises[s.i]; const doneSets = entry.sets.filter(x => x.done); const target = doneSets[s.s]; entry.sets = entry.sets.filter(x => x !== target); Store.saveActive(); closeSheet(); render(); },
-    setPlus(t) { const e = st.active.exercises[+t.dataset.i]; if (e.cut > 0) e.cut -= 1; if (e.cutAll) { e.cutAll = false; e.cut = 0; } if (e.closed) { e.closed = false; const S0 = exState(e); e.extra = (e.extra || 0) + S0.done.length - S0.planned; } e.extra = (e.extra || 0) + 1; if (exState(e).rec.stop) e.ignoreStop = true; st.active.cur = +t.dataset.i; Store.saveActive(); renderOverlay(); },
+    setPlus(t) { const e = st.active.exercises[+t.dataset.i]; if (e.cut > 0) e.cut -= 1; if (e.cutAll) { e.cutAll = false; e.cut = 0; } if (e.closed) { e.closed = false; const S0 = exState(e); e.extra = (e.extra || 0) + S0.done.length - S0.planned; } { const S1 = exState(e); if (S1.rec.stop && !e.ignoreStop) { e.ignoreStop = true; e.goBase = S1.done.length - (e.extra || 0); } } e.extra = (e.extra || 0) + 1; st.active.cur = +t.dataset.i; Store.saveActive(); renderOverlay(); },
     cutSet(t) { // 4.16 (Nutzerwunsch 21.12.): Zeit knapp – einen offenen Satz streichen, zählt nicht als „nicht geschafft“
       const i = +t.dataset.i; const e = st.active.exercises[i]; const S = exState(e); if (S.finished) return; const cut0 = e.cut || 0;
       if (S.planned - S.done.length <= 1 && !S.done.length) { e.cutAll = true; e.cut = (e.cut || 0) + S.planned; } else { e.extra = (e.extra || 0) - 1; e.cut = (e.cut || 0) + 1; }
@@ -3737,7 +3736,7 @@
     },
     rirNc() { const s = st.sheet; const S = exState(st.active.exercises[s.i]); commitSet(s.i, s.vals, S.rec.rir, true); }, // 4.16: „Nicht werten“
     finOpen(t) { st.active.openFail = t.dataset.v === 'fail'; Store.saveActive(); renderSheet(); },
-    ignoreStop(t) { st.active.exercises[+t.dataset.i].ignoreStop = true; Store.saveActive(); renderOverlay(); },
+    ignoreStop(t) { const e = st.active.exercises[+t.dataset.i], S = exState(e); e.ignoreStop = true; e.goBase = Math.max(e.presc.sets, S.done.length + 1 - (e.extra || 0)); st.active.cur = +t.dataset.i; if (st.rest) st.rest = Object.assign({}, st.rest, { label: 'Nächste: ' + S.ex.name }); Store.saveActive(); renderOverlay(); renderRest(); },
     switchEx(t) { doSwapWorkout(+t.dataset.i, t.dataset.id, false); },
     levelOpen(t) { openSheet({ type: 'level', i: +t.dataset.i }); },
     levelPick(t) { const i = st.sheet.i; closeSheet(); doSwapWorkout(i, t.dataset.id, false); },
