@@ -91,12 +91,12 @@ const H = (exId, w, reps, k, rir = 1) => ({ date: daysAgo(k), bw: 80, entry: { e
 t('Doppelprogression: Langhantel Oberkörper +2,5 kg, Wdh. unten', () => {
   const ex = D.byId['bench']; const presc = { sets: 3, rr: [6, 10], rir: 2, role: 'main' };
   const r = E.recommend(ex, presc, [], [H('bench', 60, 10, 10), H('bench', 60, 10, 3)], { profile: profile(), loc: 'gym' });
-  assert.equal(r.w, 62.5); assert.equal(r.reps, 6); assert.deepEqual([r.up.from, r.up.to], [60, 62.5]);
+  assert.equal(r.w, 62.5); assert.equal(r.reps, 8, '4.51: so viele Wdh., wie bei Reserve 2 gehen – nicht stur die Untergrenze'); assert.deepEqual([r.up.from, r.up.to], [60, 62.5]);
 });
 t('Doppelprogression: Langhantel Unterkörper +5 kg', () => {
   const ex = D.byId['back-squat']; const presc = { sets: 3, rr: [6, 10], rir: 2, role: 'main' };
   const r = E.recommend(ex, presc, [], [H('back-squat', 80, 10, 10), H('back-squat', 80, 10, 3)], { profile: profile(), loc: 'gym' });
-  assert.equal(r.w, 85); assert.equal(r.reps, 6);
+  assert.equal(r.w, 85); assert.equal(r.reps, 7);
 });
 t('Doppelprogression: nicht oben → gleiches Gewicht, +1 Wdh.', () => {
   const ex = D.byId['bench']; const presc = { sets: 3, rr: [6, 10], rir: 2, role: 'main' };
@@ -109,6 +109,27 @@ t('Erholung gelb: keine Steigerung · Muskelkater mittel: −10 %', () => {
   assert.equal(r.w, 60);
   const r2 = E.recommend(ex, { sets: 3, rr: [6, 10], rir: 2, role: 'main', loadF: 0.9 }, [], [H('bench', 60, 8, 10, 2), H('bench', 60, 8, 3, 2)], { profile: profile(), loc: 'gym' });
   assert.ok(r2.w <= 54 && r2.w >= 50, 'gerundet auf die Stufe darunter: ' + r2.w);
+});
+t('4.51: bewusst leichter Tag senkt das Gewicht nicht dauerhaft', () => {
+  const ex = D.byId['bench']; const presc = { sets: 3, rr: [5, 10], rir: 2, role: 'main' }; const c = { profile: profile(), loc: 'gym' };
+  const L = (w, reps, k) => { const h = H('bench', w, reps, k, 2); h.entry.rd = 1; return h; };
+  const r = E.recommend(ex, presc, [], [H('bench', 80, 7, 14, 2), H('bench', 80, 7, 10, 2), L(70, 7, 3)], c); assert.equal(r.w, 80); assert.ok(r.reps >= 7);
+  const r2 = E.recommend(ex, { ...presc, loadF: 0.9 }, [], [H('bench', 80, 7, 10, 2), L(70, 7, 3)], c); assert.ok(r2.w >= 70 && r2.w <= 72.5, 'zweimal −10 % addiert sich nicht: ' + r2.w);
+  const r3 = E.recommend(ex, presc, [], [H('bench', 80, 7, 60, 2), L(70, 7, 3)], c); assert.ok(r3.w < 80, 'letzte normale Einheit zu lange her');
+  const r4 = E.recommend(ex, presc, [], [H('bench', 80, 7, 10, 2), L(82.5, 8, 3)], c); assert.equal(r4.w, 82.5, 'leichter Tag war besser → zählt');
+});
+t('4.51: gelernte Reserve hebt nie über 2; Muskelkater am Helfer, Schmerz über die Bewegung', () => {
+  const p = mkPlan(); p.learn = { rir: 1 }; const pr = E.prescription(p.days[0].slots[0], D.byId['bench'], profile(), p); assert.ok(pr.rir <= 2);
+  assert.deepEqual([E.soreLvl(D.byId['bench'], { brust: 3 }).lvl, E.soreLvl(D.byId['bench'], { trizeps: 1 }).lvl], [3, 0]); assert.ok(E.soreLvl(D.byId['bench'], { trizeps: 3 }).help);
+  assert.ok(E.painOf(D.byId['db-curl']).includes('elbow')); assert.ok(E.painOf(D.byId['db-lateral']).includes('shoulder'));
+  assert.equal(E.restCap('iso', profile()), 150);
+});
+t('4.51: starker Muskelkater – kein „Wenig“-Muskel als Ersatz, gezeigte Entscheidung bleibt', () => {
+  const p = mkPlan(); const pr = profile(); pr.settings = Object.assign({}, pr.settings, { lowM: ['quads', 'hams', 'glutes'] }); const day = p.days[0];
+  const rd = { checkin: true, color: 'green', recovery: 80, sore: { brust: 3, lat: 3, trapez: 3 }, pain: [] }; const A = E.adjustDay(day, 'gym', pr, p, rd, { plans: [p] });
+  for (const c of A.changes) if (c.kind === 'swap') assert.ok(!['quads', 'hams', 'glutes'].includes(D.byId[c.to].prim[0]), c.text);
+  const fix = {}; for (const c of A.changes) if (c.kind === 'swap' || c.kind === 'drop') fix[c.id] = c.to || null; const drops = A.changes.filter(c => c.kind === 'drop').map(c => c.id);
+  const B = E.adjustDay(day, 'gym', pr, p, rd, { plans: [p], only: new Set(drops), fix }); assert.ok(!B.changes.some(c => c.kind === 'swap'), 'aus „Streichen“ wird nie still ein Tausch');
 });
 t('Stillstand: 3 Einheiten ohne neuen Bestwert', () => {
   const ex = D.byId['bench'];
@@ -127,7 +148,9 @@ t('Sätze je Muskel: +1 bei 2 guten Wochen und steigender Leistung, −1 bei oft
   const good = { weeks: [{ good: true, bad: 0 }, { good: true, bad: 1 }] };
   const r = E.learnVolume(p, profile(), { workouts: ws, fw: good });
   assert.equal(r.T.chest, 13, '4.7: Fortschritt → Volumen bleibt'); assert.equal(r.T.lats, 20, 'Deckel 20'); assert.ok(!r.exp.chest, 'kein Experiment bei Fortschritt');
-  const bad = E.learnVolume(p, profile(), { workouts: ws, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } });
+  const few = E.learnVolume(p, profile(), { workouts: ws, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } }); assert.equal(few.T.chest, 13, '4.51: weit unter dem Ziel trainiert → nicht weiter senken');
+  const wsV = ws.map(w => ({ ...w, exercises: w.exercises.map(e => ({ ...e, sets: Array.from({ length: 18 }, () => e.sets[0]) })) }));
+  const bad = E.learnVolume(p, profile(), { workouts: wsV, fw: { weeks: [{ good: false, bad: 5 }, { good: true, bad: 0 }] } });
   assert.equal(bad.T.chest, 12); assert.ok(bad.T.upperback >= 10 && bad.T.upperback < 12, '4.13: schlechte Erholung darf unter 12 sinken, nie unter 10'); assert.ok(bad.low.upperback, 'als Erholungs-Senkung markiert');
   const back = E.learnVolume({ ...p, learn: Object.assign({}, p.learn, { T: Object.assign({}, (p.learn || {}).T, bad.T), low: bad.low }) }, profile(), { workouts: ws, fw: good }); assert.ok(back.T.upperback > bad.T.upperback && back.T.upperback <= 12, '4.13: Erholung gut → zurück Richtung 12');
   const none = E.learnVolume(p, profile(), { workouts: ws, fw: null }); assert.equal(none.T.chest, 13);
