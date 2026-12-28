@@ -512,7 +512,7 @@
   function durTxt(sec) { if (!durOk(sec)) return '–'; const m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
   function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   // 4.39: Übungsname neben dem Bild – so groß, dass das längste Wort hineinpasst und nichts Bild oder Satz-Anzeige berührt
-  function nameFs(n) { n = String(n || ''); const w = Math.max(...n.split(/[\s-]+/).map(x => x.length)); return Math.max(14, Math.min(24, n.length > 34 ? 18 : n.length > 26 ? 20 : 23, Math.floor(260 / w))); }
+  function nameFs(n) { n = String(n || ''); const w = Math.max(...n.split(/[\s-]+/).map(x => x.length)); return Math.max(14, Math.min(24, n.length > 44 ? 16 : n.length > 34 ? 18 : n.length > 26 ? 20 : 23, Math.floor(260 / w))); }
   function rirLabel(r, ex) {
     if (ex && ex.kind === 'hold') return r * 3 >= 15 ? '15+ s' : (r * 3) + ' s';
     return settings().rpe ? 'RPE ' + fmt(Math.max(5, 10 - r), 1) : (r >= 5 ? '5+' : String(r));
