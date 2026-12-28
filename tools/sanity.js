@@ -192,6 +192,14 @@ function runAll(max) {
       if (freq !== 1 && E.effortOf(pr) !== 'eff') { const pm = E.prioMuscles(pr); for (const m in T) { if (E.lowMuscles(pr).has(m)) continue; const lt = !!(pl.learn && pl.learn.low && pl.learn.low[m]); /* 4.13: gelernt wegen Erholung bis 10/12 erlaubt */ if (T[m] !== 0 && T[m] < (lt ? (pm.has(m) ? 12 : 10) : (pm.has(m) ? 16 : 12))) bad('Wiss.: Wochenziel unter dem optimalen Bereich', c0, m + ' ' + T[m]); } }
       for (const m in T) { if (E.lowMuscles(pr).has(m)) continue; const v = T[m]; const lo = freq === 1 ? 4 : 8, hi = freq === 1 ? 11 : 20; if (v !== 0 && (v < lo || v > hi)) bad('Wiss.: Wochenziel je Muskel außerhalb ' + lo + '–' + hi, c0 + (freq ? ' · 1×/Woche' : ''), m + ' ' + v); } }
     pr.settings = orig;
+    { // 4.49 (Nutzerwunsch 28.12.): Fragen vor dem Training lernen das Volumen – eine einzelne Antwort ändert nie Sätze, zwei gleiche höchstens 1 Satz und nur an Muskeln, die dran waren
+      const W = S.st.workouts.filter(w => (w.exercises || []).length).slice(-2), day = n => E.todayISO(new Date(Date.now() - n * 864e5)); if (W.length === 2) {
+        const ws = S.st.workouts.map(w => w === W[0] ? Object.assign({}, w, { date: day(9) }) : w === W[1] ? Object.assign({}, w, { date: day(3) }) : w).filter(w => w.date <= day(3)); const G = Object.fromEntries(Object.keys(E.ADJ_G).map(g => [g, 3]));
+        const run = pre => E.learnVolume(pl, Object.assign({}, pr, { pre }), { workouts: ws, fw: null }).T; const base = run({}), cur = E.volTargets(pr, pl, true); const an = (i, o) => ({ [day([5, 0][i])]: Object.assign({ t: 1, d: day([5, 0][i]), wid: W[i].id, wd: day([9, 3][i]) }, o) });
+        const hit = new Set(W.flatMap(w => w.exercises.flatMap(e => { const x = S.getEx(e.exId); return x ? x.prim : []; })));
+        for (const o of [{ so: 'long', where: G }, { vol: 'high' }, { vol: 'low', so: 'none' }]) { const one = run(an(1, o)), two = run(Object.assign(an(0, o), an(1, o))); for (const m in base) {
+          if (one[m] < base[m]) bad('Eine einzelne Antwort senkt das Volumen', pl.name + ' · ' + m, base[m] + ' → ' + one[m] + ' ' + JSON.stringify(o).slice(0, 30));
+          if (Math.abs(two[m] - base[m]) > 1 && Math.abs(two[m] - cur[m]) > 1 || (two[m] !== base[m] && !Object.keys(E.ADJ_G).some(g => E.ADJ_G[g].includes(m) && E.ADJ_G[g].some(q => hit.has(q))))) bad('Antworten ändern das Volumen zu stark', pl.name + ' · ' + m, base[m] + ' → ' + two[m]); } } } }
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
     for (const m in T) if (T[m] > 0 && !(vol[m] > 0)) hint('Muskel hat ein Ziel, kommt im Plan aber nie vor (App schlägt dann eine Übung vor)', c0, m);
     // Doppelprogression an jeder Gewichtsübung mit künstlichem Verlauf

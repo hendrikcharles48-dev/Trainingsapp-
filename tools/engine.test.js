@@ -205,6 +205,24 @@ t('Leistung fällt 3× → heute nicht steigern, Hinweis (3.40)', () => {
   const ok = E.recommend(ex, presc, [], mkH([75, 80, 85], 12), { profile: prof, loc: 'gym' }); assert.ok(!ok.falling);
 });
 
+t('Fragen vor dem Training (4.49): lernen das Volumen, eine einzelne Antwort senkt nie', () => {
+  const p = mkPlan(); p.learn = { T: { chest: 14, lats: 14 } };
+  const ws = [15, 8, 1].map((k, i) => ({ id: 'w' + i, date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 4, 4], ['lat-pulldown', 4, 4]], exercises: ['bench', 'lat-pulldown'].map(exId => ({ exId, sets: Array.from({ length: 4 }, () => ({ w: 60, reps: 8, rir: 1 })) })) }));
+  const A = (i, o) => ({ [daysAgo([9, 2, 0][i])]: Object.assign({ t: 1, d: daysAgo([9, 2, 0][i]), wid: 'w' + i, wd: ws[i].date }, o) });
+  const run = (pre, fw) => E.learnVolume(p, Object.assign(profile(), { pre }), { workouts: ws, fw: fw || null });
+  const long = { so: 'long', where: { brust: 3 } };
+  assert.equal(run({}).T.chest, 14); assert.equal(run(A(0, long)).T.chest, 14, 'einmal lang → bleibt');
+  const r = run(Object.assign(A(0, long), A(1, long))); assert.equal(r.T.chest, 13, 'zweimal lang → −1'); assert.equal(r.T.lats, 14, 'nur der betroffene Muskel');
+  assert.equal(run(A(0, { vol: 'high' })).T.chest, 14, 'einmal zu viel → bleibt'); assert.equal(run(Object.assign(A(0, { vol: 'high' }), A(1, { vol: 'high' }))).T.chest, 13, 'zweimal zu viel → −1');
+  const low = Object.assign(A(0, { vol: 'low', so: 'none' }), A(1, { vol: 'low', so: 'none' }));
+  assert.equal(run(low).T.chest, 15, 'zu wenig + Stillstand + keine schlechte Erholung → Test +1'); assert.equal(run(low, { rec7: 45, weeks: [] }).T.chest, 14, 'schlechte Erholung → bleibt');
+  assert.equal(run({ [daysAgo(9)]: { skip: true, t: 1 }, [daysAgo(2)]: { skip: true, t: 1 } }).T.chest, 14, 'übersprungen zählt nicht');
+  const td = E.todayISO(), rd = { color: 'green', recovery: 80, checkin: false, prev: true, sore: { brust: 2 }, pain: [], feel: null };
+  const x = E.preReady(rd, { feel: 1, so: 'now', where: { lat: 4 }, pain: { knie: 1 } }, td); assert.deepEqual([x.feel, x.sore, x.pain[0].inj, x.checkin, x.prev, x.recovery], [1, { lat: 3 }, 'knee', true, false, 80]);
+  assert.deepEqual(E.preReady(rd, { feel: 3 }, td).sore, { brust: 2 }, 'nicht beantwortet → Angabe von gestern bleibt'); assert.equal(E.preReady(rd, { skip: true }, td), rd);
+  const m = { checkin: true, sore: { brust: 1 }, pain: [], feel: 2 }; assert.equal(E.preReady(m, { feel: 1, so: 'none' }, td), m, 'Morgen-Check von heute geht vor');
+});
+
 t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Muskelkater → weniger (3.42)', () => {
   const wk = E.todayISO(E.startOfWeek());
   assert.equal(E.freqOf({ settings: { freq: 2 }, weekN: { wk, n: 1 } }), 1, 'Antwort dieser Woche zuerst');
