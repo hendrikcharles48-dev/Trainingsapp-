@@ -22,7 +22,7 @@ function runAll(max) {
   const PAIN = { schulter: 'shoulder', ellbogen: 'elbow', knie: 'knee', ruecken: 'lowback' }; const LBL = { schulter: 'Schulter', ellbogen: 'Ellenbogen', knie: 'Knie', ruecken: 'Rücken' };
   const colors = [['green', 85], ['yellow', 50], ['red', 25]];
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
-  const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { trapez: 3 }, { lat: 3 }, { trapez: 2 }, { vorn: 1, hinten: 2 }];
+  const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { trapez: 3 }, { lat: 3 }, { trapez: 2 }, { vorn: 1, hinten: 2 }, { trizeps: 3 }, { bizeps: 3, griff: 2 }, { schultern: 3 }, { trizeps: 2, brust: 1 }];
   const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1, feel5: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
   const CAPS = [null, { 3: 30, 0: 45, 1: 60, 2: 75 }, { 3: 20, 0: 25, 1: 75, 2: 150 }, { 3: 60, 0: 75, 1: 110, 2: 130 }]; // 4.36: Startwerte und eigene Zeiten je Knopf
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
@@ -63,7 +63,7 @@ function runAll(max) {
             if (!e2) { bad('Mini: Übung fehlt', ctx, it.exId); continue; }
             if (!(it.sets >= 1 && it.sets <= 4) || !(it.reps >= 1 && it.reps <= 60)) bad('Mini: Sätze/Wdh. unplausibel', ctx, it.name + ' ' + it.sets + '×' + it.reps);
             if ((rd.sore[gg] || 0) >= 2) bad('Mini trotz Muskelkater am Muskel', ctx, it.name);
-            if (pain.some(([k]) => (e2.inj || []).includes(PAIN[k]))) bad('Mini: Übung belastet die schmerzende Stelle', ctx, it.name + ' · ' + pain.map(p => p[0]).join('+'));
+            if (pain.some(([k]) => E.painOf(e2).includes(PAIN[k]))) bad('Mini: Übung belastet die schmerzende Stelle', ctx, it.name + ' · ' + pain.map(p => p[0]).join('+'));
             if (it.m === 'chest' && e2.pat !== 'hpush') bad('Mini: Brust-Übung ohne Druck-Bewegung', ctx, it.name);
             if (it.m === 'biceps' && !e2.prim.includes('biceps')) bad('Mini: Bizeps-Übung ohne Bizeps', ctx, it.name);
             if (it.m === 'sdelt' && !e2.prim.includes('sdelt')) bad('Mini: Seitheben-Übung ohne seitliche Schulter', ctx, it.name);
@@ -87,7 +87,7 @@ function runAll(max) {
       for (const x of X.sug.filter(x => x.tech)) { const sl = X.day.slots.find(q => q.id === x.slotId); const ex2 = sl && getEx(sl.ex[loc]);
         if (!sl || sl.r !== 'iso' || (ex2 && ex2.role !== 'i')) bad('Wiss.: Dropsatz/Myo-Reps nicht an einer Isolationsübung', ctx, x.text);
         if (X.reentry) bad('Dropsatz/Myo-Reps beim Wiedereinstieg', ctx, x.text); if (color === 'red') bad('Dropsatz/Myo-Reps bei roter Erholung', ctx, x.text);
-        if (ex2 && (ex2.inj || []).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
+        if (ex2 && E.painOf(ex2).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
       // 4.13 (Nutzerwunsch 21.12.): 80/20 (Knapp) → je Hauptmuskel nur eine Übung (außer Dropsatz/Myo-Reps-Plätzen und Zusatzübungen)
       if (XA.day && XA.day._eff && !XA.day._min) { const seenM = {}; for (const it of XA.items) { const sl = it.slotId && XA.day.slots.find(q => q.id === it.slotId); if (!it.ex || !sl || it.sets < 2 || sl.keep1 || sl.tech || it.ex.role === 's') continue; const m = it.ex.prim[0]; const o = seenM[m];
         if (o && it.ex.prim.every(q => o.prim.includes(q))) bad('80/20: zwei Übungen für denselben Muskel', ctx, o.name + ' + ' + it.ex.name); else if (!o) seenM[m] = it.ex; } }
@@ -101,7 +101,7 @@ function runAll(max) {
       { const caps = E.btnCaps(pr); const next = { 3: 0, 0: 1, 1: 2 }[ti];
         for (const [tag, Y] of [['', X], [' + alle Vorschläge', XA]]) { if (!caps[ti] && Y.fit) bad('„Viel“ wird wegen der Zeit gekürzt (Nutzerwunsch 25.12.: kein Limit)', ctx + tag, Y.time.total + ' min'); if (Y.time.total > caps[ti] + E.BTN_TOL) bad('Zeit-Knopf überschritten (Einstellung + 5 min)', ctx + tag, Y.time.total + ' > ' + caps[ti]);
           if (Y.items.length < Math.min(2, pl.days[di].slots.filter(sl => sl.ex && sl.ex[loc]).length) && !rd.sick && !pain.length && !Object.keys(rd.sore).length) bad('Zeit-Knopf: zu wenige Übungen übrig', ctx + tag, Y.items.length + '');
-          if (Y.fit && Y.fit.short.length && Y.time.total < caps[ti] - 8) bad('Mindestmenge unterschritten, obwohl noch Zeit frei ist', ctx + tag, Y.time.total + ' von ' + caps[ti] + ' min · ' + Y.fit.short.map(x => x.label).join(', ')); }
+          if (Y.fit && Y.fit.short.length && Y.time.total < caps[ti] - 8 && !(next != null && Y.time.total >= S.startCalc({ swAll: true, d: di, l: loc, ti: next, acc: null, sg: null }).time.total - 6) /* der längere Knopf ist selbst kaum länger (weniger als eine kleine Übung) – kürzer darf nie länger dauern */) bad('Mindestmenge unterschritten, obwohl noch Zeit frei ist', ctx + tag, Y.time.total + ' von ' + caps[ti] + ' min · ' + Y.fit.short.map(x => x.label).join(', ')); }
         if (next != null) { const N = S.startCalc({ swAll: true, d: di, l: loc, ti: next, acc: null, sg: null }); cov.time = (cov.time || 0) + 1; if (X.time.total > N.time.total) bad('Kürzerer Zeit-Knopf dauert länger als der nächste', ctx, X.time.total + ' > ' + N.time.total + ' min'); } }
       // 4.12: angenommene „+1 Satz“-Vorschläge müssen wirken (4.11.1 hatte sie versehentlich abgeschaltet)
       // 4.17 (Nutzerwunsch 21.12.): ohne Antwort wird keine Übung getauscht
@@ -111,6 +111,13 @@ function runAll(max) {
       for (const x of X.sug.filter(x => x.slotId && x.delta > 0 && !x.tech && !x.rr)) { const sl0 = X0.day.slots.find(q => q.id === x.slotId), sl1 = XA.day.slots.find(q => q.id === x.slotId); if (sl0 && sl1 && !(sl1.sets > sl0.sets)) bad('Vorschlag „+Satz“ wirkt nicht', ctx, x.text); }
       // 4.12 (Nutzerwunsch 21.12.): Untergrenze je Training – wenn der Plan heute so viel vorsieht: Brust/Rücken/Beine/priorisierte ≥ 3, Arme/Schultern ≥ 2
       // 4.32 (Nutzerwunsch 23.12.): Latissimus und Trapez getrennt – Kater trifft nur Übungen, die diesen Muskel hauptsächlich trainieren
+      // 4.51 (Gesamtprüfung 28.12.): starker Muskelkater – keine Übung mehr, deren Hauptmuskel wund ist; hilft ein wunder Arm-/Schultermuskel nur mit, bleibt die Übung (kein Tausch), aber mit weniger Sätzen; kein „+Satz“ gegen Muskelkater/Schmerz
+      const sr = E.splitSore(rd).sore || {}; if (!pain.length && !rd.yesterdayBaseball) for (const it of X.items) { const k = E.soreLvl(it.ex, sr); const s0 = pl.days[di].slots.find(q => q.id === it.slotId); if (k.lvl >= 3) bad('Übung trotz starkem Muskelkater', ctx, it.ex.name);
+        if (k.lvl && k.help && s0 && s0.ex[loc] === it.ex.id) { cov.help = (cov.help || 0) + 1; } if (k.lvl && it.slotId && X.sug.some(x => x.slotId === it.slotId && x.delta > 0)) bad('„+Satz“ trotz Muskelkater an der Übung', ctx, it.ex.name); }
+      { const lw = E.lowMuscles(pr); if (X.sug.some(x => x.delta > 0 && lw.has(getEx(pl.days[di].slots.concat(X.day.slots).find(q => q.id === x.slotId).ex[loc]).prim[0])) && X.sug.some(x => x.add)) bad('„+Satz“ für einen „Wenig“-Muskel, obwohl anderen etwas fehlt', ctx, X.sug.map(x => x.text).join(', ')); if (X.A) for (const c of X.A.all.changes) if (c.kind === 'swap' && /stark/.test(c.text) && c.to && lw.has(getEx(c.to).prim[0])) bad('Ersatz bei Muskelkater auf einem „Wenig“-Muskel', ctx, c.text); }
+      if ((color === 'red' || rd.sick || rd.feel === 1) && X.sug.some(x => (x.delta > 0 || x.add || x.tech) && !/^tq:/.test(x.id))) bad('Zusätzliche Sätze trotz roter Erholung/schlapp', ctx, X.sug.map(x => x.text).join(', '));
+      if (X.A) for (const c of X.A.all.changes) if (c.kind === 'swap' || c.kind === 'drop') { const s0 = pl.days[di].slots.find(q => q.id === c.slotId); const e0 = s0 && getEx(s0.ex[loc]); if (e0 && /Muskelkater/.test(c.text) && !(E.soreLvl(e0, sr).lvl >= 3 && !E.soreLvl(e0, sr).help)) bad('Tausch wegen Muskelkater nur an einem Helfer', ctx, c.text);
+        const n1 = /^swap/.test(c.id) && c.kind === 'swap' && (X.A.day.slots.find(q => q.id === c.slotId) || {}).ex; const nx = n1 && getEx(n1[loc]); if (nx && e0 && nx.id !== e0.id && E.skipMuscles(pr).has(nx.prim[0])) bad('Ersatz trainiert einen Muskel auf „Nicht trainieren“', ctx, c.text); }
       for (const [g, m, l] of [['trapez', 'upperback', 'Trapez'], ['lat', 'lats', 'Latissimus']]) if (rd.sore[g]) for (const it of X.items) {
         if (rd.sore[g] >= 3 && it.ex.prim.includes(m)) bad('Übung trotz starkem Muskelkater', ctx, it.ex.name);
         if (!it.ex.prim.includes(m) && (it.adj || []).some(a => /^−/.test(a) && a.includes('Muskelkater') && a.includes(l))) bad('Latissimus/Trapez verwechselt', ctx, it.ex.name); }
@@ -118,11 +125,11 @@ function runAll(max) {
       { const av = E.avoidOf(rd), skX = E.skipMuscles(pr); for (const Y of [X, XA]) for (const it of Y.items) if (!it.slotId) { cov.extra = (cov.extra || 0) + 1; if (it.ex.prim.some(m => av.m.includes(m))) bad('Zusatzübung trotz Muskelkater', ctx, it.ex.name); if ((it.ex.inj || []).some(t => av.inj.includes(t))) bad('Zusatzübung belastet die schmerzende Stelle', ctx, it.ex.name); if (skX.has(it.ex.prim[0])) bad('Zusatzübung für „Nicht trainieren“', ctx, it.ex.name); } }
       if (!rd.sick) { const M2Gs = { chest: 'brust', lats: 'lat', upperback: 'trapez', sdelt: 'schultern', rdelt: 'schultern', biceps: 'bizeps', triceps: 'trizeps', quads: 'beine', hams: 'beine', glutes: 'beine' };
         const strongInj = new Set(rd.pain.filter(x => x.lvl >= 2).map(x => x.inj)); const base = pl.days[di]; const skipS = new Set([...E.skipMuscles(pr), ...E.lowMuscles(pr)]);
-        const hit = (ex, ms, own) => E.hitG(ex, ms, own); const exOk = ex => !(ex.inj || []).some(t => strongInj.has(t));
+        const hit = (ex, ms, own) => E.hitG(ex, ms, own); const exOk = ex => !E.painOf(ex).some(t => strongInj.has(t));
         const groups = E.FLOOR_G.map(([l, ms, n, own]) => [l, ms, n, own]).concat([...E.prioMuscles(pr)].map(m => [m, [m], 3]));
         for (const [l, ms0, n, own] of groups) { const ms = ms0.filter(m => !skipS.has(m) && !((rd.sore[M2Gs[m]] || 0) >= 3) && !(['lats', 'upperback'].includes(m) && rd.sore.ruecken >= 3 /* alter Name = beide */)); if (!ms.length) continue;
           const planN = base.slots.reduce((t, sl) => { const ex = sl.ex && getEx(sl.ex[loc]); return t + (hit(ex, ms, own) && exOk(ex) ? sl.sets : 0); }, 0);
-          const got = X.items.reduce((t, it) => t + (hit(it.ex, ms, own) ? it.sets : 0), 0);
+          const got = X.items.reduce((t, it) => t + (hit(it.ex, ms, own) ? it.sets + (it.tech ? 1 : 0) : 0), 0);
           if (planN >= n && got < n && (own || X.items.some(it => hit(it.ex, ms))) && !(X.fit && X.fit.short.some(x => x.label === l || x.label === (D.MUSCLES[l] || l)))) bad('Untergrenze je Training unterschritten (Nutzerwunsch 21.12.)', ctx, l + ': ' + got + ' < ' + n); }
         // 4.50 (Nutzerwunsch 28.12.): nur Priorisiertes bevorzugen – „Wenig“-Muskeln bleiben nie mit einer kleinen Übung drin, während ein normaler Muskel wegen der Zeit ganz fehlt
         { const lowS = E.lowMuscles(pr), left = (X.left || []).map(id => base.slots.find(q => q.id === id)).filter(Boolean).map(sl => getEx(sl.ex[loc])); const small = X.items.find(it => it.slotId && lowS.has(it.ex.prim[0]) && it.role === 'iso' && !it.tech && !(X.day.slots.find(q => q.id === it.slotId) || {}).keep1);
@@ -138,7 +145,7 @@ function runAll(max) {
           if (ids.has(e.id)) bad('Übung doppelt', ctx + tag, e.name); ids.add(e.id);
           { const sl = (Y.day && Y.day.slots || []).find(q => q.id === it.slotId) || {}; if (it.sets === 1 && !it.one && !it.pair && !sl.tech && !sl.keep1 && !(Y.day && Y.day._min) && e.kind !== 'hold' && sl.r !== 'skill') bad('Übung mit nur 1 Satz (Nutzerwunsch 21.12.: mindestens 2)', ctx + tag, e.name); }
           // Schmerz stark (Standard: tauschen) → keine Übung mit dieser Belastung mehr
-          for (const [k, lvl] of pain) if (lvl >= 2 && (e.inj || []).includes(PAIN[k])) bad('Schmerz stark, Übung belastet die Stelle trotzdem', ctx + tag, e.name);
+          for (const [k, lvl] of pain) if (lvl >= 2 && E.painOf(e).includes(PAIN[k])) bad('Schmerz stark, Übung belastet die Stelle trotzdem', ctx + tag, e.name);
         }
         // ---- Sportwissenschaft je Übung (Regeln aus CLAUDE.md „Wissenschaftliche Regeln“) ----
         let lastOrd = -1;
@@ -199,10 +206,10 @@ function runAll(max) {
       const W = S.st.workouts.filter(w => (w.exercises || []).length).slice(-2), day = n => E.todayISO(new Date(Date.now() - n * 864e5)); if (W.length === 2) {
         const ws = S.st.workouts.map(w => w === W[0] ? Object.assign({}, w, { date: day(9) }) : w === W[1] ? Object.assign({}, w, { date: day(3) }) : w).filter(w => w.date <= day(3)); const G = Object.fromEntries(Object.keys(E.ADJ_G).map(g => [g, 3]));
         const run = pre => E.learnVolume(pl, Object.assign({}, pr, { pre }), { workouts: ws, fw: null }).T; const base = run({}), cur = E.volTargets(pr, pl, true); const an = (i, o) => ({ [day([5, 0][i])]: Object.assign({ t: 1, d: day([5, 0][i]), wid: W[i].id, wd: day([9, 3][i]) }, o) });
-        const hit = new Set(W.flatMap(w => w.exercises.flatMap(e => { const x = S.getEx(e.exId); return x ? x.prim : []; })));
+        const hit = new Set(W.flatMap(w => w.exercises.flatMap(e => { const x = S.getEx(e.exId); return x ? x.prim : []; }))); const hitG = new Set(W.flatMap(w => w.exercises.flatMap(e => { const x = S.getEx(e.exId); return x ? E.groupsHit(x) : []; }))); // 4.51: auch Helfer (Trizeps beim Bankdrücken)
         for (const o of [{ so: 'long', where: G }, { vol: 'high2' }, { vol: 'low2', so: 'none' }]) { const one = run(an(1, o)), two = run(Object.assign(an(0, o), an(1, o))); for (const m in base) {
           if (one[m] < base[m]) bad('Eine einzelne Antwort senkt das Volumen', pl.name + ' · ' + m, base[m] + ' → ' + one[m] + ' ' + JSON.stringify(o).slice(0, 30));
-          if (Math.abs(two[m] - base[m]) > 1 && Math.abs(two[m] - cur[m]) > 1 || (two[m] !== base[m] && !Object.keys(E.ADJ_G).some(g => E.ADJ_G[g].includes(m) && E.ADJ_G[g].some(q => hit.has(q))))) bad('Antworten ändern das Volumen zu stark', pl.name + ' · ' + m, base[m] + ' → ' + two[m]); } } } }
+          if (Math.abs(two[m] - base[m]) > 1 && Math.abs(two[m] - cur[m]) > 1 || (two[m] !== base[m] && !Object.keys(E.ADJ_G).some(g => E.ADJ_G[g].includes(m) && E.ADJ_G[g].some(q => hit.has(q)) || hitG.has(g)))) bad('Antworten ändern das Volumen zu stark', pl.name + ' · ' + m, base[m] + ' → ' + two[m]); } } } }
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
     for (const m in T) if (T[m] > 0 && !(vol[m] > 0)) hint('Muskel hat ein Ziel, kommt im Plan aber nie vor (App schlägt dann eine Übung vor)', c0, m);
     // Doppelprogression an jeder Gewichtsübung mit künstlichem Verlauf
@@ -213,7 +220,8 @@ function runAll(max) {
       const H = (reps, rir) => [{ date: E.todayISO(new Date(Date.now() - 9 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: w0, reps, rir })) } }, { date: E.todayISO(new Date(Date.now() - 4 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: w0, reps, rir })) } }];
       const rc = (h, dl) => { try { return E.recommend(e, Object.assign({}, pr2, { noUp: false, loadF: 1, deload: !!dl, rir: dl ? 3 : Math.min(pr2.rir, 2) }), [], h, { profile: pr, loc }); } catch (err) { bad('Programmfehler (Empfehlung)', c0, e.name + ': ' + err.message); return null; } };
       const nxt1 = opts.filter(o => o > w0 + 1e-9).sort((a, b) => a - b)[0];
-      const top = rc(H(hi, Math.min(pr2.rir, 2))); if (top) { if (top.w < w0 - 1e-9) bad('Wiss.: Alle Sätze oben, Empfehlung leichter', c0, e.name + ' ' + w0 + ' → ' + top.w); { const nxt = opts.filter(o => o > w0 + 1e-9).sort((a, b) => a - b); const step2 = nxt[1]; if (top.w > w0 && (top.w - w0) / w0 > 0.15 && step2 != null && top.w >= step2 - 1e-9) bad('Wiss.: Gewichtssprung über 15 % und mehr als eine Stufe', c0, e.name + ' ' + w0 + ' → ' + top.w); } if (top.w > w0 && top.reps > lo + 1) bad('Wiss.: Nach Steigerung Wdh. nicht zurück ans untere Ende', c0, e.name + ' ' + top.reps + ' (unten ' + lo + ')'); }
+      const top = rc(H(hi, Math.min(pr2.rir, 2))); if (top) { if (top.w < w0 - 1e-9) bad('Wiss.: Alle Sätze oben, Empfehlung leichter', c0, e.name + ' ' + w0 + ' → ' + top.w); { const nxt = opts.filter(o => o > w0 + 1e-9).sort((a, b) => a - b); const step2 = nxt[1]; if (top.w > w0 && (top.w - w0) / w0 > 0.15 && step2 != null && top.w >= step2 - 1e-9) bad('Wiss.: Gewichtssprung über 15 % und mehr als eine Stufe', c0, e.name + ' ' + w0 + ' → ' + top.w); } if (top.w > w0) { const cap = 30 * (w0 * (1 + (hi + Math.min(pr2.rir, 2)) / 30) / top.w - 1); const res = cap - top.reps; /* 4.51: Reserve, die nach der Steigerung wirklich bleibt */ if (top.reps > hi || top.reps < lo) bad('Wiss.: Nach Steigerung Wdh. außerhalb des Bereichs', c0, e.name + ' ' + top.reps); if (res > Math.min(pr2.rir, 2) + 1.5 && top.reps < hi) bad('Wiss.: Nach Steigerung viel zu leicht', c0, e.name + ' ' + w0 + '×' + hi + ' → ' + top.w + '×' + top.reps + ' (Reserve ' + res.toFixed(1) + ')'); if (res < 0 && top.reps > lo) bad('Wiss.: Nach Steigerung nicht zu schaffen', c0, e.name + ' ' + w0 + '×' + hi + ' → ' + top.w + '×' + top.reps); } }
+      { const Lt = [{ date: E.todayISO(new Date(Date.now() - 9 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: w0, reps: lo + 1, rir: 2 })) } }, { date: E.todayISO(new Date(Date.now() - 4 * 864e5)), bw: 85, entry: { rd: 1, sets: [0, 1, 2].map(() => ({ w: w0 * 0.85, reps: lo + 1, rir: 2 })) } }]; const x = rc(Lt); if (x && x.w < w0 - 1e-9) bad('Leichter Tag senkt das Gewicht dauerhaft', c0, e.name + ' ' + w0 + ' → ' + x.w); }
       // Steigerung → nächstes Mal Wdh. verfehlt: nicht noch schwerer (nie zweimal hintereinander steigern, wenn es nicht klappt)
       if (nxt1 != null) { const Hs = [{ date: E.todayISO(new Date(Date.now() - 9 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: w0, reps: hi, rir: 2 })) } }, { date: E.todayISO(new Date(Date.now() - 4 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w: nxt1, reps: Math.max(1, lo - 2), rir: 0 })) } }]; const r2 = rc(Hs); if (r2 && r2.w > nxt1 + 1e-9) bad('Wiss.: Nach verfehlter Steigerung noch schwerer', c0, e.name + ' ' + nxt1 + ' → ' + r2.w); }
       const dl = rc(H(hi, 3), true); if (dl && dl.w > w0 + 1e-9) bad('Wiss.: Leichtere Woche, trotzdem schwerer', c0, e.name + ' ' + w0 + ' → ' + dl.w);

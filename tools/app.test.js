@@ -198,5 +198,9 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     ok(r.n > 10 && (theme === 'light' ? r.min > 200 && r.filter === r.bilder : r.max < 90 && !r.filter) && r.breit > 0.9, 'Figuren-Kacheln im Design ' + theme, r);
     ok(!pg.errs.length, 'Figuren-Kacheln: keine Programmfehler', pg.errs); await pg.context().close();
   }
+  { // 4.51) Haltezeit läuft und das Training ist nicht offen → Leiste verdeckt die Reiter nicht
+    const pg = await open(fx); const r = await pg.evaluate(async () => { __SATZ.st.hold = { name: 'Test', start: Date.now(), key: 'x' }; tap('tab', { k: 'mehr' }); await new Promise(r => setTimeout(r, 200)); const p = document.querySelector('#rb .panel, .panel.above').getBoundingClientRect(), t = document.querySelector('.tabs').getBoundingClientRect(); return { p: Math.round(p.bottom), t: Math.round(t.top), h: Math.round(p.height) }; });
+    ok(r.h > 40 && r.p <= r.t, 'Haltezeit-Leiste steht über den Reitern', r); ok(!pg.errs.length, 'Haltezeit: keine Programmfehler', pg.errs); await pg.context().close();
+  }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();
