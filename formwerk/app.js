@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.5';
+  const VERSION = '2.5.1';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -772,7 +772,7 @@
 
   /* ----- Mehr ----- */
   function themeOf() { try { const t = localStorage.getItem('formwerk_theme'); return t === 'light' || t === 'auto' ? t : 'dark'; } catch (e) { return 'dark'; } }
-  const TINTS = [['', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['violet', 'Violett', '#966BFF'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E']]; // wie Satzwerk, Werte in style.css (data-accent)
+  const TINTS = [['', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['violet', 'Violett', '#966BFF'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E'], ['red', 'Rot', '#F04852'], ['gold', 'Gold', '#D9A02A'], ['graphite', 'Graphit', '#6E809C']]; // wie Satzwerk, Werte in style.css (data-accent)
   function tintOf() { try { const c = localStorage.getItem('formwerk_tint'); return TINTS.some(x => x[0] === c) ? c : ''; } catch (e) { return ''; } }
   function applyTheme() {
     if (tintOf()) document.documentElement.setAttribute('data-accent', tintOf()); else document.documentElement.removeAttribute('data-accent');
