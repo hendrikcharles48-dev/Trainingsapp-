@@ -544,6 +544,17 @@ t('Training auf Zeit bringen: Reihenfolge, Mindestmenge, Zeit gewinnt (4.36)', (
   for (const cap of [60, 45, 30, 20]) { const x = run(cap); assert.ok(x.t <= cap + 5, cap + ': ' + x.t); assert.ok(x.items.length >= 2 && x.items.every(i => i.sets >= 2 && i.rest >= E.restMin(i.role)), 'nie 1 Satz, nie unter der kürzesten Pause'); assert.ok(x.items.some(i => i.role === 'main')); }
   assert.equal(run(60).r.short.length, 0); assert.ok(run(20).r.short.length > 0, 'zu kurz wird gemeldet');
 });
+t('4.50: Bizeps und Trizeps werden bei wenig Zeit gleich behandelt, „Wenig“ fällt zuerst weg', () => {
+  const I = (id, role, sets, rest) => ({ slotId: 's-' + id, ex: D.byId[id], role, sets, rr: [6, 10], rest });
+  const mk = () => [I('bench', 'main', 4, 210), I('machine-high-row', 'main', 4, 180), I('hack-squat', 'sec', 2, 135), I('cable-lateral', 'iso', 3, 105), I('face-pull', 'iso', 3, 105), I('db-curl', 'iso', 3, 90), I('gym-pushdown', 'iso', 3, 90), I('leg-curl', 'iso', 3, 105)];
+  const low = new Set(['quads', 'hams']), prio = new Set(['chest', 'lats']); const run = (cap, sat) => { const items = mk(); const r = E.fitTime(items, cap, cap + 5, { planItems: mk(), low, prio, sat }); return { ids: items.map(i => i.ex.id), r }; };
+  const a = run(60); assert.ok(a.ids.includes('db-curl') && a.ids.includes('gym-pushdown'), '60 min: beide Arme: ' + a.ids); assert.ok(!a.ids.includes('leg-curl'), '„Wenig“ zuerst weg');
+  for (let cap = 60; cap >= 30; cap -= 2) for (const [sat, stay, go] of [[{ biceps: 1.2, triceps: 0.5 }, 'gym-pushdown', 'db-curl'], [{ biceps: 0.5, triceps: 1.2 }, 'db-curl', 'gym-pushdown']]) { const x = run(cap, sat); assert.ok(!(x.ids.includes(go) && !x.ids.includes(stay)), cap + ' min: ' + go + ' bleibt, obwohl ' + stay + ' mehr fehlt'); }
+  const day = { slots: mk().map(i => ({ id: i.slotId, p: [i.ex.pat], r: i.role, sets: i.sets, rest: i.rest, ex: { gym: i.ex.id } })) }; const pr = profile(); pr.settings = Object.assign({}, pr.settings, { lowM: ['quads', 'hams'], prioM: ['chest', 'lats'] }); pr.favs = [];
+  assert.equal(E.timePlan(day, 'gym', -1, pr, mkPlan()).removed[0].ex.id, 'leg-curl');
+  const it = [I('bench', 'main', 3, 210), I('machine-high-row', 'main', 3, 180)]; E.sessionFloor(it, { planned: { 's-db-curl': 3, 's-gym-pushdown': 3 }, planItems: mk(), pool: ['db-curl', 'gym-pushdown'].map(id => ({ slotId: 's-' + id, ex: D.byId[id], item: () => I(id, 'iso', 2, 90) })) });
+  assert.ok(it.some(i => i.ex.id === 'db-curl') && it.some(i => i.ex.id === 'gym-pushdown'), 'Mindestmenge holt beide zurück');
+});
 t('Zusatzübungen bei „Viel“: nie bei Muskelkater, Schmerz oder „Nicht trainieren“ (4.38)', () => {
   const p = mkPlan(), pr = profile(), d = Object.assign({}, p.days[0], { slots: p.days[0].slots.slice(0, 2) });
   const add = rd => E.timePlan(d, 'gym', 3, pr, p, E.avoidOf(rd)).added.map(x => x.ex);

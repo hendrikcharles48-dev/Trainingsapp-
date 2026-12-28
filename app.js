@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.49.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.50'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1170,6 +1170,9 @@
     const reentryLoc = locGap >= 28 && !(P().settings || {}).noReentry;
     const reentry = !(P().settings || {}).noReentry && (gapD >= 10 || reentryLoc) ? Math.max(gapD >= 10 ? gapD : 0, reentryLoc ? Math.min(locGap, 999) : 0) : 0;
     if (reentry) for (const sl of day.slots) if (sl.r !== 'skill' && sl.sets > 2) sl.sets = Math.max(2, Math.round(sl.sets * 0.67));
+    { // 4.50: wie viel vom Wochenziel jeder Muskel in den letzten 7 Tagen schon hat (eigene Übung voll, mitbeteiligt halb) – bei knapper Zeit fällt zuerst weg, was schon am meisten hatte
+      const tg = E.volTargets(p, P()) || {}, v = {}; const since = E.todayISO(new Date(Date.now() - 6 * 864e5)); for (const w of allW()) if (w.date >= since) for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; ex.prim.concat(ex.sec || []).forEach((m, i) => { v[m] = (v[m] || 0) + e.sets.length * (i ? 0.5 : 1); }); }
+      day._sat = {}; for (const m in v) day._sat[m] = Math.min(1.5, v[m] / (tg[m] || 10)); }
     day._eff = tiOf(s) === 0; // 3.46: Tag „Knapp“ → 80/20-Ziele für Vorschläge
     day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
     // 3.45 (Nutzerwunsch 10.12.: Tage/Wochen mit wenig Zeit): „Minimum“ = Mindestdosis – je Muskel eine Mehrgelenksübung (Skills bleiben) mit 2 Sätzen, höchstens 2 Isolationsübungen
@@ -1259,21 +1262,24 @@
       for (const it of items) if (it.rest0 != null) { const g = (day.slots.find(q => q.id === it.slotId) || {}).ss; if (items.filter(o => o.slotId && (day.slots.find(q => q.id === o.slotId) || {}).ss === g).length < 2) { it.rest = it.rest0; it.rest0 = null; } }
       // 4.36: auf die Zeit des Knopfs bringen – Mindestmenge bleibt, solange sie hineinpasst; sonst gewinnt die Zeit (Nutzerentscheid 25.12.), X.fit.short sagt, was zu kurz kommt
       if (tc) { const okSug = f => new Set(sug.filter(x => x.slotId && sgOn(x.id) && f(x)).map(x => x.slotId));
-        fit = E.fitTime(items, tc, tcHard, { min: !!day._min, block, skip: E.skipMuscles(P()), low: E.lowMuscles(P()), prio: E.prioMuscles(P()), planItems, ssOf: id => (day.slots.find(q => q.id === id) || {}).ss, keep: new Set([...platKeep(), ...okSug(x => x.delta > 0)]), keep1: new Set([...okSug(x => /^tq:/.test(x.id)), ...sug.filter(x => x.add && sgOn(x.id)).map(x => 'add-' + x.add.m), ...askEx.filter(q => q.kind === 'add' && yesEx(q)).map(q => q.slot.id)]) }); // zugesagte neue Übungen fallen nicht der Zeit zum Opfer
+        fit = E.fitTime(items, tc, tcHard, { min: !!day._min, block, skip: E.skipMuscles(P()), low: E.lowMuscles(P()), prio: E.prioMuscles(P()), sat: day._sat, planItems, ssOf: id => (day.slots.find(q => q.id === id) || {}).ss, keep: new Set([...platKeep(), ...okSug(x => x.delta > 0)]), keep1: new Set([...okSug(x => /^tq:/.test(x.id)), ...sug.filter(x => x.add && sgOn(x.id)).map(x => 'add-' + x.add.m), ...askEx.filter(q => q.kind === 'add' && yesEx(q)).map(q => q.slot.id)]) }); // zugesagte neue Übungen fallen nicht der Zeit zum Opfer
         for (const it of items) if (it.up && it.cutT) { const n = it.upN - it.cutT; const old = it.up; it.up = (n > 0 ? '+' + n + (n > 1 ? ' Sätze' : ' Satz') + ': ' : '') + old.replace(/^\+\d+ Sätze?: /, '').replace(/^\+\d+ Satz: /, ''); it.adj = (it.adj || []).map(a => a === old ? it.up : a); } }
       for (const it of items) if (it.floor) it.adj = (it.adj || []).concat(it.pair ? 'Direkt danach, gleiches Gerät: ' + it.sets + (it.sets > 1 ? ' Sätze' : ' Satz') + ' für die Mindestmenge' : it.back ? 'Wieder drin: Mindestmenge, damit sich das Training lohnt' : '+' + it.floor + (it.floor > 1 ? ' Sätze' : ' Satz') + ': Mindestmenge, damit sich das Training lohnt'); }
     // Minimum bleibt ≤ 65 min: Pausen etwas kürzen, nie unter die Untergrenze je Übungsart
     if (day._min && !tc) for (let g = 0; g < 60 && trainTime(items).total > 65; g++) { const c = items.filter(it => it.rest0 == null && it.rest - 15 >= E.restMin(it.role)).sort((a, b) => b.rest - a.rest)[0]; if (!c) break; c.rest -= 15; c.restCut = true; }
     // 4.33: Wunschdauer gilt auch nach der Mindestmenge – erst Sätze (nie unter 2), dann Pausen bis zur Untergrenze, zuletzt die unwichtigste Übung am Ende
-    if (capL) for (let g = 0; g < 80 && trainTime(items).total > capL + 1; g++) {
+    const capOut = []; if (capL) for (let g = 0; g < 80 && trainTime(items).total > capL + 1; g++) {
       const KR = { iso: 0, core: 0, cond: 0, sec: 1, skill: 2, main: 3 }; const c = items.filter(it => it.sets > 2).sort((a, b) => (KR[a.role] ?? 1) - (KR[b.role] ?? 1) || b.sets - a.sets)[0]; if (c) { c.sets--; continue; }
       const r = items.filter(it => it.rest0 == null && it.rest - 15 >= E.restMin(it.role)).sort((a, b) => b.rest - a.rest)[0]; if (r) { r.rest -= 15; r.restCut = true; continue; }
-      const k = items.map((it, i) => ({ it, i })).filter(x => x.it.role !== 'main').sort((a, b) => (KR[a.it.role] ?? 1) - (KR[b.it.role] ?? 1) || b.i - a.i)[0]; if (!k || items.length <= 3) break; items.splice(k.i, 1); }
+      const lwS = E.lowMuscles(P()), prS = E.prioMuscles(P()); // 4.50: erst „Wenig“, dann doppelte, dann was diese Woche schon am meisten hatte – nie einfach die letzte Übung (das war fast immer der Trizeps)
+      const v = it => { const m = it.ex.prim[0]; return (prS.has(m) ? 4 : lwS.has(m) ? -4 : 0) - (items.some(o => o !== it && o.ex.prim[0] === m) ? 2 : 0) - (day._sat[m] || 0); };
+      const k = items.map((it, i) => ({ it, i })).filter(x => x.it.role !== 'main').sort((a, b) => (KR[a.it.role] ?? 1) - (KR[b.it.role] ?? 1) || v(a.it) - v(b.it) || b.i - a.i)[0]; if (!k || items.length <= 3) break; capOut.push(k.it.slotId); items.splice(k.i, 1); }
     for (const it of items) it.min = Math.round(it.sets * (setWorkSec(it.ex, it.rr) + it.rest) / 60);
     const inIt = new Set(items.map(it => it.slotId)); const timeOut = base.slots.filter(sl => sl.ex && sl.ex[loc] && !inIt.has(sl.id)).map(sl => sl.id); // 4.36: heute weggelassen → kein „Raus“ bei „Plan übernehmen“
     const notes = tp ? tp.notes.filter(x => !/^Weggelassen/.test(x) && !(fit && fit.cut && /^\+1 Satz/.test(x)) && !(/^Dazu/.test(x) && !tp.added.every(a => items.some(it => it.ex.id === a.ex.id)))) : []; // nur, was nach dem Kürzen noch stimmt
     const cutN = [...new Set((tp ? tp.removed : []).concat(fit ? fit.removed.filter(it => it.slotId) : []).filter(x => !items.some(it => it.ex.id === x.ex.id)).map(x => x.ex.name))]; if (cutN.length) notes.unshift('Weggelassen: ' + cutN.join(', '));
-    return { fit, tc: tcB || 0, timeOut, notes, swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
+    const left = [...new Set((tp ? tp.removed.map(x => x.slot && x.slot.id) : []).concat(fit ? fit.removed.map(x => x.slotId) : [], capOut))].filter(id => { const b0 = id && !inIt.has(id) && base.slots.find(q => q.id === id), d0 = b0 && day.slots.concat(day._minOut || []).find(q => q.id === id); return !!d0 && d0.ex[loc] === b0.ex[loc]; }); // 4.50: nur wegen Zeit weggelassen (nicht wegen Muskelkater/Schmerz getauscht) → am Ende „Noch Lust?“
+    return { fit, left, tc: tcB || 0, timeOut, notes, swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), reentry, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }
   function readyFor(di, loc) {
     const b = FW.readiness(); const p = plan(); if (!b || !p || !p.days[di]) return null;
@@ -2069,7 +2075,7 @@
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }
     for (const e of exercises) if (e.floorTxt) { e.adj = (e.adj || []).concat(e.floorTxt); delete e.floorTxt; } // 4.12: Untergrenze sichtbar
     const counts = !rd || rd.counts; // angepasst und weniger als die Hälfte übrig → Plan-Tag bleibt als Nächstes dran
-    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, reentry: rd && rd.reentry ? 1 : undefined };
+    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined };
     st.active.start0 = exercises.filter(e => e.slotId).map(e => [e.slotId, e.presc.sets]); // 4.40: Stand beim Start, damit „Plan übernehmen“ nur echte Änderungen meldet
     st.homeDay = null;
     Store.saveActive(true); openWorkout();
@@ -2165,9 +2171,11 @@
   function freeCard() {
     const a = st.active; const p = plan(); const day = p && p.days[a.dayIdx];
     let sug = [];
-    if (day) { const have = new Set(a.exercises.map(e => e.exId)); sug = E.timePlan(day, a.loc, 3, P(), p, E.avoidOf(FW.readyData())).added.map(x => x.ex).filter(x => !have.has(x.id)).slice(0, 3); }
+    if (day) { const have = new Set(a.exercises.map(e => e.exId)); sug = E.timePlan(day, a.loc, 3, P(), p, E.avoidOf(FW.readyData())).added.map(x => x.ex).filter(x => !have.has(x.id)).map(x => ({ x })).slice(0, 3);
+      const lf = (a.left || []).map(id => day.slots.find(q => q.id === id)).filter(sl => sl && getEx(sl.ex[a.loc]) && !have.has(sl.ex[a.loc])).map(sl => ({ x: getEx(sl.ex[a.loc]), sl })); // 4.50: heute wegen der Zeit weggelassen → zuerst
+      sug = lf.concat(sug.filter(q => !lf.some(z => z.x.id === q.x.id))).slice(0, Math.max(3, lf.length)); }
     return `<div class="card stack" style="gap:10px"><div><b style="font-size:1.1em">Noch Lust? Freies Training</b><div class="small muted">${day ? 'Dein Pflichtprogramm ist geschafft. ' : ''}Häng noch Übungen dran – die Empfehlung passt sich wie gewohnt nach jedem Satz an.</div></div>
-      ${sug.length ? `<div class="list">${sug.map(x => `<button class="li" data-a="freeAdd" data-id="${x.id}">${thumb(x)}<div class="grow"><b>${esc(x.name)}</b><div class="small muted">${x.prim.map(m => D.MUSCLES[m]).join(', ')} · passt zu heute</div></div><span class="chev">${I.plus}</span></button>`).join('')}</div>` : ''}
+      ${sug.length ? `<div class="list">${sug.map(({ x, sl }) => `<button class="li" data-a="freeAdd" data-id="${x.id}" data-sl="${sl ? sl.id : ''}">${thumb(x)}<div class="grow"><b>${esc(x.name)}</b><div class="small muted">${x.prim.map(m => D.MUSCLES[m]).join(', ')} · ${sl ? 'heute aus Zeitgründen weggelassen' : 'passt zu heute'}</div></div><span class="chev">${I.plus}</span></button>`).join('')}</div>` : ''}
       <button class="btn" data-a="pickEx" data-mode="workout">${I.plus} Andere Übung wählen</button></div>`;
   }
   function bandRow(entry, idx, ex) {
@@ -3637,7 +3645,7 @@
         for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m + '@' + plan().id]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
         Store.saveProfile(); }
       closeSheet(); try { recLogAdd(X, s); } catch (e) { }
-      startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), reentry: !!X.reentry, rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items, timeOut: X.timeOut, min: X.time.total, notes: X.notes }); },
+      startWorkout(s.d, s.l, X.delta, { day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reentry ? { noUp: true } : {}), reentry: !!X.reentry, rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items, timeOut: X.timeOut, left: X.left, min: X.time.total, notes: X.notes }); },
     setDelta(t) { const s = st.sheet; s.dm = Object.assign({}, s.dm); s.dm[t.dataset.id] = (s.dm[t.dataset.id] || 0) + +t.dataset.d; renderSheet(); },
     sgTog(t) { const s = st.sheet; const id = t.dataset.id; const cur = startCalc(s).sgOn(id); s.sg = Object.assign({}, s.sg, { [id]: !cur }); renderSheet(); },
     accTog(t) { const a = st.sheet.acc; if (!a) return; const id = t.dataset.id; if (a.has(id)) a.delete(id); else a.add(id); renderSheet(); },
@@ -3816,7 +3824,7 @@
     volAuto(t) { const L = plan().learn = plan().learn || {}; L.auto = !!t.checked; Store.saveProfile(); render(); toast(L.auto ? 'Passt sich jede Woche an' : 'Automatik aus – du gleichst selbst aus'); },
     volLearnNow() { if (st.active) { toast('Erst das laufende Training beenden'); return; } Backup.snapshot('vor-volumen'); const ch = learnPlan(plan(), { full: false }); if (plan().learn) delete plan().learn.pending; /* 4.40: offene Frage ist damit beantwortet */ Store.saveProfile(true); render(); toast(ch.length ? ch.length + ' Änderungen – Details unten' : 'Ziele neu berechnet – passt'); },
     balanceNow() { { const cp = clone(plan()); const ch = E.balancePlan(cp, P()); openSheet({ type: 'balanceInfo', ch, preview: cp }); return; } const ch = E.balancePlan(plan(), P()); Store.saveProfile(); render(); openSheet({ type: 'balanceInfo', ch }); },
-    freeAdd(t) { addToWorkout(t.dataset.id); const e = st.active.exercises[st.active.exercises.length - 1]; if (e) { e.extraEx = true; Store.saveActive(); } toast('Hinzugefügt – viel Spaß!'); },
+    freeAdd(t) { const a = st.active, d = a && plan() && plan().days[a.dayIdx]; const sl = t.dataset.sl && d && d.slots.find(q => q.id === t.dataset.sl); addToWorkout(t.dataset.id, sl); const e = a.exercises[a.exercises.length - 1]; if (e) { if (sl) e.presc.sets = Math.min(2, e.presc.sets); else e.extraEx = true; Store.saveActive(); st.ev = (st.ev || 0) + 1; renderOverlay(); } toast('Hinzugefügt – viel Spaß!'); },
     addToPlanAsk(t) { openSheet({ type: 'addToPlan', id: t.dataset.id }); },
     addToPlanDo(t) { addToPlan(+t.dataset.d, t.dataset.id); },
     tagbShow() { openSheet({ type: 'tagb' }); },
@@ -4030,9 +4038,9 @@
       if (s.mode === 'sp') { spPut(s.d, s.s, id); return; }
       if (s.mode === 'slot') { const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); sl.ex[loc] = id; sl.why[loc] = ['Von dir gewählt']; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(ex.name + ' im Plan'); }
     }
-  function addToWorkout(id) {
+  function addToWorkout(id, slot) {
     if (!st.active) return;
-    st.active.exercises.push(newEntry(id, null)); st.active.cur = st.active.exercises.length - 1;
+    st.active.exercises.push(newEntry(id, slot || null)); st.active.cur = st.active.exercises.length - 1;
     Store.saveActive(); closeSheet(); if (!st.ov) openWorkout(); else renderOverlay();
     // Seite bleibt stehen (3.27.2)
   }
