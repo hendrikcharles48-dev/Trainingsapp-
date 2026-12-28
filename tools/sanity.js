@@ -23,7 +23,7 @@ function runAll(max) {
   const colors = [['green', 85], ['yellow', 50], ['red', 25]];
   const painSets = [[], [['schulter', 1]], [['schulter', 3]], [['ruecken', 1]], [['ruecken', 3]], [['knie', 3]], [['ellbogen', 1]]];
   const soreSets = [{}, { brust: 2 }, { ruecken: 3 }, { trapez: 3 }, { lat: 3 }, { trapez: 2 }, { vorn: 1, hinten: 2 }];
-  const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
+  const extras = [{}, { alc: true }, { feel: 3 }, { feel: 1, feel5: 1 }, { yesterdayBaseball: true, sore: { schultern: 2 } }];
   const CAPS = [null, { 3: 30, 0: 45, 1: 60, 2: 75 }, { 3: 20, 0: 25, 1: 75, 2: 150 }, { 3: 60, 0: 75, 1: 110, 2: 130 }]; // 4.36: Startwerte und eigene Zeiten je Knopf
   const freqs = [2, 1, 3]; const tis = [0, 1, 2, 3]; // 3 = Minimum (3.45)
   const pr = P(); const orig = JSON.parse(JSON.stringify(pr.settings || {})); const origWN = pr.weekN; delete pr.weekN; // Wochenfrage neutral, Häufigkeit kommt aus freqs
@@ -197,7 +197,7 @@ function runAll(max) {
         const ws = S.st.workouts.map(w => w === W[0] ? Object.assign({}, w, { date: day(9) }) : w === W[1] ? Object.assign({}, w, { date: day(3) }) : w).filter(w => w.date <= day(3)); const G = Object.fromEntries(Object.keys(E.ADJ_G).map(g => [g, 3]));
         const run = pre => E.learnVolume(pl, Object.assign({}, pr, { pre }), { workouts: ws, fw: null }).T; const base = run({}), cur = E.volTargets(pr, pl, true); const an = (i, o) => ({ [day([5, 0][i])]: Object.assign({ t: 1, d: day([5, 0][i]), wid: W[i].id, wd: day([9, 3][i]) }, o) });
         const hit = new Set(W.flatMap(w => w.exercises.flatMap(e => { const x = S.getEx(e.exId); return x ? x.prim : []; })));
-        for (const o of [{ so: 'long', where: G }, { vol: 'high' }, { vol: 'low', so: 'none' }]) { const one = run(an(1, o)), two = run(Object.assign(an(0, o), an(1, o))); for (const m in base) {
+        for (const o of [{ so: 'long', where: G }, { vol: 'high2' }, { vol: 'low2', so: 'none' }]) { const one = run(an(1, o)), two = run(Object.assign(an(0, o), an(1, o))); for (const m in base) {
           if (one[m] < base[m]) bad('Eine einzelne Antwort senkt das Volumen', pl.name + ' · ' + m, base[m] + ' → ' + one[m] + ' ' + JSON.stringify(o).slice(0, 30));
           if (Math.abs(two[m] - base[m]) > 1 && Math.abs(two[m] - cur[m]) > 1 || (two[m] !== base[m] && !Object.keys(E.ADJ_G).some(g => E.ADJ_G[g].includes(m) && E.ADJ_G[g].some(q => hit.has(q))))) bad('Antworten ändern das Volumen zu stark', pl.name + ' · ' + m, base[m] + ' → ' + two[m]); } } } }
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;

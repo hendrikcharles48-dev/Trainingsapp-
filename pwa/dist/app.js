@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.49'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.49.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -216,21 +216,24 @@
     const co0 = FW.coach.bind(FW); FW.coach = () => co0() || localCoach(); // 4.35: Wochenbericht rechnet das Handy selbst
     const q = E.CHECKIN.find(x => x.id === 'sport'); if (q) q.q = 'Wie viel anderer Sport?';
   }
-  /* 4.49 (Nutzerwunsch 28.12., nur für ihn, nicht in der Ausgabe für Freunde): 4 Fragen vor „Training starten“ (Fenster SHEETS.pre, Antworten profile.pre[datum], Form in engine.js preReady/preSignals).
+  /* 4.49 (Nutzerwunsch 28.12., seit 4.49.1 auch für Freunde): bis zu 4 Fragen vor „Training starten“ (Fenster SHEETS.pre, Antworten profile.pre[datum], Form in engine.js preReady/preSignals).
      Was heute schon im Morgen-Check von Formwerk steht, wird nicht noch mal gefragt; „Überspringen“ gilt für heute. */
-  const PRE_ON = !SOLO && !(/[?&]sanity=1/.test(location.search) && !/[?&]pre=1/.test(location.search));
-  const preRaw = !SOLO ? FW.readyData.bind(FW) : null;
-  if (!SOLO) FW.readyData = () => { const c = P() && (P().pre || {})[E.todayISO()]; return c ? E.preReady(preRaw(), c, E.todayISO()) : preRaw(); };
+  const PRE_ON = !(/[?&]sanity=1/.test(location.search) && !/[?&]pre=1/.test(location.search));
+  const preRaw = FW.readyData.bind(FW);
+  FW.readyData = () => { const c = P() && (P().pre || {})[E.todayISO()]; return c ? E.preReady(preRaw(), c, E.todayISO()) : preRaw(); };
   const preToday = () => (P().pre || {})[E.todayISO()] || null;
+  const preAns = () => { const c = PRE_ON && preToday(); return !!(c && !c.skip); };
   // letztes Training (höchstens 14 Tage her, nicht heute), zu dem es noch keine Antwort gibt – Mini zählt nicht
   function preLast() {
     const t = E.todayISO(), min = E.todayISO(new Date(Date.now() - 14 * 864e5)); const w = st.workouts.filter(x => x.date >= min && x.date < t && (x.exercises || []).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-1)[0];
     return w && !Object.entries(P().pre || {}).some(([d, c]) => d !== t && c.wid === w.id && !c.skip) ? w : null;
   }
   function preSheet(back) {
+    const after = w => { const D = ownCheck() ? Object.keys(P().checks || {}) : FW.ckDays ? FW.ckDays() : []; return [1, 2].some(n => D.includes(E.todayISO(new Date(new Date(w.date + 'T12:00:00').getTime() + n * 864e5)))); };
     const c = preToday() || {}, raw = preRaw(), mc = !!(raw && raw.checkin && !c.wait && !c.sent), w = preLast();
-    const s = { type: 'pre', back, feel: c.feel || null, so: c.so || null, where: Object.assign({}, c.where), vol: c.vol || null, hurt: c.pain ? (Object.keys(c.pain).length ? 1 : 0) : null, pain: Object.assign({}, c.pain), wid: w && w.id, mc,
-      ask: { feel: !(mc && raw.feel), so: !!w || !mc, vol: !!w, pain: !mc } };
+    const s = { type: 'pre', back, feel: c.feel5 || (c.feel ? c.feel + 1 : null), so: c.so || null, where: Object.assign({}, c.where), vol: c.vol || null, hurt: c.pain ? (Object.keys(c.pain).length ? 1 : 0) : null, pain: Object.assign({}, c.pain), wid: w && w.id, mc,
+      // 4.49.1 (Nutzerwunsch: „das ist bei Formwerk schon Frage 2“): Muskelkater nur fragen, wenn Formwerk ihn nicht kennt – nach dem letzten Training kein Morgen-Check (Tag 1–2) oder heute und gestern keiner
+      ask: { feel: !(mc && raw.feel), so: (!!w && !after(w)) || !(raw && (raw.checkin || raw.prev)) || !!c.so, vol: !!w, pain: !mc } };
     return Object.values(s.ask).some(Boolean) ? s : null;
   }
   const ownCheck = () => SOLO && !FW.configured(); // „Wie geht's dir heute?“ läuft lokal
@@ -990,7 +993,7 @@
     { const ps = (rd.pain || []).filter(x => +x.lvl >= 2), pm = (rd.pain || []).filter(x => +x.lvl === 1); if (ps.length) parts.push('Schmerz ' + ps.map(x => x.label).join(', ')); if (pm.length) parts.push('Schmerz leicht ' + pm.map(x => x.label).join(', ')); }
     if (rd.yesterdayBaseball && E.bbHurt(rd)) parts.push('gestern Baseball');
     if (rd.prev) parts.push(ownCheck() ? 'Angaben von gestern' : 'Morgen-Check von gestern');
-    if (rd.feel) parts.push(['', 'fühlst dich schlapp', 'Gefühl normal', 'fühlst dich fit'][rd.feel]); if (rd.alc) parts.push('gestern Alkohol'); if (rd.stress) parts.push('viel Stress');
+    if (rd.feel) parts.push(rd.feel5 === 1 ? 'fühlst dich sehr schlapp' : rd.feel5 === 5 ? 'fühlst dich topfit' : ['', 'fühlst dich schlapp', 'Gefühl normal', 'fühlst dich fit'][rd.feel]); if (rd.alc) parts.push('gestern Alkohol'); if (rd.stress) parts.push('viel Stress');
     return { rd, adj: a, all, line: parts.join(' · '), day: Object.assign({}, d, { slots: a.slots }), counts: true };
   }
   // 3.24.2 (Nutzerwunsch 19.11.): Formwerk steht nur noch in der „Nächste Einheit“-Kachel – eine Zeile: wie fit, was es für heute heißt
@@ -2266,7 +2269,7 @@
     return out.length >= 3 ? out : base;
   }
   function themeOf() { const t = ((st.profile || {}).settings || {}).theme; return t === 'light' || t === 'auto' ? t : 'dark'; }
-  const TINTS = [['', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['violet', 'Violett', '#966BFF'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E']]; // 4.47, Werte in index.html (data-accent)
+  const TINTS = [['', 'Blau', '#2F7BFF'], ['teal', 'Türkis', '#1FBDBB'], ['green', 'Grün', '#2EC480'], ['violet', 'Violett', '#966BFF'], ['orange', 'Orange', '#FF8A3D'], ['pink', 'Pink', '#FF5F9E'], ['red', 'Rot', '#F04852'], ['gold', 'Gold', '#D9A02A'], ['graphite', 'Graphit', '#6E809C']]; // 4.47, Werte in index.html (data-accent)
   function tintOf() { const t = ((st.profile || {}).settings || {}).tint; return TINTS.some(x => x[0] === t) ? t : ''; }
   function applyTheme() {
     const c = tintOf(); if (c) document.documentElement.setAttribute('data-accent', c); else document.documentElement.removeAttribute('data-accent');
@@ -3107,9 +3110,9 @@
       const now = s.so === 'now', gs = Object.keys(E.ADJ_GL).filter(g => now && !s.mc || hit.has(g)); const areas = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
       const soList = w ? [['none', 'Keiner'], ['short', '1–2 Tage'], ['long', '3+ Tage'], ...(s.mc ? [] : [['now', 'Noch da']])] : [['none', 'Keiner'], ['now', 'Ja']];
       const Q = [];
-      if (s.ask.feel) Q.push(['Wie fühlst du dich?', '', seg('feel', [[1, 'Schlapp'], [2, 'Normal'], [3, 'Fit']])]);
+      if (s.ask.feel) Q.push(['Wie fühlst du dich?', '', seg('feel', [[1, 'Sehr schlapp'], [2, 'Schlapp'], [3, 'Normal'], [4, 'Fit'], [5, 'Topfit']]).replace('class="seg"', 'class="seg seg5"')]);
       if (s.ask.so) Q.push([w ? 'Muskelkater nach dem letzten Mal?' : 'Muskelkater heute?', w ? 'Nach ' + esc(wn) : '', seg('so', soList) + (s.so === 'long' || now ? `<div class="stack" style="gap:6px"><div class="tiny muted">${now ? 'Wo? Mehrmals tippen: leicht, mittel, stark.' : 'Wo?'}</div><div style="display:flex;flex-wrap:wrap;gap:8px">${gs.map(g => { const v = s.where[g] || 0; return `<button class="chip ${v ? 'on' : ''}" data-a="preWhere" data-k="${g}" aria-pressed="${!!v}">${E.ADJ_GL[g]}${v && now ? ' · ' + { 1: 'leicht', 3: 'mittel', 4: 'stark' }[v] : ''}</button>`; }).join('')}</div></div>` : '')]);
-      if (s.ask.vol) Q.push(['Wie war die Menge letztes Mal?', '', seg('vol', [['low', 'Zu wenig'], ['ok', 'Passt'], ['high', 'Zu viel']])]);
+      if (s.ask.vol) Q.push(['Wie war die Menge letztes Mal?', '', seg('vol', [['low2', 'Viel zu wenig'], ['low', 'Etwas wenig'], ['ok', 'Passt'], ['high', 'Etwas viel'], ['high2', 'Viel zu viel']]).replace('class="seg"', 'class="seg seg5"')]);
       if (s.ask.pain) Q.push(['Tut etwas weh?', '', seg('hurt', [[0, 'Nein'], [1, 'Ja']]) + (s.hurt ? `<div class="stack" style="gap:6px">${areas.map(([k, l]) => `<div class="row between" style="gap:8px"><span class="small" style="font-weight:700">${l}</span><div class="seg" style="flex:0 0 190px">${[[1, 'Leicht'], [3, 'Stark']].map(([v, n]) => `<button data-a="prePain" data-k="${k}" data-v="${v}" aria-pressed="${s.pain[k] === v}">${n}</button>`).join('')}</div></div>`).join('')}</div>` : '')]);
       return `<div class="stack prechk" style="gap:20px"><div><div class="eyebrow">Vor dem Training</div><h2>Kurz zu dir</h2></div>
         ${Q.map(([t, sub, h], i) => `<div class="stack" style="gap:8px"><div><b style="font-size:17px">${Q.length > 1 ? i + 1 + '. ' : ''}${t}</b>${sub ? `<div class="tiny muted" style="margin-top:2px">${sub}</div>` : ''}</div>${h}</div>`).join('')}
@@ -3231,7 +3234,7 @@
         ${weekAsked() ? '' : weekCard()}
         ${X.reentry ? `<div class="card flat small" style="border:1px solid var(--highlight)"><b>${X.reentryLoc && X.reentryLoc >= 999 ? 'Erstes Training ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') : X.reentryLoc ? 'Wiedereinstieg ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') + ' nach ' + X.reentryLoc + ' Tagen' : 'Wiedereinstieg nach ' + X.reentry + ' Tagen'}</b><br>Heute etwa ⅔ der Sätze und keine Gewichtssteigerung – danach geht es normal weiter.</div>` : ''}
         ${A && A.adj.banner.length ? `<div class="card flat small" style="border:1px solid var(--highlight)">${A.adj.banner.map(esc).join('<br>')}</div>` : ''}
-        ${ownCheck() && FW.readyData() && FW.readyData().checkin ? '<button class="btn ghost sm" data-a="qckOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : ''}${PRE_ON && preSheet() ? `<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">${preToday() && !preToday().skip ? 'Angaben für heute ändern' : 'Kurze Fragen beantworten'}</button>` : ''}${SOLO && !(FW.readyData() && FW.readyData().checkin) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">${ownCheck() ? 'Kurz Gefühl, Muskelkater und Schmerz antippen, dann passt die App das Training an.' : 'Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.'}</div></div><span class="chev">${I.chev}</span></button>` : ''}
+        ${preAns() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : ownCheck() && FW.readyData() && FW.readyData().checkin ? '<button class="btn ghost sm" data-a="qckOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : !SOLO && PRE_ON && preSheet() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Kurze Fragen beantworten</button>' : ''}${SOLO && !preAns() && !(FW.readyData() && FW.readyData().checkin) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">${ownCheck() ? 'Kurz Gefühl, Muskelkater und Schmerz antippen, dann passt die App das Training an.' : 'Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.'}</div></div><span class="chev">${I.chev}</span></button>` : ''}
         ${(() => { const list = X.swaps.filter(x => !x.pain); return list.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Deine Übungen – du entscheidest</div>${list.map(x => `<div class="card flat stack" style="gap:6px"><div class="small" style="font-weight:700">${esc(x.text)}</div>${x.why ? `<div class="tiny muted">${esc(x.why)}</div>` : ''}<div class="seg">${[['no', (x.labels || ['Behalten'])[0]], ['yes', (x.labels || [0, 'Tauschen'])[1]]].map(([k, l]) => `<button data-a="swAns" data-id="${esc(x.id)}" data-v="${k}" aria-pressed="${x.answered && x.yes === (k === 'yes')}">${l}</button>`).join('')}</div></div>`).join('')}</div>` : ''; })()}
         ${A && A.all.painSlots.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Schmerz heute – du entscheidest je Übung</div>${A.all.painSlots.map(x => `<div class="card flat stack" style="gap:6px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.name)}</b><span class="tiny muted" style="flex:none">${esc(x.lbl)}</span></div>${X.swaps.filter(q => q.pain && q.slotId === x.slotId).map(q => `<div class="tiny ink2">${esc(q.text)}</div>`).join('')}<div class="seg">${[['normal', 'Normal'], ['light', 'Leichter'], ['swap', 'Tauschen']].map(([k, l]) => `<button data-a="pmSet" data-id="${esc(x.slotId)}" data-v="${k}" aria-pressed="${((s.pm || {})[x.slotId] || (X.swaps.some(q => q.pain && q.slotId === x.slotId && !q.answered) ? '' : x.def)) === k}">${l}</button>`).join('')}</div></div>`).join('')}<div class="tiny muted">Leichter = 1 Satz weniger, −10 % Gewicht · Tauschen = schonende Übung für denselben Muskel · nur für heute</div></div>` : ''}
         ${(conf || X.sug.some(x => !x.add)) && !autoM ? '<button class="btn ghost sm" data-a="noAsk" style="align-self:flex-start">Nicht mehr nachfragen</button>' : ''}
@@ -3598,7 +3601,7 @@
       const d0 = plan().days[+t.dataset.d]; if (!d0 || !d0.slots.some(s => s.ex[t.dataset.l])) { st.tab = 'plan'; render(); toast('Füge diesem Tag zuerst Übungen hinzu'); return; }
       try { askTriceps(plan(), +t.dataset.d, t.dataset.l); } catch (e) { }
       const time = { type: 'time', d: +t.dataset.d, l: t.dataset.l, acc: adjMode() === 'confirm' ? new Set() : null };
-      const pre = PRE_ON && !preToday() ? preSheet(time) : null; FW.fetchReadiness(!!pre); openSheet(pre || time); },
+      const pre = PRE_ON && !preToday() && !document.querySelector('.tour') ? preSheet(time) : null; FW.fetchReadiness(!!pre); openSheet(pre || time); },
     preOpen() { const s = preSheet(st.sheet); if (s) openSheet(s); },
     preSet(t) { const s = st.sheet, k = t.dataset.k, v = k === 'feel' || k === 'hurt' ? +t.dataset.v : t.dataset.v; s[k] = s[k] === v ? null : v; if (k === 'so') s.where = {}; if (k === 'hurt') s.pain = {}; s.err = ''; renderSheet(); },
     preWhere(t) { const s = st.sheet, k = t.dataset.k, v = s.where[k] || 0; const n = s.so === 'now' ? { 0: 1, 1: 3, 3: 4, 4: 0 }[v] : v ? 0 : 3; if (n) s.where[k] = n; else delete s.where[k]; s.err = ''; renderSheet(); },
@@ -3609,11 +3612,11 @@
       if ((s.so === 'long' || s.so === 'now') && !Object.keys(s.where).length) { s.err = 'Tippe noch an, wo der Muskelkater war.'; renderSheet(); return; }
       if (s.hurt && !Object.keys(s.pain).length) { s.err = 'Tippe noch an, wo es weh tut.'; renderSheet(); return; }
       const d = E.todayISO(), w = s.wid && st.workouts.find(x => x.id === s.wid), old = preToday() || {}; const c = { t: Date.now(), d };
-      if (w) { c.wid = w.id; c.wd = w.date; } if (s.feel) c.feel = s.feel; if (s.so) { c.so = s.so; if (Object.keys(s.where).length) c.where = s.where; } if (s.vol) c.vol = s.vol; if (s.hurt != null) c.pain = s.pain;
+      if (w) { c.wid = w.id; c.wd = w.date; } if (s.feel) { c.feel5 = s.feel; c.feel = [0, 1, 1, 2, 3, 3][s.feel]; } if (s.so) { c.so = s.so; if (Object.keys(s.where).length) c.where = s.where; } if (s.vol) c.vol = s.vol; if (s.hurt != null) c.pain = s.pain;
       // an Formwerk nur, wenn dort heute noch nichts steht und Muskelkater UND Schmerz beantwortet sind (sonst stünde dort fälschlich „keiner“)
-      const send = !s.mc && FW.configured() && !!c.so && !!c.pain; if (send) c.wait = true; else if (old.sent) c.wait = true;
+      const send = !s.mc && (FW.configured() || ownCheck()) && !!c.so && !!c.pain; if (send) c.wait = true; else if (old.sent) c.wait = true;
       const min = E.todayISO(new Date(Date.now() - 400 * 864e5)), all = Object.assign({}, P().pre, { [d]: c }); for (const k in all) if (k < min) delete all[k]; P().pre = all; Store.saveProfile(true);
-      if (send) FW.quickCheck({ feel: c.feel || null, pain: c.pain, sore: c.so === 'now' ? c.where : {} }).then(() => { const x = preToday(); if (x && x.t === c.t) { delete x.wait; x.sent = true; Store.saveProfile(); } }).catch(() => { }); // ohne Netz gilt die Antwort hier trotzdem
+      if (send) FW.quickCheck(Object.assign({}, ownCheck() ? (P().checks || {})[d] : null, { feel: c.feel || null, pain: c.pain, sore: c.so === 'now' ? c.where : {} })).then(() => { const x = preToday(); if (x && x.t === c.t) { delete x.wait; x.sent = true; Store.saveProfile(); } }).catch(() => { }); // ohne Netz gilt die Antwort hier trotzdem
       const b = s.back; if (b) { b.acc = adjMode() === 'confirm' ? new Set() : null; openSheet(b); } else closeSheet(); render();
     },
     rateW(t) { const w = st.summary; if (!w) return; w.rating = +t.dataset.r; Store.saveWorkout(w); renderSheet(); },

@@ -829,7 +829,13 @@
     const poor = (rec7 != null && rec7 < 45) || !!(ck && ck.score >= 2.5);
     const good = (rec7 == null || rec7 >= 60) && !(ck && ck.score >= 1.5);
     const hi = rec28 != null && rec28 < 55 ? 12 : 15, lo = 6;
-    const soreOf = m => { if (!fw || !fw.sore) return null; for (const g in FW_G) if (FW_G[g].includes(m) && fw.sore[g] != null && (fw.soreN || {})[g] >= 1) return fw.sore[g]; return null; };
+    const pre = preSignals(profile, ws, todayISO(), exOf); // 4.49: Antworten vor dem Training – ab 2 Antworten je Muskel maßgeblich, eine einzelne senkt nie (höchstens „bleibt“)
+    const soreOf = m => {
+      for (const g in FW_G) if (FW_G[g].includes(m) && pre.soreN[g] >= 2) return pre.sore[g];
+      let v = null; if (fw && fw.sore) for (const g in FW_G) if (FW_G[g].includes(m) && fw.sore[g] != null && (fw.soreN || {})[g] >= 1) { v = fw.sore[g]; break; }
+      if (v == null) for (const g in FW_G) if (FW_G[g].includes(m) && pre.soreN[g] === 1) return Math.min(2.9, pre.sore[g]);
+      return v;
+    };
     const planned = planVolume(plan, profile, plan.place || undefined).week;
     // 3.24 (Auftrag 19.11.): +1, wenn 2 Wochen in Folge gute Erholung UND Leistung steigt · −1, wenn Erholung oft gelb/rot · Grenzen 10–20
     const wk = (fw && fw.weeks) || null; const goodBoth = !!(wk && wk.length >= 2 && wk[0].good && wk[1].good); const oftenBad = !!(wk && wk[0] && wk[0].bad >= 4);
@@ -853,7 +859,9 @@
       if (oftenBad) { d = -1; txt = 'Erholung oft gelb/rot → 1 Satz weniger'; }
       else if (c != null && c < 0.75) { d = -1; txt = 'Geplante Sätze oft nicht geschafft (' + Math.round(c * 100) + ' %) → 1 Satz weniger'; }
       else if (so != null && so >= 3) { d = -1; txt = 'Nach dem Training meist starker Muskelkater → 1 Satz weniger'; }
+      else if (pre.high(m) && !(t != null && t >= 1)) { d = -1; txt = 'Menge war dir zuletzt zu viel → 1 Satz weniger'; }
       else if (so != null && so >= 2) txt = 'Noch spürbarer Muskelkater – Ziel bleibt';
+      else if (pre.lastHigh(m) && !exp[m]) txt = 'Menge war dir zuletzt zu viel – Ziel bleibt';
       else if (c != null && c < 0.9) txt = 'Noch nicht alle Sätze geschafft – Ziel bleibt';
       else if (exp[m]) { // 4.7: laufendes Experiment „+1 Satz“ · 4.10: nachkontrollieren nach ≥ 3 Einheiten mit dem Muskel (und ≥ 10 Tagen), egal wie viele Wochen
         const x = exp[m]; const days = (new Date(today) - new Date(x.start)) / 864e5;
@@ -868,14 +876,14 @@
       }
       else if (t != null && t >= 1) txt = 'Fortschritt – Volumen bleibt';
       else if (t == null) txt = 'Noch zu wenig Daten – Ziel bleibt';
-      else if (t > -1 && (goodBoth || (rec7 != null && rec7 >= 55)) && c != null && c >= 0.9 && trN[m] >= 3 && (rirN[m] > 0 ? rirOk[m] / rirN[m] >= 0.7 : true) && nExp < 2 && !(expEnd[m] && (sessM(m, expEnd[m]) < 2 || (new Date(today) - new Date(expEnd[m])) / 864e5 < 14))) { d = 1; txt = 'Stillstand bei guter Erholung → Test: 1 Satz mehr für 3 Wochen'; startExp = true; } // 4.38: nach einem Test mindestens 14 Tage Ruhe, sonst pendelt die Satzzahl bei 3 Einheiten pro Woche
-      else if (t > -1 && !goodBoth && !(rec7 != null && rec7 >= 55)) txt = 'Erholung noch nicht gut genug für mehr – Ziel bleibt';
+      else if (t > -1 && (goodBoth || (rec7 != null && rec7 >= 55) || (rec7 == null && pre.low(m))) && c != null && c >= 0.9 && trN[m] >= 3 && (rirN[m] > 0 ? rirOk[m] / rirN[m] >= 0.7 : true) && nExp < 2 && !(expEnd[m] && (sessM(m, expEnd[m]) < 2 || (new Date(today) - new Date(expEnd[m])) / 864e5 < 14))) { d = 1; txt = (pre.low(m) ? 'Menge war dir zu wenig, Stillstand' : 'Stillstand bei guter Erholung') + ' → Test: 1 Satz mehr für 3 Wochen'; startExp = true; } // 4.38: nach einem Test mindestens 14 Tage Ruhe, sonst pendelt die Satzzahl bei 3 Einheiten pro Woche
+      else if (t > -1 && !goodBoth && !(rec7 != null && rec7 >= 55) && !(rec7 == null && pre.low(m))) txt = 'Erholung noch nicht gut genug für mehr – Ziel bleibt';
       else txt = 'Leistung fällt oder Voraussetzung fehlt – Ziel bleibt';
       const capE = effortOf(profile) === 'eff' ? (prioM.has(m) ? 12 : 10) : hi20; if (d > 0 && cur >= capE) { d = 0; txt = '80/20 erreicht (' + capE + ' Sätze) – mehr bringt kaum noch etwas'; }
       if (d < 0 && cur <= flo(m)) txt += ' – bleibt im optimalen Bereich, Erholung regelt die Tagesanpassung';
       // 4.13 (Nutzerwunsch 21.12.: „goldene Mitte – so viel Volumen, wie ich regenerieren kann“): schlechte Erholung (oft gelb/rot, Sätze nicht geschafft, starker Muskelkater)
       // darf das Ziel bis 10 (Priorität 12, 80/20 8) senken; ist die Erholung wieder gut, geht es Woche für Woche um 1 zurück in den optimalen Bereich.
-      const recDown = d < 0 && /Erholung oft|nicht geschafft|Muskelkater/.test(txt || ''); const lowF = effM ? 8 : prioM.has(m) ? 12 : 10;
+      const recDown = d < 0 && /Erholung oft|nicht geschafft|Muskelkater|zu viel/.test(txt || ''); const lowF = effM ? 8 : prioM.has(m) ? 12 : 10;
       const floorNow = recDown ? lowF : Math.min(flo(m), Math.max(lowF, cur + 1));
       if (recDown && cur <= flo(m)) txt = txt.replace(/ – bleibt im optimalen Bereich, Erholung regelt die Tagesanpassung$/, '') + ' (Untergrenze bei schlechter Erholung ' + lowF + ')';
       let nv = Math.max(floorNow, Math.min(capE, cur + d));
@@ -1085,6 +1093,38 @@
     const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / soreN[g] * 10) / 10;
     return Object.keys(sore).length ? { rec7: null, rec28: null, sore, soreN, pain: {}, weeks: [] } : null;
   }
+  /* 4.49 (Nutzerwunsch 28.12.: vor dem Training 3–5 Fragen für Erholung und Volumen-Lernen): Antworten in profile.pre[datum] =
+     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3 (wie Formwerk), feel5 1 sehr schlapp … 5 topfit, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1 leicht|3 mittel|4 stark},
+      vol 'low2' viel zu wenig|'low' etwas wenig|'ok'|'high' etwas viel|'high2' viel zu viel, pain {stelle: 1|3}, skip}. Fehlt ein Feld, wurde es nicht beantwortet (nie als „keiner“ werten). */
+  // Tageszustand: Antworten ergänzen, was Formwerk heute noch nicht weiß (ein Morgen-Check von heute geht vor)
+  function preReady(rd, c, today) {
+    if (!c || c.skip || !(c.feel || c.so || c.pain)) return rd;
+    if (rd && rd.checkin && !c.wait) return c.feel && (!rd.feel || rd.feel === c.feel) ? Object.assign({}, rd, { feel: c.feel, feel5: c.feel5 }) : rd;
+    const l = localReady({ [today]: { feel: c.feel, pain: c.pain, sore: c.so === 'now' ? c.where : {} } }, today);
+    if (c.feel5) l.feel5 = c.feel5; if (!rd) return l;
+    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) { o.feel = c.feel; o.feel5 = c.feel5; } if (c.so) o.sore = l.sore; if (c.pain) o.pain = l.pain; return o;
+  }
+  // Signale fürs Volumen-Lernen (28 Tage): Muskelkater-Dauer je Gruppe (0 keiner · 1 kurz · 4 drei Tage und länger) und die letzten 3 Antworten zur Menge
+  function preSignals(profile, workouts, today, exOf) {
+    const pre = (profile && profile.pre) || {}, from = isoAdd(today, -28), sum = {}, n = {}, byW = {};
+    for (const d of Object.keys(pre).sort()) { const c = pre[d]; if (d > from && c && !c.skip && c.wid && (c.so || c.vol)) byW[c.wid] = c; } // je Training zählt eine Antwort
+    const L = Object.values(byW).sort((a, b) => (a.wd < b.wd ? -1 : 1)), vol = {};
+    for (const c of L) {
+      const w = (workouts || []).find(x => x.id === c.wid); if (!w) continue; const hit = new Set(), mus = new Set();
+      for (const e of w.exercises || []) { const ex = exOf(e.exId); if (ex) { groupsOfEx(ex).forEach(g => hit.add(g)); ex.prim.forEach(m => mus.add(m)); } }
+      if (c.so) for (const g of hit) {
+        const on = (c.where || {})[g]; const days = Math.round((new Date(c.d || today) - new Date(c.wd)) / 864e5);
+        const v = c.so === 'none' ? 0 : c.so === 'short' ? 1 : !on ? 0 : c.so === 'long' || days >= 3 ? 4 : +on;
+        sum[g] = (sum[g] || 0) + v; n[g] = (n[g] || 0) + 1;
+      }
+      if (c.vol) for (const m of mus) (vol[m] = vol[m] || []).push(c.vol);
+    }
+    const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / n[g] * 10) / 10;
+    // 4.49.1: fünf Stufen. Zählt erst ab 2 Antworten in dieselbe Richtung und zusammen ≥ 3 Punkten (etwas = 1, viel zu = 2); zweimal „etwas viel“ hält die Sätze nur
+    const VS = { low2: -2, low: -1, ok: 0, high: 1, high2: 2 }; const side = (m, g) => { const a = (vol[m] || []).slice(-3).map(x => (VS[x] || 0) * g); return { n: a.filter(x => x > 0).length, s: a.reduce((t, x) => t + Math.max(0, x), 0), no: a.some(x => x < 0) }; };
+    const enough = (m, g) => { const x = side(m, g); return x.n >= 2 && x.s >= 3 && !x.no; };
+    return { sore, soreN: n, high: m => enough(m, 1), low: m => enough(m, -1), lastHigh: m => VS[(vol[m] || []).slice(-1)[0]] > 0 };
+  }
   const BB_G = new Set(['schultern', 'brust', 'griff', 'rumpf']);
   function groupsOfEx(ex) { return Object.keys(ADJ_G).filter(g => ex.prim.some(m => ADJ_G[g].includes(m))); }
   // 3.27.6 (Nutzerwunsch 19.11., wie Formwerk-Worker bbRelevant): Baseball zählt nur mit Schmerz oder Muskelkater an Schultern, Armen oder Beinen
@@ -1188,6 +1228,8 @@
     } else if (rd.color === 'yellow' && rd.feel !== 3 && ok('yellow')) { out.changes.push({ id: 'yellow', kind: 'noup', text: 'Erholung gelb (' + rd.recovery + ' %): heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
     // 3.35 (Nutzerwunsch 30.11.): eigenes Gefühl zählt mit (fit hebt „gelb“ auf, schlapp bremst), Alkohol gestern → keine Steigerung
     if (rd.feel === 1 && rd.color !== 'red' && rd.color !== 'yellow' && ok('feel')) { out.changes.push({ id: 'feel', kind: 'noup', text: 'Du fühlst dich schlapp: heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
+    // 4.49.1: „sehr schlapp“ zusätzlich 1 Satz weniger bei Übungen ab 3 Sätzen (Mindestmenge je Training bleibt über sessionFloor); bei Erholung rot ist schon gekürzt
+    if (rd.feel5 === 1 && rd.color !== 'red' && ok('feel5')) { let n = 0; for (const s of out.slots) if (s.sets >= 3 && !s._adj.some(x => /^−\d/.test(x))) { s.sets--; s._adj.push('−1 Satz: du fühlst dich sehr schlapp'); n++; } if (n) { out.changes.push({ id: 'feel5', kind: 'volume', text: 'Du fühlst dich sehr schlapp: 1 Satz weniger je Übung' }); out.any = true; } }
     if (rd.alc && ok('alc')) { out.changes.push({ id: 'alc', kind: 'noup', text: 'Gestern Alkohol: heute keine Gewichtssteigerung, keine Rekordversuche' }); out.any = true; out.noUp = true; }
     if (rd.sick) out.banner.push('Krank eingetragen – heute lieber Pause.');
     if (painStrong.some(p => !p.inj)) out.banner.push('Schmerz „' + painStrong.filter(p => !p.inj).map(p => p.label).join(', ') + '“: nichts machen, was dort wehtut.');
@@ -1990,7 +2032,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
