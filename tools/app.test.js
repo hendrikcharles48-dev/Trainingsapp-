@@ -198,6 +198,11 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     ok(r.n > 10 && (theme === 'light' ? r.min > 200 && r.filter === r.bilder : r.max < 90 && !r.filter) && r.breit > 0.9, 'Figuren-Kacheln im Design ' + theme, r);
     ok(!pg.errs.length, 'Figuren-Kacheln: keine Programmfehler', pg.errs); await pg.context().close();
   }
+  { // 4.51.1) Kürzen mit „…“ wirkt überall: kein .ell-Element ist inline (sonst laufen lange Übungsnamen aus der Zeile)
+    const pg = await open(fx); const r = await pg.evaluate(async () => { const w = () => new Promise(r => setTimeout(r, 150)), bad = []; const look = o => { for (const e of document.querySelectorAll('.ell')) if (e.offsetParent && getComputedStyle(e).display === 'inline') bad.push(o + ': ' + e.textContent.slice(0, 30)); };
+      const p = __SATZ.P(); for (const k of ['heute', 'plan', 'uebungen', 'mehr']) { tap('tab', { k }); await w(); look(k); } tap('tab', { k: 'plan' }); tap('planNew'); tap('spN', { n: 2 }); tap('spBuild'); await w(); look('Split'); tap('spEx', { d: 0, s: 0 }); await w(); const n = document.querySelectorAll('#layer [data-a="spSwap"] .ell').length; look('Tauschen'); return { bad: bad.slice(0, 5), n }; });
+    ok(r.n > 0 && !r.bad.length, 'Lange Namen werden überall gekürzt', r); ok(!pg.errs.length, 'Lange Namen: keine Programmfehler', pg.errs); await pg.context().close();
+  }
   { // 4.51) Haltezeit läuft und das Training ist nicht offen → Leiste verdeckt die Reiter nicht
     const pg = await open(fx); const r = await pg.evaluate(async () => { __SATZ.st.hold = { name: 'Test', start: Date.now(), key: 'x' }; tap('tab', { k: 'mehr' }); await new Promise(r => setTimeout(r, 200)); const p = document.querySelector('#rb .panel, .panel.above').getBoundingClientRect(), t = document.querySelector('.tabs').getBoundingClientRect(); return { p: Math.round(p.bottom), t: Math.round(t.top), h: Math.round(p.height) }; });
     ok(r.h > 40 && r.p <= r.t, 'Haltezeit-Leiste steht über den Reitern', r); ok(!pg.errs.length, 'Haltezeit: keine Programmfehler', pg.errs); await pg.context().close();
