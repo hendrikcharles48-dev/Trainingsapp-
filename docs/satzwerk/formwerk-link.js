@@ -6,7 +6,7 @@
    Speicher nur unter satzwerk.formwerk* (nie im Export, nie in Sicherungen). */
 (function () {
   'use strict';
-  const K = { cfg: 'satzsolo.formwerk', del: 'satzsolo.formwerkDel', sync: 'satzsolo.formwerkSync', today: 'satzsolo.formwerkToday', coach: 'satzsolo.formwerkCoach', ready: 'satzsolo.formwerkReady' };
+  const K = { cfg: 'satzsolo.formwerk', del: 'satzsolo.formwerkDel', sync: 'satzsolo.formwerkSync', today: 'satzsolo.formwerkToday', coach: 'satzsolo.formwerkCoach', ready: 'satzsolo.formwerkReady', ck: 'satzsolo.formwerkCk' };
   const WINDOW_DAYS = 45;
   const KEEP_DAYS = 395; // so lange behält der Worker Einheiten: nie Gesendetes wird bis dahin nachgeholt
   const MIN_WORKER = '2.21.0'; // älter kennt z. B. die Studio-Erinnerung nicht (Phase 2: Versionsprüfung)
@@ -229,6 +229,12 @@
     catch (e) { /* offline: alten Bericht behalten */ }
   }
 
+  // 4.49.1: an welchen Tagen gibt es einen vollständigen Morgen-Check? (nur die Daten, höchstens alle 30 min) – dann fragt Satzwerk den Muskelkater nicht noch mal
+  function fetchCkDays() {
+    const C = get(K.ck, null); if (!cfg() || SOLO || (C && Date.now() - C.t < 30 * 60e3)) return;
+    api('/v1/checkin?days=16').then(j => { if (j && Array.isArray(j.checkins)) set(K.ck, { t: Date.now(), days: j.checkins.filter(c => c && c.date && !c.partial).map(c => c.date) }); }).catch(() => { });
+  }
+
   window.FormwerkLink = {
     dayHist, fetchHist,
     // workouts(): alle gespeicherten Trainings, getEx(id): Übung mit prim/sec, onChange(): Ansicht neu zeichnen
@@ -239,11 +245,11 @@
       const T = get(K.today, null);
       if (!T || Date.now() - T.t > 5 * 60e3) setTimeout(() => refreshToday(true), 1200);
       setTimeout(() => refreshCoach(), 3000);
-      setTimeout(() => fetchReadiness(), 900);
+      setTimeout(() => fetchReadiness(), 900); setTimeout(fetchCkDays, 1100);
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'visible' || !cfg()) return;
         const t = get(K.today, null); if (!t || Date.now() - t.t > 5 * 60e3) refreshToday(true);
-        sync(); refreshCoach(); fetchReadiness();
+        sync(); refreshCoach(); fetchReadiness(); fetchCkDays();
       });
       addEventListener('online', () => sync());
     },
@@ -268,6 +274,7 @@
     async inbox() { try { const j = await api('/v1/inbox'); return (j && j.items) || []; } catch (e) { return null; } },
     async inboxSend(text) { return api('/v1/inbox', { method: 'POST', body: { text } }); },
     async quickCheck(body) { const j = await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: iso(new Date()) }, body) }); await fetchReadiness(true); return j; },
+    ckDays() { const C = get(K.ck, null); return (cfg() && C && C.days) || []; },
     readyData() { const R = get(K.ready, null); return cfg() && R && R.data && R.data.date === iso(new Date()) ? R.data : null; },
     // Volumen-Signale (Worker 2.5): Erholung 7/28 Tage, Muskelkater nach dem Training je Gruppe – auch vom Vortag noch gültig
     volSignals() { const T = get(K.today, null); const d = T && T.data; return cfg() && d && d.vol && Date.now() - (T.t || 0) < 3 * 864e5 ? d.vol : null; },

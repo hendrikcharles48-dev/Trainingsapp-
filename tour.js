@@ -25,7 +25,7 @@
     { ch: 1, tab: 'mehr', sel: '[data-a="qckOpen"]', tap: true, t: 'Wie geht\'s dir?', x: 'Muskelkater, Schmerzen oder schlapp? Das trägst du hier ein. Tippe darauf.' },
     { ch: 1, tab: 'mehr', open: '[data-a="qckOpen"]', sel: '#layer .sheet', t: 'Deine Angaben', x: 'Danach passt sich das Training an: weniger Sätze, weniger Gewicht oder eine andere Übung. Ohne Beschwerden musst du nichts eintragen.' },
     { ch: 1, tab: 'heute', sel: '[data-a="startWorkout"]', tap: true, t: 'Training starten', x: 'Tippe darauf. Es startet noch nichts.' },
-    { ch: 1, tab: 'heute', open: '[data-a="startWorkout"]', sel: '#layer .sheet', t: 'Dein Training heute', x: 'Hier wählst du, wie viel Zeit du hast, und siehst alle Übungen. Fragt die App, ob eine Übung dazukommt oder getauscht wird, entscheidest immer du.' },
+    { ch: 1, tab: 'heute', open: '[data-a="startWorkout"]', sel: '#layer .sheet', t: 'Dein Training heute', x: 'Vorher fragt die App kurz, wie es dir geht. Hier wählst du dann, wie viel Zeit du hast, und siehst alle Übungen. Fragt die App, ob eine Übung dazukommt oder getauscht wird, entscheidest immer du.' },
     { ch: 2, demo: 'set', t: 'Probe-Satz', x: 'So sieht eine Übung im Training aus: Die App sagt dir Gewicht und Wiederholungen. Unter „So geht\'s“ steht die Anleitung. Nach dem Satz tippst du auf „Satz fertig“.' },
     { ch: 2, demo: 'rir', t: 'Die wichtigste Frage', x: 'Waren es andere kg oder Wdh.? Dann ändere sie hier. Dann: Wie viele wären noch gegangen? Schätze ehrlich, danach richtet sich alles.' },
     { ch: 2, demo: 'rest', t: 'Pause und nächster Satz', x: 'Die Pause läuft von allein. Darunter steht, was die App dir für den nächsten Satz vorschlägt.' },

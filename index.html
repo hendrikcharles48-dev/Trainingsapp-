@@ -1144,13 +1144,17 @@ html[data-accent="green"]{--g3:#3FA7D6;--a:46,196,128;--g1:#2EC480;--g2:#A0E66B;
 html[data-accent="violet"]{--g3:#5B8CFF;--a:150,107,255;--g1:#966BFF;--g2:#DA7BFF;--b1:#8D62F6;--b2:#683DDB;--gl:#6A3FE0}
 html[data-accent="orange"]{--g3:#FF6B6B;--a:255,138,61;--g1:#FF8A3D;--g2:#FFC24D;--b1:#E87029;--b2:#BF4F10;--gl:#B84A0A}
 html[data-accent="pink"]{--g3:#A07BFF;--a:255,95,158;--g1:#FF5F9E;--g2:#FF9A8B;--b1:#E94A8F;--b2:#C32A70;--gl:#C02268}
+html[data-accent="red"]{--g3:#FF9A5B;--a:240,72,82;--g1:#F04852;--g2:#FF8A7A;--b1:#DE3B46;--b2:#AE1F2C;--gl:#B3202E}
+html[data-accent="gold"]{--g3:#FF8F5B;--a:214,160,40;--g1:#D9A02A;--g2:#F6D56B;--b1:#A06F0E;--b2:#7A5305;--gl:#7F5706}
+html[data-accent="graphite"]{--g3:#9AA8BD;--a:110,128,156;--g1:#8093B0;--g2:#B8C5D9;--b1:#5C6D88;--b2:#3F4D64;--gl:#47566E}
 html[data-accent]:not([data-theme="light"]){--accent-ink:#07101F}html[data-accent]:not([data-theme="light"]) .seg button[aria-pressed="true"]{background:linear-gradient(180deg,var(--b1),var(--b2))!important;color:#fff!important}
-.tints{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.tint{all:unset;box-sizing:border-box;cursor:pointer;min-height:64px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--muted)}.tint i{width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--line)}.tint[aria-pressed="true"]{color:var(--ink)}.tint[aria-pressed="true"] i{box-shadow:0 0 0 3px var(--surface),0 0 0 5.5px var(--ink)}
+.tints{display:grid;grid-template-columns:repeat(5,1fr);gap:10px 4px}.tint{all:unset;box-sizing:border-box;cursor:pointer;min-height:64px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--muted)}.tint i{width:36px;height:36px;border-radius:50%;box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--line)}.tint[aria-pressed="true"]{color:var(--ink)}.tint[aria-pressed="true"] i{box-shadow:0 0 0 3px var(--surface),0 0 0 5.5px var(--ink)}
 /* 4.48 (Nutzerwunsch 27.12.): helles Design – Figuren-Kacheln hell statt Navy, Figuren per Filter in weichem Graublau (Bilddateien unverändert). Dunkles Design bleibt. */
 html[data-theme="light"]{--figbg:linear-gradient(180deg,#EDF2F9,#DAE3F0);--figf:brightness(1.8) contrast(.6) saturate(1.7) brightness(1.08);--bodyf:brightness(1.6) contrast(.68) saturate(1.5) brightness(1.05)}
 html[data-theme="light"] .exfig img{filter:var(--figf)}html[data-theme="light"] .bfig{filter:var(--bodyf)}
 .figtile.hero{display:block;position:relative}.figtile.hero .fig{position:absolute;inset:0} /* 4.48.1: Figur füllt die Kachel, beide Designs */
 html[data-theme="light"] .toptabs{background:var(--ov)}
+.seg5 button{padding-left:2px;padding-right:2px;font-size:13px;line-height:1.25;min-width:0} /* 4.49.1: fünf Antworten in einer Reihe */
 </style>
 
 <div id="app"><div class="loading"><div><h2>Satzwerk</h2><p class="muted">Lade deine Trainingsdaten …</p></div></div></div>

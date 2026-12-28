@@ -1094,15 +1094,15 @@
     return Object.keys(sore).length ? { rec7: null, rec28: null, sore, soreN, pain: {}, weeks: [] } : null;
   }
   /* 4.49 (Nutzerwunsch 28.12.: vor dem Training 3–5 Fragen für Erholung und Volumen-Lernen): Antworten in profile.pre[datum] =
-     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1 leicht|3 mittel|4 stark},
-      vol 'low'|'ok'|'high', pain {stelle: 1|3}, skip}. Fehlt ein Feld, wurde es nicht beantwortet (nie als „keiner“ werten). */
+     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3 (wie Formwerk), feel5 1 sehr schlapp … 5 topfit, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1 leicht|3 mittel|4 stark},
+      vol 'low2' viel zu wenig|'low' etwas wenig|'ok'|'high' etwas viel|'high2' viel zu viel, pain {stelle: 1|3}, skip}. Fehlt ein Feld, wurde es nicht beantwortet (nie als „keiner“ werten). */
   // Tageszustand: Antworten ergänzen, was Formwerk heute noch nicht weiß (ein Morgen-Check von heute geht vor)
   function preReady(rd, c, today) {
     if (!c || c.skip || !(c.feel || c.so || c.pain)) return rd;
-    if (rd && rd.checkin && !c.wait) return c.feel && !rd.feel ? Object.assign({}, rd, { feel: c.feel }) : rd;
+    if (rd && rd.checkin && !c.wait) return c.feel && (!rd.feel || rd.feel === c.feel) ? Object.assign({}, rd, { feel: c.feel, feel5: c.feel5 }) : rd;
     const l = localReady({ [today]: { feel: c.feel, pain: c.pain, sore: c.so === 'now' ? c.where : {} } }, today);
-    if (!rd) return l;
-    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) o.feel = c.feel; if (c.so) o.sore = l.sore; if (c.pain) o.pain = l.pain; return o;
+    if (c.feel5) l.feel5 = c.feel5; if (!rd) return l;
+    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) { o.feel = c.feel; o.feel5 = c.feel5; } if (c.so) o.sore = l.sore; if (c.pain) o.pain = l.pain; return o;
   }
   // Signale fürs Volumen-Lernen (28 Tage): Muskelkater-Dauer je Gruppe (0 keiner · 1 kurz · 4 drei Tage und länger) und die letzten 3 Antworten zur Menge
   function preSignals(profile, workouts, today, exOf) {
@@ -1120,8 +1120,10 @@
       if (c.vol) for (const m of mus) (vol[m] = vol[m] || []).push(c.vol);
     }
     const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / n[g] * 10) / 10;
-    const cnt = (m, k) => (vol[m] || []).slice(-3).filter(x => x === k).length;
-    return { sore, soreN: n, high: m => cnt(m, 'high') >= 2, low: m => cnt(m, 'low') >= 2 && !cnt(m, 'high'), lastHigh: m => (vol[m] || []).slice(-1)[0] === 'high' };
+    // 4.49.1: fünf Stufen. Zählt erst ab 2 Antworten in dieselbe Richtung und zusammen ≥ 3 Punkten (etwas = 1, viel zu = 2); zweimal „etwas viel“ hält die Sätze nur
+    const VS = { low2: -2, low: -1, ok: 0, high: 1, high2: 2 }; const side = (m, g) => { const a = (vol[m] || []).slice(-3).map(x => (VS[x] || 0) * g); return { n: a.filter(x => x > 0).length, s: a.reduce((t, x) => t + Math.max(0, x), 0), no: a.some(x => x < 0) }; };
+    const enough = (m, g) => { const x = side(m, g); return x.n >= 2 && x.s >= 3 && !x.no; };
+    return { sore, soreN: n, high: m => enough(m, 1), low: m => enough(m, -1), lastHigh: m => VS[(vol[m] || []).slice(-1)[0]] > 0 };
   }
   const BB_G = new Set(['schultern', 'brust', 'griff', 'rumpf']);
   function groupsOfEx(ex) { return Object.keys(ADJ_G).filter(g => ex.prim.some(m => ADJ_G[g].includes(m))); }
@@ -1226,6 +1228,8 @@
     } else if (rd.color === 'yellow' && rd.feel !== 3 && ok('yellow')) { out.changes.push({ id: 'yellow', kind: 'noup', text: 'Erholung gelb (' + rd.recovery + ' %): heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
     // 3.35 (Nutzerwunsch 30.11.): eigenes Gefühl zählt mit (fit hebt „gelb“ auf, schlapp bremst), Alkohol gestern → keine Steigerung
     if (rd.feel === 1 && rd.color !== 'red' && rd.color !== 'yellow' && ok('feel')) { out.changes.push({ id: 'feel', kind: 'noup', text: 'Du fühlst dich schlapp: heute keine Gewichtssteigerung' }); out.any = true; out.noUp = true; }
+    // 4.49.1: „sehr schlapp“ zusätzlich 1 Satz weniger bei Übungen ab 3 Sätzen (Mindestmenge je Training bleibt über sessionFloor); bei Erholung rot ist schon gekürzt
+    if (rd.feel5 === 1 && rd.color !== 'red' && ok('feel5')) { let n = 0; for (const s of out.slots) if (s.sets >= 3 && !s._adj.some(x => /^−\d/.test(x))) { s.sets--; s._adj.push('−1 Satz: du fühlst dich sehr schlapp'); n++; } if (n) { out.changes.push({ id: 'feel5', kind: 'volume', text: 'Du fühlst dich sehr schlapp: 1 Satz weniger je Übung' }); out.any = true; } }
     if (rd.alc && ok('alc')) { out.changes.push({ id: 'alc', kind: 'noup', text: 'Gestern Alkohol: heute keine Gewichtssteigerung, keine Rekordversuche' }); out.any = true; out.noUp = true; }
     if (rd.sick) out.banner.push('Krank eingetragen – heute lieber Pause.');
     if (painStrong.some(p => !p.inj)) out.banner.push('Schmerz „' + painStrong.filter(p => !p.inj).map(p => p.label).join(', ') + '“: nichts machen, was dort wehtut.');
