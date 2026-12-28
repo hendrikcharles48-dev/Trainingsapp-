@@ -935,13 +935,13 @@
     const groupsOf = ex => Object.keys(DB.GROUPS).filter(g => ex.prim.some(m => DB.GROUPS[g].includes(m)));
     let items = day.slots.filter(sl => sl.ex[loc] && exOf(sl.ex[loc])).map(sl => ({ slot: sl, ex: exOf(sl.ex[loc]), role: slotRole(sl, exOf(sl.ex[loc])), sets: sl.sets, rest: sl.rest, boost: 0, factor: 1 }));
     const out = { delta, removed: [], boosted: [], added: [], notes: [] };
-    const favs = (profile && profile.favs) || [];
+    const favs = (profile && profile.favs) || []; const prioS = prioMuscles(profile), lowS = lowMuscles(profile);
     // echte Satzzahl wie im Training (prescription: harte Woche +1, Anpassungen) – sonst rechnen die Deckel je Muskel zu niedrig (3.46, gefunden von tools/sanity.js)
     const setsOf = x => { if (x.one) return 1; if (!x.slot) return x.sets; try { return prescription(x.slot, x.ex, profile, plan).sets; } catch (e) { return x.sets; } };
     if (delta < 0) {
       for (let n = 0; n < -delta && items.length > 3; n++) {
-        const cover = {}; for (const it of items) for (const g of groupsOf(it.ex)) cover[g] = (cover[g] || 0) + 1;
-        const cand = items.filter(it => it.role !== 'main').map(it => ({ it, v: KEEP[it.role] + (groupsOf(it.ex).every(g => cover[g] >= 2) ? 0 : 3) + (favs.includes(it.ex.id) ? 1.5 : 0) + (it.slot && it.slot.prio ? 3 : 0) })).sort((a, b) => a.v - b.v)[0];
+        const cover = {}; for (const it of items) { const m = it.ex.prim[0]; cover[m] = (cover[m] || 0) + 1; } // 4.50: je Muskel statt je Gruppe („Arme“) – sonst deckte Bankdrücken den Trizeps ab
+        const cand = items.filter(it => it.role !== 'main').map(it => ({ it, v: KEEP[it.role] + (cover[it.ex.prim[0]] >= 2 ? 0 : 3) + (prioS.has(it.ex.prim[0]) ? 3 : lowS.has(it.ex.prim[0]) ? -4 : 0) + (favs.includes(it.ex.id) ? 0.5 : 0) - ((day._sat || {})[it.ex.prim[0]] || 0) })).sort((a, b) => a.v - b.v)[0];
         if (!cand) break;
         items = items.filter(x => x !== cand.it); out.removed.push(cand.it);
       }
@@ -950,8 +950,9 @@
       // 3.46: Ersatz-Satz nur, wenn kein Muskel dadurch über ≈ 11 anteilige Sätze in dieser Einheit kommt (Remmert/Pelland 2025; gefunden von tools/sanity.js)
       const fits = c => { const v = {}; for (const x of items) { const k = setsOf(x) + (x.one ? 0 : (x.boost || 0)) + (x === c ? 1 : 0); for (const m of x.ex.prim) v[m] = (v[m] || 0) + k; for (const m of x.ex.sec || []) v[m] = (v[m] || 0) + k / 2; } return c.ex.prim.concat(c.ex.sec || []).every(m => v[m] <= 11); };
       for (const rm of out.removed) {
+        if (lowS.has(rm.ex.prim[0])) continue; // 4.50: kein Ersatz-Satz für „Wenig“-Muskeln
         const gs = groupsOf(rm.ex);
-        const pick = items.filter(it => it.boost === 0 && (it.role === 'main' || it.role === 'sec' || it.role === 'iso') && groupsOf(it.ex).some(g => gs.includes(g)) && it.sets + 1 <= (it.role === 'iso' ? 4 : 5) && fits(it))
+        const pick = items.filter(it => it.boost === 0 && !lowS.has(it.ex.prim[0]) && (it.role === 'main' || it.role === 'sec' || it.role === 'iso') && groupsOf(it.ex).some(g => gs.includes(g)) && it.sets + 1 <= (it.role === 'iso' ? 4 : 5) && fits(it))
           .sort((a, b) => (KEEP[b.role] - KEEP[a.role]) || (a.sets - b.sets))[0];
         if (pick) { pick.boost = 1; out.boosted.push(pick); }
       }
@@ -1945,14 +1946,17 @@
      was der Plan heute vorsieht (nie mehr als geplant; fehlt eine Übung nur wegen Zeit, kommt sie zurück). Sicherheit geht vor: Muskeln mit starkem Muskelkater/Schmerz
      (ctx.block), krank (ctx.sick) und „nicht trainieren“ bleiben unberührt. Belege nur als Näherung: ≈ 4 Sätze/Woche Mindestdosis, Kraft ab ≈ 3 Sätzen (Pelland et al.),
      Remmert/Pelland 2025: Wirkung je Einheit steigt mit den Sätzen – 1–2 Sätze für einen großen Muskel sind sehr wenig. */
-  const FLOOR_G = [['Brust', ['chest'], 3], ['Rücken', ['lats', 'upperback'], 3], ['Beine', ['quads', 'hams', 'glutes'], 3], ['Bizeps', ['biceps'], 2], ['Trizeps', ['triceps'], 2], ['Schultern', ['sdelt', 'rdelt'], 2]];
+  // 4.50 (Nutzerwunsch 28.12.: „nur das Priorisierte wird bevorzugt, alles andere gleich behandelt“): Bizeps und Trizeps zählen beide nur mit ihrer EIGENEN Übung (4. Feld true = erster Hauptmuskel).
+  // Vorher galt der Trizeps schon durch Bankdrücken als erledigt, der Bizeps durch Rudern nicht – bei wenig Zeit fiel dadurch immer der Trizeps weg.
+  const hitG = (ex, ms, own) => !!ex && (own ? ms.includes(ex.prim[0]) : ex.prim.some(m => ms.includes(m)));
+  const FLOOR_G = [['Brust', ['chest'], 3], ['Rücken', ['lats', 'upperback'], 3], ['Beine', ['quads', 'hams', 'glutes'], 3], ['Bizeps', ['biceps'], 2, true], ['Trizeps', ['triceps'], 2, true], ['Schultern', ['sdelt', 'rdelt'], 2]];
   function sessionFloor(items, ctx) {
     ctx = ctx || {}; const notes = []; if (ctx.sick) return { items, notes };
     const block = ctx.block || new Set(), skip = ctx.skip || new Set(), prio = ctx.prio || new Set();
     const plannedOf = ctx.planned || {}; // slotId → geplante Sätze (ohne Kürzungen)
     const pool = ctx.pool || []; // [{slotId, ex, item()}] – heute geplante Übungen, die nur wegen Zeit fehlen
     const live = it => it.ex && it.ex.role !== 's' && it.ex.kind !== 'hold' && !(it.ex.inj || []).some(t => block.has('inj:' + t)) && !it.ex.prim.some(m => block.has(m)) && !it.tech;
-    const hits = (it, ms) => it.ex && it.ex.prim.some(m => ms.includes(m));
+    let own = false; const hits = (it, ms) => hitG(it.ex, ms, own);
     const sum = ms => items.filter(it => hits(it, ms)).reduce((t, it) => t + it.sets, 0);
     const planSum = ms => (ctx.planItems || []).filter(it => hits(it, ms)).reduce((t, it) => t + it.sets, 0);
     const FREE = e => (e.eq || []).filter(q => !['bench', 'mach', 'cable', 'gcable'].includes(q)); const sameEq = (a, b) => { const fa = FREE(a); return fa.length > 0 && FREE(b).some(q => fa.includes(q)); };
@@ -1980,7 +1984,7 @@
     };
     // 1) priorisierte Muskeln je 3 Sätze, 2) Brust/Rücken/Beine, 3) Arme/Schultern je 2, 4) Grundübung mind. 3 (wenn so geplant), jede Übung mind. 2
     for (const m of prio) if (!skip.has(m)) bump((DB.MUSCLES[m] || m), [m], 3);
-    for (const [label, ms, n] of FLOOR_G) bump(label, ms, n);
+    for (const [label, ms, n, o] of FLOOR_G) { own = !!o; bump(label, ms, n); } own = false;
     if (!ctx.min) for (const it of items) if (live(it) && it.role === 'main' && it.sets < Math.min(3, cap(it))) { it.floor = (it.floor || 0) + (Math.min(3, cap(it)) - it.sets); it.sets = Math.min(3, cap(it)); }
     for (const it of items) if (live(it) && !it.pair && it.sets < Math.min(2, cap(it))) { it.floor = (it.floor || 0) + 1; it.sets = Math.min(2, cap(it)); }
     return { items, notes };
@@ -1993,14 +1997,14 @@
   function fitTime(items, cap, hard, ctx) {
     ctx = ctx || {}; const prio = ctx.prio || new Set(), low = ctx.low || new Set(), skip = ctx.skip || new Set(), block = ctx.block || new Set(), keep = ctx.keep || new Set(), keep1 = ctx.keep1 || new Set(); const ssOf = ctx.ssOf || (() => null);
     const out = { cap, removed: [], cut: 0, rest: 0, short: [] }; const T = () => trainTime(items).total; if (T() <= cap) return out;
-    const small = it => it.role === 'iso' || it.role === 'core' || it.role === 'cond'; const hits = (it, ms) => it.ex.prim.some(m => ms.includes(m));
+    const small = it => it.role === 'iso' || it.role === 'core' || it.role === 'cond'; const hits = (it, ms, own) => hitG(it.ex, ms, own); const sat = it => (ctx.sat || {})[it.ex.prim[0]] || 0; // Anteil des Wochenziels, den der Muskel schon hat
     const W = { main: 3, skill: 2, sec: 1, iso: 0, core: -0.5, cond: -0.5 };
-    const imp = it => (W[it.role] ?? 0) + (prio.has(it.ex.prim[0]) ? 1.5 : low.has(it.ex.prim[0]) ? -1 : 0) + (keep.has(it.slotId) ? 1.5 : 0) + (keep1.has(it.slotId) ? 3 : 0);
-    const groups = FLOOR_G.concat([...prio].map(m => [DB.MUSCLES[m] || m, [m], 3])).map(([label, ms, n]) => { ms = ms.filter(m => !skip.has(m) && !low.has(m) && !block.has(m)); const pl = (ctx.planItems || []).filter(x => hits(x, ms)).reduce((t, x) => t + x.sets, 0); return { label, ms, want: Math.min(n, pl) }; }).filter(g => g.ms.length && g.want > 0);
-    const sum = ms => items.reduce((t, it) => t + (hits(it, ms) ? it.sets : 0), 0); const before = groups.map(g => sum(g.ms));
-    const floorOk = (it, n) => groups.every(g => !hits(it, g.ms) || sum(g.ms) - n >= g.want);
+    const imp = it => (W[it.role] ?? 0) + (prio.has(it.ex.prim[0]) ? 1.5 : low.has(it.ex.prim[0]) ? -1 : 0) + (keep.has(it.slotId) && !low.has(it.ex.prim[0]) ? 1.5 : 0) + (keep1.has(it.slotId) ? 3 : 0);
+    const groups = FLOOR_G.concat([...prio].map(m => [DB.MUSCLES[m] || m, [m], 3])).map(([label, ms, n, own]) => { ms = ms.filter(m => !skip.has(m) && !low.has(m) && !block.has(m)); const pl = (ctx.planItems || []).filter(x => hits(x, ms, own)).reduce((t, x) => t + x.sets, 0); return { label, ms, own, want: Math.min(n, pl) }; }).filter(g => g.ms.length && g.want > 0);
+    const sum = g => items.reduce((t, it) => t + (hits(it, g.ms, g.own) ? it.sets : 0), 0); const before = groups.map(sum);
+    const floorOk = (it, n) => groups.every(g => !hits(it, g.ms, g.own) || sum(g) - n >= g.want);
     const s0 = new Map(items.map(it => [it, it.sets])), r0 = new Map(items.map(it => [it, it.rest])); const pairOf = it => items.find(x => x.pair && x.pair === it.slotId);
-    const by = (l, f) => l.map((it, i) => ({ it, k: f(it), i: items.indexOf(it) })).sort((a, b) => a.k - b.k || b.it.sets - a.it.sets || b.i - a.i).map(x => x.it)[0];
+    const by = (l, f) => l.map((it, i) => ({ it, k: f(it), i: items.indexOf(it) })).sort((a, b) => a.k - b.k || b.it.sets - a.it.sets || sat(b.it) - sat(a.it) || b.i - a.i).map(x => x.it)[0];
     const less = it => { it.sets--; }; const drop = it => { items.splice(items.indexOf(it), 1); out.removed.push(it);
       const g = ssOf(it.slotId); if (g && items.filter(o => ssOf(o.slotId) === g).length < 2) for (const o of items) if (o.rest0 != null && ssOf(o.slotId) === g) { o.rest = o.rest0; o.rest0 = null; r0.set(o, o.rest); } }; // Supersatz-Partner weg → normale Pause
     const shorter = l => { const c = l.filter(it => it.rest0 == null && it.rest - 15 >= restMin(it.role)).sort((a, b) => (b.rest - restMin(b.role)) - (a.rest - restMin(a.role)))[0]; if (!c) return false; c.rest -= 15; return true; };
@@ -2008,7 +2012,8 @@
     const mainMin = ctx.min ? 2 : 3;
     // --- sanft: Mindestmenge bleibt ---
     run(cap, () => { const c = by(items.filter(it => small(it) && it.sets > 2 && floorOk(it, 1)), imp); if (!c) return false; less(c); return true; });
-    run(cap, () => { const c = by(items.filter(it => it.role !== 'main' && it.role !== 'skill' && !keep.has(it.slotId) && !keep1.has(it.slotId) && !pairOf(it) && floorOk(it, it.sets) && it.ex.prim.every(m => items.some(o => o !== it && imp(o) >= imp(it) && o.ex.prim.includes(m)))), imp); if (!c) return false; drop(c); return true; });
+    run(cap, () => { const c = by(items.filter(it => it.role !== 'main' && it.role !== 'skill' && !keep.has(it.slotId) && !keep1.has(it.slotId) && !pairOf(it) && floorOk(it, it.sets) && (items.some(o => o !== it && imp(o) >= imp(it) && o.ex.prim[0] === it.ex.prim[0]))), imp); if (!c) return false; drop(c); return true; }); // doppelt = eine andere Übung trainiert zuerst denselben Muskel
+    run(cap, () => { const c = by(items.filter(it => small(it) && low.has(it.ex.prim[0]) && !keep1.has(it.slotId) && !pairOf(it) && items.length > 3), imp); if (!c) return false; drop(c); return true; }); // 4.50: „Wenig“-Muskeln vor allen anderen
     run(cap, () => shorter(items.filter(it => it.role !== 'main')));
     run(cap, () => { const c = by(items.filter(it => (it.role === 'core' || it.role === 'cond') && !keep1.has(it.slotId) && floorOk(it, it.sets) && items.length > 3), imp); if (!c) return false; drop(c); return true; });
     run(cap, () => { const c = by(items.filter(it => it.role === 'sec' && it.sets > 2 && floorOk(it, 1)), imp); if (!c) return false; less(c); return true; });
@@ -2022,17 +2027,17 @@
     // --- auffüllen, was noch hineinpasst: erst zu kurze Muskeln, dann Sätze, dann Pausen ---
     const tryUp = (l, up, down) => { for (const it of l) { up(it); if (T() <= cap) return true; down(it); } return false; };
     const desc = l => l.slice().sort((a, b) => imp(b) - imp(a) || items.indexOf(a) - items.indexOf(b));
-    for (let g = 0; g < 60; g++) { const need = groups.filter(x => sum(x.ms) < x.want); const can = desc(items.filter(it => it.sets < s0.get(it)));
-      if (!tryUp(can.filter(it => need.some(x => hits(it, x.ms))).concat(can), it => { it.sets++; }, it => { it.sets--; })) break; }
+    for (let g = 0; g < 60; g++) { const need = groups.filter(x => sum(x) < x.want); const can = desc(items.filter(it => it.sets < s0.get(it)));
+      if (!tryUp(can.filter(it => need.some(x => hits(it, x.ms, x.own))).concat(can), it => { it.sets++; }, it => { it.sets--; })) break; }
     for (let g = 0; g < 200; g++) if (!tryUp(desc(items.filter(it => it.rest0 == null && it.rest + 15 <= r0.get(it))), it => { it.rest += 15; }, it => { it.rest -= 15; })) break;
     for (const it of items) { const c = s0.get(it) - it.sets; if (c > 0) { it.cutT = c; out.cut += c; if (it.floor) it.floor = Math.max(0, it.floor - c); } if (it.rest < r0.get(it)) { it.restCut = true; out.rest++; } }
-    groups.forEach((g, i) => { const got = sum(g.ms); if (got < g.want && got < before[i]) out.short.push({ label: g.label, got, want: g.want, ms: g.ms, sub: out.short.some(x => g.ms.every(m => x.ms.includes(m))) }); }); // sub: steckt schon in einer genannten Gruppe (Anzeige lässt es weg)
+    groups.forEach((g, i) => { const got = sum(g); if (got < g.want && got < before[i]) out.short.push({ label: g.label, got, want: g.want, ms: g.ms, sub: out.short.some(x => g.ms.every(m => x.ms.includes(m))) }); }); // sub: steckt schon in einer genannten Gruppe (Anzeige lässt es weg)
     return out;
   }
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, fitTime, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
