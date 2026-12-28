@@ -1149,7 +1149,7 @@ html[data-accent]:not([data-theme="light"]){--accent-ink:#07101F}html[data-accen
 /* 4.48 (Nutzerwunsch 27.12.): helles Design – Figuren-Kacheln hell statt Navy, Figuren per Filter in weichem Graublau (Bilddateien unverändert). Dunkles Design bleibt. */
 html[data-theme="light"]{--figbg:linear-gradient(180deg,#EDF2F9,#DAE3F0);--figf:brightness(1.8) contrast(.6) saturate(1.7) brightness(1.08);--bodyf:brightness(1.6) contrast(.68) saturate(1.5) brightness(1.05)}
 html[data-theme="light"] .exfig img{filter:var(--figf)}html[data-theme="light"] .bfig{filter:var(--bodyf)}
-html[data-theme="light"] .figtile.hero{display:block;position:relative}html[data-theme="light"] .figtile.hero .fig{position:absolute;inset:0}
+.figtile.hero{display:block;position:relative}.figtile.hero .fig{position:absolute;inset:0} /* 4.48.1: Figur füllt die Kachel, beide Designs */
 html[data-theme="light"] .toptabs{background:var(--ov)}
 </style>
 
