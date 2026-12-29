@@ -41,6 +41,8 @@
     return p;
   }
 
+  // Ein älterer Worker rät bei „gelb“ und nach Alkohol noch vom Steigern ab – Satzwerk 4.52 macht das nicht mehr (gleiche Texte wie Worker 2.31)
+  const newTxt = t => String(t || '').replace('Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.', 'Sätze und Gewicht wie geplant – der erste Satz zeigt, was heute geht, 1–2 Wdh. Reserve.').replace('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.', 'Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.');
   async function api(path, o = {}) {
     const c = cfg(); if (!c) throw new Error('nicht eingerichtet');
     const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), o.timeout || 20000);
@@ -189,7 +191,7 @@
     return `<div class="stack"><div><div class="eyebrow">Anbindung</div><h2>${SOLO ? 'Uhr verbinden' : 'Formwerk'}</h2>
       <div class="small muted">${SOLO ? 'Satzwerk läuft komplett ohne Uhr. Mit einer Garmin kommen Schlaf und Erholung dazu und passen dein Training an. Dafür brauchst du die Begleit-App Formwerk mit einem eigenen kostenlosen Zugang – die Einrichtung macht am besten, wer dir Satzwerk geschickt hat. Apple Watch geht noch nicht.' : 'Satzwerk schickt jede beendete Einheit an Formwerk und zeigt hier die heutige Erholung. Am Plan ändert sich nichts.'}</div></div>
       ${today ? `<div class="card" style="border:1px solid var(--line)"><div class="eyebrow">Heute</div><b style="font-size:20px">${esc(today.recommendation.title)}</b><div class="small muted">Erholung ${today.recovery.building ? 'wird aufgebaut' : today.recovery.score == null ? '–' : today.recovery.score + ' %'}${today.recommendation.week ? ' · Kraft diese Woche ' + today.recommendation.week.done + '/' + today.recommendation.week.goal : ''}</div>
-        <div class="small" style="margin-top:6px">${esc(today.recommendation.text || '')}</div>${(today.recommendation.notes || []).map(n => `<div class="small muted" style="margin-top:4px">· ${esc(n)}</div>`).join('')}</div>` : ''}
+        <div class="small" style="margin-top:6px">${esc(newTxt(today.recommendation.text))}</div>${(today.recommendation.notes || []).map(n => `<div class="small muted" style="margin-top:4px">· ${esc(newTxt(n))}</div>`).join('')}</div>` : ''}
       <div><label class="lbl" for="fw-url">Worker-Adresse</label><input class="field" id="fw-url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://formwerk.….workers.dev" value="${esc(c.url || DEFAULT_URL)}"></div>
       <div><label class="lbl" for="fw-pw">App-Passwort</label><input class="field" id="fw-pw" type="password" autocomplete="current-password" value="${esc(c.pw || '')}"></div>
       <div class="small" id="fw-msg" style="min-height:20px;color:var(--muted)">${esc(msg || (cfg() ? 'Zuletzt abgeglichen: ' + ago(S.last) + (S.err ? ' · Fehler: ' + S.err : '') : 'Noch nicht verbunden.'))}</div>

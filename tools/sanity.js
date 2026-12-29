@@ -82,6 +82,7 @@ function runAll(max) {
       if (X.reentry && X.sug.some(x => x.delta > 0 || (x.add && x.add.m !== 'rdelt'))) bad('Wiedereinstieg mit Zusatz-Sätzen', ctx, X.sug.filter(x => x.delta > 0 || x.add).map(x => x.text).join(', '));
       // alle Vorschläge annehmen (schlimmster Fall)
       let XA; try { const sg = {}; for (const x of X.sug) sg[x.id] = true; XA = S.startCalc({ swAll: true,  d: di, l: loc, ti, acc: null, sg }); } catch (e) { bad('Programmfehler (mit Vorschlägen)', ctx, e.message); continue; }
+      if (X.sug.some(x => x.ssAuto) && S.startCalc({ swAll: true, d: di, l: loc, ti, acc: null, sg: null }).sgOn('ssauto')) bad('Supersätze ohne Frage vorgewählt (4.52)', ctx, '');
       if (X.sug.length) cov.sug++; if (X.sug.some(x => x.add)) cov.add++; if (X.sug.some(x => x.tech)) cov.drop++; if (X.sug.some(x => /^tq:/.test(x.id))) cov.tq = (cov.tq || 0) + 1; if (X.sug.some(x => x.ssAuto)) cov.ss++; if (X.A && X.A.all.changes.some(c => c.kind === 'swap')) cov.swap++; if (X.A && X.A.all.painSlots.length) cov.pain++;
       // 3.42: Dropsatz/Myo-Reps nur an Isolation/Rumpf, nie beim Wiedereinstieg, nie bei roter Erholung, nie an einer Übung mit Schmerz an der Stelle
       for (const x of X.sug.filter(x => x.tech)) { const sl = X.day.slots.find(q => q.id === x.slotId); const ex2 = sl && getEx(sl.ex[loc]);
@@ -161,7 +162,9 @@ function runAll(max) {
           const inSS = sl.ss && Y.items.some(o => o !== it && (Y.day.slots.find(q => q.id === o.slotId) || {}).ss === sl.ss);
           if (!inSS && role === 'main' && it.rest < 150) bad('Wiss.: Pause bei Grundübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && role === 'sec' && it.rest < 90) bad('Wiss.: Pause bei Ergänzungsübung zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
-          if (!inSS && e.role === 'c' && !hold && it.rest < 120) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
+          if (!inSS && e.role === 'c' && !hold && it.rest < (ti === 0 || ti === 3 ? 105 : 120)) bad('Wiss.: Pause bei Mehrgelenksübung unter 2 min', ctx + tag, e.name + ' ' + it.rest + ' s'); // 3.43: auch wenn sie auf einem Isolations-Platz steht
+          // 4.52: Knapp/Minimum – Grundübung behält ≈ 3 min (mind. 2:45), Isolation mind. 90 s (außer der Plan hat selbst weniger)
+          if ((ti === 0 || ti === 3) && !inSS && !hold && (role === 'main' && it.rest < 165 || role === 'iso' && it.rest < 90) && !(pr2.rest <= it.rest) && it.restCut) bad('Knapp/Minimum: Pause zu stark gekürzt (4.52)', ctx + tag, e.name + ' ' + it.rest + ' s');
           if (!inSS && !sl.restOk && it.rest > E.restMax(P())) bad('Wiss.: Pause über dem eingestellten Deckel', ctx + tag, e.name + ' ' + it.rest + ' s'); // 4.7
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if ((ti === 1 || ti === 2) && !inSS && role === 'iso' && !hold && it.rest < E.restMin('iso') && !(sl.rest != null && sl.rest < E.restMin('iso'))) bad('Wiss.: Pause unter der Lern-Untergrenze (4.15)', ctx + tag, e.name + ' ' + it.rest + ' s');
@@ -184,8 +187,10 @@ function runAll(max) {
         for (const c of ch) if (c.kind === 'swap' && /Schmerz/.test(c.text || '')) { const sl = X.A.all.slots.find(s => s.id === c.slotId); const a = sl && getEx(sl._from), b = sl && getEx(sl.ex[loc]);
           if (a && b) { const ga = new Set(a.prim.map(m => M2G[m])), gb = b.prim.map(m => M2G[m]); if (!gb.some(g => ga.has(g))) bad('Tausch wechselt die Muskelgruppe', ctx, a.name + ' → ' + b.name); } }
         // keine Steigerung bei rot oder nach Alkohol / schlapp
-        if ((color === 'red' || ex.alc || (ex.feel === 1)) && !X.A.all.noUp) bad('Steigerung trotz rot/Alkohol/schlapp', ctx, '');
-        if (color === 'yellow' && ex.feel === 3 && X.A.all.changes.some(c => c.id === 'yellow')) bad('Fit, aber Gelb-Bremse aktiv', ctx, '');
+        if ((color === 'red' || (ex.feel === 1)) && !X.A.all.noUp) bad('Steigerung trotz rot/schlapp', ctx, '');
+        // 4.52 (Nutzerfreigabe 29.12.): gelb und Alkohol sperren die Steigerung nicht; Muskelkater leicht ändert nichts, mittel höchstens 1 Satz, nie das Gewicht
+        if (color !== 'red' && ex.feel !== 1 && X.A.all.noUp) bad('Gelb/Alkohol sperrt die Steigerung (4.52)', ctx, '');
+        if (!pain.length && !rd.yesterdayBaseball && color !== 'red' && ex.feel !== 1) for (const sl of X.A.all.slots) { const s0 = pl.days[di].slots.find(q => q.id === sl.id); if (!s0 || sl._from) continue; const k = E.soreLvl(getEx(sl.ex[loc]), E.splitSore(rd).sore || {}).lvl; if (sl._loadF) bad('Muskelkater senkt das Gewicht (4.52)', ctx, ''); if (k === 1) cov.sore1 = (cov.sore1 || 0) + 1; if (k === 2) cov.sore2 = (cov.sore2 || 0) + 1; if (s0.sets - sl.sets > (k === 2 ? 1 : 0)) bad('Muskelkater leicht/mittel kürzt zu viel (4.52)', ctx, getEx(sl.ex[loc]).name + ' ' + s0.sets + ' → ' + sl.sets); }
       }
       // Weggelassene Muskeln (z. B. Waden) nie vorschlagen
       const skip = E.skipMuscles(pr);
@@ -212,6 +217,13 @@ function runAll(max) {
           if (Math.abs(two[m] - base[m]) > 1 && Math.abs(two[m] - cur[m]) > 1 || (two[m] !== base[m] && !Object.keys(E.ADJ_G).some(g => E.ADJ_G[g].includes(m) && E.ADJ_G[g].some(q => hit.has(q)) || hitG.has(g)))) bad('Antworten ändern das Volumen zu stark', pl.name + ' · ' + m, base[m] + ' → ' + two[m]); } } } }
     const T = E.volTargets(pr, pl); const vol = E.planVolume(pl, pr, loc).week;
     for (const m in T) if (T[m] > 0 && !(vol[m] > 0)) hint('Muskel hat ein Ziel, kommt im Plan aber nie vor (App schlägt dann eine Übung vor)', c0, m);
+    { // 4.52 (Nutzerfreigabe 29.12.): Trainingspause – bis 45 Tage alle geplanten Sätze, 10–21 Tage ohne Steigerungssperre
+      const W0 = S.st.workouts, last = W0.reduce((m, w) => w.date > m ? w.date : m, ''); if (last) { localStorage.removeItem('satzwerk.formwerkReady'); localStorage.setItem('satzwerk.formwerkReady', JSON.stringify({ t: Date.now(), data: { date: today, color: 'green', recovery: 80, checkin: true, sick: false, sore: {}, pain: [] } }));
+        for (const gap of [12, 20, 25, 40, 60]) { const sh = Math.round((new Date(today) - new Date(last)) / 864e5) - gap; S.st.workouts = W0.map(w => Object.assign({}, w, { loc, date: E.todayISO(new Date(new Date(w.date + 'T12:00:00').getTime() + sh * 864e5)) }));
+          for (let di = 0; di < pl.days.length; di++) { let X; try { X = S.startCalc({ swAll: true, d: di, l: loc, ti: 2, acc: null, sg: {} }); } catch (e) { bad('Programmfehler (Pause)', c0, e.message); continue; } cov.gap = (cov.gap || 0) + 1;
+            if (!(X.reentry >= 10)) bad('Pause nicht erkannt', c0, gap + ' Tage'); const less = X.day.slots.filter(sl => { const s0 = pl.days[di].slots.find(q => q.id === sl.id); return s0 && s0.ex[loc] === sl.ex[loc] && sl.sets < s0.sets && !X.sug.some(x => x.slotId === sl.id && x.delta < 0); });
+            if (gap <= 45 && (less.length || X.reSoft)) bad('Nach Pause bis 45 Tage weniger Sätze (4.52)', c0, gap + ' Tage'); if (gap > 45 && !X.reSoft) bad('Nach > 45 Tagen Pause keine Schonung', c0, gap + ' Tage'); } }
+        S.st.workouts = W0; } }
     // Doppelprogression an jeder Gewichtsübung mit künstlichem Verlauf
     const seen = new Set();
     for (const d of pl.days) for (const sl of d.slots) {

@@ -360,7 +360,7 @@ await t('Gefühl, Alkohol, Stress im Morgen-Check (2.14)', () => {
   assert.equal(applyFeel(light, { feel: 3 }, { color: 'yellow' }).level, 'full', 'fit hebt gelb/leicht');
   assert.equal(applyFeel(light, { feel: 3 }, { color: 'red' }).level, 'light', 'rot bleibt');
   assert.equal(applyFeel(full, { feel: 1 }, { color: 'green' }).level, 'light', 'schlapp senkt');
-  const a = applyFeel(full, { alc: true }, { color: 'green' }); assert.equal(a.noUp, true); assert.ok(/Alkohol/.test(a.notes[0]));
+  const a = applyFeel(full, { alc: true }, { color: 'green' }); assert.ok(!a.noUp, '2.31: Alkohol sperrt nicht'); assert.ok(/Alkohol/.test(a.notes[0]));
   const d = '2026-11-30'; const r = readinessFor({ days: {}, ckBy: { [d]: { date: d, v: 5, sore: {}, pain: {}, alc: true, feel: 3, stress: true } }, acts: {}, date: d, today: d, rec: { score: 60 } });
   assert.equal(r.alc, true); assert.equal(r.feel, 3); assert.equal(r.stress, true);
 });

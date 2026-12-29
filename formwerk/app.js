@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.5.1';
+  const VERSION = '2.5.2';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -358,6 +358,8 @@
   }
   function animateRing() { const c = $('#ringVal'); if (c) c.style.strokeDashoffset = c.dataset.to; }
 
+  // Ein älterer Worker rät bei „gelb“ und nach Alkohol noch vom Steigern ab – Satzwerk 4.52 macht das nicht mehr (gleiche Texte wie Worker 2.31)
+  const newTxt = t => String(t || '').replace('Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.', 'Sätze und Gewicht wie geplant – der erste Satz zeigt, was heute geht, 1–2 Wdh. Reserve.').replace('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.', 'Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.');
   // 1.10 (Nutzerwunsch 19.11.): eine kompakte Zusammenfassung – wie fit, was das fürs Training heißt, nichts doppelt
   function recCard(d) {
     const c = d.recommendation; const w = c.week || { done: 0, goal: 2 };
@@ -366,10 +368,10 @@
     const good = c.good && c.good.length && c.level !== 'rest' && c.level !== 'done' ? c.good.slice(0, 4) : [];
     const avoid = c.avoid && c.avoid.length && c.level !== 'rest' && c.level !== 'done' ? c.avoid : [];
     const notes = (c.notes || []).slice(0, 2);
-    return `<div class="card navy rec compact"><div class="rrow"><i class="ric">${I.bulb}</i><div class="grow"><b>Deine Tagesempfehlung</b><span>${esc(c.title)}</span></div></div><p>${esc(c.text)}</p>
+    return `<div class="card navy rec compact"><div class="rrow"><i class="ric">${I.bulb}</i><div class="grow"><b>Deine Tagesempfehlung</b><span>${esc(c.title)}</span></div></div><p>${esc(newTxt(c.text))}</p>
       ${good.length ? `<div class="pills"><span class="pl">Gut</span>${good.map(g => `<span class="pill">${esc(g)}</span>`).join('')}</div>` : ''}
       ${avoid.length ? `<div class="pills"><span class="pl">Schonen</span>${avoid.map(g => `<span class="pill dim">${esc(g)}</span>`).join('')}</div>` : ''}
-      ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+      ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(newTxt(n))}</li>`).join('')}</ul>` : ''}
       ${d.week ? '' : `<div class="weekdots"><div class="dots">${dots}</div><span>${w.done} von ${w.goal} diese Woche${days ? ' · gute Tage ' + esc(days) : ''}</span></div>`}</div>`;
   }
 
@@ -875,7 +877,7 @@
       <p><b>Satzwerk.</b> Satzwerk füllt mit Formwerk vor dem Training Energie und Schlaf vor, beim Wochen-Check-in fast alle Fragen, und übernimmt Baseball-Zeiten und gute Kraft-Tage. Du bestätigst immer selbst.</p>
       <p><b>Besondere Fälle.</b> Nacht ohne Messung → Erholung geschätzt (Tages-Ruhepuls zählt nicht). Nacht nur teilweise gemessen → zu kurzer Garmin-Schlaf zählt nicht. Krank (Morgen-Check) → Pause, der Tag zählt nicht zur Basis; einzelne Ausreißer werden ohnehin gekappt. Nach 10 Tagen ohne Kraft → „Wiedereinstieg“. Krafttraining nur auf der Uhr → zählt grob für die Muskeln. Fester Baseball-Termin ohne Uhr → am Morgen danach kurze Rückfrage. Garmin-Schlüssel abgelaufen oder Uhr lange nicht synchronisiert → Hinweis oben.</p>
       <p><b>Baseball automatisch.</b> Bei festen Zeiten schaut Formwerk nach dem Termin auf deinen Tagespuls: deutlich erhöht im Zeitfenster → du warst da und es zählt, ruhig → zählt nicht. Uhr in der Zeit nicht getragen → es zählt der Termin und Formwerk fragt am Morgen nach. Antippen geht immer vor.</p>
-      <p><b>Empfehlung.</b> Rot → Pause. Grün → Kraft voll, gelb → Kraft leicht (Sätze wie geplant, nicht steigern – so macht es auch Satzwerk). Eine Stufe leichter nach mehreren kurzen Nächten (oder einer sehr kurzen) oder deutlich mehr Wochenbelastung als gewohnt – eine einzelne kurze Nacht kostet kaum Kraft. An Baseball-Tagen höchstens leicht, am Tag davor keine schweren Beine/Überkopf. Letzte Kraft-Einheit unter 48 h und Muskeln noch müde → Kraft-Pause. Ziel: ${(st.data && st.data.settings && st.data.settings.strengthPerWeek) || 2} Einheiten pro Woche.</p>
+      <p><b>Empfehlung.</b> Rot → Pause. Grün → Kraft voll, gelb → Kraft leicht (Sätze und Gewicht wie geplant, der erste Satz entscheidet – so macht es auch Satzwerk). Eine Stufe leichter nach mehreren kurzen Nächten (oder einer sehr kurzen) oder deutlich mehr Wochenbelastung als gewohnt – eine einzelne kurze Nacht kostet kaum Kraft. An Baseball-Tagen höchstens leicht, am Tag davor keine schweren Beine/Überkopf. Letzte Kraft-Einheit unter 48 h und Muskeln noch müde → Kraft-Pause. Ziel: ${(st.data && st.data.settings && st.data.settings.strengthPerWeek) || 2} Einheiten pro Woche.</p>
       <p class="muted">Trainingshilfe, keine medizinische Aussage. Wenn du dich krank fühlst, zählt dein Gefühl.</p></div>
       <button class="btn block" data-a="closeSheet">Schließen</button></div>`);
   }

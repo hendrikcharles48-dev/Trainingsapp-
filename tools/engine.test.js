@@ -24,13 +24,14 @@ t('Keine Daten: Plan bleibt', () => {
   const o = adj(null); assert.equal(o.any, false); assert.deepEqual(o.slots.map(s => s.sets), [4, 3, 3, 3, 4]);
   const o2 = adj({ checkin: false, color: 'none', sore: {}, pain: [] }); assert.equal(o2.any, false);
 });
-t('Muskelkater leicht: −1 Satz', () => {
-  const o = adj({ checkin: true, color: 'green', sore: { ruecken: 1 }, pain: [] });
-  assert.equal(by(o, 's2').sets, 2); assert.match(by(o, 's2')._adj[0], /−1 Satz: Muskelkater leicht/); assert.equal(by(o, 's1').sets, 4);
+t('4.52: Muskelkater leicht ändert nichts', () => {
+  const o = adj({ checkin: true, color: 'green', sore: { ruecken: 1, brust: 1, vorn: 1, trizeps: 1 }, pain: [] });
+  assert.equal(o.any, false); assert.deepEqual(o.slots.map(s => [s.sets, s._loadF]), [4, 3, 3, 3, 4].map(n => [n, undefined]));
 });
-t('Muskelkater mittel: −1/−2 Sätze, Gewicht −10 %', () => {
+t('4.52: Muskelkater mittel: 1 Satz weniger, Gewicht bleibt', () => {
   const o = adj({ checkin: true, color: 'green', sore: { brust: 2, vorn: 2 }, pain: [] });
-  assert.equal(by(o, 's1').sets, 2, '4 Sätze → −2'); assert.equal(by(o, 's1')._loadF, 0.9); assert.equal(by(o, 's5').sets, 2);
+  assert.equal(by(o, 's1').sets, 3); assert.equal(by(o, 's5').sets, 3); assert.ok(o.slots.every(s => !s._loadF && !s._noUp)); assert.equal(o.noUp, false); assert.match(by(o, 's1')._adj[0], /−1 Satz: Muskelkater mittel/);
+  const p = mkPlan(); p.days[0].slots[0].sets = 2; assert.equal(E.adjustDay(p.days[0], 'gym', profile(), p, { checkin: true, color: 'green', sore: { brust: 2 }, pain: [] }).slots[0].sets, 2, 'nie unter 2 Sätze');
 });
 t('Muskelkater stark: Übung ersetzt (andere Gruppe) oder gestrichen', () => {
   const o = adj({ checkin: true, color: 'green', sore: { ruecken: 3 }, pain: [] });
@@ -40,10 +41,10 @@ t('Muskelkater stark: Übung ersetzt (andere Gruppe) oder gestrichen', () => {
 t('4.32: Latissimus und Trapez getrennt', () => {
   const p = mkPlan(); p.days[0].slots.push(slot('s6', 'seated-row', 'sec', 4), slot('s7', 'face-pull', 'iso', 3));
   const run = sore => E.adjustDay(p.days[0], 'gym', profile(), p, { checkin: true, color: 'green', sore, pain: [] });
-  const tr = run({ trapez: 1 }); assert.equal(by(tr, 's2').sets, 3, 'Latziehen bleibt'); assert.equal(by(tr, 's6').sets, 3); assert.equal(by(tr, 's7').sets, 2); assert.match(by(tr, 's6')._adj[0], /Trapez/);
-  const la = run({ lat: 1 }); assert.equal(by(la, 's2').sets, 2); assert.equal(by(la, 's7').sets, 3, 'Face Pull bleibt'); assert.equal(by(la, 's6').sets, 3);
+  const tr = run({ trapez: 2 }); assert.equal(by(tr, 's2').sets, 3, 'Latziehen bleibt'); assert.equal(by(tr, 's6').sets, 3); assert.equal(by(tr, 's7').sets, 2); assert.match(by(tr, 's6')._adj[0], /Trapez/);
+  const la = run({ lat: 2 }); assert.equal(by(la, 's2').sets, 2); assert.equal(by(la, 's7').sets, 3, 'Face Pull bleibt'); assert.equal(by(la, 's6').sets, 3);
   const st = run({ trapez: 3 }); assert.equal(by(st, 's2').ex.gym, 'lat-pulldown'); assert.ok(st.slots.every(s => !D.byId[s.ex.gym].prim.includes('upperback')));
-  const old = run({ ruecken: 1 }); assert.deepEqual(['s2', 's6', 's7'].map(i => by(old, i).sets), [2, 3, 2], 'altes „ruecken“ zählt für beide');
+  const old = run({ ruecken: 2 }); assert.deepEqual(['s2', 's6', 's7'].map(i => by(old, i).sets), [2, 3, 2], 'altes „ruecken“ zählt für beide');
   assert.deepEqual(E.splitSore({ sore: { ruecken: 1, lat: 3 } }).sore, { lat: 3, trapez: 1 });
 });
 t('Schmerz Schulter: keine Übung mit Schulterbelastung mehr', () => {
@@ -73,14 +74,14 @@ t('Gestern Baseball + Muskelkater Unterarme: Drücken/Schulter −1, kein schwer
   assert.ok(!o.slots.some(s => s.ex.gym === 'ohp'), 'Schulterdrücken weg');
   assert.equal(by(o, 's1').sets, 2, 'Bankdrücken 4 → 2'); assert.equal(by(o, 's5').sets, 4, 'Beine unverändert'); assert.equal(by(o, 's2').sets, 3, 'Ziehen unverändert');
 });
-t('Erholung rot: −30 % Volumen, keine Steigerung · gelb: nur keine Steigerung', () => {
+t('Erholung rot: −30 % Volumen, keine Steigerung · 4.52: gelb bremst nicht mehr', () => {
   const o = adj({ checkin: false, color: 'red', recovery: 25, sore: {}, pain: [] });
   const tot = o.slots.reduce((a, s) => a + s.sets, 0); assert.equal(tot, Math.round(17 * 0.7)); assert.equal(o.noUp, true);
   const y = adj({ checkin: false, color: 'yellow', recovery: 50, sore: {}, pain: [] });
-  assert.equal(y.slots.reduce((a, s) => a + s.sets, 0), 17); assert.equal(y.noUp, true);
+  assert.equal(y.slots.reduce((a, s) => a + s.sets, 0), 17); assert.equal(y.noUp, false); assert.equal(y.any, false);
 });
 t('Bestätigen: nur angenommene Änderungen', () => {
-  const rd = { checkin: true, color: 'green', sore: { ruecken: 1, brust: 1 }, pain: [] };
+  const rd = { checkin: true, color: 'green', sore: { ruecken: 2, brust: 2 }, pain: [] };
   const all = adj(rd); assert.equal(all.changes.length, 2);
   const one = adj(rd, { only: new Set(['sore:s2']) }); assert.equal(by(one, 's1').sets, 4); assert.equal(by(one, 's2').sets, 2);
 });
@@ -103,10 +104,10 @@ t('Doppelprogression: nicht oben → gleiches Gewicht, +1 Wdh.', () => {
   const r = E.recommend(ex, presc, [], [H('bench', 60, 8, 10, 2), H('bench', 60, 8, 3, 2)], { profile: profile(), loc: 'gym' });
   assert.equal(r.w, 60); assert.equal(r.reps, 9); assert.ok(!r.up);
 });
-t('Erholung gelb: keine Steigerung · Muskelkater mittel: −10 %', () => {
+t('Keine Steigerung nennt den richtigen Grund · leichter Schmerz: −10 %', () => {
   const ex = D.byId['bench']; const hist = [H('bench', 60, 10, 10), H('bench', 60, 10, 3)];
-  const r = E.recommend(ex, { sets: 3, rr: [6, 10], rir: 2, role: 'main', noUp: 'yellow' }, [], hist, { profile: profile(), loc: 'gym' });
-  assert.equal(r.w, 60);
+  const r = E.recommend(ex, { sets: 3, rr: [6, 10], rir: 2, role: 'main', noUp: 'pain' }, [], hist, { profile: profile(), loc: 'gym' });
+  assert.equal(r.w, 60); assert.ok(r.notes.some(n => /leichter Schmerz/.test(n)));
   const r2 = E.recommend(ex, { sets: 3, rr: [6, 10], rir: 2, role: 'main', loadF: 0.9 }, [], [H('bench', 60, 8, 10, 2), H('bench', 60, 8, 3, 2)], { profile: profile(), loc: 'gym' });
   assert.ok(r2.w <= 54 && r2.w >= 50, 'gerundet auf die Stufe darunter: ' + r2.w);
 });
@@ -206,9 +207,9 @@ t('1× pro Woche: je Muskel höchstens 10 (Maximal) bzw. 8 Sätze (80/20) (3.43/
   assert.equal(E.volTargets({ answers: {}, settings: { freq: 2, effort: 'max' } }, { learn: { T: { chest: 14 } } }).chest, 14);
 });
 t('Gefühl und Alkohol in der Tagesanpassung (3.35)', () => {
-  assert.equal(adj({ checkin: true, color: 'yellow', recovery: 50, sore: {}, pain: [], feel: 3 }).noUp, false, 'fit hebt gelb auf');
+  assert.equal(adj({ checkin: true, color: 'yellow', recovery: 50, sore: {}, pain: [], feel: 1 }).noUp, true, 'schlapp bremst auch bei gelb');
   assert.equal(adj({ checkin: true, color: 'green', recovery: 80, sore: {}, pain: [], feel: 1 }).noUp, true, 'schlapp bremst');
-  const a = adj({ checkin: true, color: 'green', recovery: 80, sore: {}, pain: [], alc: true }); assert.equal(a.noUp, true); assert.ok(a.changes.some(c => c.id === 'alc'));
+  const a = adj({ checkin: true, color: 'green', recovery: 80, sore: {}, pain: [], alc: true }); assert.equal(a.noUp, false, '4.52: Alkohol sperrt nicht'); assert.ok(a.banner.some(b => /Alkohol/.test(b)));
 });
 
 t('Trainingsfreie Woche = Erholung: Zyklus beginnt neu, keine zusätzliche leichtere Woche (3.39)', () => {
@@ -616,6 +617,27 @@ t('4.43: Split bauen – Einheiten ergänzen sich, Grenzen eingehalten, Original
     });
     pl.days.slice(keep ? 1 : 0).forEach(d => { assert.ok(d.slots.length <= 8, 'mehr als 8 Übungen: ' + c); if (!se.capMin) assert.ok(d.slots.some(s => { const e = D.byId[s.ex[loc]]; return e.role === 'i' && e.prim[0] === 'triceps'; }), '4.45: keine Trizepsübung: ' + c + ' ' + d.slots.map(s => s.ex[loc])); }); // 4.44: lieber wenige, bekannte Übungen – im Split darf sich etwas wiederholen
   }
+});
+
+t('4.52: nach einer Pause – bis 21 Tage normal weiter, danach eine Stufe leichter und direkt zurück', () => {
+  const ex = D.byId['bench']; const presc = { sets: 3, rr: [5, 10], rir: 2, role: 'main' }; const c = { profile: profile(), loc: 'gym' }; const R = h => E.recommend(ex, presc, [], h, c);
+  for (const d of [5, 12, 20]) { const r = R([H('bench', 80, 7, d + 5, 2), H('bench', 80, 7, d, 2)]); assert.deepEqual([r.w, r.reps], [80, 8], d + ' Tage'); }
+  for (const d of [23, 30, 44]) { const r = R([H('bench', 80, 7, d + 5, 2), H('bench', 80, 7, d, 2)]); assert.deepEqual([r.w, r.reps, r.comeback], [77.5, 7, 1], d + ' Tage'); }
+  { const r = R([H('bench', 80, 10, 30, 2), H('bench', 80, 10, 25, 2)]); assert.equal(r.w, 77.5, 'nach langer Pause nie gleich mehr Gewicht'); }
+  { const r = R([H('bench', 80, 7, 30, 2), H('bench', 77.5, 7, 3, 2)]); assert.deepEqual([r.w, r.comeback], [80, 2], 'lief gut → altes Gewicht'); assert.ok(r.reps >= 5 && r.reps <= 7, r.reps + ''); }
+  { const r = R([H('bench', 80, 7, 30, 2), H('bench', 77.5, 5, 3, 0)]); assert.ok(r.w <= 77.5, 'lief schwer → nicht zurück: ' + r.w); }
+  { const r = R([H('bench', 80, 7, 33, 2), H('bench', 77.5, 5, 7, 0), H('bench', 77.5, 7, 3, 2)]); assert.equal(r.w, 80, 'spätestens beim übernächsten Mal'); }
+  { const r = R([H('bench', 80, 7, 40, 2), H('bench', 77.5, 7, 12, 2), H('bench', 80, 7, 8, 2), H('bench', 80, 8, 3, 2)]); assert.ok(!r.comeback, 'danach läuft alles normal'); }
+  { const r = R([H('bench', 80, 7, 65, 2), H('bench', 80, 7, 60, 2)]); assert.ok(r.w < 77.5, 'sehr lange Pause bleibt vorsichtig: ' + r.w); }
+  { const h = [H('bench', 80, 7, 30, 2), H('bench', 80, 7, 25, 2)]; const r = E.recommend(ex, presc, [{ done: true, w: 77.5, reps: 8, rir: 2 }], h, c); assert.equal(r.w, 77.5, 'nach dem ersten Satz bleibt das Gewicht'); }
+});
+t('4.52: „Knapp“ kürzt erst Pausen kleinerer Übungen, dann Sätze', () => {
+  const I = (id, role, sets, rest) => ({ slotId: 's-' + id, ex: D.byId[id], role, sets, rr: [6, 10], rest });
+  const mk = () => [I('bench', 'main', 4, 210), I('leg-press-single', 'main', 3, 210), I('lat-pulldown', 'sec', 3, 150), I('machine-high-row', 'sec', 3, 135), I('cable-lateral', 'iso', 3, 120), I('gym-pushdown', 'iso', 3, 120)]; const planItems = mk(), full = E.trainTime(mk()).total;
+  const run = cap => { const items = mk(); const r = E.fitTime(items, cap, cap + 5, { planItems, quick: true }); return { items, r, t: E.trainTime(items).total }; }; const T = E.trainTime;
+  { const x = run(full - 5); assert.ok(x.t <= full - 5); assert.equal(x.r.cut, 0, 'nur Pausen'); assert.ok(x.items[0].rest === 210 && x.items[1].rest === 210, 'Grundübung behält ihre Pause'); }
+  for (const cap of [55, 45, 35, 25]) { const x = run(cap); for (const i of x.items) assert.ok(i.rest >= (i.role === 'main' ? 165 : i.role === 'sec' ? 105 : 90), cap + ' ' + i.ex.name + ' ' + i.rest); assert.ok(x.t <= cap + 5);
+    const o = mk(); E.fitTime(o, cap, cap + 5, { planItems }); assert.ok(T(x.items).sets >= T(o).sets - 1, cap + ': ' + T(x.items).sets + ' statt ' + T(o).sets); }
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
