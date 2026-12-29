@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.53'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.54'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -355,6 +355,17 @@
     }
     pr.one444 = E.todayISO(); Store.saveProfile(true);
   }
+  /* 4.54 (Nutzerwunsch 29.12.): Kurzhantel- und Hammer-Curls einmalig auf 6–12 Wdh. – nur bei ihm, nur wenn dort noch nichts eingestellt ist */
+  function curls454() {
+    const pr = P(); if (SOLO || !pr || pr.rr454) return; const m = pr.exRR = pr.exRR || {};
+    if (['db-curl', 'hammer-curl'].some(id => m[id] === undefined)) { Backup.snapshot('vor-wdh-4.54'); for (const id of ['db-curl', 'hammer-curl']) if (m[id] === undefined) m[id] = [6, 12]; }
+    pr.rr454 = E.todayISO(); Store.saveProfile(true);
+  }
+  // 4.54: Wdh.-Bereich je Übung – profile.exRR[exId] = [von, bis] oder 'std'. Vorschläge (Plateau, Wochenbericht) müssen ihn ändern, sonst wirken sie nicht.
+  const setRR = (exId, sl, rr) => { const m = P().exRR; if (m && m[exId] !== undefined) m[exId] = rr.slice(); else sl.custRR = rr.slice(); };
+  const ownRR = ex => { const r = ((P() || {}).exRR || {})[ex.id]; return Array.isArray(r) ? r : null; };
+  const rrStep = ex => (ex.kind === 'hold' || ex.kind === 'int' ? 5 : 1);
+  const rrLim = ex => (ex.kind === 'hold' || ex.kind === 'int' ? [5, 600] : [ex.kind === 'load' ? 3 : 1, ex.kind === 'load' && ex.role === 'c' ? 20 : 30]);
   // Empfohlene Pläne, an denen der Nutzer etwas geändert hat, werden nie mehr automatisch umgebaut
   function touchPlan() { const p = plan(); if (p && !p.custom) p.edited = true; }
   const autoPlan = p => p && !p.custom && !p.edited;
@@ -466,6 +477,7 @@
     const act = (pr.plans || []).find(x => pr.plan && x.id === pr.plan.id); if (act) pr.plan = act;
     if (pr.exNotes && pr.exNotes[c.id] && !pr.exNotes[b.id]) pr.exNotes[b.id] = pr.exNotes[c.id];
     for (const k of Object.keys(pr.exW || {})) if (k.startsWith(c.id + '@')) { const nk = b.id + k.slice(c.id.length); if (!pr.exW[nk]) pr.exW[nk] = pr.exW[k]; }
+    if (pr.exRR && pr.exRR[c.id] && !pr.exRR[b.id]) pr.exRR[b.id] = pr.exRR[c.id];
     if (st.active) { st.active = swap(st.active); Store.saveActive(true); }
     // erst die neue Liste setzen, dann speichern (saveWorkout speichert st.workouts)
     const changed = []; st.workouts = st.workouts.map(w => { if (!JSON.stringify(w).includes(from)) return w; const nw = swap(w); changed.push(nw); return nw; });
@@ -2885,6 +2897,10 @@
         <div class="row" style="gap:10px;align-items:flex-start"><div class="row wrap grow" style="gap:6px;min-width:0">${ex.prim.map(m => `<span class="chip on">${D.MUSCLES[m]}</span>`).join('')}${(ex.sec || []).map(m => `<span class="chip">${D.MUSCLES[m]}</span>`).join('')}</div><button class="favbtn inl ${isFav(ex.id) ? 'on' : ''}" data-a="favToggle" data-id="${ex.id}" aria-label="${isFav(ex.id) ? 'Favorit entfernen' : 'Als Favorit markieren'}" aria-pressed="${isFav(ex.id)}">★</button></div>
         ${noteChip(ex.id)}
         ${platCard(ex.id)}
+        ${st.tab === 'uebungen' && !st.ov ? (() => { const rr = rrOf(ex), sec = rrStep(ex) === 5, er = (P().exRR || {})[ex.id], cust = Array.isArray(er) || (er !== 'std' && (P().plans || []).some(p => p.days.some(d => d.slots.some(x => x.custRR && Object.values(x.ex || {}).includes(ex.id)))));
+          return `<div class="card flat stack rrbox" style="gap:10px"><div class="row between"><b>${sec ? 'Zeit pro Satz' : 'Wiederholungen'}</b>${cust ? `<button class="btn ghost sm" data-a="exRR" data-k="std" data-id="${ex.id}">Standard</button>` : ''}</div>
+          <div class="minigrid">${[['lo', 'von', rr[0]], ['hi', 'bis', rr[1]]].map(([k, l, v]) => `<div><span class="lbl">${l}${sec ? ' (Sek.)' : ''}</span><div class="mini"><button data-a="exRR" data-k="${k}" data-d="${-rrStep(ex)}" data-id="${ex.id}" aria-label="${l} weniger">−</button><b class="num" style="flex:1;text-align:center">${v}</b><button data-a="exRR" data-k="${k}" data-d="${rrStep(ex)}" data-id="${ex.id}" aria-label="${l} mehr">+</button></div></div>`).join('')}</div>
+          <div class="small muted">Gilt in allen Plänen ab dem nächsten Training.</div></div>`; })() : ''}
         ${(() => { const pg = E.progProfile(ex, h, rrOf(ex), bw); if (pg.n < 3) return ''; const sp = { fast: 'Du steigerst dich hier schnell – größere Sprünge', slow: 'Hier geht es langsamer – erst 2× oben, dann kleinste Stufe', normal: 'Normales Tempo' }[pg.speed];
           return `<div class="card flat small"><b>Dein Tempo</b><div class="muted">${sp}${pg.rate != null ? ' · ≈ ' + (pg.rate > 0 ? '+' : '') + String(pg.rate).replace('.', ',') + ' % pro Woche' : ''}${pg.ok + pg.fail ? ' · Steigerungen ' + pg.ok + ' von ' + (pg.ok + pg.fail) + ' geklappt' : ''}</div></div>`; })()}
         ${ex.kind === 'load' || (ex.kind === 'bw' && ex.addw) ? `<button class="btn sm" style="align-self:flex-start" data-a="wOpen" data-id="${ex.id}">⚖ Verfügbare Gewichte${ownW(ex, st.active ? st.active.loc : defLoc()) ? ': ' + ownW(ex, st.active ? st.active.loc : defLoc()).map(x => fmt(x)).join(', ') + ' kg' : ' festlegen'}</button>` : ''}
@@ -2959,9 +2975,10 @@
       const p = plan(); const day = p.days[s.d]; const sl = day.slots[s.s]; const loc = st.planLoc || defLoc();
       const ex = getEx(sl.ex[loc]);
       const alts = swapAlts(ex, sl, loc, day.slots.filter(x => x !== sl).map(x => x.ex[loc])).slice(0, 12);
-      const pr = ex ? E.prescription(sl, ex, P(), p) : null; const rr = sl.custRR || (pr && pr.rr) || [8, 12];
+      const pr = ex ? E.prescription(sl, ex, P(), p) : null;
       return `<div class="stack"><div><div class="eyebrow">${esc(day.name)} · ${ROLE[sl.r][1]}</div><h2>${ex ? esc(ex.name) : 'Keine Übung'}</h2></div>
-        <div class="minigrid">${[['sets', 'Sätze', sl.sets, 1], ['rest', 'Pause (Sek.)', sl.rest, 15], ['lo', (ex && (ex.kind === 'hold' || ex.kind === 'int') ? 'Sek.' : 'Wdh.') + ' von', rr[0], ex && ex.kind === 'hold' ? 5 : 1], ['hi', (ex && (ex.kind === 'hold' || ex.kind === 'int') ? 'Sek.' : 'Wdh.') + ' bis', rr[1], ex && ex.kind === 'hold' ? 5 : 1]].map(([k, l, v, st1]) => `<div><label class="lbl" for="sl-${k}">${l}</label><div class="mini"><button data-a="slotStep" data-k="${k}" data-d="${-st1}" aria-label="weniger">−</button><input class="num" id="sl-${k}" inputmode="numeric" data-in="slot" data-k="${k}" value="${v}"><button data-a="slotStep" data-k="${k}" data-d="${st1}" aria-label="mehr">+</button></div></div>`).join('')}</div>
+        <div class="minigrid">${[['sets', 'Sätze', sl.sets, 1], ['rest', 'Pause (Sek.)', sl.rest, 15]].map(([k, l, v, st1]) => `<div><label class="lbl" for="sl-${k}">${l}</label><div class="mini"><button data-a="slotStep" data-k="${k}" data-d="${-st1}" aria-label="weniger">−</button><input class="num" id="sl-${k}" inputmode="numeric" data-in="slot" data-k="${k}" value="${v}"><button data-a="slotStep" data-k="${k}" data-d="${st1}" aria-label="mehr">+</button></div></div>`).join('')}</div>
+        ${ex ? `<div class="small muted">${ex.kind === 'hold' || ex.kind === 'int' ? 'Zeit' : 'Wiederholungen'}: <b style="color:var(--ink)">${rrText(pr.rr, ex)}</b> · ändern im Reiter „Übungen“</div>` : ''}
         <div><div class="lbl">Rolle im Plan</div><div class="chips">${Object.keys(ROLE).map(r => `<button class="chip ${sl.r === r ? 'set' : ''}" data-a="slotRole" data-r="${r}">${ROLE[r][1]}</button>`).join('')}</div></div>
         ${sl.ss && day.slots.filter(x => x.ss === sl.ss).length > 1 ? `<button class="btn sm" data-a="ssUnlinkP">⇄ Supersatz auflösen</button>` : s.s < day.slots.length - 1 && day.slots[s.s + 1].ex[loc] ? `<button class="btn sm" data-a="ssLinkP">⇄ Supersatz mit „${esc((getEx(day.slots[s.s + 1].ex[loc]) || {}).name || 'nächster Übung')}“</button>` : ''}
         ${ex ? noteChip(ex.id) : ''}
@@ -3595,11 +3612,17 @@
     dayDup() { const s = st.sheet; const p = plan(); const nd = clone(p.days[s.d]); nd.id = 'd' + uid(); nd.name += ' (Kopie)'; for (const sl of nd.slots) { sl.id = 's' + uid(); delete sl.ss; } keepNext(p => p.days.splice(s.d + 1, 0, nd)); closeSheet(); render(); toast('Tag kopiert'); },
     dayDel() { st.sheet.confirm = true; renderSheet(); },
     dayDelYes() { const s = st.sheet; if (plan().days.length < 2) return; keepNext(p => p.days.splice(s.d, 1)); closeSheet(); render(); toast('Tag gelöscht'); },
+    exRR(t) { // 4.54: Wdh.-Bereich der Übung ändern – nur im Reiter „Übungen“ (exInfo)
+      const ex = getEx(t.dataset.id); if (!ex || st.ov) return; const m = P().exRR = P().exRR || {};
+      if (t.dataset.k === 'std') m[ex.id] = 'std';
+      else { const i = t.dataset.k === 'lo' ? 0 : 1, s = rrStep(ex), [mn, mx] = rrLim(ex), gap = s === 5 ? 5 : 2; const rr = rrOf(ex).slice();
+        rr[i] = i ? Math.max(mn + gap, Math.min(mx, rr[1] + +t.dataset.d)) : Math.max(mn, Math.min(mx - gap, rr[0] + +t.dataset.d)); if (rr[1] - rr[0] < gap) { if (i) rr[0] = rr[1] - gap; else rr[1] = rr[0] + gap; } m[ex.id] = rr; }
+      exCache.clear(); Store.saveProfile(); renderSheet();
+    },
     slotStep(t) {
-      const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const k = t.dataset.k; const d = +t.dataset.d; const loc = st.planLoc || defLoc();
+      const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const k = t.dataset.k; const d = +t.dataset.d;
       if (k === 'sets') sl.sets = Math.max(2, Math.min(10, (sl.sets || 3) + d)); // 4.11.1: mindestens 2
       else if (k === 'rest') sl.rest = Math.max(15, Math.min(600, (sl.rest || 90) + d));
-      else { const ex = getEx(sl.ex[loc]); const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i]; sl.custRR = rr; }
       touchPlan(); Store.saveProfile(); renderSheet(); render();
     },
     slotRole(t) {
@@ -3877,13 +3900,13 @@
     gapUndo() { const ga = P().gapAuto; if (!ga) return; let n = 0; for (const a of ga.added || []) { const pl = (P().plans || []).find(x => x.id === a.planId) || plan(); const d = pl && pl.days.find(x => x.id === a.dayId); if (!d) continue; const i = d.slots.findIndex(x => x.id === a.slotId); if (i >= 0) { d.slots.splice(i, 1); n++; } } ga.seen = true; ga.undone = true; touchPlan(); Store.saveProfile(true); render(); toast(n + (n === 1 ? ' Übung' : ' Übungen') + ' wieder entfernt'); },
     platYes(t) { const id = t.dataset.id; const pr = P(); const x = (pr.plat || {})[id]; const ex = getEx(id); if (!x || x.st !== 'open' || !ex) return;
       const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
-      if (['set', 'rr', 'swap'].includes(x.kind)) { if (!sl) { x.st = 'gone'; Store.saveProfile(); platUI(); toast('Übung ist nicht mehr im Plan'); return; } Backup.snapshot('vor-plateau'); if (x.kind === 'set') sl.sets = x.neu; if (x.kind === 'rr') sl.custRR = x.neu.slice(); if (x.kind === 'swap') queueSwap(x.planId, x.dayId, x.slotId, x.loc, x.old, x.neu); else touchPlan(); }
+      if (['set', 'rr', 'swap'].includes(x.kind)) { if (!sl) { x.st = 'gone'; Store.saveProfile(); platUI(); toast('Übung ist nicht mehr im Plan'); return; } Backup.snapshot('vor-plateau'); if (x.kind === 'set') sl.sets = x.neu; if (x.kind === 'rr') { x.oldEx = (P().exRR || {})[id]; setRR(id, sl, x.neu); } if (x.kind === 'swap') queueSwap(x.planId, x.dayId, x.slotId, x.loc, x.old, x.neu); else touchPlan(); }
       x.at = E.todayISO(); x.tried = [...new Set((x.tried || []).concat(x.kind))]; x.st = x.kind === 'swap' ? 'done' : 'yes'; decLog('plateau', 'Plateau ' + ex.name, x.kind === 'set' ? x.old + ' Sätze' : x.kind === 'rr' ? x.old.join('–') + ' Wdh.' : 'wie bisher', x.kind === 'set' ? x.neu + ' Sätze' : x.kind === 'rr' ? x.neu.join('–') + ' Wdh.' : x.kind === 'swap' ? (getEx(x.neu) || {}).name : x.kind === 'hold' ? 'Gewicht halten' : 'regelmäßiger', 'Von dir übernommen', { exs: [id], expect: 'Steigerung in den nächsten 3 Einheiten' });
       Store.saveProfile(); platUI(); toast(x.kind === 'swap' ? 'Frage kommt beim nächsten Trainingsstart' : x.kind === 'set' || x.kind === 'rr' ? 'Gilt ab dem nächsten Training' : 'Gemerkt, wird nach 3 Einheiten geprüft'); },
     platNo(t) { const x = (P().plat || {})[t.dataset.id]; if (!x) return; x.st = 'no'; x.at = E.todayISO(); Store.saveProfile(); platUI(); },
     platDone(t) { const x = (P().plat || {})[t.dataset.id]; if (!x) return; x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); },
     platBack(t) { const pr = P(); const x = (pr.plat || {})[t.dataset.id]; if (!x) return; const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
-      if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
+      if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldEx !== undefined) P().exRR[t.dataset.id] = x.oldEx; else if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
     slotMove(t) { const s = st.sheet; const d = plan().days[s.d]; const j = s.s + +t.dataset.dir; if (j < 0 || j >= d.slots.length) return; [d.slots[s.s], d.slots[j]] = [d.slots[j], d.slots[s.s]]; s.s = j; touchPlan(); Store.saveProfile(); renderSheet(); render(); },
@@ -3921,7 +3944,7 @@
       const c = st.sheet.c; if (!c.name.trim()) { toast('Bitte einen Namen eingeben'); return; } if (!c.prim.length) { toast('Bitte mindestens einen Muskel wählen'); return; }
       if (st.sheet.edit) { const ex = (P().custom || []).find(x => x.id === st.sheet.edit); if (!ex) return; Backup.snapshot('vor-uebung-aendern');
         const role = ['core'].includes(c.pat) ? 'k' : ['skill'].includes(c.pat) ? 's' : ['cond'].includes(c.pat) ? 'x' : ['vpull', 'hpull', 'vpush', 'hpush', 'dip', 'squat', 'lunge', 'hinge'].includes(c.pat) ? 'c' : 'i';
-        Object.assign(ex, { name: c.name.trim(), pat: c.pat, role, kind: c.kind, eq: c.eq.length ? c.eq.slice() : ['bw'], prim: c.prim.slice(), rr: [+c.lo || 8, +c.hi || 12], edited: new Date().toISOString() }); if ((c.info || '').trim()) ex.info = c.info.trim(); else delete ex.info;
+        Object.assign(ex, { name: c.name.trim(), pat: c.pat, role, kind: c.kind, eq: c.eq.length ? c.eq.slice() : ['bw'], prim: c.prim.slice(), rr: [+c.lo || 8, +c.hi || 12], edited: new Date().toISOString() }); if (Array.isArray((P().exRR || {})[ex.id])) P().exRR[ex.id] = ex.rr.slice(); if ((c.info || '').trim()) ex.info = c.info.trim(); else delete ex.info;
         if (c.kind === 'bw') ex.bwf = ex.bwf || 0.6; if (c.skill && ex.pat === 'skill') ex.skill = c.skill;
         registerCustom(); exCache.clear(); Store.saveProfile(); render(); openSheet({ type: 'exInfo', id: ex.id }); toast('Übung geändert'); return; }
       const ex = { id: 'c-' + uid(), custom: true, name: c.name.trim(), pat: c.pat, role: ['core'].includes(c.pat) ? 'k' : ['skill'].includes(c.pat) ? 's' : ['cond'].includes(c.pat) ? 'x' : ['vpull', 'hpull', 'vpush', 'hpush', 'dip', 'squat', 'lunge', 'hinge'].includes(c.pat) ? 'c' : 'i', kind: c.kind, eq: c.eq.length ? c.eq : ['bw'], prim: c.prim, sec: [], lvl: 2, rr: [+c.lo || 8, +c.hi || 12], d: 'Eigene Übung.', c: [], std: 0.3, bwf: c.kind === 'bw' ? 0.6 : undefined };
@@ -3932,7 +3955,7 @@
       if (ret) { closeSheet(); applyPick(ret, ex.id); toast('Übung angelegt und eingesetzt'); return; }
       render(); openSheet({ type: 'exInfo', id: ex.id }); toast('Übung angelegt');
     },
-    cxEdit(t) { const ex = getEx(t.dataset.id); if (!ex || !ex.custom) return; openSheet({ type: 'custom', edit: ex.id, c: { name: ex.name, pat: ex.pat, kind: ex.kind, prim: ex.prim.slice(), eq: ex.eq.slice(), lo: (ex.rr || [8])[0], hi: (ex.rr || [8, 12])[1], skill: ex.skill, info: ex.info || '' } }); },
+    cxEdit(t) { const ex = getEx(t.dataset.id); if (!ex || !ex.custom) return; openSheet({ type: 'custom', edit: ex.id, c: { name: ex.name, pat: ex.pat, kind: ex.kind, prim: ex.prim.slice(), eq: ex.eq.slice(), lo: (ownRR(ex) || ex.rr || [8])[0], hi: (ownRR(ex) || ex.rr || [8, 12])[1], skill: ex.skill, info: ex.info || '' } }); },
     cxDel(t) { openSheet({ type: 'cxDel', id: t.dataset.id }); },
     decOpen() { openSheet({ type: 'decLog' }); }, // 4.40: Knopf „Warum geändert?“ war seit 4.19 ohne Funktion
     cxDelYes() {
@@ -4004,7 +4027,7 @@
       const { pl, sl } = tg;
       if (a.kind === 'deload') { pl.forceDeload = true; pl.forceUntil = in7(); }
       else if (a.kind === 'sets') sl.sets = a.sets;
-      else if (a.kind === 'rr') sl.custRR = [a.rr[0], a.rr[1]];
+      else if (a.kind === 'rr') setRR(sl.ex[a.loc || defLoc()] || a.exId, sl, a.rr);
       else if (a.kind === 'swap') { const ex = getEx(a.to); sl.ex[a.loc] = a.to; sl.why = Object.assign({}, sl.why, { [a.loc]: ['Vorschlag aus dem Wochenbericht'] }); sl.locked = Object.assign({}, sl.locked, { [a.loc]: true }); if (ex && sl.p && !sl.p.includes(ex.pat)) sl.p = [ex.pat, ...sl.p]; }
       if (!pl.custom) pl.edited = true;
       coachRec(c.id).a[a.id] = 'ok'; exCache.clear(); Store.saveProfile(true); renderSheet(); render(); toast('Übernommen: ' + a.label);
@@ -4201,7 +4224,7 @@
   }
   // 4.28: beim Zusammenführen nur ergänzen, was hier fehlt – Vorhandenes bleibt unverändert
   function mergeProfile(mine, other) {
-    for (const k of ['exNotes', 'exW', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'gapNo', 'tagbNo', 'painLog', 'checks', 'pre']) {
+    for (const k of ['exNotes', 'exW', 'exRR', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'gapNo', 'tagbNo', 'painLog', 'checks', 'pre']) {
       if (!other[k] || typeof other[k] !== 'object') continue; mine[k] = mine[k] || {};
       for (const id in other[k]) if (mine[k][id] === undefined) mine[k][id] = clone(other[k][id]);
     }
@@ -4358,7 +4381,6 @@
     dayName(t) { const d = plan().days[st.sheet.d]; if (d) { d.name = t.value; touchPlan(); Store.saveProfile(); later('dnR', 400, () => { if (!st.ov) render(); }); } },
     slot(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const v = num(t.value); if (v == null) return; const k = t.dataset.k; touchPlan();
       if (k === 'sets') sl.sets = Math.max(1, Math.min(10, Math.round(v))); else if (k === 'rest') sl.rest = Math.max(15, Math.min(600, Math.round(v)));
-      else { const ex = getEx(sl.ex[st.planLoc || defLoc()]); const cur = sl.custRR || E.prescription(sl, ex, P(), plan()).rr; const rr = [...cur]; rr[k === 'lo' ? 0 : 1] = Math.max(1, Math.round(v)); if (rr[1] >= rr[0]) sl.custRR = rr; }
       Store.saveProfile(); render(); },
     pickQ(t) { st.sheet.q = t.value; later('pickQ', 120, () => { const el = $('#pickRes'); if (el && st.sheet) el.innerHTML = pickResults(st.sheet); }); },
     iv(t) { T.iv[t.dataset.k] = Math.max(0, Math.round(num(t.value) || 0)); },
@@ -4517,8 +4539,7 @@
       const s = st.sheet, sl = slotOf(); if (!sl) return []; const k = t.dataset.k, d = +t.dataset.d; const loc = st.planLoc || defLoc(); const ex = getEx(sl.ex[loc]); const role = E.slotRole(sl, ex) || sl.r;
       if (k === 'sets') return guardPlan((c) => { const x = c.days[s.d].slots[s.s]; x.sets = Math.max(1, Math.min(10, (x.sets || 3) + d)); }, s.d);
       if (k === 'rest') { const r = (sl.rest || 90) + d; const out = []; if (d > 0 && r > E.restMax(P()) && !sl.restOk) out.push('Mehr als ' + mmss(E.restMax(P())) + ' Pause – das zieht das Training in die Länge. Bei Einbruch macht Satzwerk die späteren Sätze lieber etwas leichter.'); if (d < 0 && role === 'main' && r < 150) out.push('Grundübung mit weniger als 2:30 Pause – die Folgesätze verlieren deutlich Wiederholungen.'); return out; }
-      const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i];
-      const out = []; if (rr[0] < 3 && d < 0) out.push('Unter 3 Wiederholungen trainierst du vor allem Maximalkraft – für Muskelaufbau ist 5–30 sinnvoll.'); if (rr[1] > 30 && d > 0) out.push('Über 30 Wiederholungen werden die Sätze sehr lang und ermüden mehr als nötig.'); if (role === 'main' && rr[1] > 20 && d > 0) out.push('Grundübung über 20 Wiederholungen – da begrenzt eher die Puste als der Muskel.'); return out;
+      return [];
     });
     W('slotDelYes', () => { const s = st.sheet; return guardPlan(c => { c.days[s.d].slots.splice(s.s, 1); }, s.d); }, true);
     W('addToPlanDo', t => { const di = +t.dataset.d, id = t.dataset.id; const ex = getEx(id); const loc = st.planLoc || defLoc(); return guardPlan(c => { c.days[di].slots.push({ id: 'g', p: [ex.pat], r: 'iso', sets: 3, ex: { [loc]: id } }); }, di).concat(guardEx(ex)); }, true);
@@ -4539,7 +4560,7 @@
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
-    normalizePlans(); try { onePlan444(); } catch (e) { } try { autoFreq(); } catch (e) { }
+    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { autoFreq(); } catch (e) { }
     try { decChecks(); decLogFill(); } catch (e) { }
     try { applyTheme(); } catch (e) { }
     applyHomeLoc(); if (!st.planLoc) st.planLoc = curLoc(); // zuletzt gewählter Ort bleibt, mit seinem Plan
