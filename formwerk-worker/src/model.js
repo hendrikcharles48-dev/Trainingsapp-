@@ -341,8 +341,8 @@ export function recommend({ date, rec, muscles, sessions, ratio, sleepPart, slee
     if (!sportToday && sportTomorrow && lv >= 1) notes.push('Morgen Baseball: Beine und Schultern heute nicht bis ans Limit.');
     level = levels[lv];
     if (level === 'full') { title = 'Kraft voll'; text = 'Gute Voraussetzungen – harte Sätze, 1–2 Wdh. Reserve.'; }
-    // 2.16: wie Satzwerk (gelb = Sätze bleiben, keine Steigerung) – Autoregulation: gleiche Kraftzuwächse (Zhang 2022, Metaanalyse), Volumen fürs Wachstum nicht verschenken
-    else if (level === 'light') { title = 'Kraft leicht / Technik'; text = 'Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.'; }
+    // 2.31: wie Satzwerk 4.52 (gelb = Sätze, Gewicht und Steigerung wie geplant, der erste Satz entscheidet) – Autoregulation: gleiche Kraftzuwächse (Zhang 2022, Metaanalyse), Volumen fürs Wachstum nicht verschenken
+    else if (level === 'light') { title = 'Kraft leicht / Technik'; text = 'Sätze und Gewicht wie geplant – der erste Satz zeigt, was heute geht, 1–2 Wdh. Reserve.'; }
     else { title = recentHeavy ? 'Kraft-Pause' : 'Pause'; text = 'Heute aktive Erholung: Spaziergang, lockeres Rad, Mobilität.'; }
     if (rec.building) notes.unshift('Basis wird noch aufgebaut – Empfehlung vorläufig, hör auf dein Gefühl.');
   }
@@ -792,13 +792,13 @@ export function prefillFor({ days, today, history, ckBy, rec, sleep, recommendat
    ===================================================================== */
 /* 2.14 (Nutzerwunsch 30.11.): eigenes Gefühl, Alkohol, Stress aus dem Morgen-Check.
    Fit trotz schlechter Nacht (gelb, Stufe leicht) → wieder voll, aber mit Hinweis; schlapp trotz guter Werte → leicht.
-   Alkohol gestern → Training normal, aber keine Steigerung/Rekordversuche (noUp). Stress hoch → nur Hinweis. */
+   Alkohol gestern → nur Hinweis (2.31, vorher noUp). Stress hoch → nur Hinweis. */
 export function applyFeel(r, ck, rec) {
   if (!ck || r.level === 'done' || r.level === 'rest' && (ck.sick || r.title !== 'Pause')) return r;
   const x = Object.assign({}, r, { notes: r.notes.slice() });
   if (ck.feel === 3 && x.level === 'light' && x.title === 'Kraft leicht / Technik' && !(rec && rec.color === 'red')) { x.level = 'full'; x.title = 'Kraft voll'; x.text = 'Du fühlst dich fit – normale Einheit, 1–2 Wdh. Reserve. Werte sind etwas schwächer: sauber bleiben.'; x.notes.unshift('Dein Gefühl (fit) zählt heute mehr als die Nachtwerte.'); }
   else if (ck.feel === 1 && x.level === 'full') { x.level = 'light'; x.title = 'Kraft leicht / Technik'; x.text = 'Du fühlst dich schlapp – Sätze wie geplant, heute nicht steigern, 2 Wdh. Reserve.'; x.notes.unshift('Dein Gefühl (schlapp) zählt heute mehr als die guten Werte.'); }
-  if (ck.alc) { x.noUp = true; x.notes.unshift('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.'); }
+  if (ck.alc) x.notes.unshift('Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.');
   if (ck.stress) x.notes.push('Viel Stress: Schlaf und Pausen sind heute besonders wichtig – lieber eine Übung weniger als ein schlechter Satz.');
   return x;
 }
