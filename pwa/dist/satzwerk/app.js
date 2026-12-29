@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.52'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.53'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -561,6 +561,12 @@
   const allW = () => { const m = miniLog(); return m.length ? st.workouts.concat(m) : st.workouts; };
   function miniCalc() {
     const p = plan(); if (!p || !P()) return { on: false };
+    // 4.53 (nur für ihn): 7 Tage ohne Studio → kurze Schutz-Einheit, auch wenn die Mini aus ist; ist sie an, kommt nur dazu, was ihr fehlt (Rücken)
+    const g = SOLO || miniGym() ? null : E.guardMini(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), ready: FW.readyData ? FW.readyData() : null, hist: histOf });
+    const M = miniPlanNow(p); if (!g || !g.on) return M; if (!M.on) return g; if (g.done || M.done) return M;
+    if (!M.due) return g; const add = g.items.filter(i => i.m === 'back'); return add.length ? Object.assign({}, M, { items: M.items.concat(add), muscles: M.muscles.concat('back'), minutes: M.minutes + 5 }) : M;
+  }
+  function miniPlanNow(p) {
     return E.miniPlan(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), plan: p, ready: FW.readyData ? FW.readyData() : null, hist: histOf, force: !!st.miniForce, eff: false, light: miniGym() });
   }
   // Studio-Tag heute (schon trainiert oder läuft) → Mini rutscht unter die Einheit; sonst ganz nach oben
@@ -615,26 +621,27 @@
   function miniRow() {
     if (st.active || !P() || !plan()) return '';
     const m = miniCalc(); if (!m.on) return '';
-    if (m.done) return `<div class="minirow row"><div class="grow"><b>Mini heute geschafft</b><div class="small muted">Nächste: ${esc(dayName(m.next))}</div></div><button class="btn ghost sm" data-a="miniUndo">Rückgängig</button></div>`;
+    if (m.done) return `<div class="minirow row"><div class="grow"><b>${m.guard ? 'Kurze Einheit geschafft' : 'Mini heute geschafft'}</b><div class="small muted">${m.guard ? 'Reicht für 7 Tage, wenn du nicht ins Studio kommst' : 'Nächste: ' + esc(dayName(m.next))}</div></div><button class="btn ghost sm" data-a="miniUndo">Rückgängig</button></div>`;
     if (!m.due) return `<div class="minirow row"><div class="grow" style="min-width:0"><b>Mini-Einheit</b><div class="small muted">${esc(m.why)}${m.next > E.todayISO() && !/morgen/.test(m.why) ? ' · nächste: ' + esc(dayName(m.next)) : ''}</div></div><button class="btn ghost sm nowrap" data-a="miniForce">Trotzdem jetzt</button></div>`;
     const wk = Object.keys(m.wk).filter(k => m.wk[k][1] > 0).map(k => (k === 'chest' ? 'Brust ' : k === 'sdelt' ? 'Seitheben ' : 'Bizeps ') + Math.round(m.wk[k][0]) + '/' + m.wk[k][1]).join(' · ');
     const mg = miniGym(), auto = mg && gymTomorrowAuto() && !(P().mini || {}).gym;
-    const names = [...new Set(m.items.map(i => i.m === 'chest' ? 'Brust' : i.m === 'sdelt' ? 'Seitheben' : 'Bizeps'))].join(' · ');
-    if (!st.miniOpen) return `<button class="minirow minismall" data-a="miniFold" aria-expanded="false"><div class="grow" style="min-width:0;text-align:left"><b>Mini heute · ca. ${m.minutes} Min</b><div class="small muted ell">${esc(names)}</div></div><span class="chev down">${I.chev}</span></button>`;
-    return `<div class="minirow stack minicard"><div class="row" style="align-items:center"><button class="minihead grow" data-a="miniFold" aria-expanded="true"><span class="eyebrow">Mini heute · ca. ${m.minutes} Min</span><span class="chev up">${I.chev}</span></button><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
+    const names = [...new Set(m.items.map(i => i.m === 'chest' ? 'Brust' : i.m === 'back' ? 'Rücken' : i.m === 'sdelt' ? 'Seitheben' : 'Bizeps'))].join(' · ');
+    const ttl = m.guard ? 'Kurze Einheit' : 'Mini heute';
+    if (!st.miniOpen) return `<button class="minirow minismall" data-a="miniFold" aria-expanded="false"><div class="grow" style="min-width:0;text-align:left"><b>${ttl} · ca. ${m.minutes} Min</b><div class="small muted ell">${m.guard ? m.days + ' Tage Pause · ' : ''}${esc(names)}</div></div><span class="chev down">${I.chev}</span></button>`;
+    return `<div class="minirow stack minicard"><div class="row" style="align-items:center"><button class="minihead grow" data-a="miniFold" aria-expanded="true"><span class="eyebrow">${ttl} · ca. ${m.minutes} Min</span><span class="chev up">${I.chev}</span></button><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
       <div class="mlist">${m.items.map(i => `<div class="mrow"><div class="grow" style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="tiny muted clamp2">${esc(i.why)}</div></div><div class="mval num"><b>${i.sets} × ${i.reps}</b><span>${i.kind === 'load' && i.w > 0 ? fmt(i.w, 1) + ' kg · ' : ''}Reserve ${i.rir || 2}</span></div></div>`).join('')}</div>
-      <div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Pause 2–5 min, wie es passt · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>
+      ${m.guard ? '<div class="tiny muted">Seit ' + m.days + ' Tagen kein Training. Ein paar leichte Sätze können den Muskelkater nach der Pause kleiner machen – freiwillig, sicher belegt ist es nicht.</div>' : `<div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Pause 2–5 min, wie es passt · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>`}
       <button class="btn primary big" data-a="miniDone">Alles geschafft</button></div>`;
   }
-  function miniSave(items) {
+  function miniSave(items, guard) {
     const p = P(); const bw = E.bodyweight(p);
-    const exs = items.filter(i => i.sets > 0 && i.reps > 0).map(i => ({ exId: i.exId, sets: Array.from({ length: i.sets }, () => { const o = { rir: i.rir || 2, reps: i.reps }; if (i.w > 0) o.w = i.w; return o; }), rirT: 2, rr: i.rr }));
+    const exs = items.filter(i => i.sets > 0 && i.reps > 0).map(i => ({ exId: i.exId, sets: Array.from({ length: i.sets }, () => { const o = { rir: i.rir || 2, reps: i.reps }; if (i.w > 0) o.w = i.w; return o; }), rirT: i.rir === 3 ? 3 : 2, rr: i.rr }));
     if (!exs.length) return;
     const vol = exs.reduce((t, e) => { const ex = getEx(e.exId); return t + e.sets.reduce((u, s) => u + (ex && ex.kind === 'load' ? (s.w || 0) * (s.reps || 0) : ex && ex.kind === 'bw' ? (bw * (ex.bwf || 0) + (s.w || 0)) * (s.reps || 0) : 0), 0); }, 0);
-    const w = { id: 'mini-' + Date.now(), ts: Date.now(), date: E.todayISO(), name: 'Mini', mini: true, loc: 'home', dur: 0, bw, exercises: exs, prs: [], vol: Math.round(vol) };
+    const w = { id: 'mini-' + Date.now(), ts: Date.now(), date: E.todayISO(), name: guard ? 'Kurze Einheit' : 'Mini', mini: true, guard: guard ? 1 : undefined, loc: 'home', dur: 0, bw, exercises: exs, prs: [], vol: Math.round(vol) };
     p.mini = Object.assign({}, p.mini, { log: miniLog().concat([w]) });
     Store.saveProfile(); Store.wv++; FW.changed(); st.miniForce = false; miniSync(true); render();
-    toast('Mini abgehakt', 6000, { a: 'miniUndo', l: 'Rückgängig' });
+    toast(guard ? 'Kurze Einheit abgehakt' : 'Mini abgehakt', 6000, { a: 'miniUndo', l: 'Rückgängig' });
   }
   /* Morgen-Mitteilung (Worker 2.17): die App meldet, ab wann die nächste Mini fällig ist; der Worker schickt um 8 Uhr, wenn sie dann noch offen ist */
   // 3.65: Studio-Erinnerung (Worker 2.20) – Standard an, sobald Mitteilungen eingerichtet sind; sonst nur auf Wunsch
@@ -1084,7 +1091,7 @@
         if (sl) { usedSlot.add(sl.id); take(getEx(sl.ex[loc]), 1); out.push({ id: 'sg:' + sl.id + ':+1z', slotId: sl.id, delta: 1, text: '+1 Satz ' + getEx(sl.ex[loc]).name, why: 'Zug zu Druck nur ≈ ' + fmt(pull / Math.max(1, push), 1) + ' : 1 – Schultern ausgleichen' }); }
       } }
     // 3.40: Schulterschutz bei Baseball – mindestens 2 Sätze hintere Schulter/Außenrotation pro Woche (Face Pulls, Reverse Fly …)
-    if (!SOLO && !dlW && sportDaysEff().length && !weak && !out.some(o => o.add && o.add.m === 'rdelt')) {
+    if (!SOLO && !day._easy && !dlW && sportDaysEff().length && !weak && !out.some(o => o.add && o.add.m === 'rdelt')) {
       const rd2 = (wk.rdelt || 0) + (sess.rdelt || 0) + (rest.rdelt || 0);
       if (rd2 < 2 && !(sore.schultern >= 1)) { const eq0 = E.locEquip(P(), loc); const fav0 = new Set(P().favs || []); const inDay0 = new Set(slots.map(sl => sl.ex[loc]));
         let c0 = E.allExercises(P()).filter(x => x.prim.includes('rdelt') && (x.role === 'i' || x.role === 'c') && x.kind !== 'int' && E.available(x, eq0) && !inDay0.has(x.id) && !E.painOf(x).some(i => painInj.has(i) || i === 'shoulder' && sore.schultern)).sort((a, b) => (fav0.has(b.id) - fav0.has(a.id)) || a.lvl - b.lvl)[0];
@@ -1144,11 +1151,16 @@
     return tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
       return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one || (it.slot && it.slot.keep1) ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: capRest((it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), it.slot, it.role), role: it.role, tech: it.slot && it.slot.keep1 ? it.slot.tech : undefined, restCut: !it.spec && it.factor < 1 || undefined, adj: it.slot ? (it.slot._adj || []) : [] }; }); }
   const noSs = sg => sg && Object.fromEntries(Object.entries(sg).filter(([k]) => k !== 'ssauto')); // Vergleich mit dem längeren Knopf ohne Supersätze – die gesparte Zeit gehört den Sätzen
+  /* 4.53 (Nutzerfreigabe 29.12., nur für ihn): erstes Training nach ≥ 14 Tagen ohne Training (oder ≥ 28 Tagen an diesem Ort) – Reserve 3 und keine neue Übung, weil der Schutz vor Muskelkater nachlässt. Liefert die Tage, sonst 0. */
+  function pauseEasy(loc) {
+    if (SOLO || !P() || (P().settings || {}).noReentry || !st.workouts.length) return 0; const ds = f => { const l = st.workouts.reduce((m, w) => f(w) && w.date > m ? w.date : m, ''); return l ? Math.round((Date.now() - new Date(l + 'T12:00:00').getTime()) / 864e5) : 999; };
+    const a = ds(() => true), b = ds(w => w.loc === loc); return a >= 14 ? a : b >= 28 ? b : 0;
+  }
   function startCalc(s) {
-    const p = plan(); const loc = s.l; const ask = swapPending(p, p.days[s.d], loc); const sw = s.sw || {};
+    const p = plan(); const loc = s.l; const easy = pauseEasy(loc); /* neue Übungen bleiben vorgemerkt und werden beim nächsten Mal gefragt */ const ask = easy ? [] : swapPending(p, p.days[s.d], loc); const sw = s.sw || {};
     const yesLearn = q => !!(s.swAll || sw['lrn:' + swapKey(q)] === true);
     const base = Object.assign({}, p.days[s.d], { slots: p.days[s.d].slots.map(sl => { const q = ask.find(x => x.slotId === sl.id); return q && yesLearn(q) ? Object.assign({}, sl, { ex: Object.assign({}, sl.ex, { [loc]: q.to }) }) : sl; }) });
-    const askEx = exPending(p, p.days[s.d], loc); const yesEx = q => !!(s.swAll || sw['ex:' + exKey(q)] === true);
+    const askEx = exPending(p, p.days[s.d], loc).filter(q => !(easy && q.kind === 'add')); const yesEx = q => !!(s.swAll || sw['ex:' + exKey(q)] === true);
     for (const q of askEx) if (yesEx(q)) base.slots = q.kind === 'add' ? base.slots.concat([q.slot]) : base.slots.filter(sl => sl.id !== q.slotId);
     let A = dayAdjust(s.d, loc, s.acc || null, s.pm || null, base);
     const swaps = ask.map(q => ({ id: 'lrn:' + swapKey(q), text: getEx(q.from).name + ' → ' + getEx(q.to).name + ': passt besser, weil es stillsteht', answered: s.swAll || ('lrn:' + swapKey(q)) in sw, yes: yesLearn(q), learn: q }));
@@ -1181,7 +1193,7 @@
       const tg = E.volTargets(P(), p) || {}, v = {}; const since = E.todayISO(new Date(Date.now() - 6 * 864e5)); for (const w of allW()) if (w.date >= since) for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; ex.prim.concat(ex.sec || []).forEach((m, i) => { v[m] = (v[m] || 0) + e.sets.length * (i ? 0.5 : 1); }); }
       day._sat = {}; for (const m in v) day._sat[m] = Math.min(1.5, v[m] / (tg[m] || 10)); }
     day._eff = tiOf(s) === 0; // 3.46: Tag „Knapp“ → 80/20-Ziele für Vorschläge
-    day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
+    day._easy = easy; day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
     // 3.45 (Nutzerwunsch 10.12.: Tage/Wochen mit wenig Zeit): „Minimum“ = Mindestdosis – je Muskel eine Mehrgelenksübung (Skills bleiben) mit 2 Sätzen, höchstens 2 Isolationsübungen
     // für Muskeln ohne Grundübung heute, mit 1 Satz Myo-Reps/Dropsatz; kein Rumpf/Ausdauer. Belege: ≈ 4 Sätze je Muskel/Woche lassen noch wachsen, Kraft schon ab ≈ 3 Sätzen (Pelland et al.).
     if (tiOf(s) === 3) { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const pInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
@@ -1227,7 +1239,7 @@
         const tech = ex.kind === 'load' ? 'drop' : 'myo'; const x = { id: 'tq:' + sl.id, slotId: sl.id, tech, text: ex.name + ': 1 Satz ' + (tech === 'drop' ? 'als Dropsatz' : 'mit Myo-Reps') + ' statt streichen', why: 'Zeit knapp – so trainierst du den Muskel trotzdem, in ≈ 2 min' }; sug.push(x);
         if (sgOn(x.id)) { sl.keep1 = true; sl.tech = tech; } } } }
     day._avoid = E.avoidOf(A && A.rd); const tp = delta ? E.timePlan(day, loc, delta, P(), p) : null;
-    const items = tp ? tpItems(tp, p) : slotItems(day, loc); if (quick) for (const it of items) if (it.slot && it.slot.keep1) { it.sets = 1; it.tech = it.slot.tech; }
+    const items = (tp ? tpItems(tp, p) : slotItems(day, loc)).filter(it => !(easy && !it.slotId && !histOf(it.ex.id).length)); if (quick) for (const it of items) if (it.slot && it.slot.keep1) { it.sets = 1; it.tech = it.slot.tech; }
     // 3.37.1: Extra-Übungen aus „Zeit: Viel“ nie an einer Stelle mit starkem Schmerz (gefunden von tools/sanity.js)
     { const rdy = A && A.rd; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
       if (sInj.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && E.painOf(items[i].ex).some(t => sInj.has(t))) items.splice(i, 1); }
@@ -1289,7 +1301,7 @@
     if (quick && fit && fit.rest) notes.push('Kürzere Pausen bei kleineren Übungen');
     const cutN = [...new Set((tp ? tp.removed : []).concat(fit ? fit.removed.filter(it => it.slotId) : []).filter(x => !items.some(it => it.ex.id === x.ex.id)).map(x => x.ex.name))]; if (cutN.length) notes.unshift('Weggelassen: ' + cutN.join(', '));
     const left = [...new Set((tp ? tp.removed.map(x => x.slot && x.slot.id) : []).concat(fit ? fit.removed.map(x => x.slotId) : [], capOut))].filter(id => { const b0 = id && !inIt.has(id) && base.slots.find(q => q.id === id), d0 = b0 && day.slots.concat(day._minOut || []).find(q => q.id === id); return !!d0 && d0.ex[loc] === b0.ex[loc]; }); // 4.50: nur wegen Zeit weggelassen (nicht wegen Muskelkater/Schmerz getauscht) → am Ende „Noch Lust?“
-    return { fit, left, tc: tcB || 0, timeOut, notes, swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), quick, reentry, reSoft, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
+    return { fit, left, tc: tcB || 0, timeOut, notes, swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), quick, easy, reentry, reSoft, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }
   function readyFor(di, loc) {
     const b = FW.readiness(); const p = plan(); if (!b || !p || !p.days[di]) return null;
@@ -2058,12 +2070,14 @@
     const presc = E.prescription(slot || null, ex, P(), plan());
     const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = Math.max(Math.min(presc.rest, E.restMin(presc.role)), presc.rest + ra.s); presc.rest = capRest(presc.rest, slot, presc.role); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
     // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
-    if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
+    const pe = st.active ? st.active.easy : newEntry.easy;
+    if (pe && ex && !presc.deload && typeof presc.rir === 'number') { const h = histOf(exId), l = h.length ? (Date.now() - new Date(h[h.length - 1].date).getTime()) / 864e5 : 99; presc.rir = 3; presc.easy = l <= 21 ? 1 : 2; } // 4.53: 1 = letzte Einheit gilt danach weiter als Maßstab, 2 = „eine Stufe leichter“ (4.52) bzw. neu
+    else if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
     const p = plan(); const day = rd ? rd.day : p.days[di];
-    let exercises, timeNote = null;
+    let exercises, timeNote = null; newEntry.easy = pauseEasy(loc);
     if (delta) {
       const tp = E.timePlan(day, loc, delta, P(), p);
       exercises = tp.items.map(it => {
@@ -2087,7 +2101,7 @@
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }
     for (const e of exercises) if (e.floorTxt) { e.adj = (e.adj || []).concat(e.floorTxt); delete e.floorTxt; } // 4.12: Untergrenze sichtbar
     const counts = !rd || rd.counts; // angepasst und weniger als die Hälfte übrig → Plan-Tag bleibt als Nächstes dran
-    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined };
+    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined, easy: newEntry.easy || undefined };
     st.active.start0 = exercises.filter(e => e.slotId).map(e => [e.slotId, e.presc.sets]); // 4.40: Stand beim Start, damit „Plan übernehmen“ nur echte Änderungen meldet
     st.homeDay = null;
     Store.saveActive(true); openWorkout();
@@ -2262,7 +2276,7 @@
       else rows += `<tr><td class="setno">${i + 1}</td>${pv}${isHold ? `<td class="muted num">${fmt(rec.sec)}</td>` : `${showW ? `<td class="muted num">${fmt(rec.w)}</td>` : ''}<td class="muted num">${fmt(rec.reps)}</td>`}<td class="muted small">${rirLabel(rec.rir, ex)}</td><td></td></tr>`;
     }
     const isBB = ex.eq.includes('bb') && ex.kind === 'load';
-    return `${entry.test && !done.length ? '<div class="adjline">Testsatz: nimm ein leichtes Gewicht, mit dem ' + fmt(rec.reps) + ' Wdh. locker gehen. Danach passt die App das Gewicht an.</div>' : presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2 style="font-size:${nameFs(ex.name)}px">${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
+    return `${entry.test && !done.length ? '<div class="adjline">Testsatz: nimm ein leichtes Gewicht, mit dem ' + fmt(rec.reps) + ' Wdh. locker gehen. Danach passt die App das Gewicht an.</div>' : presc.easy && !done.length ? '<div class="adjline">Erstes Training nach der Pause: 3 Wdh. Reserve lassen, damit der Muskelkater kleiner bleibt</div>' : presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2 style="font-size:${nameFs(ex.name)}px">${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
       ${target}
       ${(() => { const L = ssLabels(st.active.exercises)[idx]; if (!L) return ''; const partners = st.active.exercises.filter((x, k) => k !== idx && x.ss === entry.ss).map(x => getEx(x.exId).name); return `<div class="sschip">⇄ Supersatz ${L} · mit ${esc(partners.join(', '))}<span class="tiny muted"> – nach jedem Satz direkt weiter</span></div>`; })()}
       ${bandRow(entry, idx, ex)}
@@ -2511,7 +2525,7 @@
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
     const oldT = E.volTargets(pr, pl);
-    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals() });
+    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO });
     L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; // 4.7: Experimente (+1 Satz) und Ergebnis
     if (E.timeCap(pr)) r.T = E.volTargets(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
@@ -2680,7 +2694,7 @@
       const restNote = learnRest(a);
       if (restNote.length) setTimeout(() => toast('Pause angepasst: ' + restNote.join(', '), 5000), 900);
       const bw = E.bodyweight(P());
-      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
+      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' || e.presc.easy === 1 ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
       const prs = [];
       for (const e of exs) {
         const ex = getEx(e.exId); if (!ex || !e.best) continue;
@@ -2834,7 +2848,7 @@
     mini(s) {
       const step = (i, f, l, v) => `<div><small>${l}</small><div class="mini"><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${fmt(v, f === 'w' ? 1 : 0)}</b><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
       const row = (it, i) => `<div class="card flat stack" style="gap:8px"><b>${esc(it.name)}</b><div class="minigrid" style="grid-template-columns:repeat(2,1fr)">${step(i, 'sets', 'Sätze', it.sets)}${step(i, 'reps', 'Wdh.', it.reps)}${it.kind === 'load' ? step(i, 'w', 'kg', it.w) : ''}${step(i, 'rir', 'Reserve', it.rir || 2)}</div></div>`;
-      return `<div class="stack"><div><div class="eyebrow">Mini</div><h2>Was du geschafft hast</h2><div class="small muted">Reserve = wie viele Wdh. du noch geschafft hättest. Gewicht nach deinem Studio-Training, du kannst es ändern.</div></div>${s.items.map(row).join('')}<button class="btn primary big" data-a="miniSave">Speichern</button></div>`;
+      return `<div class="stack"><div><div class="eyebrow">${s.guard ? 'Kurze Einheit' : 'Mini'}</div><h2>Was du geschafft hast</h2><div class="small muted">Reserve = wie viele Wdh. du noch geschafft hättest.${s.guard ? '' : ' Gewicht nach deinem Studio-Training, du kannst es ändern.'}</div></div>${s.items.map(row).join('')}<button class="btn primary big" data-a="miniSave">Speichern</button></div>`;
     },
     rir(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry);
@@ -3253,7 +3267,7 @@
         ${X.sug.some(x => !x.add && !x.ssAuto) && !autoM ? `<div class="stack" style="gap:6px"><div class="eyebrow">Vorschläge für deine Muskeln – antippen zum Übernehmen</div>${X.sug.filter(x => !x.add && !x.ssAuto).map(x => `<button class="li accrow" data-a="sgTog" data-id="${esc(x.id)}" aria-pressed="${X.sgOn(x.id)}"><span class="accbox">${X.sgOn(x.id) ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">${esc(x.text)}</div><div class="tiny muted">${esc(x.why)}</div></div></button>`).join('')}</div>` : ''}
         <div class="card navy stack" style="gap:4px"><div class="row between" style="align-items:flex-end"><div><div class="eyebrow">Dauer ungefähr${label ? ' · ' + label : ''}</div><div style="font-size:30px;font-weight:900;line-height:1.1" class="num">≈ ${T.total} min</div></div><span class="small ink2 num">${T.sets} Sätze</span></div><div class="tiny ink2">Sätze ≈ ${T.work} min · Pausen ≈ ${T.rest} min · Aufwärmen ≈ ${T.warm} min</div></div>
         ${weekAsked() ? '' : weekCard()}
-        ${X.reentry ? `<div class="card flat small" style="border:1px solid var(--highlight)"><b>${X.reentryLoc && X.reentryLoc >= 999 ? 'Erstes Training ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') : X.reentryLoc ? 'Wiedereinstieg ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') + ' nach ' + X.reentryLoc + ' Tagen' : 'Wiedereinstieg nach ' + X.reentry + ' Tagen'}</b><br>${X.reSoft ? 'Heute etwa ⅔ der Sätze – danach geht es normal weiter.' : X.reentry > 21 ? 'Sätze wie geplant, Gewicht eine Stufe leichter. Läuft es gut, bist du nächstes Mal wieder beim alten Gewicht.' : 'Sätze und Gewicht wie geplant – der erste Satz entscheidet, ob es heute leichter weitergeht.'}</div>` : ''}
+        ${X.reentry ? `<div class="card flat small" style="border:1px solid var(--highlight)"><b>${X.reentryLoc && X.reentryLoc >= 999 ? 'Erstes Training ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') : X.reentryLoc ? 'Wiedereinstieg ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') + ' nach ' + X.reentryLoc + ' Tagen' : 'Wiedereinstieg nach ' + X.reentry + ' Tagen'}</b><br>${X.reSoft ? 'Heute etwa ⅔ der Sätze – danach geht es normal weiter.' : X.reentry > 21 ? 'Sätze wie geplant, Gewicht eine Stufe leichter. Läuft es gut, bist du nächstes Mal wieder beim alten Gewicht.' : 'Sätze und Gewicht wie geplant – der erste Satz entscheidet, ob es heute leichter weitergeht.'}${X.easy ? ' Hör heute überall 3 Wdh. vor dem Limit auf – das macht den Muskelkater nach der Pause meist kleiner.' : ''}</div>` : ''}
         ${A && A.adj.banner.length ? `<div class="card flat small" style="border:1px solid var(--highlight)">${A.adj.banner.map(esc).join('<br>')}</div>` : ''}
         ${preAns() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : ownCheck() && FW.readyData() && FW.readyData().checkin ? '<button class="btn ghost sm" data-a="qckOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : !SOLO && PRE_ON && preSheet() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Kurze Fragen beantworten</button>' : ''}${SOLO && !preAns() && !(FW.readyData() && FW.readyData().checkin) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">${ownCheck() ? 'Kurz Gefühl, Muskelkater und Schmerz antippen, dann passt die App das Training an.' : 'Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.'}</div></div><span class="chev">${I.chev}</span></button>` : ''}
         ${(() => { const list = X.swaps.filter(x => !x.pain); return list.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Deine Übungen – du entscheidest</div>${list.map(x => `<div class="card flat stack" style="gap:6px"><div class="small" style="font-weight:700">${esc(x.text)}</div>${x.why ? `<div class="tiny muted">${esc(x.why)}</div>` : ''}<div class="seg">${[['no', (x.labels || ['Behalten'])[0]], ['yes', (x.labels || [0, 'Tauschen'])[1]]].map(([k, l]) => `<button data-a="swAns" data-id="${esc(x.id)}" data-v="${k}" aria-pressed="${x.answered && x.yes === (k === 'yes')}">${l}</button>`).join('')}</div></div>`).join('')}</div>` : ''; })()}
@@ -3679,7 +3693,7 @@
     accAll() { const s = st.sheet; const A = dayAdjust(s.d, s.l, null); if (A) s.acc = new Set(A.adj.changes.map(c => c.id)); renderSheet(); },
     tfMode(t) { st.sheet.mode = t.dataset.k; renderSheet(); },
     timePick(t) { const d = st.sheet.d, l = st.sheet.l; closeSheet(); startWorkout(d, l, +t.dataset.delta); },
-    freeWorkout() { if (st.active) { openWorkout(); return; } st.active = { id: uid(), dayIdx: null, name: 'Freies Training', loc: st.homeLoc || defLoc(), start: Date.now(), bw: E.bodyweight(P()), exercises: [], cur: 0 }; Store.saveActive(true); openWorkout(); openSheet({ type: 'pick', mode: 'workout', q: '' }); },
+    freeWorkout() { if (st.active) { openWorkout(); return; } st.active = { id: uid(), dayIdx: null, name: 'Freies Training', easy: pauseEasy(st.homeLoc || defLoc()) || undefined, loc: st.homeLoc || defLoc(), start: Date.now(), bw: E.bodyweight(P()), exercises: [], cur: 0 }; Store.saveActive(true); openWorkout(); openSheet({ type: 'pick', mode: 'workout', q: '' }); },
     resume() { openWorkout(); },
     wMin() { st.ov = null; keepAwake(false); render(); },
     nextOpen() { const a = st.active; if (!a) return; a.pin = false; a.cur = null; Store.saveActive(); renderOverlay(); renderRest(); },
@@ -3953,16 +3967,16 @@
     async rideOff() { try { await FW.ride(false); toast('Zurückgenommen', 2500); } catch (e) { toast(e.message || 'Hat nicht geklappt', 4000); } render(); if (st.sheet && st.sheet.type === 'wk') renderSheet(); },
     async wkRide(t) { const w = FW.week(); if (!w) return; const v = Math.min(7, Math.max(1, w.ride.goal + +t.dataset.d)); await FW.goals({ rideGoal: v }).catch(() => { }); renderSheet(); render(); },
     async wkStep(t) { const w = FW.week(); if (!w) return; const v = Math.min(20000, Math.max(3000, w.steps.goal + 500 * t.dataset.d)); await FW.goals({ stepGoal: v }).catch(() => { }); renderSheet(); render(); },
-    miniDone() { const m = miniCalc(); if (m.due) miniSave(m.items); },
-    miniEdit() { const m = miniCalc(); if (m.due) openSheet({ type: 'mini', items: m.items.map(i => Object.assign({}, i)) }); },
+    miniDone() { const m = miniCalc(); if (m.due) miniSave(m.items, !!m.guard); },
+    miniEdit() { const m = miniCalc(); if (m.due) openSheet({ type: 'mini', guard: !!m.guard, items: m.items.map(i => Object.assign({}, i)) }); },
     miniAdj(t) {
       const s = st.sheet; if (!s || s.type !== 'mini') return; const it = s.items[+t.dataset.i]; if (!it) return; const f = t.dataset.f, d = +t.dataset.d;
       if (f === 'w') { const opts = E.loadOptions(getEx(it.exId), 'home', P()) || []; if (opts.length) { let k = opts.findIndex(o => o >= it.w - 1e-9); if (k < 0) k = opts.length - 1; it.w = opts[Math.max(0, Math.min(opts.length - 1, k + d))]; } else it.w = Math.max(0, it.w + d * 0.5); }
       else if (f === 'rir') it.rir = Math.max(0, Math.min(5, (it.rir == null ? 2 : it.rir) + d)); else if (f === 'sets') it.sets = Math.max(0, Math.min(6, it.sets + d)); else it.reps = Math.max(1, Math.min(60, it.reps + d));
       renderSheet();
     },
-    miniSave() { const s = st.sheet; if (!s || s.type !== 'mini') return; closeSheet(); miniSave(s.items); },
-    miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.forget([last.id]); FW.changed(); st.miniForce = false; miniSync(true); render(); toast('Mini zurückgenommen'); },
+    miniSave() { const s = st.sheet; if (!s || s.type !== 'mini') return; closeSheet(); miniSave(s.items, s.guard); },
+    miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.forget([last.id]); FW.changed(); st.miniForce = false; miniSync(true); render(); toast(last.guard ? 'Zurückgenommen' : 'Mini zurückgenommen'); },
     miniGym() { const p = P(); p.mini = Object.assign({}, p.mini, { gym: miniGym() ? 'off:' + E.todayISO() : E.todayISO() }); Store.saveProfile(); render(); },
     miniForce() { st.miniForce = true; render(); },
     miniToggle(t) { P().settings = Object.assign(settings(), { mini: Object.assign({ muscles: ['chest', 'biceps'] }, settings().mini, { on: t.checked }) }); Store.saveProfile(); miniSync(true); renderSheet(); render(); },
@@ -4574,5 +4588,5 @@
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
   // Plausibilitäts-Prüfer (tools/sanity.js): nur mit ?sanity=1 – macht interne Rechnungen von außen prüfbar, ändert nichts
-  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff };
+  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff, pauseEasy, miniCalc };
 })();

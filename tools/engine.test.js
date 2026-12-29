@@ -262,6 +262,9 @@ t('Wochenfrage und Sätze-Lernen: alles geschafft → mehr, nicht geschafft/Musk
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw }).T.chest, 13, 'nur die Hälfte → −1');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 3.2 } }) }).T.chest, 13, 'starker Muskelkater → −1');
   assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: Object.assign({}, fw, { sore: { brust: 2 } }) }).T.chest, 14, 'spürbarer Muskelkater → bleibt');
+  { const so = Object.assign({}, fw, { sore: { brust: 3.2 } }); // 4.53: nur für ihn (soreSoft)
+    assert.equal(E.learnVolume(p, profile(), { workouts: mk(4), fw: so, soreSoft: true }).T.chest, 14, '4.53: Muskelkater allein senkt nicht');
+    assert.equal(E.learnVolume(p, profile(), { workouts: mk(2), fw: so, soreSoft: true }).T.chest, 13, '4.53: Muskelkater und Sätze liegen geblieben → −1'); }
 });
 
 t('Lernen nach Einheiten (4.10): 1×/Woche, Stillstand → Test +1 Satz; Ergebnis nach 3 Einheiten statt 3 Wochen', () => {
@@ -630,6 +633,23 @@ t('4.52: nach einer Pause – bis 21 Tage normal weiter, danach eine Stufe leich
   { const r = R([H('bench', 80, 7, 40, 2), H('bench', 77.5, 7, 12, 2), H('bench', 80, 7, 8, 2), H('bench', 80, 8, 3, 2)]); assert.ok(!r.comeback, 'danach läuft alles normal'); }
   { const r = R([H('bench', 80, 7, 65, 2), H('bench', 80, 7, 60, 2)]); assert.ok(r.w < 77.5, 'sehr lange Pause bleibt vorsichtig: ' + r.w); }
   { const h = [H('bench', 80, 7, 30, 2), H('bench', 80, 7, 25, 2)]; const r = E.recommend(ex, presc, [{ done: true, w: 77.5, reps: 8, rir: 2 }], h, c); assert.equal(r.w, 77.5, 'nach dem ersten Satz bleibt das Gewicht'); }
+});
+t('4.53: erstes Training nach ≥ 14 Tagen Pause – gleiches Gewicht, Reserve 3, danach geht es normal weiter', () => {
+  const ex = D.byId['bench']; const base = { sets: 3, rr: [5, 10], role: 'main' }; const c = { profile: profile(), loc: 'gym' }; const E3 = Object.assign({ rir: 3, easy: 1 }, base);
+  for (const [r0, q, w, r1] of [[7, 2, 80, 6], [10, 2, 80, 9], [8, 1, 80, 6], [8, 4, 80, 8]]) { const r = E.recommend(ex, E3, [], [H('bench', 80, r0, 21, q), H('bench', 80, r0, 16, q)], c); assert.deepEqual([r.w, r.reps, !!r.up], [w, r1, false], r0 + '@' + q); }
+  { const r = E.recommend(ex, E3, [], [H('bench', 80, 5, 16, 0)], c); assert.equal(r.w, 77.5, 'Wdh. fielen klar unter den Bereich → eine Stufe leichter'); assert.ok(r.reps >= 4 && r.reps <= 5, r.reps + ''); }
+  { const r = E.recommend(ex, Object.assign({}, E3, { easy: 2 }), [], [H('bench', 80, 7, 30, 2)], c); assert.deepEqual([r.w, r.comeback], [77.5, 1]); assert.ok(r.reps >= 5 && r.reps <= 7, r.reps + ''); }
+  { const h = [H('bench', 80, 8, 19, 2), H('bench', 80, 6, 3, 3)]; h[1].entry.rd = 1; h[1].entry.rirT = 3; const r = E.recommend(ex, Object.assign({ rir: 2 }, base), [], h, c); assert.deepEqual([r.w, r.reps], [80, 9], 'danach weiter, wo es vor der Pause war'); }
+  { const r = E.recommend(ex, E3, [{ done: true, w: 80, reps: 6, rir: 3 }], [H('bench', 80, 7, 16, 2)], c); assert.ok(r.w === 80 && r.reps >= 5 && r.reps <= 6 && r.setsRec === 3 && !r.stop, JSON.stringify([r.w, r.reps, r.setsRec])); }
+});
+t('4.53: kurze Einheit gegen Muskelkater nach 7 Tagen ohne Training', () => {
+  const day = n => E.todayISO(new Date(Date.now() - n * 864e5)); const S1 = [{ reps: 8, w: 60, rir: 1 }];
+  const W = n => [n + 8, n + 4, n].map(d => ({ date: day(d), exercises: [{ exId: 'bench', sets: S1 }, { exId: 'lat-pulldown', sets: S1 }] })); const pr = (o, a) => Object.assign(profile(), { settings: o || {}, answers: Object.assign({}, profile().answers, { location: 'both', homeEq: ['rings', 'bar'] }, a) });
+  const g = (n, x, p) => E.guardMini(p || pr(), Object.assign({ workouts: W(n) }, x));
+  assert.ok(!g(6).on, '6 Tage: nichts'); const a = g(7); assert.ok(a.due && a.guard); assert.deepEqual(a.items.map(i => [i.exId, i.sets, i.rir]), [['pushup', 2, 3], ['ring-row-incline', 2, 3]]); assert.ok(a.items.every(i => i.reps >= 5 && i.reps <= i.rr[1]), JSON.stringify(a.items.map(i => i.reps)));
+  assert.ok(!g(9, { ready: { color: 'red' } }).on, 'rot'); assert.ok(!g(9, { ready: { sick: true } }).on, 'krank'); assert.deepEqual(g(9, { ready: { sore: { brust: 2 } } }).muscles, ['back']); assert.deepEqual(g(9, { ready: { sore: { ruecken: 3 } } }).muscles, ['chest']);
+  assert.deepEqual(g(9, {}, pr({ skipM: ['chest'] })).muscles, ['back'], 'Nicht trainieren'); assert.deepEqual(g(9, {}, pr({}, { homeEq: ['db'] })).muscles, ['chest'], 'ohne Ringe kein Rudern');
+  const mini = d => [{ date: day(d), mini: true, guard: 1, exercises: a.items.map(i => ({ exId: i.exId, sets: [{ reps: 8, rir: 3 }, { reps: 8, rir: 3 }] })) }]; assert.ok(g(9, { minis: mini(0) }).done); assert.ok(!g(12, { minis: mini(4) }).on, 'erst nach 7 Tagen wieder'); assert.ok(g(15, { minis: mini(7) }).due);
 });
 t('4.52: „Knapp“ kürzt erst Pausen kleinerer Übungen, dann Sätze', () => {
   const I = (id, role, sets, rest) => ({ slotId: 's-' + id, ex: D.byId[id], role, sets, rr: [6, 10], rest });
