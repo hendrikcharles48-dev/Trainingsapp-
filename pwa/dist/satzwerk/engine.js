@@ -1366,7 +1366,8 @@
     if (ex.kind === 'load' && ex.role === 'c' && slot && slot.rr && !mis && !(ex.rr && ex.rr[0] > slot.rr[1])) rr = slot.rr;
     if (ex.kind === 'load' && ex.role === 'i' && slot && slot.rr) rr = [Math.max(slot.rr[0], ex.rr ? ex.rr[0] : 0), Math.max(slot.rr[1], ex.rr ? ex.rr[1] : 0)];
     if (ex.kind === 'load') { const fx = repRange(role, ex); if (fx) rr = fx; } // 4.10: feste Bereiche für Gewichtsübungen
-    if (slot && slot.custRR) rr = slot.custRR;
+    const er = ((profile || {}).exRR || {})[ex.id]; // 4.54: eigener Bereich je Übung (Reiter „Übungen“) geht vor, gilt in jedem Plan; 'std' = bewusst Standard
+    if (Array.isArray(er)) rr = er.slice(); else if (slot && slot.custRR && er !== 'std') rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
     let rest = slot && slot.rest != null && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
     if (mis && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
@@ -1861,7 +1862,7 @@
     const lastDateOf = m => { for (let i = minis.length - 1; i >= 0; i--) if ((minis[i].exercises || []).some(e => { const x = exOf(e.exId); return x && hitsM(x, m); })) return minis[i].date; return null; };
     // Gewicht (3.63, Nutzerwunsch: wie im Studio): Verlauf dieser Übung, sonst Kurzhantel-Gewicht aus dem Studio für denselben Muskel; auf die Gewichtsliste gerundet
     const snapKg = (ex, kg) => { const o = loadOptions(ex, 'home', profile) || []; if (!o.length) return Math.round(kg * 2) / 2; let b = o[0]; for (const v of o) if (v <= kg + 1e-9) b = v; return b; };
-    const miniRR = x => (x.kind === 'load' && repRange('iso', x)) || x.rr; // 4.10
+    const miniRR = x => (Array.isArray((profile.exRR || {})[x.id]) && profile.exRR[x.id]) || (x.kind === 'load' && repRange('iso', x)) || x.rr; // 4.10
     const kgFor = (ex, m, room) => {
       const h = hist(ex.id);
       if (h && h.length) { try { const sl = { id: 'mini-' + m, r: 'iso', p: [m], sets: room, rr: repRange('iso', ex) || ex.rr, ex: { home: ex.id } }; const pr = prescription(sl, ex, profile, plan || {}); pr.rir = 2; pr.sets = room; const rec = recommend(ex, pr, [], h, { profile, loc: 'home' }); if (rec && rec.w > 0) return { w: rec.w, reps: rec.reps || 0 }; } catch (e) { /* weiter */ } }

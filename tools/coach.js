@@ -56,7 +56,7 @@ function facts(f, summaryF, checkF) {
     const last3 = bests.slice(-3).map(x => x.best), before = bests.slice(0, -3).map(x => x.best);
     const stalled = bests.length >= 4 && Math.max(...last3) <= Math.max(...before, 0) && (Date.now() - new Date(bests[bests.length - 4].date).getTime()) / 864e5 >= 18;
     const rirs = h.slice(-3).flatMap(x => (x.entry.sets || []).map(s => s.rir).filter(v => v != null));
-    slots.push({ planId: plan.id, dayId: d.id, day: d.name, slotId: sl.id, role: sl.r, exId: ex.id, ex: ex.name, custom: !!ex.custom, lvl: ex.lvl, grp: ex.grp || null, sets: sl.sets, rr: sl.custRR || sl.rr, rest: sl.rest, locked: !!(sl.locked && sl.locked[loc]), sessions: h.length, recent: bests, stalled, avgRir3: rirs.length ? r1(rirs.reduce((a, c) => a + c, 0) / rirs.length) : null,
+    slots.push({ planId: plan.id, dayId: d.id, day: d.name, slotId: sl.id, role: sl.r, exId: ex.id, ex: ex.name, custom: !!ex.custom, lvl: ex.lvl, grp: ex.grp || null, sets: sl.sets, rr: Array.isArray((p.exRR || {})[ex.id]) ? p.exRR[ex.id] : sl.custRR || sl.rr, rest: sl.rest, locked: !!(sl.locked && sl.locked[loc]), sessions: h.length, recent: bests, stalled, avgRir3: rirs.length ? r1(rirs.reduce((a, c) => a + c, 0) / rirs.length) : null,
       alternatives: E.alternatives ? E.alternatives(sl, loc, p, []).filter(a => a.ex.id !== ex.id).slice(0, 4).map(a => ({ id: a.ex.id, name: a.ex.name, lvl: a.ex.lvl })) : [] });
   }
   // Reserve ehrlich?

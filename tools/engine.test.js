@@ -461,6 +461,9 @@ t('Wdh.-Bereiche nach Nutzervorgabe (4.10)', () => {
   assert.deepEqual(E.prescription(mk('iso', side), side, P, {}).rr, [8, 16]);
   assert.deepEqual(E.prescription(mk('main', main, { custRR: [3, 5] }), main, P, {}).rr, [3, 5], 'custRR gewinnt');
   if (bw) assert.deepEqual(E.prescription(mk('iso', bw), bw, P, {}).rr, bw.rr || [8, 12], 'Körpergewicht unverändert');
+  const Q = x => Object.assign({}, P, { exRR: { [iso.id]: x } }); const sl = mk('iso', iso, { custRR: [6, 15] }); // 4.54: Bereich je Übung geht vor dem Bereich am Plan-Platz
+  assert.deepEqual(E.prescription(sl, iso, Q([6, 12]), {}).rr, [6, 12], 'exRR gewinnt'); assert.deepEqual(E.prescription(null, iso, Q([6, 12]), {}).rr, [6, 12], 'exRR auch ohne Plan-Platz');
+  assert.deepEqual(E.prescription(sl, iso, Q('std'), {}).rr, [6, 14], 'std = Standard'); assert.deepEqual(E.prescription(sl, iso, P, {}).rr, [6, 15], 'ohne exRR wie bisher');
 });
 
 
