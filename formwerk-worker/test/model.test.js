@@ -1,6 +1,6 @@
 // Tests: node test/model.test.js  (ohne Abhängigkeiten)
 import assert from 'node:assert/strict';
-import { recoveryCheck, loadSpike, sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
+import { applySoreness, recoveryCheck, loadSpike, sleepPerf, weekView, painToday, applyPain, applyFeel, recovery, zToScore, dayLoad, muscleFatigue, recommend, buildSummary, addDays, effort, loadScore, calibrate, baseballDay, withCheckinBaseball, physio, weekday, prefillFor, recoveryCore, sleepView, applyLife, baselines, detectBaseball, volumeSignals, readinessFor, soreCat } from '../src/model.js';
 import { mergeDays, activityFrom } from '../src/normalize.js';
 import worker, { FormwerkStore } from '../src/index.js';
 import { FakeStorage, installFakeGarmin, counter } from './fakes.js';
@@ -368,6 +368,23 @@ await t('Ohne Morgen-Check heute gelten Muskelkater und Schmerz von gestern (2.1
   const d = '2026-12-06', y = '2026-12-05';
   const r = readinessFor({ days: {}, ckBy: { [y]: { date: y, v: 5, sore: { ruecken: 2 }, pain: { ruecken: 1 }, alc: true, feel: 1 } }, acts: {}, date: d, today: d, rec: { score: 70 } });
   assert.equal(r.checkin, false); assert.equal(r.prev, true); assert.deepEqual(r.pain.map(p => p.k + ':' + p.lvl), ['ruecken:1']); assert.equal(r.alc, false); assert.equal(r.feel, null);
+});
+await t('Muskelkater von etwas anderem (2.32): schont heute, lernt nichts fürs Krafttraining', () => {
+  const d = '2026-11-20', y = '2026-11-19', R = ckBy => readinessFor({ days: {}, ckBy, acts: {}, date: d, today: d, rec: { score: 70 } });
+  const r = R({ [d]: { date: d, v: 5, sore: { brust: 2 }, soreX: { brust: 3, vorn: 5 }, pain: {} } }); assert.deepEqual([r.sore, r.soreOwn, r.soreX, r.xDay, r.checkin], [{ brust: 2, vorn: 3 }, { brust: 1 }, { brust: 3, vorn: 5 }, true, true]);
+  const p = R({ [d]: { date: d, partial: true, sore: {}, pain: {}, soreX: { vorn: 3 } } }); assert.deepEqual([p.sore, p.checkin, p.prev], [{ vorn: 2 }, false, false], 'nur das gemeldet = kein voller Check');
+  const q = R({ [y]: { date: y, v: 5, sore: { lat: 3 }, soreX: { waden: 5 }, pain: {} }, [d]: { date: d, partial: true, sore: {}, pain: {}, soreX: {} } }); assert.deepEqual([q.sore, q.prev], [{ lat: 2 }, true], 'heute „keiner“ ersetzt gestern');
+  assert.equal(R({ [d]: { date: d, v: 5, sore: {}, pain: {} } }).xDay, false);
+  const mus = applySoreness([{ k: 'vorn', pct: 0 }], { sore: {}, soreX: { vorn: 5 } })[0]; assert.equal(mus.status, 'tired'); assert.equal(mus.sore, 5);
+  const sessions = [{ date: '2026-11-17', exercises: [{ muscles: { primary: ['chest'] } }, { muscles: { primary: ['quads'] } }] }]; const v = volumeSignals({ checkins: [{ date: '2026-11-18', sore: { brust: 2 }, soreX: { vorn: 5, brust: 5 }, pain: {} }], sessions, history: [], today: d });
+  assert.equal(v.sore.brust, 2); assert.equal(v.sore.vorn, undefined, 'nur von etwas anderem: keine Aussage');
+});
+await t('Worker: xOnly ändert den Morgen-Check nicht, fehlendes soreX bleibt erhalten', async () => {
+  const api = async (m, p, b) => (await call(p, { method: m, body: JSON.stringify(b) })).json(); const day = new Date().toISOString().slice(0, 10);
+  await api('POST', '/v1/checkin', { date: day, sore: { brust: 3 }, pain: { knie: 1 }, feel: 3 }); const a = (await api('POST', '/v1/checkin', { date: day, xOnly: true, soreX: { vorn: 4, quatsch: 9 } })).checkin;
+  assert.deepEqual([a.sore, a.pain, a.feel, a.soreX, !!a.partial], [{ brust: 3 }, { knie: 1 }, 3, { vorn: 4 }, false]);
+  const b = (await api('POST', '/v1/checkin', { date: day, sore: {}, pain: {} })).checkin; assert.deepEqual([b.sore, b.soreX], [{}, { vorn: 4 }]);
+  const c = (await api('POST', '/v1/checkin', { date: day, sore: {}, pain: {}, soreX: {} })).checkin; assert.deepEqual(c.soreX, {});
 });
 await t('Worker: /v1/readiness', async () => {
   const j = await (await call('/v1/readiness')).json(); assert.ok('recovery' in j && 'sore' in j && 'pain' in j && 'yesterdayBaseball' in j, JSON.stringify(j).slice(0, 200));

@@ -131,3 +131,4 @@ Empfehlung (Baseball-Zeiten einstellbar, 2× Kraft/Woche). Keine medizinischen A
 - 2.4.2 / Worker 2.30 (Nutzerwunsch 23.12.): Gruppe `ruecken` aufgeteilt in `lat` und `trapez`; altes `ruecken` zählt beim Lesen und Annehmen für beide (`splitBack`).
 - 2.5.2 / Worker 2.31 (29.12.): „Kraft leicht“ (gelb) und Alkohol raten nicht mehr vom Steigern ab, wie Satzwerk 4.52. `newTxt` in beiden Apps ersetzt die alten Texte, solange der alte Worker läuft.
 - 2.5.1 (Nutzerwunsch 28.12.): Farben Rot, Gold, Graphit wie in Satzwerk (Werte in beiden CSS-Dateien gleich halten).
+- 2.6.0 / Worker 2.32 (Nutzerwunsch 30.12.): Bereich „Muskelkater von etwas anderem“ im Morgen-Check (`soreX`, aufklappen mit `ckXTog`). `soreAll` = stärkerer Wert für heute; `calibrate` (Kraft) und `volumeSignals` lassen solche Tage aus. `/v1/readiness` liefert dazu `soreOwn`, `soreX`, `xDay` (heute gemeldet).
