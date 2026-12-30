@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.56.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.57'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -385,6 +385,16 @@
     if (['db-curl', 'hammer-curl'].some(id => m[id] === undefined)) { Backup.snapshot('vor-wdh-4.54'); for (const id of ['db-curl', 'hammer-curl']) if (m[id] === undefined) m[id] = [6, 12]; }
     pr.rr454 = E.todayISO(); Store.saveProfile(true);
   }
+  /* 4.57 (Nutzerwunsch 30.12.): Ganzkörper A hat drei Rückenübungen – einmalig zwei Fragen fürs nächste Training vormerken, nur bei ihm und nur, wenn der Plan noch so aussieht. Der Plan ändert sich erst mit seinem Ja. */
+  function back457() {
+    const pr = P(); if (SOLO || !pr || pr.back457 || st.active) return;
+    for (const p of pr.plans || []) for (const d of p.days || []) {
+      const at = id => d.slots.find(sl => sl.ex && sl.ex.gym === id); const row = at('seated-row'), lat = at('lat-pulldown'); if (d.name !== 'Ganzkörper A' || !row || !lat || !at('neutral-pulldown') || at('machine-high-row')) continue;
+      queueSwap(p.id, d.id, row.id, 'gym', 'seated-row', 'machine-high-row', 'dein Favorit, trifft auch die hintere Schulter');
+      queueEx({ kind: 'drop', planId: p.id, dayId: d.id, slotId: lat.id, loc: 'gym', exId: 'lat-pulldown', why: 'fast gleich wie Latziehen eng, das du besser findest; dafür bleibt Zeit für Kurzhantel-Curls und Seitheben' });
+    }
+    pr.back457 = E.todayISO(); Store.saveProfile(true);
+  }
   // 4.54: Wdh.-Bereich je Übung – profile.exRR[exId] = [von, bis] oder 'std'. Vorschläge (Plateau, Wochenbericht) müssen ihn ändern, sonst wirken sie nicht.
   const setRR = (exId, sl, rr) => { const m = P().exRR; if (m && m[exId] !== undefined) m[exId] = rr.slice(); else sl.custRR = rr.slice(); };
   const ownRR = ex => { const r = ((P() || {}).exRR || {})[ex.id]; return Array.isArray(r) ? r : null; };
@@ -566,16 +576,6 @@
   const thumb = ex => `<div class="thumb">${figSVG(ex)}</div>`;
   // Hinweis, wenn eine Isolationsübung vor einer Grundübung für denselben Muskel steht
   // Diese Woche Mo–So: heute in Navy, Baseball als feste Termine, erledigte Trainings mit Haken
-  function orderHint(day, loc) {
-    const exs = day.slots.map(sl => ({ sl, ex: getEx(sl.ex[loc]) })).filter(x => x.ex);
-    for (let i = 0; i < exs.length; i++) {
-      if (!['iso', 'core'].includes(exs[i].sl.r)) continue;
-      const m = new Set(exs[i].ex.prim);
-      const later = exs.slice(i + 1).find(x => x.sl.r === 'main' && x.ex.prim.concat(x.ex.sec || []).some(z => m.has(z)));
-      if (later) return `<div class="tiny muted" style="margin:-4px 0 6px">Tipp: „${esc(later.ex.name)}“ vor „${esc(exs[i].ex.name)}“ bringt mehr – Grundübung zuerst.</div>`;
-    }
-    return '';
-  }
   function dayFocus(day, loc) {
     const cnt = {}; for (const sl of day.slots) { const ex = getEx(sl.ex[loc]); if (!ex) continue; for (const g in D.GROUPS) if (ex.prim.some(m => D.GROUPS[g].includes(m))) cnt[g] = (cnt[g] || 0) + (sl.r === 'main' ? 2 : 1); }
     return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 3).join(' / ');
@@ -1169,9 +1169,9 @@
   /* 4.17 (Nutzerwunsch 21.12.): Übungen werden nie ohne Frage getauscht – auch nicht bei „Vollautomatisch“. Tausche aus dem Lernen liegen in profile.swapAsk und werden beim nächsten Trainingsstart gefragt;
      Tausche wegen Schmerz/Muskelkater/Baseball ebenso (s.sw bzw. s.pm), nichts vorausgewählt. */
   const swapKey = q => q.slotId + '@' + q.loc;
-  function queueSwap(planId, dayId, slotId, loc, from, to) {
+  function queueSwap(planId, dayId, slotId, loc, from, to, why) {
     const pr = P(); if (!pr || !from || !to || from === to || ((pr.swapNo || {})[slotId + '@' + loc]) === to) return false;
-    pr.swapAsk = (pr.swapAsk || []).filter(q => !(q.planId === planId && q.slotId === slotId && q.loc === loc)).concat({ planId, dayId, slotId, loc, from, to, d: E.todayISO() }); return true;
+    pr.swapAsk = (pr.swapAsk || []).filter(q => !(q.planId === planId && q.slotId === slotId && q.loc === loc)).concat(Object.assign({ planId, dayId, slotId, loc, from, to, d: E.todayISO() }, why ? { why } : {})); return true;
   }
   // 4.18 (Nutzerwunsch 22.12.): auch Dazunehmen und Streichen nur mit Ja – gemerkt in profile.exAsk, gefragt beim nächsten Trainingsstart; abgelehnt in profile.exNo
   const exKey = q => q.kind + ':' + q.dayId + ':' + q.loc + ':' + q.exId;
@@ -1189,9 +1189,28 @@
   function exPending(p, day, loc) {
     return ((P() || {}).exAsk || []).filter(q => q.planId === p.id && q.dayId === day.id && q.loc === loc && getEx(q.exId) && !getEx(q.exId).hidden && (q.kind === 'add' ? !day.slots.some(sl => sl.ex[loc] === q.exId) : day.slots.some(sl => sl.id === q.slotId && sl.ex[loc] === q.exId)));
   }
+  // 4.57: was er selbst gestrichen oder weggetauscht hat, schlägt das Wochen-Lernen für dieses Training nicht wieder als neu vor
+  const noAgain = (q, exId) => { const pr = P(); pr.exNo = Object.assign({}, pr.exNo, { [exKey({ kind: 'add', dayId: q.dayId, loc: q.loc, exId })]: E.todayISO() }); };
   function swapPending(p, day, loc) {
     return ((P() || {}).swapAsk || []).filter(q => q.planId === p.id && q.dayId === day.id && q.loc === loc && getEx(q.to) && !getEx(q.to).hidden && day.slots.some(sl => sl.id === q.slotId && sl.ex[loc] === q.from) && !day.slots.some(sl => sl.ex[loc] === q.to));
   }
+  /* Reihenfolge im Training (3.39/3.67): Skill → schwere Übungen (priorisierte Muskeln zuerst, „Wenig“ zuletzt) → Isolation (priorisiert zuerst) → Rumpf; innerhalb der Gruppe gilt die Reihenfolge des Plans.
+     4.57 (Nutzerwunsch 30.12.): EINE Rechnung für Training UND alle Listen im Plan – vorher zeigte der Plan die Reihenfolge, in der die Übungen dazukamen. */
+  function ordSlots(slots, loc) {
+    const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 }; const pm = E.prioMuscles(P()), lm = E.lowMuscles(P());
+    const isP = sl => { const ex = getEx(sl.ex[loc]); return ex && pm.has(ex.prim[0]) ? 0 : ex && lm.has(ex.prim[0]) ? 2 : 1; };
+    const role = sl => E.slotRole(sl, getEx(sl.ex[loc])) || sl.r; const grp = r => r === 'skill' ? 0 : (r === 'main' || r === 'sec') ? 1 : r === 'iso' ? 2 : 3;
+    return slots.map((sl, i) => ({ sl, i, g: grp(role(sl)), p: isP(sl), k: ORD[role(sl)] ?? 3 })).sort((a, b) => a.g - b.g || a.p - b.p || a.k - b.k || a.i - b.i).map(x => x.sl);
+  }
+  const ordShown = (d, loc) => ordSlots(d.slots.filter(sl => sl.ex[loc]), loc); // Übungen dieses Orts, so sortiert wie im Training
+  // Übung in der gezeigten Liste verschieben; Plätze, die nur für den anderen Ort gelten, bleiben stehen. false = die App sortiert es wieder zurück (schwere Übungen zuerst)
+  function ordMove(d, loc, from, to) {
+    const L = ordShown(d, loc), was = L.map(sl => sl.id).join(); if (from < 0 || to < 0 || from >= L.length || to >= L.length || from === to) return false;
+    const [m] = L.splice(from, 1); L.splice(to, 0, m); if (ordSlots(L, loc).map(sl => sl.id).join() === was) return false;
+    let k = 0; d.slots = d.slots.map(sl => sl.ex[loc] ? L[k++] : sl); return true;
+  }
+  const ssNextP = (d, sl, loc) => { const L = ordShown(d, loc), i = L.indexOf(sl); return i < 0 ? null : L[i + 1] || null; };
+  const ORD_NO = 'Bleibt so: erst schwere Übungen, dann kleine – priorisierte Muskeln zuerst';
   function tpItems(tp, p) { const ra = P().restAdj || {}; // Übungsliste aus E.timePlan mit echten Sätzen und Pausen
     return tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
       return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one || (it.slot && it.slot.keep1) ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: capRest((it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), it.slot, it.role), role: it.role, tech: it.slot && it.slot.keep1 ? it.slot.tech : undefined, restCut: !it.spec && it.factor < 1 || undefined, adj: it.slot ? (it.slot._adj || []) : [] }; }); }
@@ -1208,8 +1227,8 @@
     const askEx = exPending(p, p.days[s.d], loc).filter(q => !(easy && q.kind === 'add')); const yesEx = q => !!(s.swAll || sw['ex:' + exKey(q)] === true);
     for (const q of askEx) if (yesEx(q)) base.slots = q.kind === 'add' ? base.slots.concat([q.slot]) : base.slots.filter(sl => sl.id !== q.slotId);
     let A = dayAdjust(s.d, loc, s.acc || null, s.pm || null, base);
-    const swaps = ask.map(q => ({ id: 'lrn:' + swapKey(q), text: getEx(q.from).name + ' → ' + getEx(q.to).name + ': passt besser, weil es stillsteht', answered: s.swAll || ('lrn:' + swapKey(q)) in sw, yes: yesLearn(q), learn: q }));
-    for (const q of askEx) swaps.push({ id: 'ex:' + exKey(q), text: q.kind === 'add' ? 'Neu dazu: ' + getEx(q.exId).name + ' (' + q.slot.sets + ' Sätze)' + (q.why ? ' – ' + q.why : '') : 'Streichen: ' + getEx(q.exId).name + ' – der Muskel ist auch anders abgedeckt', labels: q.kind === 'add' ? ['Nein', 'Hinzufügen'] : ['Behalten', 'Streichen'], answered: s.swAll || ('ex:' + exKey(q)) in sw, yes: yesEx(q), exAsk: q });
+    const swaps = ask.map(q => ({ id: 'lrn:' + swapKey(q), text: getEx(q.from).name + ' → ' + getEx(q.to).name + ': ' + (q.why || 'passt besser, weil es stillsteht'), answered: s.swAll || ('lrn:' + swapKey(q)) in sw, yes: yesLearn(q), learn: q }));
+    for (const q of askEx) swaps.push({ id: 'ex:' + exKey(q), text: q.kind === 'add' ? 'Neu dazu: ' + getEx(q.exId).name + ' (' + q.slot.sets + ' Sätze)' + (q.why ? ' – ' + q.why : '') : 'Streichen: ' + getEx(q.exId).name + ' – ' + (q.why || 'der Muskel ist auch anders abgedeckt'), labels: q.kind === 'add' ? ['Nein', 'Hinzufügen'] : ['Behalten', 'Streichen'], answered: s.swAll || ('ex:' + exKey(q)) in sw, yes: yesEx(q), exAsk: q });
     const adjSw = A ? A.all.changes.filter(c => c.kind === 'swap') : [];
     if (adjSw.length) {
       const painIds = new Set(A.all.painSlots.map(x => x.slotId));
@@ -1220,12 +1239,7 @@
       A = dayAdjust(s.d, loc, acc, s.pm || null, base);
     }
     let day = A ? A.day : base; day = Object.assign({}, day, { slots: day.slots.map(sl => Object.assign({}, sl)) });
-    { const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 }; // 3.39: sinnvolle Reihenfolge – schwere, ermüdende Übungen zuerst (Nutzerwunsch 07.12.)
-      // 3.67 (Nutzerwunsch 17.12.): priorisierte Muskeln zuerst – erst schwere Übungen (priorisiert vor anderen), dann Isolation (priorisiert zuerst), dann Rumpf
-      const pm = E.prioMuscles(P()), lm0 = E.lowMuscles(P()); const isP = sl => { const ex = getEx(sl.ex[loc]); return ex && pm.has(ex.prim[0]) ? 0 : ex && lm0.has(ex.prim[0]) ? 2 : 1; };
-      const grp = r => r === 'skill' ? 0 : (r === 'main' || r === 'sec') ? 1 : r === 'iso' ? 2 : 3;
-      const rk = sl => ORD[E.slotRole(sl, getEx(sl.ex[loc])) || sl.r] ?? 3; const gk = sl => grp(E.slotRole(sl, getEx(sl.ex[loc])) || sl.r);
-      day.slots = day.slots.map((sl, i) => ({ sl, i })).sort((a, b) => gk(a.sl) - gk(b.sl) || isP(a.sl) - isP(b.sl) || rk(a.sl) - rk(b.sl) || a.i - b.i).map(x => x.sl); }
+    day.slots = ordSlots(day.slots, loc);
     // 4.52 (Nutzerfreigabe 29.12., ersetzt „⅔ der Sätze, keine Steigerung“ ab 10 Tagen aus 3.40): Kraft und Muskeln halten gut 3 Wochen ohne Training. 10–21 Tage: Sätze und Gewicht wie geplant,
     // 22–45 Tage: Sätze wie geplant, Gewicht eine Stufe leichter (je Übung in E.recommend). Nur nach > 45 Tagen oder beim allerersten Training an einem Ort noch ⅔ der Sätze. Zusatzsätze gibt es nach jeder Pause ab 10 Tagen erst wieder beim nächsten Mal.
     const lastDate = st.workouts.reduce((m, w) => w.date > m ? w.date : m, ''); const gapD = lastDate ? Math.round((Date.now() - new Date(lastDate + 'T12:00:00').getTime()) / 864e5) : 0;
@@ -1508,8 +1522,8 @@
     <div class="stack">
       <div class="card navy stack" style="gap:12px"><div class="minis"><div><b>${slots.length}</b><span>Übungen</span></div><div><b>${sets}</b><span>Sätze</span></div><div><b>${estMinutes(d, loc)}</b><span>Minuten</span></div></div>
         ${st.active ? `<button class="btn primary big" data-a="resume">${I.play} Weiter trainieren</button>` : `<button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button>`}</div>
-      ${orderHint(d, loc)}<div class="list">${d.slots.map((sl, si) => sl.ex[loc] ? adjLines(sl) + slotRow(sl, si) : '').join('')}<button class="li addrow" data-a="pickEx" data-mode="plan" data-d="${di}"><div class="thumb" style="display:grid;place-items:center">${I.plus.replace('<svg', '<svg width="22" height="22"')}</div> Übung hinzufügen</button></div>
-      <div class="tiny muted">Übung gedrückt halten und ziehen, um die Reihenfolge zu ändern.${(() => { const o = d.slots.filter(sl => !sl.ex[loc] && Object.values(sl.ex || {}).some(Boolean)).length; return o ? ' ' + o + (o === 1 ? ' Platz gilt' : ' Plätze gelten') + ' nur für ' + (loc === 'gym' ? 'Zuhause' : 'das Studio') + ' und ' + (o === 1 ? 'ist' : 'sind') + ' hier ausgeblendet.' : ''; })()}</div>
+      <div class="list">${ordShown(d, loc).map(sl => adjLines(sl) + slotRow(sl, d.slots.indexOf(sl))).join('')}<button class="li addrow" data-a="pickEx" data-mode="plan" data-d="${di}"><div class="thumb" style="display:grid;place-items:center">${I.plus.replace('<svg', '<svg width="22" height="22"')}</div> Übung hinzufügen</button></div>
+      <div class="tiny muted">Übung gedrückt halten und ziehen, um die Reihenfolge zu ändern. Schwere Übungen kommen immer zuerst.${(() => { const o = d.slots.filter(sl => !sl.ex[loc] && Object.values(sl.ex || {}).some(Boolean)).length; return o ? ' ' + o + (o === 1 ? ' Platz gilt' : ' Plätze gelten') + ' nur für ' + (loc === 'gym' ? 'Zuhause' : 'das Studio') + ' und ' + (o === 1 ? 'ist' : 'sind') + ' hier ausgeblendet.' : ''; })()}</div>
       ${dayVolCard(p, di, loc)}
     </div>`;
   }
@@ -1568,7 +1582,7 @@
   function dayTabs(D_) { const m = D_.map(d => /^(.{4,}) ([A-Z]|\d)$/.exec(d.name || '')); return m.every(x => x && x[1] === m[0][1]) && new Set(m.map(x => x[2])).size === m.length ? m.map(x => 'Training ' + x[2]) : D_.map(d => d.name || ''); }
   function activeCard(p, loc) {
     const D_ = p.days, many = D_.length > 1, nx = spNext(p); let i = D_.findIndex(d => d.id === st.planSel); if (i < 0) i = Math.max(0, nx); const d = D_[i]; if (!d) return '';
-    const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const R = sl.map(q => ({ ex: getEx(q.ex[loc]), pr: E.prescription(q, getEx(q.ex[loc]), P(), p) }));
+    const sl = ordShown(d, loc).filter(q => getEx(q.ex[loc])); const R = sl.map(q => ({ ex: getEx(q.ex[loc]), pr: E.prescription(q, getEx(q.ex[loc]), P(), p) }));
     const info = sl.length ? `${exN(sl.length)} · ${R.reduce((t, r) => t + r.pr.sets, 0)} Sätze · ${spMin(p, d, loc)} min` : 'Noch leer';
     const tag = d.off ? 'Ausgeschaltet' : many && i === nx ? 'Als Nächstes' : '';
     const tb = dayTabs(D_), fit = D_.length <= 3 && tb.every(n => n.length <= (D_.length === 3 ? 11 : 17));
@@ -1583,7 +1597,7 @@
       const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const h = heroEx(d, loc); const open = draft || !many || !sl.length || (st.spOpen || {})[d.id];
       return `<div class="card navy spday stack" style="gap:12px"><div class="row" style="gap:14px"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow">${many ? `Training ${i + 1} von ${x.days.length}` : 'Dein Training'}${d.off ? ' · ausgeschaltet' : !draft && many && i === nx ? ' · als Nächstes' : ''}</div><h2 class="clamp2" style="font-size:26px">${esc(d.name)}</h2><div class="small ink2 num">${sl.length ? `${exN(sl.length)} · ${sl.reduce((t, q) => t + q.sets, 0)} Sätze · ${spMin(x, d, loc)} min` : 'Noch leer'}</div></div>${h ? `<div class="figtile" style="width:80px;height:80px">${figSVG(h)}</div>` : ''}</div>
         ${!draft && sl.length ? (st.active ? '' : `<button class="btn primary big" data-a="spStart" data-d="${i}">Training starten</button>`) : ''}
-        ${open ? `<div class="spex">${d.slots.map((q, k) => { const ex = q.ex[loc] && getEx(q.ex[loc]); return ex ? `<button class="row" data-a="spEx" data-d="${i}" data-s="${k}"><span class="grow ell">${esc(ex.name)}</span><span class="small muted num">${q.sets} Sätze</span><span class="chev">${I.chev}</span></button>` : ''; }).join('')}</div>
+        ${open ? `<div class="spex">${ordShown(d, loc).map(q => { const k = d.slots.indexOf(q), ex = getEx(q.ex[loc]); return ex ? `<button class="row" data-a="spEx" data-d="${i}" data-s="${k}"><span class="grow ell">${esc(ex.name)}</span><span class="small muted num">${q.sets} Sätze</span><span class="chev">${I.chev}</span></button>` : ''; }).join('')}</div>
           <div class="row" style="gap:8px"><button class="btn sm grow" data-a="pickEx" data-mode="sp" data-d="${i}">Übung hinzufügen</button>${live ? `<button class="btn sm" data-a="dayOpen" data-d="${i}">Bearbeiten</button>` : `<button class="btn sm" data-a="spName" data-d="${i}">Name</button>`}</div>` : ''}
         ${!draft && many && (sl.length || live) ? `<div class="row" style="gap:8px">${sl.length ? `<button class="btn ghost sm grow" data-a="spFold" data-id="${d.id}">${open ? 'Übungen einklappen' : 'Übungen ansehen'}</button>` : ''}${live && many ? `<button class="btn ghost sm grow" data-a="dayOnOff" data-d="${i}">${d.off ? 'Einschalten' : 'Ausschalten'}</button>` : ''}</div>` : ''}</div>`; };
     return `<div class="topbar"><button class="iconbtn" data-a="spBack" aria-label="Zurück">${I.back}</button><div class="grow" style="min-width:0"><div class="eyebrow ell">${draft ? 'Vorschlag · ' : ''}${spKind(x)}${act ? ' · aktiv' : ''}</div><h1 class="clamp2" style="font-size:${(x.name || x.splitName || '').length > 14 ? 22 : 28}px;line-height:1.15">${esc(x.name || x.splitName)}</h1></div>${draft ? '' : `<button class="iconbtn" data-a="planOpen" data-id="${x.id}" aria-label="Plan verwalten">${I.more}</button>`}</div>
@@ -3013,7 +3027,7 @@
         <div class="minigrid">${[['sets', 'Sätze', sl.sets, 1], ['rest', 'Pause (Sek.)', sl.rest, 15]].map(([k, l, v, st1]) => `<div><label class="lbl" for="sl-${k}">${l}</label><div class="mini"><button data-a="slotStep" data-k="${k}" data-d="${-st1}" aria-label="weniger">−</button><input class="num" id="sl-${k}" inputmode="numeric" data-in="slot" data-k="${k}" value="${v}"><button data-a="slotStep" data-k="${k}" data-d="${st1}" aria-label="mehr">+</button></div></div>`).join('')}</div>
         ${ex ? `<div class="small muted">${ex.kind === 'hold' || ex.kind === 'int' ? 'Zeit' : 'Wiederholungen'}: <b style="color:var(--ink)">${rrText(pr.rr, ex)}</b> · ändern im Reiter „Übungen“</div>` : ''}
         <div><div class="lbl">Rolle im Plan</div><div class="chips">${Object.keys(ROLE).map(r => `<button class="chip ${sl.r === r ? 'set' : ''}" data-a="slotRole" data-r="${r}">${ROLE[r][1]}</button>`).join('')}</div></div>
-        ${sl.ss && day.slots.filter(x => x.ss === sl.ss).length > 1 ? `<button class="btn sm" data-a="ssUnlinkP">⇄ Supersatz auflösen</button>` : s.s < day.slots.length - 1 && day.slots[s.s + 1].ex[loc] ? `<button class="btn sm" data-a="ssLinkP">⇄ Supersatz mit „${esc((getEx(day.slots[s.s + 1].ex[loc]) || {}).name || 'nächster Übung')}“</button>` : ''}
+        ${sl.ss && day.slots.filter(x => x.ss === sl.ss).length > 1 ? `<button class="btn sm" data-a="ssUnlinkP">⇄ Supersatz auflösen</button>` : ssNextP(day, sl, loc) ? `<button class="btn sm" data-a="ssLinkP">⇄ Supersatz mit „${esc((getEx(ssNextP(day, sl, loc).ex[loc]) || {}).name || 'nächster Übung')}“</button>` : ''}
         ${ex ? noteChip(ex.id) : ''}
         <div class="row"><button class="btn sm" data-a="slotMove" data-dir="-1">Nach oben</button><button class="btn sm" data-a="slotMove" data-dir="1">Nach unten</button><span class="grow"></span>${s.confirm ? '<button class="btn sm danger" data-a="slotDelYes">Wirklich entfernen</button>' : '<button class="btn sm danger" data-a="slotDel">Entfernen</button>'}</div>
         <div class="section"><div class="head"><h3>Tauschen gegen</h3><span class="small muted">beste Treffer zuerst</span></div>
@@ -3477,7 +3491,7 @@
     noteClear() { st.sheet.v = ''; A.noteSave(); },
     ssLinkW(t) { const i = +t.dataset.i; linkSS(st.active.exercises, i); Store.saveActive(); closeSheet(); renderOverlay(); toast('Supersatz erstellt'); },
     ssUnlinkW(t) { unlinkSS(st.active.exercises, +t.dataset.i); Store.saveActive(); closeSheet(); renderOverlay(); toast('Supersatz aufgelöst'); },
-    ssLinkP() { const s = st.sheet; linkSS(plan().days[s.d].slots, s.s); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz im Plan erstellt'); },
+    ssLinkP() { const s = st.sheet, d = plan().days[s.d], sl = d.slots[s.s]; linkSS([sl, ssNextP(d, sl, plan().place || st.planLoc || defLoc())], 0); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz im Plan erstellt'); },
     ssUnlinkP() { const s = st.sheet; unlinkSS(plan().days[s.d].slots, s.s); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz aufgelöst'); },
     tipToggle() { st.tipOpen = !st.tipOpen; if (st.tipOpen) st.howOpen = false; render(); },
     howToggle() { st.howOpen = !st.howOpen; if (st.howOpen) st.tipOpen = false; render(); },
@@ -3724,14 +3738,14 @@
     tfGo() { const s = st.sheet; const X = startCalc(s); if (X.open) { toast('Bitte erst alle Fragen zu deinen Übungen beantworten'); const q = document.querySelector('[data-a="swAns"], [data-a="pmSet"]'); if (q) q.scrollIntoView({ block: 'center' }); return; }
       const asked = X.swaps.filter(x => x.learn); if (asked.length) { const pr = P(); Backup.snapshot('vor-tausch');
         for (const x of asked) { const q = x.learn; const sl = plan().days[s.d].slots.find(z => z.id === q.slotId); pr.swapAsk = (pr.swapAsk || []).filter(z => z !== q);
-          if (!sl) continue; if (x.yes) { sl.ex[q.loc] = q.to; sl.why = Object.assign({}, sl.why, { [q.loc]: ['Von dir bestätigt: Tausch'] }); sl.locked = Object.assign({}, sl.locked, { [q.loc]: true }); touchPlan(); } else pr.swapNo = Object.assign({}, pr.swapNo, { [swapKey(q)]: q.to });
+          if (!sl) continue; if (x.yes) { sl.ex[q.loc] = q.to; sl.why = Object.assign({}, sl.why, { [q.loc]: ['Von dir bestätigt: Tausch'] }); sl.locked = Object.assign({}, sl.locked, { [q.loc]: true }); noAgain(q, q.from); touchPlan(); } else pr.swapNo = Object.assign({}, pr.swapNo, { [swapKey(q)]: q.to });
           try { decLog('tausch', 'Übung ' + (getEx(q.from) || {}).name, (getEx(q.from) || {}).name, x.yes ? (getEx(q.to) || {}).name : 'behalten', 'Von dir entschieden', { exs: [q.from, q.to] }); } catch (e) { } }
         Store.saveProfile(); }
       const exA = X.swaps.filter(x => x.exAsk); const no = X.swaps.filter(x => x.sug && !x.yes);
       if (exA.length || no.length) { const pr = P(); Backup.snapshot('vor-uebung');
         for (const x of exA) { const q = x.exAsk; const d = plan().days[s.d]; pr.exAsk = (pr.exAsk || []).filter(z => z !== q); const nm = (getEx(q.exId) || {}).name;
           if (!x.yes) pr.exNo = Object.assign({}, pr.exNo, { [exKey(q)]: E.todayISO() });
-          else { if (q.kind === 'add') d.slots.push(q.slot); else { const sl = d.slots.find(z => z.id === q.slotId); if (sl) { delete sl.ex[q.loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots = d.slots.filter(z => z !== sl); } } touchPlan(); }
+          else { if (q.kind === 'add') d.slots.push(q.slot); else { noAgain(q, q.exId); const sl = d.slots.find(z => z.id === q.slotId); if (sl) { delete sl.ex[q.loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots = d.slots.filter(z => z !== sl); } } touchPlan(); }
           try { decLog(q.kind === 'add' ? 'plan-neu' : 'plan-weg', 'Übung ' + nm, q.kind === 'add' ? '–' : nm, x.yes ? (q.kind === 'add' ? nm : 'gestrichen') : (q.kind === 'add' ? 'nicht dazu' : 'behalten'), 'Von dir entschieden', { exs: [q.exId] }); } catch (e) { } }
         for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m + '@' + plan().id]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
         Store.saveProfile(); }
@@ -3954,7 +3968,7 @@
       if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldEx !== undefined) P().exRR[t.dataset.id] = x.oldEx; else if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
-    slotMove(t) { const s = st.sheet; const d = plan().days[s.d]; const j = s.s + +t.dataset.dir; if (j < 0 || j >= d.slots.length) return; [d.slots[s.s], d.slots[j]] = [d.slots[j], d.slots[s.s]]; s.s = j; touchPlan(); Store.saveProfile(); renderSheet(); render(); },
+    slotMove(t) { const s = st.sheet; const d = plan().days[s.d], sl = d.slots[s.s], loc = plan().place || st.planLoc || defLoc(); const L = ordShown(d, loc), i = L.indexOf(sl), j = i + +t.dataset.dir; if (i < 0 || j < 0 || j >= L.length) return; if (!ordMove(d, loc, i, j)) { toast(ORD_NO, 3500); return; } s.s = d.slots.indexOf(sl); touchPlan(); Store.saveProfile(); renderSheet(); render(); },
     slotDel() { st.sheet.confirm = true; renderSheet(); },
     slotDelYes() { const s = st.sheet; plan().days[s.d].slots.splice(s.s, 1); touchPlan(); Store.saveProfile(); closeSheet(); render(); },
     deloadToggle() { const p = plan(); const on = E.weekInfo(p, P()).deload; if (on) { p.forceDeload = false; p.forceUntil = null; p.deloadUntil = null; p.meso.start = E.todayISO(); P().dlAsk = E.todayISO(); decLog('deload-ende', 'Deload', 'Deload-Woche', 'normal', 'Von dir beendet', { exs: decMainIds() }); } else { p.forceDeload = true; p.forceUntil = in7(); decLog('deload-start', 'Deload', 'Normale Woche', 'Deload-Woche (−40 % Sätze)', 'Von dir gestartet', { exs: decMainIds(), expect: 'Leistung steigt danach wieder' }); } Store.saveProfile(); closeSheet(); render(); toast(!on ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Deload beendet – neuer Zyklus startet mit Woche 1'); },
@@ -4477,7 +4491,7 @@
       const [m] = a.exercises.splice(L.s, 1); a.exercises.splice(L.to, 0, m);
       if (curKey) a.cur = a.exercises.findIndex(e => e.key === curKey);
       Store.saveActive(); toast('Reihenfolge geändert');
-    } else if (L.to !== L.s) { const slots = plan().days[L.d].slots; const rs = L.rows.map(r => +r.dataset.s); const [m] = slots.splice(rs[L.s], 1); slots.splice(rs[L.to], 0, m); touchPlan(); Store.saveProfile(); toast('Reihenfolge geändert'); }
+    } else if (L.to !== L.s) { if (ordMove(plan().days[L.d], plan().place || st.planLoc || defLoc(), L.s, L.to)) { touchPlan(); Store.saveProfile(); toast('Reihenfolge geändert'); } else toast(ORD_NO, 3500); }
     render();
   }
   document.addEventListener('touchstart', e => { const el = e.target.closest && e.target.closest('[data-drag]'); if (el && !st.sheet) lpStart(el, e.touches[0].clientY); }, { passive: true });
@@ -4605,7 +4619,7 @@
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
-    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { autoFreq(); } catch (e) { }
+    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { back457(); } catch (e) { } try { autoFreq(); } catch (e) { }
     try { decChecks(); decLogFill(); } catch (e) { }
     try { applyTheme(); } catch (e) { }
     applyHomeLoc(); if (!st.planLoc) st.planLoc = curLoc(); // zuletzt gewählter Ort bleibt, mit seinem Plan
