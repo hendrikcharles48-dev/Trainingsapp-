@@ -475,6 +475,14 @@
   function freqOf(profile) { const se = (profile && profile.settings) || {}; const wn = profile && profile.weekN;
     if (wn && wn.wk === todayISO(startOfWeek()) && +wn.n > 0) return Math.min(4, +wn.n);
     return +se.freq || +se.freqAuto || +se.freqPlan || 2; } // 4.33: freqPlan = Trainingstage aus dem Fragebogen (nur Ausgabe für Freunde)
+  /* 4.55 (Nutzerwunsch 30.12.): „Diese Woche kommt noch eins“ – nur beim voraussichtlich letzten Training der Kalenderwoche (Mo–So). done = Trainings dieser Woche vor heute.
+     null = nicht anbieten: Woche nicht beantwortet, nicht das letzte, Sonntag (kein Tag mehr übrig), mehr als 4, oder die Wochenfrage wurde gerade eben erst beantwortet. */
+  function weekMore(wn, done, today) {
+    if (!wn || !(+wn.n > 0) || wn.wk !== todayISO(startOfWeek(new Date(today + 'T12:00:00')))) return null;
+    if (wn.moreD === today) return 'on';
+    if (done + 1 < +wn.n || done + 2 > 4 || new Date(today + 'T12:00:00').getDay() === 0) return null;
+    return !done && wn.t && todayISO(new Date(wn.t)) === today ? null : 'off';
+  }
   /* 3.44 (Nutzerwunsch 10.12.: „mittlerer Aufwand, bester Effekt – 80/20“): Aufwand „effizient“ hält je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12).
      Belege: Schoenfeld/Ogborn/Krieger 2017 (Metaanalyse: < 5 Sätze +5,4 %, 5–9 +6,6 %, ≥ 10 +9,8 % Muskelzuwachs), Pelland/Remmert/Robinson/Hinson/Zourdos (Meta-Regression,
      anteilige Sätze: Zuwachs flacht ab, Kraft schon ab ≈ 3 Sätzen/Woche kaum mehr), Schoenfeld: Mindestdosis ≈ 4 Sätze/Woche.
@@ -2117,7 +2125,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    weekMore, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

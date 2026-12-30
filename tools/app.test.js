@@ -232,5 +232,11 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     ok(r.curls === '[[6,12],[6,12]]' && r.plan === 0 && r.platz === 0 && r.anzeige && !r.cust && r.lib >= 4 && r.min === '3–5' && /^(18–20|28–30)$/.test(r.max) && r.std === 'std' && r.weg && r.training === '7–11' && r.imTraining === 0, 'Wdh.-Bereich nur im Reiter „Übungen“ änderbar und wirkt im Training', r);
     ok(!pg.errs.length, 'Wdh.-Bereich: keine Programmfehler', pg.errs); await pg.context().close();
   }
+  { // 4.55) „Diese Woche kommt noch eins“: nur beim letzten Training der Woche, ein Tipp, wieder abwählbar, Vorgabe der Woche kommt zurück
+    const pg = await open(fx); const r = await pg.evaluate(async () => { const w = () => new Promise(r => setTimeout(r, 200)), S = __SATZ, E = S.E, o = {}, t = E.todayISO(); const sow = E.todayISO(E.startOfWeek()); S.st.workouts = S.st.workouts.filter(x => x.date < sow);
+      const B = () => document.querySelector('#layer [data-a="weekMore"]'); const auf = async n => { tap('closeSheet'); await w(); S.P().weekN = { wk: sow, n, t: Date.now() - 9 * 864e5 }; const di = S.nextDayIdx(); tap('startWorkout', { d: di, l: ['gym', 'home'].find(l => S.plan().days[di].slots.some(x => x.ex[l])) }); await w(); };
+      o.so = new Date().getDay() === 0; await auf(2); o.zwei = !!B(); await auf(1); o.eins = !!B(); if (!B()) return o; o.vorher = B().getAttribute('aria-pressed'); const F = () => document.querySelectorAll('#layer [data-a="swAns"]').length, f0 = F(); B().click(); await w(); o.an = [S.P().weekN.n, B().getAttribute('aria-pressed'), E.freqOf(S.P())].join(); o.frage = F() > f0; B().click(); await w(); o.aus = [S.P().weekN.n, B().getAttribute('aria-pressed'), 'moreD' in S.P().weekN].join(); return o; });
+    ok(!r.zwei && (r.so ? !r.eins : r.eins && r.vorher === 'false' && r.an === '2,true,2' && !r.frage && r.aus === '1,false,false'), '„Diese Woche kommt noch eins“ nur beim letzten Training der Woche', r); ok(!pg.errs.length, 'Noch eins: keine Programmfehler', pg.errs); await pg.context().close();
+  }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();

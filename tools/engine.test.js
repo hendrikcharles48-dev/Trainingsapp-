@@ -645,6 +645,13 @@ t('4.53: erstes Training nach ≥ 14 Tagen Pause – gleiches Gewicht, Reserve 3
   { const h = [H('bench', 80, 8, 19, 2), H('bench', 80, 6, 3, 3)]; h[1].entry.rd = 1; h[1].entry.rirT = 3; const r = E.recommend(ex, Object.assign({ rir: 2 }, base), [], h, c); assert.deepEqual([r.w, r.reps], [80, 9], 'danach weiter, wo es vor der Pause war'); }
   { const r = E.recommend(ex, E3, [{ done: true, w: 80, reps: 6, rir: 3 }], [H('bench', 80, 7, 16, 2)], c); assert.ok(r.w === 80 && r.reps >= 5 && r.reps <= 6 && r.setsRec === 3 && !r.stop, JSON.stringify([r.w, r.reps, r.setsRec])); }
 });
+t('4.55: „Diese Woche kommt noch eins“ nur beim letzten Training der Woche', () => {
+  const w = (n, x) => Object.assign({ wk: '2026-12-28', n, t: new Date('2026-12-28T10:00:00').getTime() }, x); const M = E.weekMore; // 28.12.2026 = Montag
+  assert.equal(M(w(2), 0, '2026-12-29'), null, 'erstes von zwei'); assert.equal(M(w(2), 1, '2026-12-30'), 'off', 'zweites von zwei'); assert.equal(M(w(3), 1, '2026-12-30'), null, 'zweites von drei');
+  assert.equal(M(w(2), 2, '2027-01-01'), 'off', 'spontanes drittes'); assert.equal(M(w(3), 3, '2027-01-02'), null, 'höchstens vier'); assert.equal(M(w(2), 1, '2027-01-03'), null, 'Sonntag: kein Tag mehr übrig');
+  assert.equal(M(w(2), 1, '2027-01-04'), null, 'neue Woche: Antwort gilt nicht mehr'); assert.equal(M(null, 1, '2026-12-30'), null); assert.equal(M(w(1), 0, '2026-12-28'), null, 'eben erst beantwortet'); assert.equal(M(w(1), 0, '2026-12-30'), 'off', '1× und später in der Woche');
+  assert.equal(M(w(3, { moreD: '2026-12-30', moreN: 2 }), 1, '2026-12-30'), 'on'); assert.equal(M(w(3, { moreD: '2026-12-30', moreN: 2 }), 2, '2027-01-01'), 'off', 'beim nächsten Mal wieder aus');
+});
 t('4.53: kurze Einheit gegen Muskelkater nach 7 Tagen ohne Training', () => {
   const day = n => E.todayISO(new Date(Date.now() - n * 864e5)); const S1 = [{ reps: 8, w: 60, rir: 1 }];
   const W = n => [n + 8, n + 4, n].map(d => ({ date: day(d), exercises: [{ exId: 'bench', sets: S1 }, { exId: 'lat-pulldown', sets: S1 }] })); const pr = (o, a) => Object.assign(profile(), { settings: o || {}, answers: Object.assign({}, profile().answers, { location: 'both', homeEq: ['rings', 'bar'] }, a) });
