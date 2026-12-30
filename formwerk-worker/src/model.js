@@ -429,7 +429,7 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   // Baseball (gestern/heute/morgen) zählt nur mit eingetragenem Schmerz oder Muskelkater an Schulter, Armen oder Beinen
   const ckFull = ckBy[today] && !ckBy[today].partial ? ckBy[today] : null;
   const bbTomorrow = S.sportDays.includes((weekday(today) + 1) % 7);
-  const bbHurt = !!ckFull && (Object.keys(ckFull.pain || {}).length > 0 || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => soreAll(ckFull)[g] > 0));
+  const bbHurt = Object.keys((ckFull && ckFull.pain) || {}).length > 0 || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => soreAll(ckT)[g] > 0); // 2.32.1: auch ohne vollen Morgen-Check gemeldeter Muskelkater von etwas anderem (wie Satzwerk E.bbHurt)
   const bbRelevant = (bbT.on || bbY.on || bbTomorrow) && bbHurt;
   const S2 = Object.assign({}, S, { bbRelevant, sportDays: bbT.on ? [...new Set(S.sportDays.concat(weekday(today)))] : S.sportDays.filter(x => x !== weekday(today)) });
   let recommendation = applyPain(recommend({ date: today, rec, muscles, sessions: allStrength, ratio, sleepPart, sleepRun, settings: S2, now }), pain, muscles);

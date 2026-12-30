@@ -49,4 +49,5 @@ jobs:
           node tools/backup.test.js pwa/dist
           node tools/app.test.js pwa/dist
           node tools/solo.test.js pwa/dist
+          node tools/abgleich.test.mjs
           node tools/stunden.test.js

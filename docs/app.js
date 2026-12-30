@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.56'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.56.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -228,15 +228,37 @@
     const t = E.todayISO(), min = E.todayISO(new Date(Date.now() - 14 * 864e5)); const w = st.workouts.filter(x => x.date >= min && x.date < t && (x.exercises || []).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-1)[0];
     return w && !Object.entries(P().pre || {}).some(([d, c]) => d !== t && c.wid === w.id && !c.skip) ? w : null;
   }
+  // 4.56.1: Kennung dessen, was in Formwerk steht. c.fw = Stand nach dem letzten Senden; ist er heute anders, wurde dort danach etwas geändert und Formwerk geht vor
+  const fwSig = r => { const o = x => Object.entries(x || {}).sort(); return JSON.stringify([!!(r && r.checkin), r && r.feel || 0, !!(r && r.sick), o(r && r.soreOwn), o(r && r.soreX), ((r && r.pain) || []).map(p => [p.k, +p.lvl || 0]).sort()]); };
+  const fwNewer = (c, raw) => !!(c.sent && c.fw && raw && raw.checkin && fwSig(raw) !== c.fw);
+  const preVals = s => JSON.stringify([s.feel, s.so, s.where, s.vol, s.hurt, s.pain, s.xs, s.whereX]);
+  /* An Formwerk: alles (c.q), wenn Muskelkater UND Schmerz beantwortet sind, sonst nur „von etwas anderem“ (c.xw). again = später nachholen (4.56.1: Antworten ohne Netz kamen vorher nie an);
+     steht dort inzwischen ein Morgen-Check, der nicht von hier ist, geht er vor. */
+  let preBusy = false;
+  async function preSend(again) {
+    const c = preToday(); if (!c || c.skip || !(c.q || c.xw) || (again && (preBusy || !FW.configured()))) return; preBusy = true;
+    try {
+      if (again) { const j = await FW.fetchReadiness(true); if (!j || preToday() !== c) return; if (c.q && j.checkin && (!c.re || (c.fw && fwSig(preRaw()) !== c.fw))) { delete c.q; delete c.wait; Store.saveProfile(); } }
+      const raw = preRaw(), done = () => { const x = preToday(), r = preRaw(); return x && x.t === c.t ? [x, r] : null; };
+      if (c.q) { await FW.quickCheck(Object.assign({}, ownCheck() ? (P().checks || {})[c.d] : null, { feel: c.feel || null, pain: c.pain, sore: c.so === 'now' ? c.where : {} }, c.x ? { soreX: c.x } : null)); const y = done(); if (y) { const [x, r] = y; delete x.wait; delete x.q; delete x.re; x.sent = true; if (r && r.checkin) x.fw = fwSig(r); else delete x.fw; if (r && r.xDay) delete x.xw; Store.saveProfile(); } }
+      // 4.56: nur „von etwas anderem“ melden – ändert den Morgen-Check nicht (xDay kennt erst der neue Worker, der alte würde ihn leeren)
+      else if (c.xw && FW.configured() && raw && raw.xDay !== undefined) { await FW.quickCheck({ xOnly: true, soreX: c.x }); const y = done(); if (y && y[1] && y[1].xDay) { delete y[0].xw; if (y[0].fw) y[0].fw = fwSig(y[1]); Store.saveProfile(); } }
+    } catch (e) { /* ohne Netz gilt die Antwort hier trotzdem, preSend(true) holt es nach */ } finally { preBusy = false; }
+  }
+  // 4.56.1: kommt der heutige Stand aus Formwerk erst, wenn das Fenster schon offen ist, verschwinden Fragen, die dort schon beantwortet sind (nur solange noch nichts angetippt ist)
+  function preFresh() {
+    const s = st.sheet; if (!s || s.type !== 'pre' || preVals(s) !== s.init) return; const n = preSheet(s.back, s.byHand); if (!n) { if (s.back) openSheet(s.back); else closeSheet(); return; }
+    if (JSON.stringify(n.ask) !== JSON.stringify(s.ask) || n.init !== s.init) { st.sheet = n; renderSheet(); }
+  }
   function preSheet(back, byHand) {
     const after = w => { const D = ownCheck() ? Object.keys(P().checks || {}) : FW.ckDays ? FW.ckDays() : []; return [1, 2].some(n => D.includes(E.todayISO(new Date(new Date(w.date + 'T12:00:00').getTime() + n * 864e5)))); };
-    const c = preToday() || {}, raw = preRaw(), mc = !!(raw && raw.checkin && !c.wait && !c.sent), w = preLast();
+    const c = preToday() || {}, raw = preRaw(), nw = fwNewer(c, raw), mc = !!(raw && raw.checkin && !c.wait && (!c.sent || nw)), w = preLast();
     // 4.56 (Nutzerwunsch 30.12.): Muskelkater, der nicht vom Krafttraining kommt – eigene Frage, öffnet das Fenster nie allein; was heute schon in Formwerk steht, ist vorausgefüllt
-    const x0 = c.x || (raw && raw.xDay && raw.soreX) || null;
-    const s = { type: 'pre', back, xs: x0 ? (Object.keys(x0).length ? 'yes' : c.x ? 'none' : null) : null, whereX: Object.assign({}, x0), pick: null, feel: c.feel5 || (c.feel ? c.feel + 1 : null), so: c.so || null, where: Object.assign({}, c.where), vol: c.vol || null, hurt: c.pain ? (Object.keys(c.pain).length ? 1 : 0) : null, pain: Object.assign({}, c.pain), wid: w && w.id, mc,
+    const x0 = (c.xw ? c.x : raw && raw.xDay ? raw.soreX : c.x) || null;
+    const s = { type: 'pre', back, byHand, xs: x0 ? (Object.keys(x0).length ? 'yes' : c.x ? 'none' : null) : null, whereX: Object.assign({}, x0), pick: null, feel: mc && raw.feel && raw.feel !== c.feel ? null : c.feel5 || (c.feel ? c.feel + 1 : null), so: c.so || null, where: Object.assign({}, c.where), vol: c.vol || null, hurt: c.pain && !mc ? (Object.keys(c.pain).length ? 1 : 0) : null, pain: mc ? {} : Object.assign({}, c.pain), wid: w && w.id, mc,
       // 4.49.1 (Nutzerwunsch: „das ist bei Formwerk schon Frage 2“): Muskelkater nur fragen, wenn Formwerk ihn nicht kennt – nach dem letzten Training kein Morgen-Check (Tag 1–2) oder heute und gestern keiner
       ask: { feel: !(mc && raw.feel), so: (!!w && !after(w)) || !(raw && (raw.checkin || raw.prev)) || !!c.so, vol: !!w, pain: !mc } };
-    const any = Object.values(s.ask).some(Boolean); s.ask.x = true; return any || byHand ? s : null;
+    const any = Object.values(s.ask).some(Boolean); s.ask.x = true; s.init = preVals(s); return any || byHand ? s : null;
   }
   const ownCheck = () => SOLO && !FW.configured(); // „Wie geht's dir heute?“ läuft lokal
   // Profil aus dem Fragebogen: Wunschdauer und Trainingstage gelten wirklich, Waden sind dabei, einmalige Umstellungen für alte Pläne entfallen
@@ -1158,8 +1180,10 @@
     pr.exAsk = (pr.exAsk || []).filter(x => !(x.planId === q.planId && x.kind === q.kind && (q.kind === 'add' || x.slotId === q.slotId))).concat(Object.assign({ d: E.todayISO() }, q)); return true;
   }
   // 4.45 (Nutzerwunsch 26.12.: neue Übungen „immer vorm Start ins Training“ fragen): Training eines Splits ohne eigene Trizepsübung → Frage im Startfenster (Ja = steht danach im Plan)
+  const isTri = q => { const e = getEx(q.exId); return !!e && e.role === 'i' && e.prim[0] === 'triceps'; };
+  // 4.56.1: eine andere vorgemerkte neue Übung verdrängt den Trizeps nicht mehr (je Plan nur eine Frage, queueEx ersetzt sie; das Wochen-Lernen schlägt sie später wieder vor)
   function askTriceps(p, di, loc) {
-    const d = p.days[di]; if (!(p.sp > 1) || !d || ((P().exAsk) || []).some(x => x.planId === p.id && x.kind === 'add')) return;
+    const d = p.days[di]; if (!(p.sp > 1) || !d || ((P().exAsk) || []).some(x => x.planId === p.id && x.kind === 'add' && isTri(x))) return;
     const x = E.addTriceps(p, P(), loc).find(t => t.di === di); if (x) queueEx({ kind: 'add', planId: p.id, dayId: d.id, loc, exId: x.ex.id, slotId: x.slot.id, slot: x.slot, why: 'bisher keine eigene Trizepsübung' });
   }
   function exPending(p, day, loc) {
@@ -2092,7 +2116,7 @@
     const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = Math.max(Math.min(presc.rest, E.restMin(presc.role)), presc.rest + ra.s); presc.rest = capRest(presc.rest, slot, presc.role); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
     // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
     const pe = st.active ? st.active.easy : newEntry.easy;
-    if (pe && ex && !presc.deload && typeof presc.rir === 'number') { const h = histOf(exId), l = h.length ? (Date.now() - new Date(h[h.length - 1].date).getTime()) / 864e5 : 99; presc.rir = 3; presc.easy = l <= 21 ? 1 : 2; } // 4.53: 1 = letzte Einheit gilt danach weiter als Maßstab, 2 = „eine Stufe leichter“ (4.52) bzw. neu
+    if (pe && ex && !presc.deload && typeof presc.rir === 'number') { const h = histOf(exId), l = h.length ? E.daysAgo(h[h.length - 1].date) : 99; presc.rir = 3; presc.easy = l <= 21 ? 1 : 2; } // 4.53: 1 = letzte Einheit gilt danach weiter als Maßstab, 2 = „eine Stufe leichter“ (4.52) bzw. neu
     else if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
@@ -3684,14 +3708,13 @@
       if (s.xs === 'yes' && !Object.keys(s.whereX).length) { s.err = 'Wähle beim anderen Muskelkater noch Muskel und Stärke.'; renderSheet(); return; }
       if (s.hurt && !Object.keys(s.pain).length) { s.err = 'Tippe noch an, wo es weh tut.'; renderSheet(); return; }
       const d = E.todayISO(), w = s.wid && st.workouts.find(x => x.id === s.wid), old = preToday() || {}; const c = { t: Date.now(), d };
+      { const r = preRaw(); if (!s.mc && r && r.checkin && !old.wait && (!old.sent || fwNewer(old, r))) { s.mc = true; s.hurt = null; s.pain = {}; if (r.feel && r.feel !== [0, 1, 1, 2, 3, 3][s.feel || 0]) s.feel = null; } } // 4.56.1: inzwischen steht in Formwerk ein (neuerer) Morgen-Check – der bleibt
       if (w) { c.wid = w.id; c.wd = w.date; } if (s.feel) { c.feel5 = s.feel; c.feel = [0, 1, 1, 2, 3, 3][s.feel]; } if (s.so) { c.so = s.so; if (Object.keys(s.where).length) c.where = s.where; } if (s.vol) c.vol = s.vol; if (s.hurt != null) c.pain = s.pain;
       const raw = preRaw(), srt = o => JSON.stringify(Object.entries(o || {}).sort()); if (s.xs) { c.x = s.whereX; if (!(raw && raw.xDay && srt(raw.soreX) === srt(c.x))) c.xw = true; }
       // an Formwerk nur, wenn dort heute noch nichts steht und Muskelkater UND Schmerz beantwortet sind (sonst stünde dort fälschlich „keiner“)
-      const send = !s.mc && (FW.configured() || ownCheck()) && !!c.so && !!c.pain; if (send) c.wait = true; else if (old.sent) c.wait = true;
+      const send = !s.mc && (FW.configured() || ownCheck()) && !!c.so && !!c.pain; if (send) { c.wait = c.q = true; if (old.sent || old.re) { c.re = true; c.fw = old.fw; } } else if (old.sent && !s.mc) c.wait = true;
       const min = E.todayISO(new Date(Date.now() - 400 * 864e5)), all = Object.assign({}, P().pre, { [d]: c }); for (const k in all) if (k < min) delete all[k]; P().pre = all; Store.saveProfile(true);
-      if (send) FW.quickCheck(Object.assign({}, ownCheck() ? (P().checks || {})[d] : null, { feel: c.feel || null, pain: c.pain, sore: c.so === 'now' ? c.where : {} }, c.x ? { soreX: c.x } : null)).then(() => { const x = preToday(), r = preRaw(); if (x && x.t === c.t) { delete x.wait; x.sent = true; if (r && r.xDay) delete x.xw; Store.saveProfile(); } }).catch(() => { }); // ohne Netz gilt die Antwort hier trotzdem
-      // 4.56: nur „von etwas anderem“ melden – ändert den Morgen-Check nicht (xDay kennt erst der neue Worker, der alte würde ihn leeren)
-      else if (c.xw && FW.configured() && raw && raw.xDay !== undefined) FW.quickCheck({ xOnly: true, soreX: c.x }).then(() => { const x = preToday(), r = preRaw(); if (x && x.t === c.t && r && r.xDay) { delete x.xw; Store.saveProfile(); } }).catch(() => { });
+      preSend();
       const b = s.back; if (b) { b.acc = adjMode() === 'confirm' ? new Set() : null; openSheet(b); } else closeSheet(); render();
     },
     rateW(t) { const w = st.summary; if (!w) return; w.rating = +t.dataset.r; Store.saveWorkout(w); renderSheet(); },
@@ -4607,9 +4630,10 @@
     render();
     // 4.19: Plateau-Finder – einmal beim Start, nochmal wenn Schlaf/Erholung aus Formwerk da sind
     setTimeout(() => { try { platScan(); } catch (e) { } if (FW.fetchHist) Promise.resolve(FW.fetchHist()).then(d => { if (d) try { platScan(); } catch (e) { } }); }, 3000);
-    FW.init({ workouts: () => allW(), getEx, bwLog: () => (P() && P().bwLog) || [], onWeight: syncWeight, onChange(force) { try { if (st.profile && !st.active) weeklyLearn(); } catch (e) { } miniSync(); if (st.sheet && (st.sheet.type === 'formwerk' || st.sheet.type === 'time')) { if (force || st.sheet.type === 'time') renderSheet(); } else if (!st.ov && !st.sheet && (st.tab === 'heute' || st.tab === 'plan')) render(); } });
+    FW.init({ workouts: () => allW(), getEx, bwLog: () => (P() && P().bwLog) || [], onWeight: syncWeight, onChange(force) { try { if (st.profile && !st.active) weeklyLearn(); } catch (e) { } miniSync(); try { preFresh(); } catch (e) { } if (st.sheet && (st.sheet.type === 'formwerk' || st.sheet.type === 'time')) { if (force || st.sheet.type === 'time') renderSheet(); } else if (!st.ov && !st.sheet && (st.tab === 'heute' || st.tab === 'plan')) render(); } });
     setTimeout(() => { try { umbauAsk(); } catch (e) { } }, 900);
     setTimeout(() => miniSync(), 4000);
+    if (PRE_ON) { setTimeout(() => preSend(true), 2500); window.addEventListener('online', () => setTimeout(() => preSend(true), 1500)); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => preSend(true), 1500); }); } // 4.56.1: Antworten ohne Netz nachreichen
     Cloud.auto(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Cloud.flush(); else Cloud.soon(5000); }); window.addEventListener('online', () => Cloud.soon(2000));
     // Daten beschädigt oder verschwunden? Sicherungen anbieten
     let missing = false; try { missing = !st.profile && localStorage.getItem('satzwerk.profile') === null; } catch (e) { }

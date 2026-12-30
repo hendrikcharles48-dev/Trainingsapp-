@@ -62,6 +62,8 @@
   function gymDb() { return [...rangeList(1, 10, 1), ...rangeList(12, 60, 2)]; }
 
   /* Mögliche Lasten für eine Übung am Ort. null = beliebig (freie Eingabe, Schritt 0.5). */
+  // 4.56.1: volle Kalendertage seit einem Datum (vorher zählte die Uhrzeit mit: am Nachmittag von Tag 21 galt schon „über 21 Tage“, das Startfenster rechnet in ganzen Tagen)
+  const daysAgo = d => Math.round((new Date(todayISO() + 'T12:00:00') - new Date(String(d).slice(0, 10) + 'T12:00:00')) / 864e5);
   function loadOptions(ex, loc, profile) {
     const set = profile.settings || {};
     // Von dir festgelegte Gewichte für genau diese Übung (pro Ort)
@@ -1560,7 +1562,7 @@
         const lastSets = (lastH.entry.sets || []).filter(s => s.done !== false);
         const lastRIRT = lastH.entry.rirT ?? rirT;
         const hitAll = lastSets.length && lastSets.every(s => (ex.kind === 'hold' ? true : (+s.reps || 0) >= lo) && (+s.rir || 0) <= lastRIRT + 1);
-        const days = (Date.now() - new Date(lastH.date).getTime()) / 864e5;
+        const days = daysAgo(lastH.date);
         if (days > 45) { base *= 0.87; notes.push('Längere Pause: Start etwas leichter'); }
         else if (days > 21) { if (ex.kind !== 'load') { base *= 0.94; notes.push('Seit ' + Math.round(days) + ' Tagen nicht gemacht: leicht reduziert'); } } // Gewichte: 4.52 eine Stufe leichter, siehe unten
         else if (hitAll && !presc.deload) {
@@ -1626,7 +1628,7 @@
     /* Doppelte Progression (Gewichte mit fester Auswahl): erst Wdh. bis zur Obergrenze steigern, dann das
        nächste Gewicht und wieder unten anfangen. Gilt nur mit frischem Verlauf, nicht im Deload, nicht mit Band. */
     const lastH = hist.length ? hist[hist.length - 1] : null;
-    const lastDays = lastH ? (Date.now() - new Date(lastH.date).getTime()) / 864e5 : 999;
+    const lastDays = lastH ? daysAgo(lastH.date) : 999;
     const lastSets = lastH ? (lastH.entry.sets || []).filter(s => s.done !== false && (+s.reps || 0) > 0) : [];
     if (opts && opts.length > 1 && lastSets.length && lastDays <= (ex.kind === 'load' ? 45 : 21) && !presc.deload && !ctx.band && !calib) {
       const lastRIRT = lastH.entry.rirT ?? rirT;
@@ -1692,7 +1694,9 @@
     const ideal = C / (1 + (t + rirT) / 30) - baseLoad;
     if (!opts) opts = rangeList(ex.kind === 'bw' ? 0 : 0.5, Math.max(10, ideal * 2), ideal > 20 ? 2.5 : ideal > 6 ? 1 : 0.5);
     let bestO = null, bestD = Infinity;
-    for (const o of opts) {
+    const w0 = lastDays > 45 && ex.kind === 'load' && !done.length && lastSets.length ? Math.max(...lastSets.map(s => +s.w || 0)) : 0; // 4.56.1: nach langer Pause nie schwerer als zuletzt
+    const pool = w0 > 0 && opts[0] <= w0 + 1e-9 ? opts.filter(o => o <= w0 + 1e-9) : opts;
+    for (const o of pool) {
       const L = baseLoad + o; if (!(L > 0)) continue;
       const r = capReps(L);
       let d;
@@ -1958,8 +1962,8 @@
       if (hit.every(q => skip.has(q)) || gs.some(g => (sore[g] || 0) >= 2)) continue;
       const lastM = real.concat(minis).reduce((d, w) => w.date > d && (w.exercises || []).some(e => { const x = exOf(e.exId); return x && (x.prim || []).some(q => hit.includes(q)) && (e.sets || []).some(s => s.done !== false); }) ? w.date : d, ''); if (lastM && dd(lastM, today) < 7) continue;
       const ex = ids.map(exOf).find(e => e && available(e, eq) && !painOf(e).some(t => pain.has(t))); if (!ex) continue;
-      let reps = Math.round((ex.rr[0] + ex.rr[1]) / 2); try { const r = recommend(ex, { sets: 2, rr: ex.rr, rir: 3, rest: 90, role: 'sec', easy: 1 }, [], hist(ex.id), { profile, loc: 'home' }); if (r && r.reps > 0) reps = Math.min(reps, r.reps); } catch (e) { /* Mitte des Bereichs */ } // höchstens Mitte des Bereichs: soll locker bleiben, auch wenn mehr ginge
-      items.push({ m, exId: ex.id, name: ex.name, sets: 2, rr: ex.rr, reps, w: 0, kind: ex.kind, why: m === 'chest' ? 'Locker – hält die Brust ans Training gewöhnt' : 'Locker – hält den Rücken ans Training gewöhnt', rir: 3 });
+      const rr = Array.isArray((profile.exRR || {})[ex.id]) ? profile.exRR[ex.id] : ex.rr; /* 4.56.1: eigener Wdh.-Bereich gilt auch hier */ let reps = Math.round((rr[0] + rr[1]) / 2); try { const r = recommend(ex, { sets: 2, rr, rir: 3, rest: 90, role: 'sec', easy: 1 }, [], hist(ex.id), { profile, loc: 'home' }); if (r && r.reps > 0) reps = Math.min(reps, r.reps); } catch (e) { /* Mitte des Bereichs */ } // höchstens Mitte des Bereichs: soll locker bleiben, auch wenn mehr ginge
+      items.push({ m, exId: ex.id, name: ex.name, sets: 2, rr, reps, w: 0, kind: ex.kind, why: m === 'chest' ? 'Locker – hält die Brust ans Training gewöhnt' : 'Locker – hält den Rücken ans Training gewöhnt', rir: 3 });
     }
     if (!items.length) return out;
     out.on = out.due = true; out.items = items; out.muscles = items.map(i => i.m); out.next = today; out.minutes = items.length * 5; return out;
@@ -2132,7 +2136,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    weekMore, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

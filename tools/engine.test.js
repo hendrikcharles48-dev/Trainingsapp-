@@ -679,6 +679,11 @@ t('4.52: „Knapp“ kürzt erst Pausen kleinerer Übungen, dann Sätze', () => 
   for (const cap of [55, 45, 35, 25]) { const x = run(cap); for (const i of x.items) assert.ok(i.rest >= (i.role === 'main' ? 165 : i.role === 'sec' ? 105 : 90), cap + ' ' + i.ex.name + ' ' + i.rest); assert.ok(x.t <= cap + 5);
     const o = mk(); E.fitTime(o, cap, cap + 5, { planItems }); assert.ok(T(x.items).sets >= T(o).sets - 1, cap + ': ' + T(x.items).sets + ' statt ' + T(o).sets); }
 });
+t('4.56.1: Tag 21/45 zählt in ganzen Tagen, nach langer Pause nie schwerer', () => {
+  const day = d => E.todayISO(new Date(Date.now() - d * 864e5)); const pr = { answers: {}, settings: {} }; const rec = (d, sets, rr, id) => E.recommend(D.byId[id || 'bench'], { sets: 3, rr, rir: 2, rest: 180, role: 'main' }, [], [{ date: day(d), entry: { exId: id || 'bench', rirT: 2, rr, sets } }], { profile: pr, loc: 'gym' });
+  const S = [{ w: 80, reps: 8, rir: 2 }]; assert.equal(rec(21, S, [5, 10]).w, 80); assert.equal(rec(22, S, [5, 10]).w, 77.5); assert.equal(rec(45, S, [5, 10]).comeback, 1); assert.ok(!rec(46, S, [5, 10]).comeback);
+  assert.equal(E.daysAgo(day(21)), 21); assert.ok(rec(70, [{ w: 70, reps: 13, rir: 4 }], [5, 11], 'cable-fly-high').w <= 70, 'schwerer nach 70 Tagen Pause');
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
