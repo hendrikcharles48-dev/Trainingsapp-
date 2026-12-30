@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.54'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.55'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1059,10 +1059,17 @@
   }
   const weekLite = () => { const w = P() && P().weekN; return !!(w && w.lite && w.wk === E.todayISO(E.startOfWeek())); };
   const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek()) && +w.n > 0); };
+  // 4.55: ein Tipp im Startfenster statt Menü – gilt nur für diese Woche
+  const weekDoneN = () => { const sow = E.todayISO(E.startOfWeek()), t = E.todayISO(); return st.workouts.filter(w => w.date >= sow && w.date < t).length; };
+  function weekMoreRow() {
+    const m = E.weekMore(P().weekN, weekDoneN(), E.todayISO()); if (!m) return ''; const on = m === 'on';
+    return `<button class="li accrow" data-a="weekMore" aria-pressed="${on}"><span class="accbox">${on ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">Diese Woche kommt noch eins</div><div class="tiny muted">${on ? 'Die Sätze sind auf heute und das nächste Mal verteilt.' : 'Antippen, wenn du nach heute nochmal gehst.'}</div></div></button>`;
+  }
   // 4.45 (Nutzer 26.12.: „zeitlich bedingt abgelehnt“): ein Nein gilt 14 Tage und nur im selben Plan (Schlüssel muskel@planId); ältere Einträge ohne Plan zählen nicht für Splits
   const addNein = (m, p) => { const n = P().addNo || {}, t = E.todayISO(); return n[m + '@' + p.id] > t || (!(p.sp > 1) && n[m] > t); };
   function setSuggestions(day, di, loc, rd) {
     const pmS = E.prioMuscles(P()), lmS = E.lowMuscles(P());
+    const more = E.weekMore(P().weekN, weekDoneN(), E.todayISO()) === 'on'; // 4.55: es kommt noch ein Training – heute keine zusätzliche Frage nach einer neuen Übung
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p, false, day); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(allW(), sowIso);
     const doneIds = new Set(st.workouts.filter(w => w.date >= sowIso && (!w.planId || w.planId === p.id)).map(w => w.dayId).filter(Boolean));
@@ -1105,7 +1112,7 @@
     // 3.40: Schulterschutz bei Baseball – mindestens 2 Sätze hintere Schulter/Außenrotation pro Woche (Face Pulls, Reverse Fly …)
     if (!SOLO && !day._easy && !dlW && sportDaysEff().length && !weak && !out.some(o => o.add && o.add.m === 'rdelt')) {
       const rd2 = (wk.rdelt || 0) + (sess.rdelt || 0) + (rest.rdelt || 0);
-      if (rd2 < 2 && !(sore.schultern >= 1)) { const eq0 = E.locEquip(P(), loc); const fav0 = new Set(P().favs || []); const inDay0 = new Set(slots.map(sl => sl.ex[loc]));
+      if (rd2 < 2 && !more && !(sore.schultern >= 1)) { const eq0 = E.locEquip(P(), loc); const fav0 = new Set(P().favs || []); const inDay0 = new Set(slots.map(sl => sl.ex[loc]));
         let c0 = E.allExercises(P()).filter(x => x.prim.includes('rdelt') && (x.role === 'i' || x.role === 'c') && x.kind !== 'int' && E.available(x, eq0) && !inDay0.has(x.id) && !E.painOf(x).some(i => painInj.has(i) || i === 'shoulder' && sore.schultern)).sort((a, b) => (fav0.has(b.id) - fav0.has(a.id)) || a.lvl - b.lvl)[0];
         if (c0 && room(c0, 3)) take(c0, 3); else c0 = null; // zählt mit gegen den Deckel (sonst wird die Einheit zu lang)
         if (c0) out.push({ id: 'add:rdelt', add: { m: 'rdelt', exId: c0.id }, text: '+ ' + c0.name + ' (3 Sätze)', why: 'Schulterschutz für Baseball: hintere Schulter diese Woche erst ≈ ' + Math.round(rd2) + ' Sätze' }); } }
@@ -1122,7 +1129,7 @@
     const projM = m => (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0) + plusOf(m); const direct = m => slots.some(sl => getEx(sl.ex[loc]).prim.includes(m));
     // 4.45: abgelehnter Muskel (addNein) versperrt den anderen nicht mehr die Frage
     const miss = Object.keys(T).filter(m => T[m] > 0 && !addNein(m, p) && !(sore[M2G[m]] >= 1) && !direct(m) && (!(w21[m] > 0) && !(sess[m] > 0) || projM(m) < T[m] * 0.5)).sort((a, b) => (projM(a) / T[a] + (a === 'abs' ? 0.5 : 0)) - (projM(b) / T[b] + (b === 'abs' ? 0.5 : 0))); // Bauch bekommt von Grundübungen viel mit → große Muskeln zuerst
-    if (miss.length && !dlW && !day._re && !day._min && !weak) {
+    if (miss.length && !more && !dlW && !day._re && !day._min && !weak) {
       const eq = E.locEquip(P(), loc); const favs = new Set(P().favs || []); const known = new Set(st.workouts.flatMap(w => (w.exercises || []).map(e => e.exId)));
       const inDay = new Set(slots.map(sl => sl.ex[loc]));
       for (const m of miss) {
@@ -3283,7 +3290,7 @@
         ${conf && !autoM ? `<div class="stack" style="gap:6px"><div class="row between"><div class="eyebrow">Anpassungen – antippen zum Bestätigen</div><button class="btn ghost sm" data-a="accAll">Alle</button></div>${confList.map(c => `<button class="li accrow" data-a="accTog" data-id="${esc(c.id)}" aria-pressed="${s.acc.has(c.id)}"><span class="accbox">${s.acc.has(c.id) ? I.check : ''}</span><div class="grow small">${esc(c.text)}</div></button>`).join('')}</div>` : ''}
         ${X.sug.some(x => !x.add && !x.ssAuto) && !autoM ? `<div class="stack" style="gap:6px"><div class="eyebrow">Vorschläge für deine Muskeln – antippen zum Übernehmen</div>${X.sug.filter(x => !x.add && !x.ssAuto).map(x => `<button class="li accrow" data-a="sgTog" data-id="${esc(x.id)}" aria-pressed="${X.sgOn(x.id)}"><span class="accbox">${X.sgOn(x.id) ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">${esc(x.text)}</div><div class="tiny muted">${esc(x.why)}</div></div></button>`).join('')}</div>` : ''}
         <div class="card navy stack" style="gap:4px"><div class="row between" style="align-items:flex-end"><div><div class="eyebrow">Dauer ungefähr${label ? ' · ' + label : ''}</div><div style="font-size:30px;font-weight:900;line-height:1.1" class="num">≈ ${T.total} min</div></div><span class="small ink2 num">${T.sets} Sätze</span></div><div class="tiny ink2">Sätze ≈ ${T.work} min · Pausen ≈ ${T.rest} min · Aufwärmen ≈ ${T.warm} min</div></div>
-        ${weekAsked() ? '' : weekCard()}
+        ${weekAsked() ? weekMoreRow() : weekCard()}
         ${X.reentry ? `<div class="card flat small" style="border:1px solid var(--highlight)"><b>${X.reentryLoc && X.reentryLoc >= 999 ? 'Erstes Training ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') : X.reentryLoc ? 'Wiedereinstieg ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') + ' nach ' + X.reentryLoc + ' Tagen' : 'Wiedereinstieg nach ' + X.reentry + ' Tagen'}</b><br>${X.reSoft ? 'Heute etwa ⅔ der Sätze – danach geht es normal weiter.' : X.reentry > 21 ? 'Sätze wie geplant, Gewicht eine Stufe leichter. Läuft es gut, bist du nächstes Mal wieder beim alten Gewicht.' : 'Sätze und Gewicht wie geplant – der erste Satz entscheidet, ob es heute leichter weitergeht.'}${X.easy ? ' Hör heute überall 3 Wdh. vor dem Limit auf – das macht den Muskelkater nach der Pause meist kleiner.' : ''}</div>` : ''}
         ${A && A.adj.banner.length ? `<div class="card flat small" style="border:1px solid var(--highlight)">${A.adj.banner.map(esc).join('<br>')}</div>` : ''}
         ${preAns() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : ownCheck() && FW.readyData() && FW.readyData().checkin ? '<button class="btn ghost sm" data-a="qckOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : !SOLO && PRE_ON && preSheet() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Kurze Fragen beantworten</button>' : ''}${SOLO && !preAns() && !(FW.readyData() && FW.readyData().checkin) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">${ownCheck() ? 'Kurz Gefühl, Muskelkater und Schmerz antippen, dann passt die App das Training an.' : 'Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.'}</div></div><span class="chev">${I.chev}</span></button>` : ''}
@@ -3856,6 +3863,9 @@
     tiCapSet(t) { const p = P(), se = p.settings = settings(); se.tiMax = E.btnCapStep(p, +t.dataset.k, +t.dataset.d); Store.saveProfile(); renderSheet(); render(); },
     capSet(t) { const v = +t.dataset.v; if (!SOLO || !(v >= 20)) return; const p = P(), se = p.settings = settings(), pl = plan(); if (pl && !pl.capMin && se.capMin) pl.capMin = se.capMin; se.capMin = v; p.answers = Object.assign({}, p.answers, { duration: String(v) }); Store.saveProfile(); renderSheet(); render(); },
     effortSet(t) { const se = P().settings = settings(); if (t.dataset.v === 'eff') se.effort = 'eff'; else delete se.effort; Store.saveProfile(); renderSheet(); render(); },
+    weekMore() { const w = P().weekN, t = E.todayISO(), n = weekDoneN(); const m = E.weekMore(w, n, t); if (!m) return;
+      if (m === 'on') { w.n = w.moreN; delete w.moreD; delete w.moreN; } else { w.moreN = w.n; w.moreD = t; w.n = n + 2; }
+      Store.saveProfile(); renderSheet(); render(); miniSync(); },
     weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
     weekN(t) { const pr = P(); const was = pr.weekN && pr.weekN.wk === E.todayISO(E.startOfWeek()) && pr.weekN.lite; pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now(), lite: was || undefined }; Store.saveProfile(); renderSheet(); render(); },
     freqSet(t) { P().settings = Object.assign(settings(), { freq: +t.dataset.v }); Store.saveProfile(); renderSheet(); render(); },
