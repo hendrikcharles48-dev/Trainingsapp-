@@ -1094,12 +1094,15 @@
      Gleiche Form und Regeln wie Worker readinessFor/volumeSignals – adjustDay und learnVolume bleiben unverändert.
      checks[d] = {feel 1–3, alc, sick, pain: {stelle: 1 leicht | 3 stark}, sore: {gruppe: 1 leicht | 3 mittel | 4 stark}} */
   const PAIN_L = { schulter: ['Schulter', 'shoulder'], ellbogen: ['Ellbogen', 'elbow'], knie: ['Knie', 'knee'], ruecken: ['Rücken', 'lowback'], sonstiges: ['Sonstiges', null] };
+  // 4.56: Stufen 1–5 → 1 leicht, 2 mittel, 3 stark; soreMax = der stärkere Wert je Gruppe
+  const cat4 = o => { const r = {}; for (const [g, v] of Object.entries(o || {})) if (+v > 0) r[g] = +v <= 2 ? 1 : +v === 3 ? 2 : 3; return r; };
+  const soreMax = (a, b) => { const o = Object.assign({}, a); for (const g in b || {}) o[g] = Math.max(o[g] || 0, b[g]); return o; };
   function localReady(checks, today) {
     let c = (checks || {})[today], prev = false;
-    if (!c) { const y = (checks || {})[isoAdd(today, -1)]; if (!y) return null; c = { sore: y.sore, pain: y.pain }; prev = true; } // von gestern gelten nur Muskelkater und Schmerz
-    const sore = {}; for (const [g, v] of Object.entries(c.sore || {})) if (+v > 0) sore[g] = +v <= 2 ? 1 : +v === 3 ? 2 : 3;
+    if (!c) { const y = (checks || {})[isoAdd(today, -1)]; if (!y) return null; c = { sore: y.sore, pain: y.pain, soreX: y.soreX }; prev = true; } // von gestern gelten nur Muskelkater und Schmerz
+    const soreOwn = cat4(c.sore), soreX = Object.assign({}, c.soreX), sore = soreMax(soreOwn, cat4(soreX));
     const pain = Object.entries(c.pain || {}).filter(([, v]) => +v >= 1).map(([k, v]) => ({ k, label: (PAIN_L[k] || [k])[0], inj: (PAIN_L[k] || [])[1] || null, lvl: +v }));
-    return { date: today, recovery: null, color: 'none', checkin: !prev, prev, sick: !!c.sick, sore, pain, alc: !!c.alc, feel: c.feel || null, stress: false, yesterdayBaseball: false };
+    return { date: today, recovery: null, color: 'none', checkin: !prev, prev, sick: !!c.sick, sore, soreOwn, soreX, xDay: !prev && !!c.soreX, pain, alc: !!c.alc, feel: c.feel || null, stress: false, yesterdayBaseball: false };
   }
   // Muskelkater 1–2 Tage nach dem Training je Gruppe, Schnitt der letzten 28 Tage (nur Tage mit Angabe zählen)
   function localVol(checks, workouts, today, exOf) {
@@ -1107,21 +1110,25 @@
     for (const d of new Set((workouts || []).map(w => w.date).filter(d => d > from && d < today))) {
       const after = [ck[isoAdd(d, 1)], ck[isoAdd(d, 2)]].filter(Boolean); if (!after.length) continue; const hit = new Set();
       for (const w of workouts) if (w.date === d) for (const e of w.exercises || []) { const ex = exOf(e.exId); if (ex) groupsHit(ex).forEach(g => hit.add(g)); }
-      for (const g of hit) { sum[g] = (sum[g] || 0) + Math.max(...after.map(c => +((c.sore || {})[g] || 0))); soreN[g] = (soreN[g] || 0) + 1; }
+      for (const g of hit) { const own = after.filter(c => (c.sore || {})[g] || !((c.soreX || {})[g] > 0)); if (!own.length) continue; sum[g] = (sum[g] || 0) + Math.max(...own.map(c => +((c.sore || {})[g] || 0))); soreN[g] = (soreN[g] || 0) + 1; }
     }
     const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / soreN[g] * 10) / 10;
     return Object.keys(sore).length ? { rec7: null, rec28: null, sore, soreN, pain: {}, weeks: [] } : null;
   }
   /* 4.49 (Nutzerwunsch 28.12.: vor dem Training 3–5 Fragen für Erholung und Volumen-Lernen): Antworten in profile.pre[datum] =
-     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3 (wie Formwerk), feel5 1 sehr schlapp … 5 topfit, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1 leicht|3 mittel|4 stark},
+     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3 (wie Formwerk), feel5 1 sehr schlapp … 5 topfit, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1–5 (vor 4.56 nur 1|3|4)}, x {gruppe: 1–5} = Muskelkater NICHT vom Krafttraining (4.56; {} = keiner, fehlt = nicht gefragt; xw = noch nicht bei Formwerk),
       vol 'low2' viel zu wenig|'low' etwas wenig|'ok'|'high' etwas viel|'high2' viel zu viel, pain {stelle: 1|3}, skip}. Fehlt ein Feld, wurde es nicht beantwortet (nie als „keiner“ werten). */
   // Tageszustand: Antworten ergänzen, was Formwerk heute noch nicht weiß (ein Morgen-Check von heute geht vor)
   function preReady(rd, c, today) {
+    const o = preBase(rd, c, today); if (!c || c.skip || !c.x || !c.xw) return o; const b = o || localReady({ [today]: {} }, today);
+    return Object.assign({}, b, { sore: soreMax(b.soreOwn || b.sore, cat4(c.x)), soreX: c.x, xDay: true }); // 4.56: heute genauso schonen, der stärkere Wert zählt
+  }
+  function preBase(rd, c, today) {
     if (!c || c.skip || !(c.feel || c.so || c.pain)) return rd;
     if (rd && rd.checkin && !c.wait) return c.feel && (!rd.feel || rd.feel === c.feel) ? Object.assign({}, rd, { feel: c.feel, feel5: c.feel5 }) : rd;
     const l = localReady({ [today]: { feel: c.feel, pain: c.pain, sore: c.so === 'now' ? c.where : {} } }, today);
     if (c.feel5) l.feel5 = c.feel5; if (!rd) return l;
-    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) { o.feel = c.feel; o.feel5 = c.feel5; } if (c.so) o.sore = l.sore; if (c.pain) o.pain = l.pain; return o;
+    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) { o.feel = c.feel; o.feel5 = c.feel5; } if (c.so) { o.soreOwn = l.sore; o.sore = soreMax(l.sore, cat4(rd.soreX)); } if (c.pain) o.pain = l.pain; return o;
   }
   // Signale fürs Volumen-Lernen (28 Tage): Muskelkater-Dauer je Gruppe (0 keiner · 1 kurz · 4 drei Tage und länger) und die letzten 3 Antworten zur Menge
   function preSignals(profile, workouts, today, exOf) {
@@ -1132,7 +1139,7 @@
       const w = (workouts || []).find(x => x.id === c.wid); if (!w) continue; const hit = new Set(), mus = new Set();
       for (const e of w.exercises || []) { const ex = exOf(e.exId); if (ex) { groupsHit(ex).forEach(g => hit.add(g)); ex.prim.forEach(m => mus.add(m)); } }
       if (c.so) for (const g of hit) {
-        const on = (c.where || {})[g]; const days = Math.round((new Date(c.d || today) - new Date(c.wd)) / 864e5);
+        const on = (c.where || {})[g]; if (!on && (c.x || {})[g]) continue; const days = Math.round((new Date(c.d || today) - new Date(c.wd)) / 864e5);
         const v = c.so === 'none' ? 0 : c.so === 'short' ? 1 : !on ? 0 : c.so === 'long' || days >= 3 ? 4 : +on;
         sum[g] = (sum[g] || 0) + v; n[g] = (n[g] || 0) + 1;
       }

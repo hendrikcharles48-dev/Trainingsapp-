@@ -645,6 +645,16 @@ t('4.53: erstes Training nach ≥ 14 Tagen Pause – gleiches Gewicht, Reserve 3
   { const h = [H('bench', 80, 8, 19, 2), H('bench', 80, 6, 3, 3)]; h[1].entry.rd = 1; h[1].entry.rirT = 3; const r = E.recommend(ex, Object.assign({ rir: 2 }, base), [], h, c); assert.deepEqual([r.w, r.reps], [80, 9], 'danach weiter, wo es vor der Pause war'); }
   { const r = E.recommend(ex, E3, [{ done: true, w: 80, reps: 6, rir: 3 }], [H('bench', 80, 7, 16, 2)], c); assert.ok(r.w === 80 && r.reps >= 5 && r.reps <= 6 && r.setsRec === 3 && !r.stop, JSON.stringify([r.w, r.reps, r.setsRec])); }
 });
+t('4.56: Muskelkater von etwas anderem schont heute, zählt aber nicht gegen die Sätze', () => {
+  const d = E.todayISO(), R = E.preReady, rd = { date: d, checkin: true, sore: { brust: 1 }, soreOwn: { brust: 1 }, pain: [], feel: 2 };
+  assert.deepEqual(R(rd, { x: { vorn: 5, brust: 3 }, xw: true }, d).sore, { brust: 2, vorn: 3 }, 'stärkerer Wert zählt'); assert.equal(R(rd, { x: { vorn: 5 }, xw: true }, d).feel, 2, 'Rest vom Check bleibt');
+  assert.deepEqual(R(rd, { x: { vorn: 5 } }, d).sore, { brust: 1 }, 'schon bei Formwerk: dessen Stand gilt'); assert.deepEqual(R(null, { x: { lat: 1 }, xw: true }, d).sore, { lat: 1 }, 'ohne Formwerk');
+  const was = Object.assign({}, rd, { sore: { vorn: 3 }, soreOwn: {}, soreX: { vorn: 5 } }); assert.deepEqual(R(was, { x: {}, xw: true }, d).sore, {}, 'auf „Nein“ geändert'); assert.deepEqual(R(Object.assign({}, was, { checkin: false }), { so: 'now', where: { brust: 3 } }, d).sore, { brust: 2, vorn: 3 }, 'normale Antwort löscht den anderen nicht');
+  const l = E.localReady({ [d]: { sore: { brust: 2 }, soreX: { waden: 4 } } }, d); assert.deepEqual([l.sore, l.soreOwn], [{ brust: 1, waden: 3 }, { brust: 1 }]);
+  const p = mkPlan(); p.learn = { T: { chest: 14, lats: 14 } }; const ws = [15, 8, 1].map((k, i) => ({ id: 'w' + i, date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 4, 4]], exercises: [{ exId: 'bench', sets: Array.from({ length: 4 }, () => ({ w: 60, reps: 8, rir: 1 })) }] }));
+  const A = (o, y) => Object.fromEntries([9, 2].map((k, i) => [daysAgo(k), Object.assign({ t: 1, d: daysAgo(k), wid: 'w' + i, wd: ws[i].date }, o)])); const run = pre => E.learnVolume(p, Object.assign(profile(), { pre }), { workouts: ws, fw: null }).T.chest;
+  assert.equal(run(A({ so: 'long', where: { brust: 5 } })), 13, 'vom Training: −1'); assert.equal(run(A({ so: 'none', x: { brust: 5 }, xw: true })), 14, 'von etwas anderem: bleibt');
+});
 t('4.55: „Diese Woche kommt noch eins“ nur beim letzten Training der Woche', () => {
   const w = (n, x) => Object.assign({ wk: '2026-12-28', n, t: new Date('2026-12-28T10:00:00').getTime() }, x); const M = E.weekMore; // 28.12.2026 = Montag
   assert.equal(M(w(2), 0, '2026-12-29'), null, 'erstes von zwei'); assert.equal(M(w(2), 1, '2026-12-30'), 'off', 'zweites von zwei'); assert.equal(M(w(3), 1, '2026-12-30'), null, 'zweites von drei');

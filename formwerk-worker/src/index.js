@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.31.0';
+export const WORKER_VERSION = '2.32.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const INS_VERSION = 2; // Langzeit-Auswertungen (Cache ins:sp); 2: id/kg gelesen + Erholungswert-Check
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
@@ -535,10 +535,12 @@ export class FormwerkStore {
       if (b.sick === true || b.sick === false) c.sick = b.sick; else if (old && old.sick != null) c.sick = old.sick;
       // 2.14 (Nutzerwunsch 30.11.): Alkohol gestern (ja/nein), Gefühl 1 schlapp / 2 normal / 3 fit, Stress hoch (ja/nein)
       for (const f of ['alc', 'stress']) { if (b[f] === true || b[f] === false) c[f] = b[f]; else if (old && old[f] != null) c[f] = old[f]; }
+      // 2.32 (Nutzerwunsch 30.12.): Muskelkater, der nicht vom Krafttraining kommt – eigenes Feld, fehlt es in der Meldung, bleibt das Alte
+      if (b.soreX && typeof b.soreX === 'object') c.soreX = lv(splitBack(b.soreX), 5, GROUP_KEYS); else if (old && old.soreX) c.soreX = old.soreX;
       if ([1, 2, 3].includes(b.feel)) c.feel = b.feel; else if (b.feel === null) delete c.feel; else if (old && old.feel) c.feel = old.feel;
       return c;
     };
-    if (b.bbOnly) { const c0 = flags(Object.assign({ date, sore: {}, pain: {} }, old || { partial: true }, { t: Date.now() })); await this.st.put('c:' + date, c0); return { ok: true, checkin: c0 }; }
+    if (b.bbOnly || b.xOnly) { const c0 = flags(Object.assign({ date, sore: {}, pain: {} }, old || { partial: true }, { t: Date.now() })); await this.st.put('c:' + date, c0); return { ok: true, checkin: c0 }; }
     const c = flags({ date, v: 5, sore: lv(splitBack(b.sore), 5, GROUP_KEYS), pain: lv(b.pain, 5, PAIN_KEYS), t: Date.now() });
     await this.st.put('c:' + date, c);
     return { ok: true, checkin: c };

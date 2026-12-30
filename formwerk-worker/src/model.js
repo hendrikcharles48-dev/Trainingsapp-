@@ -429,13 +429,13 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   // Baseball (gestern/heute/morgen) zählt nur mit eingetragenem Schmerz oder Muskelkater an Schulter, Armen oder Beinen
   const ckFull = ckBy[today] && !ckBy[today].partial ? ckBy[today] : null;
   const bbTomorrow = S.sportDays.includes((weekday(today) + 1) % 7);
-  const bbHurt = !!ckFull && (Object.keys(ckFull.pain || {}).length > 0 || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => (ckFull.sore || {})[g] > 0));
+  const bbHurt = !!ckFull && (Object.keys(ckFull.pain || {}).length > 0 || ['schultern', 'bizeps', 'trizeps', 'griff', 'vorn', 'hinten'].some(g => soreAll(ckFull)[g] > 0));
   const bbRelevant = (bbT.on || bbY.on || bbTomorrow) && bbHurt;
   const S2 = Object.assign({}, S, { bbRelevant, sportDays: bbT.on ? [...new Set(S.sportDays.concat(weekday(today)))] : S.sportDays.filter(x => x !== weekday(today)) });
   let recommendation = applyPain(recommend({ date: today, rec, muscles, sessions: allStrength, ratio, sleepPart, sleepRun, settings: S2, now }), pain, muscles);
   recommendation = applyLife(recommendation, { today, ck: ckBy[today], allStrength, watchStrength, rec });
   recommendation = applyFeel(recommendation, ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, rec);
-  const body = { flags: { bb: ckT.bb ?? null, bbToday: ckT.bbToday ?? null, sleepEst: ckT.sleepEst || null }, baseball: { today: bbT, yesterday: bbY }, checkin: ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, askBaseball: bbY.planned && !bbY.recorded && bbY.auto == null && ckT.bb == null && !(ckBy[addDays(today, -1)] && ckBy[addDays(today, -1)].bbToday != null) ? { date: addDays(today, -1), from: bbY.from } : false, sick: !!ckT.sick, watchStrength: watchStrength.filter(w => w.date >= addDays(today, -3)), pain, calib, insights: insights({ ckBy, allActs, today, calib, settings: S }) };
+  const body = { flags: { bb: ckT.bb ?? null, bbToday: ckT.bbToday ?? null, sleepEst: ckT.sleepEst || null, soreX: ckT.soreX || null }, baseball: { today: bbT, yesterday: bbY }, checkin: ckBy[today] && !ckBy[today].partial ? ckBy[today] : null, askBaseball: bbY.planned && !bbY.recorded && bbY.auto == null && ckT.bb == null && !(ckBy[addDays(today, -1)] && ckBy[addDays(today, -1)].bbToday != null) ? { date: addDays(today, -1), from: bbY.from } : false, sick: !!ckT.sick, watchStrength: watchStrength.filter(w => w.date >= addDays(today, -3)), pain, calib, insights: insights({ ckBy, allActs, today, calib, settings: S }) };
   const t = days[today] || {};
   const history = [];
   for (let k = histDays - 1; k >= 0; k--) {
@@ -540,6 +540,11 @@ export function splitBack(sore) {
   const { ruecken, ...n } = sore; for (const k of ['lat', 'trapez']) n[k] = Math.max(n[k] || 0, ruecken);
   return n;
 }
+// 2.32: für heute zählt der stärkere Wert aus Krafttraining (sore) und etwas anderem (soreX); gelernt wird fürs Krafttraining nur aus sore
+export function soreAll(c) {
+  const o = Object.assign({}, (c && c.sore) || {}); for (const [k, v] of Object.entries((c && c.soreX) || {})) o[k] = Math.max(o[k] || 0, +v || 0);
+  return o;
+}
 export function normCheckin(c) {
   if (!c) return c;
   if (c.v === 5) return c.sore && c.sore.ruecken != null ? Object.assign({}, c, { sore: splitBack(c.sore) }) : c;
@@ -590,7 +595,7 @@ export function withCheckinBaseball(actsByDate, ckBy, hr, tzOff = 0, S = DEFAULT
 export function applySoreness(muscles, ck) {
   if (!ck) return muscles;
   return muscles.map(m => {
-    const lv = (ck.sore || {})[m.k] || 0; const pn = Math.max(0, ...PAIN_AREAS.filter(a => a.groups.includes(m.k)).map(a => (ck.pain || {})[a.k] || 0));
+    const lv = soreAll(ck)[m.k] || 0; const pn = Math.max(0, ...PAIN_AREAS.filter(a => a.groups.includes(m.k)).map(a => (ck.pain || {})[a.k] || 0));
     const x = Object.assign({}, m, { sore: lv || 0, pain: pn || 0 });
     if (lv) x.pct = Math.max(x.pct, SORE_PCT[lv]);
     if (pn) x.pct = Math.max(x.pct, PAIN_PCT[pn]);
@@ -634,9 +639,10 @@ export function calibrate({ sessions, allActs, checkins, today, tzOff = 0, hr })
     const pred = muscleFatigue(ses, ac, t, null);
     let any = false;
     for (const m of pred) {
-      const rep = (c.sore || {})[m.k] || 0; const P = m.raw.s + m.raw.b;
+      const x = +((c.soreX || {})[m.k] || 0); const P = m.raw.s + m.raw.b;
+      const k = m.raw.b > m.raw.s ? 'b' : 's'; if (x && k === 's') continue; // 2.32: Muskelkater von etwas anderem sagt nichts über die Erholung vom Krafttraining
+      const rep = Math.max((c.sore || {})[m.k] || 0, x);
       if (P < 10 && !rep) continue; // ruhiger Tag ohne Aussage
-      const k = m.raw.b > m.raw.s ? 'b' : 's';
       const g = acc[m.k] || (acc[m.k] = { s: { t: 0, p: 0, n: 0 }, b: { t: 0, p: 0, n: 0 } });
       g[k].t += SORE_PCT[rep]; g[k].p += P; g[k].n++; any = true;
     }
@@ -664,10 +670,10 @@ export function insights({ ckBy, allActs, today, calib, settings }) {
   }
   const bbGroups = [];
   for (const g of GROUPS) {
-    const hit = cks.filter(c => (c.sore || {})[g.k] >= 2); if (hit.length < 3) continue;
+    const hit = cks.filter(c => soreAll(c)[g.k] >= 2); if (hit.length < 3) continue; const nx = hit.filter(c => ((c.soreX || {})[g.k] || 0) > ((c.sore || {})[g.k] || 0)).length;
     const nb = hit.filter(afterBB).length;
     if (nb / hit.length >= 0.6) { bbGroups.push(g.k); out.push({ kind: 'sore', k: g.k, n: hit.length, bb: nb, text: `${g.label}: Muskelkater meist nach Baseball (${nb} von ${hit.length}).`, tip: 'Diese Muskeln nicht am Tag nach Baseball hart trainieren.' }); }
-    else out.push({ kind: 'sore', k: g.k, n: hit.length, bb: nb, text: `${g.label}: ${hit.length}× Muskelkater in 6 Wochen.`, tip: '' });
+    else out.push({ kind: 'sore', k: g.k, n: hit.length, bb: nb, text: `${g.label}: ${hit.length}× Muskelkater in 6 Wochen${nx ? `, davon ${nx}× nicht vom Krafttraining` : ''}.`, tip: '' });
   }
   for (const i of (calib && calib.info) || []) out.push({ kind: 'learn', k: i.k, text: `${i.label} ${i.kind === 'b' ? 'nach Baseball' : 'nach Kraft'}: erholt sich bei dir ${i.f > 1 ? 'langsamer' : 'schneller'} als gedacht (${i.f > 1 ? '+' : '−'}${Math.round(Math.abs(i.f - 1) * 100)} %) – Formwerk rechnet jetzt so.`, tip: '' });
   // gute Kraft-Tage: nicht an Baseball-Tagen, ungern am Tag davor; Tag danach schlechter, wenn Baseball dich spürbar ermüdet
@@ -870,7 +876,7 @@ export function volumeSignals({ checkins = [], sessions = [], history = [], toda
     const after = [ck[nextDays(d, 1)], ck[nextDays(d, 2)]].filter(Boolean); if (!after.length) continue;
     const ses = sessions.filter(s => s.date === d && !s.mini);
     const hitG = new Set(); for (const s of ses) for (const ex of s.exercises || []) for (const m of (ex.muscles && ex.muscles.primary) || []) { const g = GROUPS.find(G => G.m.includes(m)); if (g) hitG.add(g.k); }
-    for (const g of hitG) { const v = Math.max(...after.map(c => +(c.sore[g] || 0))); sum[g] = (sum[g] || 0) + v; cnt[g] = (cnt[g] || 0) + 1; }
+    for (const g of hitG) { const own = after.filter(c => c.sore[g] || !((c.soreX || {})[g] > 0)); if (!own.length) continue; /* 2.32: nur von etwas anderem → sagt nichts über die Sätze */ const v = Math.max(...own.map(c => +(c.sore[g] || 0))); sum[g] = (sum[g] || 0) + v; cnt[g] = (cnt[g] || 0) + 1; }
   }
   const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / cnt[g] * 10) / 10;
   const pain = {}; for (const c of checkins) if (c && c.date > back(14) && c.pain) for (const [k, v] of Object.entries(c.pain)) pain[k] = Math.max(pain[k] || 0, +v || 0);
@@ -889,14 +895,16 @@ export const soreCat = v => (!v ? 0 : v <= 2 ? 1 : v === 3 ? 2 : 3);
 export function readinessFor({ days, ckBy, S = DEFAULT_SETTINGS, acts = {}, date, today, rec: recIn = null }) {
   let ck = ckBy[date] && !ckBy[date].partial ? normCheckin(ckBy[date]) : null; let prev = false;
   // 2.15 (Nutzerwunsch 06.12.): heute noch kein Morgen-Check → Muskelkater und Schmerz von gestern gelten weiter (Gefühl/Alkohol nicht)
-  const yc = ckBy[addDays(date, -1)]; if (!ck && yc && !yc.partial) { const n = normCheckin(yc); ck = { sore: n.sore, pain: n.pain }; prev = true; }
+  const yc = ckBy[addDays(date, -1)]; if (!ck && yc && !yc.partial) { const n = normCheckin(yc); ck = { sore: n.sore, pain: n.pain, soreX: n.soreX }; prev = true; }
+  const xT = ckBy[date] && ckBy[date].soreX; if (xT) ck = Object.assign({}, ck || { sore: {}, pain: {} }, { soreX: xT }); const none = !!xT && !prev && ckBy[date].partial; // 2.32: heute nur „von etwas anderem“ gemeldet = noch kein voller Morgen-Check
   const rec = recIn || recovery(days, date, { ck: ckBy[date], settled: date < today });
   const score = rec && rec.score != null ? Math.round(rec.score) : null;
-  const sore = {}; for (const [k, v] of Object.entries((ck && ck.sore) || {})) { const c = soreCat(+v); if (c) sore[k] = c; }
+  const cat4 = o => { const r = {}; for (const [k, v] of Object.entries(o || {})) { const c = soreCat(+v); if (c) r[k] = c; } return r; };
+  const sore = cat4(soreAll(ck)), soreOwn = cat4(ck && ck.sore), soreX = Object.assign({}, ck && ck.soreX); // soreX: Stufe 1–5, soreOwn: nur vom Krafttraining
   const pain = Object.entries((ck && ck.pain) || {}).filter(([, v]) => +v >= 1).map(([k, v]) => { const a = PAIN_AREAS.find(x => x.k === k) || { k, label: k }; return { k, label: a.label, inj: a.inj || null, lvl: +v }; }); // lvl: 1 leicht (Training geht, weniger) · ≥ 2 stark (ersetzen/streichen)
   const y = baseballDay(ckBy, S, addDays(date, -1), acts);
   return { date, recovery: score, color: color(score), building: !!(rec && rec.building), estimated: !!(rec && rec.estimated),
-    checkin: !!ck && !prev, prev, sick: !!(ck && ck.sick), sore, pain, alc: !!(ck && ck.alc), feel: (ck && ck.feel) || null, stress: !!(ck && ck.stress), yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
+    checkin: !!ck && !prev && !none, prev, soreOwn, soreX, xDay: !!xT, sick: !!(ck && ck.sick), sore, pain, alc: !!(ck && ck.alc), feel: (ck && ck.feel) || null, stress: !!(ck && ck.stress), yesterdayBaseball: !!y.on, baseballSource: y.recorded ? 'uhr' : y.on ? 'eingetragen' : null,
     synced: (days[date] && days[date].syncedUntil) || null };
 }
 
