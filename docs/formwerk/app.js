@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.6.0';
+  const VERSION = '2.6.1';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -584,6 +584,16 @@
       <button class="btn primary block" data-a="ckSave">Speichern</button><button class="btn ghost block" data-a="closeSheet">Abbrechen</button>
       <div class="ckpick" id="ckPick" hidden></div></div>`);
   }
+  const ckForm = (c, x) => ({ soreX: Object.assign({}, c.soreX || x), sore: Object.assign({}, c.sore), pain: Object.assign({}, c.pain), sick: !!c.sick, alc: !!c.alc, stress: !!c.stress, feel: c.feel || null });
+  const ckNow = () => api('/v1/checkin?days=1', { timeout: 4000 }).then(j => ((j && j.checkins) || []).find(c => c.date === todayIso()) || null).catch(() => null);
+  /* 2.6.1: Das Fenster öffnet sofort mit dem gespeicherten Stand; steht im Worker schon etwas Neueres (z. B. aus Satzwerk vor dem Training), kommt es dazu – außer du hast genau das schon angetippt.
+     Vorher überschrieb „Speichern“ mit dem alten Stand die neueren Angaben. */
+  async function ckFresh(cur, was) {
+    const c = await ckNow(); if (!c || st.ck !== cur) return; const n = ckForm(c); let ch = false;
+    for (const f of ['sore', 'soreX', 'pain']) for (const k of new Set([...Object.keys(was[f]), ...Object.keys(n[f])])) if ((cur[f][k] || 0) === (was[f][k] || 0) && (n[f][k] || 0) !== (was[f][k] || 0)) { if (n[f][k]) cur[f][k] = n[f][k]; else delete cur[f][k]; ch = true; }
+    for (const f of ['sick', 'alc', 'stress', 'feel']) if (cur[f] === was[f] && n[f] !== was[f]) { cur[f] = n[f]; ch = true; }
+    if (!ch || !$('#ck-x')) return; if (Object.keys(cur.soreX).length) st.ckX = true; const y = $('#layer .sheet').scrollTop; ckSheet(); $('#layer .sheet').scrollTop = y;
+  }
   async function ckSend(body) {
     try { await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: todayIso() }, body) }); closeSheet(); load(true); return true; }
     catch (e) { toast('Nicht gespeichert: ' + e.message, 4500); return false; } // 2.4.5: vorher überschrieb die Erfolgsmeldung den Fehler
@@ -897,9 +907,10 @@
     nightSet(t) { const cur = (st.data && st.data.body && st.data.body.flags && st.data.body.flags.sleepEst) || {};
       const se = { h: t.dataset.h ? +t.dataset.h : (cur.h || 7), q: t.dataset.q != null ? +t.dataset.q : (cur.q ?? 1) };
       ckSend({ bbOnly: true, sleepEst: se }).then(ok => ok && toast('Schlaf eingetragen – Erholung neu geschätzt')); },
-    ckOk() { ckSend({ sore: {}, pain: {}, sick: false }).then(ok => ok && toast('Eingetragen')); },
+    async ckOk() { if (st.ckBusy) return; st.ckBusy = true; const c = await ckNow(); st.ckBusy = false; if (c && !c.partial) { toast('Heute schon eingetragen'); load(true); return; } // 2.6.1: z. B. in Satzwerk beantwortet, während Formwerk noch den alten Stand zeigte
+      ckSend({ sore: {}, pain: {}, sick: false }).then(ok => ok && toast('Eingetragen')); },
     ckSick() { st.ck.sick = !st.ck.sick; const b = $('#ck-sick'); if (b) { b.className = 'ckchip' + (st.ck.sick ? ' on lv5' : ''); b.querySelector('span').textContent = st.ck.sick ? 'ja – heute Pause' : '–'; } },
-    ckOpen() { const c = (st.data && st.data.body && st.data.body.checkin) || {}; const fx = (st.data && st.data.body && st.data.body.flags) || {}; st.ck = { soreX: Object.assign({}, c.soreX || fx.soreX), sore: Object.assign({}, c.sore), pain: Object.assign({}, c.pain), sick: !!c.sick, alc: !!c.alc, stress: !!c.stress, feel: c.feel || null }; st.ckX = Object.keys(st.ck.soreX).length > 0; ckSheet(); },
+    ckOpen() { const c = (st.data && st.data.body && st.data.body.checkin) || {}; const fx = (st.data && st.data.body && st.data.body.flags) || {}; st.ck = ckForm(c, fx.soreX); st.ckX = Object.keys(st.ck.soreX).length > 0; ckSheet(); st.ckNew = ckFresh(st.ck, ckForm(c, fx.soreX)); },
     ckXTog(t) { st.ckX = !st.ckX; const b = $('#ckXBox'), p = $('#ckPick'); if (!st.ckX) { st.ck.soreX = {}; document.querySelectorAll('[id^="ck-soreX-"]').forEach(x => { x.className = 'ckchip'; x.querySelector('span').textContent = 'keiner'; }); if (p) p.hidden = true; } b.hidden = !st.ckX; t.classList.toggle('on', st.ckX); t.setAttribute('aria-expanded', st.ckX); t.querySelector('span').textContent = st.ckX ? 'Muskel antippen' : 'nein'; },
     // Kachel antippen → Auswahl 0–5 unten im Fenster
     // Muskelkater: antippen → Stufen 0–5 unten im Fenster · Schmerz: ein Tipp schaltet ja/nein
@@ -913,7 +924,8 @@
     ckSet(t) { const kind = t.dataset.kind || 'sore', k = t.dataset.k, v = +t.dataset.v; if (v) st.ck[kind][k] = v; else delete st.ck[kind][k];
       const chip = $('#ck-' + kind + '-' + k); if (chip) { chip.className = 'ckchip' + lvCls(kind, v); chip.querySelector('span').textContent = lvTxt(kind, v); }
       const box = $('#ckPick'); box.hidden = true; box.innerHTML = ''; },
-    ckSave() { ckSend({ sore: st.ck.sore, soreX: st.ck.soreX, pain: st.ck.pain, sick: !!st.ck.sick, alc: !!st.ck.alc, stress: !!st.ck.stress, feel: st.ck.feel || null }); },
+    async ckSave() { if (st.ckBusy) return; st.ckBusy = true; try { await st.ckNew; } finally { st.ckBusy = false; }
+      ckSend({ sore: st.ck.sore, soreX: st.ck.soreX, pain: st.ck.pain, sick: !!st.ck.sick, alc: !!st.ck.alc, stress: !!st.ck.stress, feel: st.ck.feel || null }); },
     ckFeel(t) { const v = +t.dataset.v; st.ck.feel = st.ck.feel === v ? null : v; document.querySelectorAll('[data-a="ckFeel"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st.ck.feel))); },
     ckFlagT(t) { const k = t.dataset.k; st.ck[k] = !st.ck[k]; t.setAttribute('aria-pressed', String(!!st.ck[k])); t.querySelector('span').textContent = st.ck[k] ? 'ja' : 'nein'; },
     ckFlag(t) { ckSend({ bbOnly: true, [t.dataset.k]: t.dataset.on !== '1' }).then(ok => ok && toast(t.dataset.on !== '1' ? (t.dataset.k === 'bb' ? 'Gestern Baseball eingetragen' : 'Heute Baseball – Empfehlung angepasst') : 'Entfernt')); },
