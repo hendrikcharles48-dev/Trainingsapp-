@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.57'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.57.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -385,15 +385,18 @@
     if (['db-curl', 'hammer-curl'].some(id => m[id] === undefined)) { Backup.snapshot('vor-wdh-4.54'); for (const id of ['db-curl', 'hammer-curl']) if (m[id] === undefined) m[id] = [6, 12]; }
     pr.rr454 = E.todayISO(); Store.saveProfile(true);
   }
-  /* 4.57 (Nutzerwunsch 30.12.): Ganzkörper A hat drei Rückenübungen – einmalig zwei Fragen fürs nächste Training vormerken, nur bei ihm und nur, wenn der Plan noch so aussieht. Der Plan ändert sich erst mit seinem Ja. */
-  function back457() {
-    const pr = P(); if (SOLO || !pr || pr.back457 || st.active) return;
+  /* 4.57.1 (Nutzer-Ja im Chat, 30.12.): Ganzkörper A einmalig umstellen – Rudern am Kabel → Hohes Rudern, breites Latziehen raus (das enge bleibt). Nur bei ihm, mit Sicherung davor; was er in der App selbst mit „Behalten“ beantwortet hat, bleibt. */
+  function back4571() {
+    const pr = P(); if (SOLO || !pr || pr.back4571 || st.active) return; const loc = 'gym'; let snap = false; const save = () => { if (!snap) { Backup.snapshot('vor-plan-4.57'); snap = true; } };
     for (const p of pr.plans || []) for (const d of p.days || []) {
-      const at = id => d.slots.find(sl => sl.ex && sl.ex.gym === id); const row = at('seated-row'), lat = at('lat-pulldown'); if (d.name !== 'Ganzkörper A' || !row || !lat || !at('neutral-pulldown') || at('machine-high-row')) continue;
-      queueSwap(p.id, d.id, row.id, 'gym', 'seated-row', 'machine-high-row', 'dein Favorit, trifft auch die hintere Schulter');
-      queueEx({ kind: 'drop', planId: p.id, dayId: d.id, slotId: lat.id, loc: 'gym', exId: 'lat-pulldown', why: 'fast gleich wie Latziehen eng, das du besser findest; dafür bleibt Zeit für Kurzhantel-Curls und Seitheben' });
+      if (d.name !== 'Ganzkörper A') continue; const at = id => d.slots.find(sl => sl.ex && sl.ex[loc] === id); const row = at('seated-row'), lat = at('lat-pulldown'); const q = { planId: p.id, dayId: d.id, loc };
+      if (row && !at('machine-high-row') && (pr.swapNo || {})[row.id + '@' + loc] !== 'machine-high-row') { save(); row.ex[loc] = 'machine-high-row'; row.why = Object.assign({}, row.why, { [loc]: ['Von dir bestätigt: Tausch'] }); row.locked = Object.assign({}, row.locked, { [loc]: true }); noAgain(q, 'seated-row');
+        decLog('tausch', 'Übung ' + getEx('seated-row').name, getEx('seated-row').name, getEx('machine-high-row').name, 'Von dir entschieden', { exs: ['seated-row', 'machine-high-row'] }); }
+      if (lat && at('neutral-pulldown') && !(pr.exNo || {})[exKey(Object.assign({ kind: 'drop', exId: 'lat-pulldown' }, q))]) { save(); delete lat.ex[loc]; if (!Object.values(lat.ex).some(Boolean)) d.slots = d.slots.filter(sl => sl !== lat); noAgain(q, 'lat-pulldown');
+        decLog('plan-weg', 'Übung ' + getEx('lat-pulldown').name, getEx('lat-pulldown').name, 'gestrichen', 'Von dir entschieden', { exs: ['lat-pulldown'] }); }
+      if (snap) { p.edited = true; pr.swapAsk = (pr.swapAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.from === 'seated-row')); pr.exAsk = (pr.exAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.kind === 'drop' && x.exId === 'lat-pulldown')); }
     }
-    pr.back457 = E.todayISO(); Store.saveProfile(true);
+    pr.back4571 = E.todayISO(); Store.saveProfile(true);
   }
   // 4.54: Wdh.-Bereich je Übung – profile.exRR[exId] = [von, bis] oder 'std'. Vorschläge (Plateau, Wochenbericht) müssen ihn ändern, sonst wirken sie nicht.
   const setRR = (exId, sl, rr) => { const m = P().exRR; if (m && m[exId] !== undefined) m[exId] = rr.slice(); else sl.custRR = rr.slice(); };
@@ -4619,7 +4622,7 @@
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
-    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { back457(); } catch (e) { } try { autoFreq(); } catch (e) { }
+    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { back4571(); } catch (e) { } try { autoFreq(); } catch (e) { }
     try { decChecks(); decLogFill(); } catch (e) { }
     try { applyTheme(); } catch (e) { }
     applyHomeLoc(); if (!st.planLoc) st.planLoc = curLoc(); // zuletzt gewählter Ort bleibt, mit seinem Plan
