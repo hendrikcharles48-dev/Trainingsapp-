@@ -394,7 +394,14 @@
         decLog('tausch', 'Übung ' + getEx('seated-row').name, getEx('seated-row').name, getEx('machine-high-row').name, 'Von dir entschieden', { exs: ['seated-row', 'machine-high-row'] }); }
       if (lat && at('neutral-pulldown') && !(pr.exNo || {})[exKey(Object.assign({ kind: 'drop', exId: 'lat-pulldown' }, q))]) { save(); delete lat.ex[loc]; if (!Object.values(lat.ex).some(Boolean)) d.slots = d.slots.filter(sl => sl !== lat); noAgain(q, 'lat-pulldown');
         decLog('plan-weg', 'Übung ' + getEx('lat-pulldown').name, getEx('lat-pulldown').name, 'gestrichen', 'Von dir entschieden', { exs: ['lat-pulldown'] }); }
-      if (snap) { p.edited = true; pr.swapAsk = (pr.swapAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.from === 'seated-row')); pr.exAsk = (pr.exAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.kind === 'drop' && x.exId === 'lat-pulldown')); }
+      if (row || lat) { p.edited = true; pr.swapAsk = (pr.swapAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.from === 'seated-row')); pr.exAsk = (pr.exAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.kind === 'drop' && x.exId === 'lat-pulldown')); }
+    }
+    // „Hohes Rudern in A, Rudern am Kabel in B“: Ganzkörper B und Training B im Zweier-Split bekommen Rudern am Kabel (3 Sätze) dazu, das Latziehen dort bleibt (höchstens 3 Sätze)
+    for (const p of pr.plans || []) for (const d of p.days || []) {
+      if (!(d.name === 'Ganzkörper B' || (p.sp === 2 && d.name === 'Training B'))) continue; const exs = d.slots.map(sl => getEx((sl.ex || {})[loc])).filter(Boolean), pull = d.slots.find(sl => sl.ex && ['neutral-pulldown', 'lat-pulldown'].includes(sl.ex[loc]));
+      if (!pull || exs.some(e => e.pat === 'hpull' && e.role === 'c')) continue; save(); if (pull.sets > 3) pull.sets = 3; const ex = getEx('seated-row');
+      d.slots.splice(d.slots.indexOf(pull) + 1, 0, { id: 's' + uid(), p: [ex.pat], r: 'sec', sets: 3, rest: E.defaultRest('sec', p.goal), rr: (E.goalRanges(p.goal) || {}).sec || null, ex: { [loc]: ex.id }, why: { [loc]: ['Dein Wunsch: im Wechsel mit dem Hohen Rudern in A'] }, locked: { [loc]: true } }); p.edited = true;
+      decLog('plan-neu', 'Übung ' + ex.name, '–', ex.name + ' (' + (p.name || d.name) + ')', 'Von dir entschieden', { exs: [ex.id] });
     }
     pr.back4571 = E.todayISO(); Store.saveProfile(true);
   }
