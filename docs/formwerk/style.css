@@ -538,17 +538,6 @@ html[data-accent][data-theme="light"]{--highlight:var(--gl)}html[data-accent="gr
 html[data-theme="light"] .card.navy{background:linear-gradient(180deg,rgba(var(--a,47,123,255),.13),rgba(var(--a,47,123,255),.06)),#fff;border-color:rgba(var(--a,47,123,255),.3)}
 
 /* 2.7: „Was dir jetzt hilft“ in der Tagesempfehlung, Rückblick und Erinnerung im Schlaf-Plan */
-.regen { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.regen .pl { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.regen .rgb { font-size: 13px; color: var(--ink2); margin-top: 4px; }
-.regen .rgi { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; }
-.regen .rgi > i { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 1px; color: var(--g1, #5AA2FF); }
-.regen .rgi > i svg { width: 20px; height: 20px; display: block; }
-.regen .rgi > div { min-width: 0; }
-.regen .rgi b { display: block; font-size: 14.5px; font-weight: 700; color: var(--ink); }
-.regen .rgi span { display: block; font-size: 13px; line-height: 1.4; color: var(--ink2); margin-top: 1px; }
-.regen .rgo { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin: 8px 0 -8px; font-size: 14px; font-weight: 600; color: var(--accent); }
-.regen .rgo span { font-size: 20px; }
 .bedback { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .bedback .bbh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14.5px; }
 .bedback .bbh span { font-size: 13px; color: var(--ink2); white-space: nowrap; }
@@ -564,3 +553,23 @@ html[data-theme="light"] .card.navy{background:linear-gradient(180deg,rgba(var(-
 .bedback .bbt em { flex: none; font-style: normal; font-size: 13px; font-weight: 600; color: var(--ink2); }
 .bedback .bbt em.up { color: var(--green); } .bedback .bbt em.dn { color: var(--yellow); }
 .bedback .bedrem { border-top: 1px solid var(--line); } .bedback .bedrem .grow { flex: 1; min-width: 0; }
+
+/* 2.8: Startseite auf einen Blick */
+.tophero.ringcard { display: flex !important; flex-direction: row !important; align-items: center; gap: 14px; background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 2px !important; }
+.tophero .grow { flex: 1; min-width: 0; } .tophero .thi { font-size: 13px; color: var(--muted); font-weight: 600; } .tophero h1 { margin: 2px 0 4px; font-size: 25px; line-height: 1.12; font-weight: 800; }
+.tophero p { margin: 0; font-size: 13.5px; line-height: 1.38; color: var(--ink2); } .tophero .tst { display: flex; align-items: center; gap: 7px; min-height: 36px; font-size: 14px; font-weight: 700; text-align: left; padding: 0; margin-bottom: -6px; }
+.tophero .tst i { width: 8px; height: 8px; border-radius: 50%; flex: none; } .tophero .tst em { font-style: normal; font-size: 17px; } .tophero .ring { flex: 0 0 112px !important; width: 112px !important; height: 112px !important; } .tophero .ring .big { font-size: 32px !important; }
+.vals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 4px !important; } .vals button { text-align: center; min-width: 0; padding: 2px; border-left: 1px solid var(--line); color: var(--ink); } .vals button:first-child { border-left: 0; }
+.vals span, .ws4 span { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); white-space: nowrap; } .vals b { display: block; font-size: 21px; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 1px; } .vals b small { font-size: 11px; color: var(--muted); margin-left: 2px; font-weight: 600; }
+.vals em, .ws4 em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; } .vals em.up { color: var(--green); } .vals em.down { color: var(--yellow); }
+.daycard { padding: 12px 14px 4px !important; } .daycard .ctitle, .wstrip .ctitle { margin-bottom: 4px; } .daycard .dr { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--line); } .daycard .ctitle + .dr { border-top: 0; }
+.daycard .dr > i { flex: 0 0 22px; height: 22px; color: var(--g1, #5AA2FF); } .daycard .dr > i svg { width: 22px; height: 22px; display: block; } .daycard .dr > div { flex: 1; min-width: 0; } .daycard .dr b { display: block; font-size: 15px; font-weight: 700; } .daycard .dr span { display: block; font-size: 12.5px; line-height: 1.35; color: var(--ink2); margin-top: 1px; } .daycard .btn.sm { flex: none; min-height: 44px; padding: 0 14px; font-size: 13.5px; }
+.daycard .drgo { flex: 0 0 44px; height: 44px; margin-right: -10px; display: grid; place-items: center; color: var(--muted); } .daycard .drgo svg { width: 16px; height: 16px; }
+.daycard .dwhy { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); text-align: left; } .daycard .dwhy b { color: var(--accent); } .daycard .dwhy span { flex: 1; min-width: 0; } .daycard .dwhy em { font-style: normal; } .daycard .notes { margin: 0 0 10px; }
+.wstrip { padding: 12px 10px 10px !important; } .wstrip .ctitle { padding: 0 4px; } .ws4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .ws4 > * { background: rgba(var(--a, 47, 123, 255), .08); border: 1px solid transparent; border-radius: 14px; padding: 8px 4px; text-align: center; min-width: 0; color: var(--ink); } .ws4 b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -.02em; margin: 1px 0; } .ws4 .done { border-color: var(--green); } .ws4 .done em { color: var(--green); } .ws4 .todo em { color: var(--accent); }
+.mus2 { display: flex !important; gap: 14px; align-items: center; padding: 12px 14px !important; } .mus2 .mfig { flex: 0 0 74px; } .mus2 .grow { flex: 1; min-width: 0; } .mus2 .mlist b { font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+html[data-theme="light"] .ws4 > * { background: #EEF3FB; } .ws4 .warn em { color: var(--yellow); }
+html[data-theme="light"] .ws4 .done { border-color: var(--green); }
+@media (max-width: 380px) { .tophero h1 { font-size: 23px; } .tophero .ring { flex-basis: 104px !important; width: 104px !important; height: 104px !important; } .vals b { font-size: 19px; } .vals span, .vals em, .ws4 span, .ws4 em { font-size: 11px; } }
+.mus2 .mlist span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mus2 .mlist b { flex: none; }
+@media (max-width: 380px) { .daycard .dr span { font-size: 12px; letter-spacing: -.01em; } .daycard .dr { gap: 10px; } .ckdone .ckpill { padding: 0 10px; font-size: 12px; } .mus2 { gap: 10px; } .mus2 .mfig { flex-basis: 66px; } .mus2 .mlist b { font-size: 12px; } .mus2 .mlist span { font-size: 13.5px; } }
