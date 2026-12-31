@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.57.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.58'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -386,6 +386,11 @@
     pr.rr454 = E.todayISO(); Store.saveProfile(true);
   }
   /* 4.57.1 (Nutzer-Ja im Chat, 30.12.): Ganzkörper A einmalig umstellen – Rudern am Kabel → Hohes Rudern, breites Latziehen raus (das enge bleibt). Nur bei ihm, mit Sicherung davor; was er in der App selbst mit „Behalten“ beantwortet hat, bleibt. */
+  /* 4.58 (Nutzerwunsch 31.12., Lieblingsübung): Kelso Shrugs einmalig als Favorit; in den Plan kommen sie nur auf sein Ja */
+  function kelso458() {
+    const pr = P(); if (SOLO || !pr || pr.kelso458) return; pr.favs = pr.favs || []; if (!pr.favs.includes('kelso-shrug')) pr.favs.push('kelso-shrug');
+    pr.kelso458 = E.todayISO(); Store.saveProfile(true);
+  }
   function back4571() {
     const pr = P(); if (SOLO || !pr || pr.back4571 || st.active) return; const loc = 'gym'; let snap = false; const save = () => { if (!snap) { Backup.snapshot('vor-plan-4.57'); snap = true; } };
     for (const p of pr.plans || []) for (const d of p.days || []) {
@@ -1868,7 +1873,7 @@
       <svg class="achart" viewBox="0 0 ${W} ${H + 16}" aria-hidden="true"><defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--g1,#2F7BFF)" stop-opacity=".45"/><stop offset="1" style="stop-color:var(--g1,#2F7BFF)" stop-opacity="0"/></linearGradient></defs>
       <path d="${d} L${X(7)} ${H - 8} L${X(0)} ${H - 8} Z" fill="url(#avg)"/><path d="${d}" fill="none" style="stroke:var(--g1,#3B8BFF)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(7)}" cy="${Y(wk[7].v)}" r="4.5" style="fill:var(--g1,#3B8BFF)" stroke="#06101F" stroke-width="2"/>
       ${wk.map((x, i) => i % 2 ? `<text x="${X(i)}" y="${H + 12}" text-anchor="middle">KW ${x.kw}</text>` : '').join('')}</svg></div>`;
-    const PU = ['hpush', 'vpush', 'dip', 'fly', 'side', 'triceps'], PL = ['vpull', 'hpull', 'rear', 'biceps', 'latiso'], LG = ['squat', 'lunge', 'hinge', 'glute', 'hamcurl', 'quadiso', 'calf'];
+    const PU = ['hpush', 'vpush', 'dip', 'fly', 'side', 'triceps'], PL = ['vpull', 'hpull', 'rear', 'biceps', 'latiso', 'scap'], LG = ['squat', 'lunge', 'hinge', 'glute', 'hamcurl', 'quadiso', 'calf'];
     const cut = E.todayISO(new Date(Date.now() - 28 * 864e5)); const c = [0, 0, 0];
     for (const w of st.workouts) if (w.date >= cut) for (const e of w.exercises) { const x = getEx(e.exId); if (!x) continue; const k = PU.includes(x.pat) ? 0 : PL.includes(x.pat) ? 1 : LG.includes(x.pat) ? 2 : -1; if (k >= 0) c[k] += e.sets.length; }
     const tot = c[0] + c[1] + c[2]; if (!tot) return vol;
@@ -3371,7 +3376,7 @@
     swapWorkout(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry); const left = Math.max(1, S.planned - S.done.length);
       const later = !S.finished && st.active.exercises.some((x, k) => k !== s.i && !(entry.ss && x.ss === entry.ss) && !exState(x).finished);
-      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
+      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li sw" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
       const alts = swapBusy(entry); return `<div class="stack"><div><div class="eyebrow">Gerät besetzt?</div><h2>${esc(ex.name)}</h2></div>
         ${later ? `<button class="btn" data-a="exLater" data-i="${s.i}">${I.later} Später machen</button>` : ''}
         <div class="small muted">Oder tauschen, nur für heute${S.done.length ? ` (${S.done.length} ${S.done.length === 1 ? 'Satz bleibt' : 'Sätze bleiben'}, noch ${left})` : ''}:</div>
@@ -4629,7 +4634,7 @@
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
-    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { back4571(); } catch (e) { } try { autoFreq(); } catch (e) { }
+    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { back4571(); } catch (e) { } try { kelso458(); } catch (e) { } try { autoFreq(); } catch (e) { }
     try { decChecks(); decLogFill(); } catch (e) { }
     try { applyTheme(); } catch (e) { }
     applyHomeLoc(); if (!st.planLoc) st.planLoc = curLoc(); // zuletzt gewählter Ort bleibt, mit seinem Plan

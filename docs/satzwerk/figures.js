@@ -202,6 +202,7 @@
   T.doorrow = { k: [lineBodyR(152, 182, 200, [[166, 78], [162, 80]], { es: [1, 1], fc: 1 }), lineBodyR(152, 182, 188, [[166, 78], [162, 80]], { es: [1, 1], fc: 1 })], p: [{ k: 'door', x: 172 }] };
   T.dbrow = { k: [{ hip: [80, 104], t: 100, f: [[96, 182], [74, 182]], h: [[128, 156], [150, 122]], es: [1, 1] }, { hip: [80, 104], t: 100, f: [[96, 182], [74, 182]], h: [[104, 116], [150, 122]], es: [1, 1] }], p: [{ k: 'bench', x1: 132, y1: 126, x2: 196, y2: 126 }, { k: 'db', h: [0] }] };
   T.bentrow = (eq) => ({ k: [{ hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], h: [[126, 150], [122, 150]] }, { hip: [84, 102], t: 112, f: [[104, 182], [96, 182]], h: [[104, 116], [100, 116]], es: [1, 1] }], p: [eqProp(eq)] });
+  T.kelso = { k: [{ hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[124, 164], [120, 164]], rw: 1 }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[124, 152], [120, 152]], ars: 0.8, rw: 1 }], p: [{ k: 'bench', x1: 70, y1: 145, x2: 124, y2: 100 }, { k: 'db', h: [0, 1] }] };
   T.chestrow = { k: [{ hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[128, 160], [124, 160]], rw: 1 }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[100, 118], [96, 118]], rw: 1 }], p: [{ k: 'bench', x1: 70, y1: 145, x2: 124, y2: 100 }, { k: 'db', h: [0, 1] }] };
   T.seatedrow = { k: [{ rw: 1, hip: [70, 160], t: 160, f: [[152, 172], [150, 175]], ks: [1, 1], h: [[150, 120], [146, 120]] }, { rw: 1, hip: [70, 160], t: 186, f: [[152, 172], [150, 175]], ks: [1, 1], h: [[100, 136], [96, 136]], es: [1, 1] }], p: [{ k: 'cable', from: [200, 128] }, { k: 'box', x: 40, y: 164, w: 50 }] };
   // Hohes Rudern an der Maschine: sitzend, Brust am Polster, Zug schräg von oben (~45°) nach hinten unten
@@ -428,7 +429,7 @@
     'seated-db-press': ['press', 'db', true], 'landmine-press': 'landmine', 'push-press': ['press', 'bb'],
     'wall-pushup': 'wallpu', 'knee-pushup': 'kneepush', 'deficit-pushup': 'deficitpu', 'cable-press': 'cflyF', 'incline-machine': 'chestpress', 'incline-machine-fixed': 'chestpress', 'db-squeeze-press': ['bench', 'db'],
     'machine-dip': 'dipmach', 'straight-bar-dip': ['dip', 'post'], 'incline-db-fly': ['inclinefly', 'db'], 'cable-fly-low': 'cflyLowF',
-    'db-lateral-seated': ['latSeatF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'ytw-raise': 'ytwSide',
+    'db-lateral-seated': ['latSeatF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'kelso-shrug': 'kelso', 'ytw-raise': 'ytwSide',
     'cable-curl': 'cablecurl', 'bb-curl': ['curl', 'bb'], 'spider-curl': 'spider', 'db-preacher': 'preacher', 'cross-hammer': ['curl', 'db'],
     'cable-pushdown-1arm': 'pushdown', 'bb-skull': 'skull', 'cable-kickback': 'kickback', 'machine-triceps': 'pushdown',
     'heel-goblet': 'goblet', 'box-squat': 'boxsq', 'wall-sit': 'wallsit', 'reverse-nordic': 'revnordic', 'sl-leg-ext': 'legext',
@@ -446,7 +447,7 @@
   T.lsitone = LS([[164, 154], [104, 150]], { tp: [1, 0] });
   T.ringlsit = Object.assign(LS([[164, 154], [162, 156]], { tp: [1, 1] }), { p: [{ k: 'rings', top: -22, part: 'strap', behind: true }, { k: 'rings', top: -22, part: 'ring' }] });
   T.ringlsittuck = Object.assign(LS([[118, 160], [114, 162]]), { p: [{ k: 'rings', top: -22, part: 'strap', behind: true }, { k: 'rings', top: -22, part: 'ring' }] });
-  const PAT_FALLBACK = { vpull: 'pullup', hpull: 'ringrow', vpush: ['press', 'db'], hpush: 'pushup', dip: ['dip', 'post'], fly: ['fly', 'db'], side: ['lateral', 'db'], rear: 'facepull', biceps: ['curl', 'db'], triceps: 'pushdown', latiso: 'straightpd', squat: 'squat', lunge: ['lunge', null], hinge: ['rdl', 'db1'], glute: 'bridge', hamcurl: 'slide', quadiso: 'legext', calf: ['calf', null], core: 'plank', skill: 'hang', cond: 'burpee' };
+  const PAT_FALLBACK = { vpull: 'pullup', hpull: 'ringrow', vpush: ['press', 'db'], hpush: 'pushup', dip: ['dip', 'post'], fly: ['fly', 'db'], side: ['lateral', 'db'], rear: 'facepull', biceps: ['curl', 'db'], triceps: 'pushdown', latiso: 'straightpd', scap: 'kelso', squat: 'squat', lunge: ['lunge', null], hinge: ['rdl', 'db1'], glute: 'bridge', hamcurl: 'slide', quadiso: 'legext', calf: ['calf', null], core: 'plank', skill: 'hang', cond: 'burpee' };
 
   function resolve(ex) {
     let m = M[ex.id] || PAT_FALLBACK[ex.pat] || 'squat';

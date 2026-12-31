@@ -1017,7 +1017,7 @@
     return rankFor(wide, ctx).filter(x => x.s > -30);
   }
   function widenPatterns(p) {
-    const near = { vpull: ['hpull', 'latiso'], hpull: ['vpull'], hpush: ['dip', 'fly'], dip: ['hpush', 'triceps'], vpush: ['hpush'], squat: ['lunge'], lunge: ['squat'], hinge: ['glute', 'hamcurl'], glute: ['hinge'], hamcurl: ['hinge'], quadiso: ['squat', 'lunge'], side: ['rear', 'vpush'], rear: ['side', 'hpull'], latiso: ['vpull'], fly: ['hpush'], biceps: [], triceps: ['dip'], calf: [] };
+    const near = { vpull: ['hpull', 'latiso'], hpull: ['vpull'], hpush: ['dip', 'fly'], dip: ['hpush', 'triceps'], vpush: ['hpush'], squat: ['lunge'], lunge: ['squat'], hinge: ['glute', 'hamcurl'], glute: ['hinge'], hamcurl: ['hinge'], quadiso: ['squat', 'lunge'], side: ['rear', 'vpush'], rear: ['side', 'hpull'], latiso: ['vpull'], scap: ['hpull'], fly: ['hpush'], biceps: [], triceps: ['dip'], calf: [] };
     const out = [...p]; for (const x of p) for (const y of (near[x] || [])) if (!out.includes(y)) out.push(y);
     return out;
   }
@@ -1028,7 +1028,7 @@
      gleichwertige Übungen für bereite Muskeln ersetzt (gleiche Rolle und Sätze). Vorrang: Favoriten, dann Übungen
      aus den eigenen Plänen, Muskeln mit wenig Sätzen diese Woche. Ergebnis ist ein Tag-Objekt, der Plan bleibt unverändert. */
   const READY_PATS = { main: ['squat', 'hinge', 'vpull', 'hpull', 'hpush', 'vpush', 'dip', 'lunge', 'glute'], sec: ['hpull', 'vpull', 'hpush', 'vpush', 'dip', 'lunge', 'squat', 'hinge', 'glute', 'latiso'],
-    iso: ['side', 'rear', 'biceps', 'triceps', 'fly', 'latiso', 'calf', 'hamcurl', 'quadiso'], core: ['core'] };
+    iso: ['side', 'rear', 'biceps', 'triceps', 'fly', 'latiso', 'scap', 'calf', 'hamcurl', 'quadiso'], core: ['core'] };
   const ROLE_ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 };
   function readyDay(day, loc, profile, plan, block, plans) {
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);

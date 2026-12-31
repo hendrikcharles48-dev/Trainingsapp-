@@ -267,5 +267,10 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
     const pg = await open(f); const r = await pg.evaluate(() => { const P = __SATZ.P(), d = __SATZ.plan().days[0]; return { gym: d.slots.map(s => s.ex.gym || '-').join(), home: d.slots.map(s => s.ex.home || '-').join(), sets: d.slots[3].sets, b: P.plans.slice(1).map(x => x.days.map(q => q.slots.map(s => s.ex.gym + s.sets).join()).join('|')).join(' '), fragen: (P.swapAsk || []).length + (P.exAsk || []).filter(q => q.kind === 'drop').length, einmal: !!P.back4571, log: (P.decLog || []).filter(x => /Rudern am Kabel|Latziehen \(Maschine\)/.test(x.area)).length }; });
     ok(r.gym === (nein ? 'bench,lat-pulldown,neutral-pulldown,seated-row' : 'bench,-,neutral-pulldown,machine-high-row') && r.home === '-,pushup,-,-' && r.sets === 4 && r.b === 'bench4,lat-pulldown3,seated-row3,db-curl4 machine-high-row4|bench4,neutral-pulldown3,seated-row3,hammer-curl4 neutral-pulldown4' && !r.fragen && r.einmal && r.log === (nein ? 2 : 4), 'Ganzkörper A einmalig umgestellt' + (nein ? ' – „Behalten“ geht vor' : ''), r); ok(!pg.errs.length, 'Ganzkörper A: keine Programmfehler', pg.errs); await pg.context().close();
   }
+  { // 4.58) Kelso Shrugs: einmalig Favorit, nie ungefragt im Plan; Stern wieder weg bleibt weg
+    const run = async f => { const pg = await open(f); const r = await pg.evaluate(() => { const P = __SATZ.P(); return { fav: (P.favs || []).filter(x => x === 'kelso-shrug').length, einmal: !!P.kelso458, plan: P.plans.some(p => p.days.some(d => d.slots.some(s => Object.values(s.ex).includes('kelso-shrug')))) }; }); ok(!pg.errs.length, 'Kelso Shrugs: keine Programmfehler', pg.errs); await pg.context().close(); return r; };
+    const f = JSON.parse(JSON.stringify(fx)); delete f.profile.kelso458; const r = await run(f); ok(r.fav === 1 && r.einmal && !r.plan, 'Kelso Shrugs: Favorit, aber nicht ungefragt im Plan', r);
+    f.profile.kelso458 = '2026-12-31'; f.profile.favs = []; const r2 = await run(f); ok(r2.fav === 0, 'Kelso Shrugs: abgewählter Favorit kommt nicht zurück', r2);
+  }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();

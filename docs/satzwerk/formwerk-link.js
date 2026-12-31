@@ -275,7 +275,7 @@
     // 3.37: Nachrichten an den Trainer (Worker 2.15) und kurzer Morgen-Check direkt aus Satzwerk
     async inbox() { try { const j = await api('/v1/inbox'); return (j && j.items) || []; } catch (e) { return null; } },
     async inboxSend(text) { return api('/v1/inbox', { method: 'POST', body: { text } }); },
-    async quickCheck(body) { const j = await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: iso(new Date()) }, body) }); await fetchReadiness(true); return j; },
+    async quickCheck(body) { const j = await api('/v1/checkin', { method: 'POST', body: Object.assign({ date: iso(new Date()) }, body) }); if (readyBusy) await readyBusy; /* 4.56.1: eine Abfrage von vor dem Senden zählt nicht */ await fetchReadiness(true); return j; },
     ckDays() { const C = get(K.ck, null); return (cfg() && C && C.days) || []; },
     readyData() { const R = get(K.ready, null); return cfg() && R && R.data && R.data.date === iso(new Date()) ? R.data : null; },
     // Volumen-Signale (Worker 2.5): Erholung 7/28 Tage, Muskelkater nach dem Training je Gruppe – auch vom Vortag noch gültig

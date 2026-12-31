@@ -23,7 +23,7 @@
   const PATTERNS = {
     vpull: 'Vertikal ziehen', hpull: 'Horizontal ziehen', vpush: 'Vertikal drücken', hpush: 'Horizontal drücken',
     dip: 'Dips', fly: 'Brust-Isolation', side: 'Seitliche Schulter', rear: 'Hintere Schulter', biceps: 'Bizeps',
-    triceps: 'Trizeps', latiso: 'Lat-Isolation', squat: 'Kniebeuge', lunge: 'Einbeinig / Ausfallschritt',
+    triceps: 'Trizeps', latiso: 'Lat-Isolation', scap: 'Schulterblätter', squat: 'Kniebeuge', lunge: 'Einbeinig / Ausfallschritt',
     hinge: 'Hüftbeuge', glute: 'Gesäß', hamcurl: 'Beinbeuger', quadiso: 'Beinstrecker', calf: 'Waden',
     core: 'Rumpf', skill: 'Skill', cond: 'Kondition'
   };
@@ -343,5 +343,8 @@
   /* ---------- Neu 4.6.7: Curls im Sitzen (Nutzerwunsch) ---------- */
   X('db-curl-seated', 'Kurzhantel-Curls im Sitzen', 'biceps', 'i', 'load', ['db', 'bench'], ['biceps'], ['forearms'], { lvl: 1, std: 0.15, rr: [8, 15], alias: ['Curls im Sitzen', 'Sitzende Curls'], d: 'Aufrecht auf der Bank sitzen, Hanteln mit nach vorn zeigenden Handflächen hochcurlen. Im Sitzen kommt weniger Schwung aus dem Körper.', c: ['Kilo pro Hantel', 'Ellbogen bleiben am Körper'] });
   X('hammer-curl-seated', 'Hammer-Curls im Sitzen', 'biceps', 'i', 'load', ['db', 'bench'], ['biceps', 'forearms'], [], { lvl: 1, std: 0.16, rr: [8, 15], alias: ['Hammer Curls sitzend'], d: 'Aufrecht auf der Bank, neutraler Griff (Daumen oben). Trainiert zusätzlich Oberarmmuskel und Unterarme, ohne Schwung.', c: ['Kilo pro Hantel'] });
+
+  /* ---------- Neu 4.58: Kelso Shrugs (Nutzerwunsch, Lieblingsübung). Eigene Bewegung „scap“: ersetzt nie von selbst ein Rudern oder eine Übung für die hintere Schulter. Kein Nackentraining. ---------- */
+  X('kelso-shrug', 'Kelso Shrugs (brustgestützt)', 'scap', 'i', 'load', ['db2', 'bench'], ['upperback'], [], { lvl: 1, std: 0.28, rr: [8, 14], alias: ['Kelso Shrugs', 'Kelsoshrugs', 'Kelsoschrugs', 'Kelso Schrugs', 'Kelso Shrug', 'Schulterblatt-Shrugs', 'Scapula Shrugs auf der Bank'], d: 'Bauch auf der Schrägbank, Arme hängen lang nach unten. Nur die Schulterblätter nach hinten zusammenziehen – die Arme bleiben gestreckt. Trainiert den mittleren Trapez zwischen den Schulterblättern, ohne dass der Bizeps vorher müde wird.', c: ['Kilo pro Hantel', 'Oben 1 s halten', 'Zusammen, nicht hoch zu den Ohren'] });
   window.EXDB = { list: L, byId: Object.fromEntries(L.map(e => [e.id, e])), MUSCLES, GROUPS, EQUIP, PATTERNS };
 })();
