@@ -1365,7 +1365,7 @@
   function repRange(role, ex) {
     if (role === 'main') return REP_POLICY.main.slice();
     if (role === 'sec') return REP_POLICY.sec.slice();
-    if (role === 'iso') return ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side.slice() : REP_POLICY.iso.slice();
+    if (role === 'iso') return ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side.slice() : ex && ex.pat === 'scap' ? [8, 14] : REP_POLICY.iso.slice(); // 4.58: Schulterblatt-Übungen nicht unter 8 (zu schwer = die Arme ziehen mit)
     return null;
   }
   function slotRole(slot, ex) { return slot && ex && ex.role === 'c' && (slot.r === 'iso' || slot.r === 'core') ? 'sec' : slot ? slot.r : null; }

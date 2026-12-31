@@ -164,17 +164,24 @@ def p_incline(t, C, cal): return _press(t, C, cal, math.radians(-36), math.radia
 def p_shoulder(t, C, cal): return _press(t, C, cal, math.radians(-9), math.radians(86), ['fdelt', 'triceps'], (0.05, 0.05), BK, 0.60, gx=0.31, pole=(0.7, -0.25, -1.0), sty=0.66)
 
 # ================================================================================================ Rudern an der Maschine (brustgestützt)
-def p_mrow(t, C, cal):
+def p_mrow(t, C, cal, clav=None):
+    """clav (Kelso Shrugs, patterns7b): Funktion, die das Schulterblatt führt – gleiche Maschine, Arme bleiben lang, nur die Schulterblätter bewegen sich."""
     s = ease(t); d = cal['d']; lean = math.radians(6); H = A3(0, 0.06 + d[0], SEAT + 0.105 + d[1])
     P = seated(C, H, lean, lean, ay=-0.34, ax=0.24, neck=0.04)
     sh, _ = C.shoulders(P); sm = A3(0, *sh['L'][1:]); gx = 0.235
     g0 = reach(C, sm, (0, -1.0, -0.12), abs(gx - sh['L'][0]), 0.985); g1 = sm + A3(0, -0.02, -0.235)
-    arc = Arc(g0, g1, UP, 0.62); B = arc.at(s); grips = []; hx = 0.335
+    arc = Arc(g0, g1, UP, 0.62); k = s
+    if clav:      # gleicher Hebel, gleicher Drehpunkt: Stelle auf der Bahn, an der der gestreckte Arm genau bis zum Griff reicht
+        clav(P, lean, 0.0, lerp(0.40, -0.22, s)); sh, _ = C.shoulders(P); D = C.ARM * 0.985 + C.K.GR; lo, hi = -0.8, 0.8
+        for _ in range(40):
+            k = (lo + hi) / 2; lo, hi = (k, hi) if np.linalg.norm(arc.at(k) + X * gx - sh['L']) > D else (lo, k)
+    B = arc.at(k); grips = []; hx = 0.335
     ld_ = nrm(arc.piv - B)
     for S in 'LR':
-        sx = SX[S]; g = B + X * sx * gx; pole = vlerp((sx * 0.4, 0.3, -1.0), (sx * 0.30, 0.8, -0.45), s); hd = nrm(foredir(C, sh[S], g, pole) * A3(0.4, 1, 1))
-        ax = nrm(orth(ld_, hd)); arm(P, S, g, hd, X * sx, pole); grips.append((S, g, ax, 0.0175))
-    PAD = A3(0, -0.075, 0.99); Dn, Bn = ld(lean); TY = -1.02; lift = arc.path(s)
+        sx = SX[S]; g = B + X * sx * gx; pole = vlerp((sx * 0.4, 0.3, -1.0), (sx * 0.30, 0.8, -0.45), 0 if clav else s); hd = nrm(foredir(C, sh[S], g, pole) * A3(0.4, 1, 1))
+        ax = nrm(orth(ld_, hd)); cl = P.get('arm' + S, {}).get('clav'); arm(P, S, g, hd, X * sx, pole); grips.append((S, g, ax, 0.0175))
+        if cl is not None: P['arm' + S]['clav'] = cl
+    PAD = A3(0, -0.075, 0.99); Dn, Bn = ld(lean); TY = -1.02; lift = max(0.0, arc.path(k) + (0.09 if clav else 0.0))
     def gear(G):
         ys, tz = stack_tower(G, TY, -1, lift, 2.05); base(G, TY, 0.30); seat(G, 0.09, SEAT - 0.022, 0.32, 0.32)
         R = np.stack([X, Dn, Bn], 1); G.box(PAD + Bn * 0.045, (0.24, 0.34, 0.09), R, 'pad', 'chestpad', 0.02)

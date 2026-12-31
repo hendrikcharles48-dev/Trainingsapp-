@@ -9,7 +9,7 @@ ON = {k: v.split(',') for k, v in (x.split(':') for x in '''
 ring-dip:chest,triceps ring-pushup:chest,triceps ring-row:upperback,lats ring-pullup:lats,upperback ring-pistol:quads,glutes ring-tri-ext:triceps tuck-lsit:abs db-bss:quads,glutes dead-hang:forearms active-hang:lats,upperback 
 scap-pull:lats,upperback neg-pullup:lats,biceps band-pullup:lats,biceps chinup:lats,biceps neutral-pullup:lats,biceps wide-pullup:lats,upperback lsit-pullup:lats,abs archer-pullup:lats,biceps oap-neg:lats,biceps 
 false-grip-hang:forearms table-row:upperback,lats door-row:upperback,lats inverted-row:upperback,lats ring-row-incline:upperback,lats ring-row-elev:upperback,lats ring-archer-row:upperback,lats ring-face-pull:rdelt,upperback 
-db-row:lats,upperback db-row-pair:upperback,lats db-chest-row:upperback,lats db-rear-row:rdelt,upperback bb-row:upperback,lats pendlay-row:upperback,lats tbar-row:lats,upperback seal-row:upperback,lats kelso-shrug:upperback pushup:chest,triceps 
+db-row:lats,upperback db-row-pair:upperback,lats db-chest-row:upperback,lats db-rear-row:rdelt,upperback bb-row:upperback,lats pendlay-row:upperback,lats tbar-row:lats,upperback seal-row:upperback,lats kelso-shrug:upperback kelso-shrug-db:upperback pushup:chest,triceps 
 knee-pushup:chest,triceps wall-pushup:chest,triceps incline-pushup:chest,triceps decline-pushup:chest,fdelt diamond-pushup:triceps,chest archer-pushup:chest,triceps deficit-pushup:chest,triceps pseudo-planche-pu:fdelt,chest 
 pike-pushup:fdelt,triceps pike-pushup-elev:fdelt,triceps dip:chest,triceps dip-support:triceps,chest neg-dip:chest,triceps straight-bar-dip:chest,triceps bench-dip:triceps ring-support:triceps,chest rto-ring-dip:chest,triceps 
 ring-fly:chest db-bench:chest,triceps db-incline:chest,fdelt incline-bench:chest,fdelt close-bench:triceps,chest db-fly:chest incline-db-fly:chest db-squeeze-press:chest,triceps db-floor-press:chest,triceps 
@@ -499,7 +499,8 @@ def prone_ex(t, C, cal, a=50, H=(0.16, 0.62), mode='row', pad=(0.36, 0.17)):
     return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PADP, n=-B)])
 reg('db-chest-row', prone_ex)
 reg('db-rear-row', prone_ex, mode='rear')
-reg('kelso-shrug', prone_ex, mode='kelso')
+reg('kelso-shrug-db', prone_ex, mode='kelso')
+reg('kelso-shrug', p_mrow, clav=clav)      # an der Rudermaschine mit Brustpolster (so macht er sie)
 reg('seal-row', prone_ex, a=87, H=(0.24, 0.90))
 reg('spider-curl', prone_ex, mode='curl', a=48)
 reg('ytw-raise', prone_ex, mode='ytw', a=52)

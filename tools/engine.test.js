@@ -688,6 +688,7 @@ t('4.58: Kelso Shrugs sind Isolation für den oberen Rücken und ersetzen kein R
   const ex = D.byId['kelso-shrug']; assert.deepEqual([ex.role, ex.prim.join(), ex.pat], ['i', 'upperback', 'scap']); assert.ok(D.PATTERNS.scap);
   const pr = { answers: {}, settings: {}, favs: ['kelso-shrug'] }; for (const [p, r] of [['hpull', 'main'], ['hpull', 'sec'], ['rear', 'iso'], ['vpull', 'main']]) assert.ok(!E.alternatives({ id: 'x', p: [p], r, sets: 3 }, 'gym', pr, []).some(o => o.ex.id === 'kelso-shrug'), p + ' ' + r);
   assert.ok(E.alternatives({ id: 'x', p: ['scap'], r: 'iso', sets: 3 }, 'gym', pr, []).some(o => o.ex.id === 'kelso-shrug'), 'am eigenen Platz wählbar');
+  assert.deepEqual([ex.eq.join(), D.byId['kelso-shrug-db'].eq.join(), String(E.repRange('iso', ex))], ['mach', 'db2,bench', '8,14']); // er macht sie an der Maschine mit Brustpolster
 });
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
