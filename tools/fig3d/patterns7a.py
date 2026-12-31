@@ -280,14 +280,20 @@ def p_facepull(t, C, cal):
     return res(P, gear, gr, ['rdelt', 'upperback'])
 def p_clat(t, C, cal): return _one_front(t, C, lambda s: bez((0.10, -0.24, -0.97), (0.80, -0.32, -0.80), (0.97, -0.20, 0.02), s), 0.30, 14, ['sdelt'], lambda tan, s: tan, pole=lambda s: vlerp((0.5, 0.9, -0.2), (0.1, 0.9, -0.5), s), xi=0.56)
 PAT7A.update({'cable-lateral': p_clat, 'cable-y-raise': p_yraise, 'cable-reverse-fly': p_crevfly, 'face-pull': p_facepull})
-def _row(t, C, cal, wide):
+def _row(t, C, cal, wide, clav=None):
+    """clav (Kelso Shrugs am Kabel, patterns7b): Rumpf bleibt stehen, Arme bleiben lang, nur die Schulterblätter bewegen sich."""
     s = ease(t); d = cal['d']; ST = 0.42; H = A3(0, 0.22 + d[0], ST + 0.105 + d[1])
     def tor(k): return C.torso(H, R_(lerp(8, -4, k)), R_(lerp(11, -4, k)), R_(lerp(14, -6, k)), R_(lerp(5, -2, k)))
     th = R_(68); rot = lambda v: A3(v[0], v[1] * math.cos(th) + v[2] * math.sin(th), -v[1] * math.sin(th) + v[2] * math.cos(th)); dor = rot(UP); ank = A3(0, -0.52, 0.42); TY = -1.02; PZ = 0.98 if wide else 0.80; PU = A3(0, TY + 0.12, PZ)
     def pose(s):
-        P = tor(s)
+        P = tor(0.75 if clav else s)
         for S in 'LR': sx = SX[S]; P['leg' + S] = {'ankle': ank + X * sx * 0.13, 'pole': A3(sx * 0.12, -0.3, 1.0), 'foot': (rot(FOOT[0]), dor), 'toe': (rot(FW), dor)}
+        if clav: clav(P, 0.0, 0.0, lerp(0.40, -0.22, s))
         sh, _ = C.shoulders(P); gr = []
+        if clav:      # Stange auf fester Höhe; so weit hinten, wie der gestreckte Arm reicht
+            gx = 0.35; z = S0['L'][2] - 0.07; r = C.ARM * 0.985 + C.K.GR; B = A3(0, sh['L'][1] - math.sqrt(r * r - (gx - sh['L'][0]) ** 2 - (z - sh['L'][2]) ** 2), z)
+            for S in 'LR': sx = SX[S]; cl = P['arm' + S]['clav']; gr.append(hold(C, P, S, sh, B + X * sx * gx, (sx * 0.9, 0.1, -0.4), UP, X, 0.0145)); P['arm' + S]['clav'] = cl
+            return P, gr, B
         if wide:
             gx = 0.35; a = reach(C, A3(0, *S0['L'][1:]), (0, -1.0, -0.12), gx - 0.185, 0.985); b = A3(0, S1['L'][1] - 0.195, S1['L'][2] - 0.13); B = vlerp(a, b, s)
             for S in 'LR': sx = SX[S]; gr.append(hold(C, P, S, sh, B + X * sx * gx, vlerp((sx * 0.9, 0.1, -0.4), (sx * 0.8, 0.8, -0.18), s), UP, X, 0.0145))
@@ -306,7 +312,7 @@ def _row(t, C, cal, wide):
         else: dgrip(G, B, gr[0][2], PU)
     return res(P, gear, gr, ['upperback', 'rdelt'] if wide else ['lats', 'upperback'], contacts=[dict(mask='pelvis', p0=A3(0, 0, ST), n=UP)], **({} if wide else {'on_side': 'r'}))
 def p_row1(t, C, cal): return _row(t, C, cal, False)
-def p_rowwide(t, C, cal): return _row(t, C, cal, True)
+def p_rowwide(t, C, cal, clav=None): return _row(t, C, cal, True, clav)
 PAT7A.update({'cable-row-1arm': p_row1, 'wide-cable-row': p_rowwide})
 
 # ================================================================================================ Kabel, Gruppe 3: Bizeps und Trizeps

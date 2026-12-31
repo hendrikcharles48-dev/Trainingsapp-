@@ -135,5 +135,6 @@ let bad = 0; const ok = (c, t, x) => { if (!c) bad++; console.log((c ? 'ok     '
     await shot(p, '18-probesatz'); await p.evaluate(() => window.__SATZ.startWorkout(window.__SATZ.nextDayIdx(), 'gym', 0)); await wait(p, 600); ok(await t() === '', 'während eines Trainings ist die Einführung weg');
     await c.close(); }
 
+  { const { c, p } = await open(CHECK); const r = await p.evaluate(() => ({ da: typeof ENGINE.earlyOk, an: ENGINE.earlyOk(EXDB.byId['hammer-curl'], 'iso') })); ok(r.da === 'function' && r.an === false, '4.59: früher steigern ist bei Freunden aus', r); await c.close(); }
   ok(!errs.length, 'keine Programmfehler', errs.slice(0, 4)); await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ausgabe für Freunde: alles in Ordnung'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('FEHLER Abbruch', e.message.slice(0, 500)); process.exit(1); });
