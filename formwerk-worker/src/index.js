@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.32.1';
+export const WORKER_VERSION = '2.33.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const INS_VERSION = 2; // Langzeit-Auswertungen (Cache ins:sp); 2: id/kg gelesen + Erholungswert-Check
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
@@ -107,9 +107,11 @@ export class FormwerkStore {
     try {
       if (p === '/internal/refresh') { await this.refresh('cron'); return json({ ok: true }); }
       if (p === '/internal/gw') return json(await this.gwDaily());
-      if (p === '/internal/mini') { const sp = await this.suppDaily(); return json(sp.sent ? sp : await this.miniDaily()); }
+      if (p === '/internal/mini') { const sp = await this.suppDaily(); if (sp.sent) return json(sp); const bd = await this.bedDaily(); return json(bd.sent ? bd : await this.miniDaily()); }
       if (p === '/v1/supp' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putSupp(await req.json()));
       if (p === '/v1/supp') return json({ supp: (await this.st.get('supp')) || null });
+      if (p === '/v1/bed' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putBed(await req.json()));
+      if (p === '/v1/bed') return json({ bed: (await this.st.get('bed')) || null, push: !!(await this.st.get('push:sub')) });
       if (p === '/v1/ride' && req.method === 'POST') return json(await this.putRide(await req.json()));
       if (p === '/v1/mini' && (req.method === 'PUT' || req.method === 'POST')) return json(await this.putMini(await req.json()));
       if (p === '/v1/mini') return json({ mini: (await this.st.get('mini')) || null });
@@ -366,6 +368,28 @@ export class FormwerkStore {
     await this.st.put('supp:sent', today);
     const r = await this.pushNow();
     return { ok: !!r.ok, sent: r.ok ? 1 : 0, open: open.length };
+  }
+  /* Bettzeit-Erinnerung (2.33, Formwerk 2.7, Nutzerwunsch 31.12.): Formwerk rechnet die Bettzeit der nächsten Nächte aus dem Schlaf-Plan und meldet {on, items:[{d: Morgen, t: Sendezeit in ms, bed: "22:45", h: "7:30"}]}.
+     Ab `t` (höchstens 45 min danach, nie erst zur Bettzeit) kommt EINE Mitteilung, einmal je Nacht (`bed:sent`), nicht während einer laufenden Pause im Training. Ohne neue Meldung läuft die Liste von selbst aus. */
+  async putBed(b) {
+    const now = Date.now(); const items = (Array.isArray(b && b.items) ? b.items : []).slice(0, 14)
+      .filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d || '') && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.bed || '') && +x.t > now - 864e5 && +x.t < now + 21 * 864e5)
+      .map(x => ({ d: x.d, t: Math.round(+x.t), bed: x.bed, h: /^\d{1,2}:[0-5]\d$/.test(x.h || '') ? x.h : null }));
+    const m = { on: !!(b && b.on) && items.length > 0, items, t: now };
+    await this.st.put('bed', m);
+    return { ok: true, bed: m, push: !!(await this.st.get('push:sub')) };
+  }
+  async bedDaily(at) {
+    const m = await this.st.get('bed'); if (!m || !m.on) return { ok: true, sent: 0, why: 'aus' };
+    const now = at != null ? at : Date.now(); const x = (m.items || []).find(i => i.t <= now && now < i.t + 45 * 60e3);
+    if (!x) return { ok: true, sent: 0, why: 'nicht jetzt' };
+    if ((await this.st.get('bed:sent')) === x.d) return { ok: true, sent: 0, why: 'heute schon' };
+    if (!(await this.st.get('push:sub'))) return { ok: true, sent: 0, why: 'kein Abo' };
+    const live = await this.st.get('live'); if (live && live.restEnd && live.restEnd > now) return { ok: true, sent: 0, why: 'Training läuft' };
+    await this.st.put('live', { title: 'Bald ins Bett', body: 'Um ' + x.bed + ' Uhr ins Bett' + (x.h ? ' – dann schaffst du ' + x.h + ' h Schlaf.' : '.'), t: Date.now() }); await this.st.deleteAlarm();
+    await this.st.put('bed:sent', x.d);
+    const r = await this.pushNow();
+    return { ok: !!r.ok, sent: r.ok ? 1 : 0, bed: x.bed };
   }
   /* Tages-Erinnerung (2.19): EINE Mitteilung zur gewählten Zeit (Satzwerk, `mini.time`), Inhalt Mini und/oder Rolle.
      Mini: fällig (due ≤ heute), höchstens jeden zweiten Tag, heute noch keine Einheit. Rolle (`mini.ride`): `weekView` sagt fällig,

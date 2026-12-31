@@ -142,6 +142,7 @@ Alle unter `/v1/…` mit demselben Passwort-Kopf, Antworten JSON, Fehler `{error
 | `PUT/GET /v1/backup/satzwerk` | Sicherung von Satzwerk (zwei Fassungen im Wechsel, max. 12 MB) |
 | `GET /v1/push/key`, `POST /v1/push/subscribe`, `POST /v1/push/off`, `POST /v1/live`, `GET /v1/live/state?t=` | Web-Push für die Mitteilung im Training (Push ohne Text, der Service Worker holt ihn mit Token) |
 | `PUT/GET /v1/mini`, `POST /v1/ride` | Mini-Einheit, Studio-/Rolle-Erinnerung, Rolle von Hand |
+| `PUT/GET /v1/bed` | Bettzeiten der nächsten Nächte (nur Datum, Uhrzeit, Schlafdauer) und Erinnerung am Abend; `push` = Mitteilungen eingerichtet |
 | `PUT/GET /v1/supp` | Supplement-Liste (nur Namen, Uhrzeit, Erledigt) und Erinnerung |
 | `/v1/gw/…` | Erinnerungen der App Geldwerk (nur Datum + kurzer Titel) |
 

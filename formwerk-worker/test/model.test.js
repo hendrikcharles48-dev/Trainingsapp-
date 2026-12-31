@@ -618,6 +618,25 @@ await t('Supplement-Erinnerung (2.23): zur Zeit eine Mitteilung mit offenen Supp
   } finally { globalThis.fetch = realFetch; }
 });
 
+await t('Bettzeit-Erinnerung (2.33): einmal je Nacht vor der Bettzeit, nie zu spät, nicht in einer Pause, prüft Eingaben', async () => {
+  const sent = []; const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith('https://push.example/bed')) { sent.push(String(u)); return new Response(null, { status: 201 }); } return realFetch(u, o); };
+  try {
+    const put = b => call('/v1/bed', { method: 'PUT', body: JSON.stringify(b) }).then(r => r.json()); const get = () => call('/v1/bed').then(r => r.json());
+    await doObj.st.delete('push:sub'); await doObj.st.delete('live'); await doObj.st.delete('bed:sent'); const T = Date.now() + 36e5, m = 60e3; const N = [{ d: '2030-01-02', t: T, bed: '22:45', h: '7:30' }, { d: '2030-01-03', t: T + 864e5, bed: '23:00', h: '7:30' }];
+    assert.equal((await doObj.bedDaily(T)).why, 'aus');
+    const r = await put({ on: true, items: N }); assert.ok(r.ok && r.bed.items.length === 2 && r.push === false, JSON.stringify(r));
+    assert.equal((await doObj.bedDaily(T)).why, 'kein Abo');
+    await call('/v1/push/subscribe', { method: 'POST', body: JSON.stringify({ sub: { endpoint: 'https://push.example/bed' } }) }); assert.equal((await get()).push, true);
+    assert.equal((await doObj.bedDaily(T - m)).why, 'nicht jetzt'); assert.equal((await doObj.bedDaily(T + 45 * m)).why, 'nicht jetzt', 'nie erst zur Bettzeit');
+    await doObj.st.put('live', { title: 'x', restEnd: T + 5 * m }); assert.equal((await doObj.bedDaily(T)).why, 'Training läuft');
+    const d = await doObj.bedDaily(T + 15 * m); assert.ok(d.sent === 1 && d.bed === '22:45', JSON.stringify(d)); const live = await doObj.st.get('live'); assert.equal(live.title, 'Bald ins Bett'); assert.match(live.body, /22:45.*7:30 h/);
+    assert.equal((await doObj.bedDaily(T + 30 * m)).why, 'heute schon'); assert.equal((await doObj.bedDaily(T + 864e5)).sent, 1, 'nächste Nacht wieder'); assert.equal(sent.length, 2);
+    const bad = await put({ on: true, items: [{ d: 'x', t: T, bed: '22:45' }, { d: '2030-01-02', t: T, bed: '29:00' }, { d: '2030-01-02', t: T + 99 * 864e5, bed: '22:00' }, null] }); assert.equal(bad.bed.on, false); assert.equal(bad.bed.items.length, 0);
+    assert.equal((await put({ on: false, items: N })).bed.on, false); assert.equal((await doObj.bedDaily(T)).why, 'aus'); await doObj.st.delete('live');
+  } finally { globalThis.fetch = realFetch; }
+});
+
 await t('Schlaf ↔ Leistung: zu wenig Daten, dann klarer Unterschied', () => {
   const days = {}, sessions = [];
   for (let i = 0; i < 30; i++) { const d = addDays(today, -60 + i * 2); const short = i % 2 === 0;
