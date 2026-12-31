@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.7.0';
+  const VERSION = '2.8.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -50,6 +50,8 @@
   const COL = { green: 'var(--green)', yellow: 'var(--yellow)', red: 'var(--red)', none: 'var(--muted)' };
   const COLTXT = { green: 'Gut erholt', yellow: 'Teilweise erholt', red: 'Wenig erholt', none: 'Keine Bewertung' };
   const I = {
+    dumb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7v10M4 9.5v5M17 7v10M20 9.5v5M7 12h10"/></svg>',
+    bike: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9h6l3.5 7.5M9 9l3 7.5L15 9M15 9l-.7-2.5H17M7.5 7h3"/></svg>',
     heart: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.4-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 2.9 1.6-1.8 3-2.9 5-2.9 3.4 0 5.6 3.3 4.3 6.8-1.8 4.8-9.3 9.2-9.3 9.2z"/></svg>',
     flame: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 2.5c.6 3.4-1.6 5-3.1 7-1.2 1.6-2.4 3.1-2.4 5.6A5 5 0 0 0 12 20.5a5.6 5.6 0 0 0 5.5-5.7c0-2.3-1-4.3-2.2-5.6-.3 1.4-1 2.4-2 3 .6-3.1-.2-6.8-.8-9.7z"/></svg>',
     pulse: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5s-7.5-4.4-9.3-9.2C1.4 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 2.9 1.6-1.8 3-2.9 5-2.9 3.4 0 5.6 3.3 4.3 6.8-1.8 4.8-9.3 9.2-9.3 9.2z"/></svg>',
@@ -99,6 +101,7 @@
 
   /* ---------- Ansichten ---------- */
   /* 2.1 (Nutzerwunsch 18.12.): Kacheln lange gedrückt halten und verschieben, Reihenfolge je Seite in formwerk_tiles */
+  if (LS.get('tilesV', 0) < 28) { const o = LS.get('tiles', {}) || {}; if (o.heute) { LS.set('tilesOld', o); const n = Object.assign({}, o); delete n.heute; LS.set('tiles', n); } LS.set('tilesV', 28); }
   const Tiles = (() => {
     const page = () => st.tab + (st.sub ? ':' + st.sub : '');
     const root = () => document.querySelector('#view > .stack') || document.querySelector('#view .stack');
@@ -215,25 +218,8 @@
   }
   const regLv = v => v >= 75 ? 'on' : v >= 45 ? 'mid' : 'low';
   function userName() { try { const p = JSON.parse(localStorage.getItem('satzwerk.profile') || 'null'); const n = p && p.answers && p.answers.name; return n ? String(n).trim().slice(0, 30) : ''; } catch (e) { return ''; } }
-  function spark(vals, col) {
-    const v = vals.filter(x => x != null && !isNaN(x)); if (v.length < 2) return '';
-    const W = 120, H = 30, mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1;
-    const d = v.map((x, i) => (i ? 'L' : 'M') + (i * W / (v.length - 1)).toFixed(1) + ' ' + (H - 3 - (x - mn) / r * (H - 6)).toFixed(1)).join(' ');
-    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  }
   function brandBar() {
     return `<div class="brand"><span class="logo">${LOGO}</span><b>Formwerk</b><span class="grow"></span><button class="iconbtn sm ${st.loading ? 'busy' : ''}" id="refreshBtn" data-a="refresh" aria-label="Aktualisieren">${I.refresh}</button></div>`;
-  }
-  function vitalTiles(d) {
-    const v = d.vitals || {}, sl = d.sleep || {}, L = d.load || {}; const h = (d.history || []).slice(-10);
-    const r = d.recovery || {}; const hp = (r.parts || []).find(p => p.k === 'hrv'), rp = (r.parts || []).find(p => p.k === 'rhr');
-    const dl = (x, u, inv) => x == null ? '' : `<em class="${(inv ? -x : x) >= 0 ? 'up' : 'down'}">${x > 0 ? '▲ +' : x < 0 ? '▼ −' : ''}${fmt(Math.abs(x), u === 'bpm' ? 1 : 0)}${u === '%' ? ' %' : ''}</em>`;
-    const t = (ic, cls, n, val, unit, delta, sp, a) => `<button class="vt ${cls}" data-a="${a}"><div class="vth"><i>${ic}</i><span>${n}</span><span class="grow"></span>${I.chev}</div><div class="vtv"><b class="num">${val}</b>${unit ? `<small>${unit}</small>` : ''}${delta || ''}</div>${sp}</button>`;
-    return `<div class="vt4">
-      ${t(I.moon, 'c-sleep', 'Schlaf', sl.has ? hm(sl.total) : '–', sl.has ? 'h' : '', sl.has && sl.ofAvg ? `<em class="${sl.ofAvg >= 100 ? 'up' : 'down'}">${sl.ofAvg} % vom Ø</em>` : '', spark(h.map(x => x.sleep), '#2F8BFF'), 'tab" data-k="schlaf')}
-      ${t(I.heart, 'c-hrv', 'HRV', fmt(v.hrv), v.hrv != null ? 'ms' : '', hp && hp.deltaPct != null ? dl(hp.deltaPct, '%') : '', spark(h.map(x => x.hrv), '#34DFA0'), 'why')}
-      ${t(I.flame, 'c-load', 'Belastung', L.score == null ? '–' : L.score, '/ 100', '', `<div class="pbar"><i style="width:${Math.max(3, Math.min(100, L.score || 0))}%"></i></div>`, 'tab" data-k="verlauf')}
-      ${t(I.pulse, 'c-rhr', 'Ruhepuls', fmt(v.rhr), v.rhr != null ? 'bpm' : '', rp && rp.delta != null ? dl(rp.delta, 'bpm', true) : '', spark(h.map(x => x.rhr), '#9B6BFF'), 'why')}</div>`;
   }
   function muscleCard2(d) {
     const M = musInfo(d);
@@ -300,50 +286,57 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
     // 2.3.1: Tagesabfrage ganz oben, solange sie heute noch offen ist (danach kompakte Zeile an alter Stelle)
     const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC.replace('<div class="card">', '<div class="card cktop">') : '';   // 2.3.3: offen = fest oben, eigene Kachel-Anordnung verschiebt sie nicht
-    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${eve && !regen(d) ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
+    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${topCard(d)}${valRow(d)}${dayCard(d)}${weekStrip(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${musCard(d)}<div class="standrow">${standLine()}</div></div>`;
   }
-  // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
-  function weekCard(d) {
-    const w = d.week; if (!w) return '';
-    const R = w.ride, S = w.steps, K = w.strength;
-    const ins = d.body && d.body.insights && d.body.insights.strengthDays; const days = ins && ins.days && ins.days.length ? ins.days.join(' · ') : '';
-    const ok = (a, b) => a >= b ? ' done' : '';
-    const k = v => v == null ? '–' : v >= 10000 ? (v / 1000).toFixed(0) + 'k' : (v / 1000).toFixed(1).replace('.', ',') + 'k';
-    let row = '';
-    if (R.today) row = `<div class="wkrow"><div class="grow"><b>Rolle heute erledigt</b><div class="tiny muted">${R.today.min ? R.today.min + ' min · ' : ''}${R.today.src === 'garmin' ? 'von der Uhr' : 'von Hand abgehakt'}</div></div>${R.today.src === 'hand' ? '<button class="btn ghost sm" data-a="rideOff">Rückgängig</button>' : ''}</div>`;
-    else if (R.due) row = `<div class="wkrow"><div class="grow"><b>Rolle heute dran</b><div class="tiny muted">30–45 min locker – du kannst dich noch unterhalten</div></div><button class="btn sm" data-a="rideOn">Gefahren</button></div>`;
-    else if (R.done < R.goal) row = `<div class="wkrow"><div class="grow"><b>Rolle: heute Pause</b><div class="tiny muted">Jeden zweiten Tag reicht – noch ${R.goal - R.done} diese Woche</div></div><button class="btn ghost sm" data-a="rideOn">Doch gefahren</button></div>`;
-    return `<div class="card"><div class="ctitle"><h3>Diese Woche</h3><span class="aside">${w.mini && w.mini.done ? '+ ' + w.mini.done + ' Mini' : ''}</span></div>
-      <div class="wk3"><div class="${ok(K.done, K.goal)}"><b class="num">${K.done}/${K.goal}</b><span>Studio</span></div><div class="${ok(R.done, R.goal)}"><b class="num">${R.done}/${R.goal}</b><span>Rolle</span></div><div class="${ok(S.avg || 0, S.goal)}"><b class="num">${k(S.avg)}</b><span>Schritte Ø</span></div></div>
-      ${row}<div class="wkfoot tiny muted">${S.today != null ? 'Heute ' + fmt(S.today) + ' Schritte · ' : ''}Ziel Ø ${fmt(S.goal)}${days ? ' · gute Kraft-Tage ' + esc(days) : ''}</div></div>`;
+  /* 2.8: Startseite – Urteil des Tages, vier Werte, was heute zählt, Woche: alles ohne Scrollen; Einzelheiten hinter „Warum?“ */
+  function topCard(d) {
+    const r = d.recovery, c = d.recommendation || {}, score = r.score, col = r.color || 'none', C = 2 * Math.PI * 100;
+    const h = new Date().getHours(), nm = userName(); const hi = (h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend') + (nm ? ', ' + esc(nm) : '');
+    const sub = r.building ? `Basis wird aufgebaut · ${r.baseNights || 0} von 5 Nächten` : score == null ? (d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Nach dem Aufwachen synchronisieren') : `${COLTXT[col]}${r.estimated ? ' (geschätzt)' : r.provisional ? ' (vorläufig)' : ''}`;
+    return `<div class="card tophero ringcard"><div class="grow"><span class="thi">${hi}</span><h1>${esc(c.title || 'Heute')}</h1><p>${esc(newTxt(c.text || ''))}</p><button class="tst c-${col}" data-a="why"><i class="bg-${col}"></i>${sub}<em>›</em></button></div>
+      <div class="ring" data-a="why"><svg viewBox="0 0 232 232"><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="18"/><circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="var(--${col === 'none' ? 'line' : col})" stroke-width="18" stroke-linecap="round" ${r.estimated ? 'opacity=".55"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
+        <div class="center"><div class="big num">${score == null ? '–' : (r.estimated ? '~' : '') + score + '<small>%</small>'}</div><div class="lbl">Erholung</div></div></div></div>`;
   }
-  function ringCard(d) {
-    const r = d.recovery, v = d.vitals;
-    const score = r.score, col = r.color || 'none';
-    const C = 2 * Math.PI * 100;
-    // 1.17: kompakte Kopfkarte – Ring links, Status + Werte rechts; ohne Wert ein ruhiger Strich statt leerem Riesenring
-    const center = score == null ? `<div class="big num dim">–</div><div class="lbl">Erholung</div>`
-      : `<div class="big num">${r.estimated ? '<small style="margin:0 1px 0 0">~</small>' : ''}${score}<small>%</small></div><div class="lbl">${r.estimated ? 'geschätzt' : 'Readiness'}</div>`;
-    const status = r.building ? `<div class="rstat"><b>Basis wird aufgebaut</b><span>${r.baseNights || 0} von 5 Nächten</span></div>`
-      : score == null ? `<div class="rstat"><b>${d.sleep && d.sleep.reason === 'notWorn' ? 'Uhr nachts nicht getragen' : 'Warte auf die Nacht'}</b><span>${d.sleep && d.sleep.reason === 'notWorn' ? 'Erholung wird geschätzt' : 'Nach dem Aufwachen synchronisieren'}</span></div>`
-      : `<button class="rstat rtap c-${col}" data-a="why" aria-label="Warum heute ${({ green: 'grün', yellow: 'gelb', red: 'rot' }[col] || '')}?"><b><i class="bg-${col}"></i>${COLTXT[col]}<em class="rchev">›</em></b><span>${r.estimated ? 'geschätzt' : r.provisional ? 'vorläufig' : 'gegen deine 30-Tage-Basis'}</span></button>`;
-    const hp = (r.parts || []).find(p => p.k === 'hrv');
-    const hrvDelta = hp ? hp.deltaPct : null;
-    const rp = (r.parts || []).find(p => p.k === 'rhr');
-    const rhrDelta = rp ? rp.delta : null;
-    const sl = d.sleep;
-    const hr = new Date().getHours(); const hi = hr < 11 ? 'Guten Morgen' : hr < 18 ? 'Guten Tag' : 'Guten Abend'; const nm = userName();
-    const say = score == null ? '' : col === 'green' ? 'Deine Regeneration sieht heute sehr gut aus.' : col === 'yellow' ? 'Heute teilweise erholt – mach es dir nicht zu schwer.' : col === 'red' ? 'Dein Körper braucht heute Erholung.' : '';
-    void hrvDelta; void rhrDelta; void sl;
-    return `<div class="card ringcard hero2"><div class="rtop">
-      <div class="rside"><h1 class="hi">${hi}${nm ? ',<br>' + esc(nm) + '!' : '!'}</h1>${say ? `<p class="say">${say}</p>` : ''}${status}</div>
-      <div class="ring" data-a="why"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgF" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--b1,#2A6BFF)"/><stop offset=".55" style="stop-color:var(--g1,#2FB8F5)"/><stop offset="1" style="stop-color:var(--g2,#3DE0A6)"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="16"/>
-        <circle class="val" id="ringVal" cx="116" cy="116" r="100" fill="none" stroke="url(#rgF)" stroke-width="16" stroke-linecap="round" ${r.estimated ? 'opacity=".55"' : ''} stroke-dasharray="${C}" stroke-dashoffset="${C}" data-to="${C * (1 - (score || 0) / 100)}"/></svg>
-        <div class="center">${center}</div></div></div>
-    </div>`;
+  function valRow(d) {
+    const v = d.vitals || {}, s = d.sleep || {}, L = d.load || {}, P = (d.recovery || {}).parts || []; const hp = P.find(p => p.k === 'hrv'), rp = P.find(p => p.k === 'rhr');
+    const t = (n, val, unit, sub, cls, a) => `<button data-a="${a}"><span>${n}</span><b class="num">${val}${unit ? `<small>${unit}</small>` : ''}</b><em class="${cls}">${sub || '&nbsp;'}</em></button>`;
+    const sg = (x, dg) => (x > 0 ? '+' : x < 0 ? '−' : '±') + fmt(Math.abs(x), dg);
+    return `<div class="card vals">${t('Schlaf', s.has ? hm(s.total) : '–', s.has ? 'h' : '', s.has && s.ofAvg ? s.ofAvg + ' % vom Ø' : '', s.ofAvg >= 95 ? 'up' : s.has ? 'down' : '', 'tab" data-k="schlaf')}${t('HRV', fmt(v.hrv), v.hrv != null ? 'ms' : '', hp && hp.deltaPct != null ? sg(hp.deltaPct, 0) + ' %' : '', hp && hp.deltaPct < -5 ? 'down' : 'up', 'why')}${t('Ruhepuls', fmt(v.rhr), '', rp && rp.delta != null ? sg(rp.delta, 1) : '', rp && rp.delta > 1.5 ? 'down' : 'up', 'why')}${t('Belastung', L.score == null ? '–' : L.score, '', 'von 100', '', 'loadGo')}</div>`;
+  }
+  function dayCard(d) {
+    const c = d.recommendation || {}, w = d.week || {}, g = regen(d), ck = (d.body && d.body.checkin) || {}, tips = g ? g.tips : [], rows = [], more = [];
+    const row = (ic, t, x, btn, k) => rows.push(`<div class="dr" data-tip="${k || ''}"><i>${I[ic]}</i><div><b>${esc(t)}</b><span>${esc(x)}</span></div>${btn || ''}</div>`);
+    const ins = d.body && d.body.insights && d.body.insights.strengthDays, K = w.strength || c.week || { done: 0, goal: 2 }; const rest = c.level === 'rest' || ck.sick;
+    const LD = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']; const td = wd(todayIso()); const idx = (ins && ins.idx) || []; const nx = idx.map(i => (i - td + 7) % 7 || 7).sort((a, b) => a - b)[0]; const next = nx ? (nx === 1 ? 'morgen' : LD[(td + nx) % 7]) : '';
+    const left = Math.max(0, K.goal - K.done); const wk = left ? `noch ${left}× diese Woche` : 'Wochenziel erreicht';
+    if (c.level === 'done' || rest) row('dumb', c.level === 'done' ? 'Krafttraining erledigt' : 'Kein Krafttraining', next && left ? 'Nächster guter Tag: ' + next : wk, '', 'kraft');
+    else { const gd = (c.good || []).slice(0, 3), av = (c.avoid || []).slice(0, 2); row('dumb', !left ? 'Studio nur, wenn du Lust hast' : c.level === 'light' ? 'Studio geht, ohne Druck' : idx.includes(td) ? 'Guter Tag fürs Studio' : 'Studio möglich', [gd.length ? 'Gut: ' + gd.join(', ') : '', av.length ? 'Schonen: ' + av.join(', ') : '', !gd.length && !av.length ? wk : ''].filter(Boolean).join(' · '), '', 'kraft'); }
+    const walk = tips.some(x => x.k === 'walk'), R = w.ride;
+    if (R && R.today) row('bike', 'Rolle erledigt', (R.today.min ? R.today.min + ' min · ' : '') + `${R.done} von ${R.goal} diese Woche`, R.today.src === 'hand' ? '<button class="btn ghost sm" data-a="rideOff">Rückgängig</button>' : '', 'ride');
+    else if (R && R.due && !ck.sick) row('bike', 'Rolle 30–45 min locker', walk ? 'oder 20–30 min spazieren' : `${R.done} von ${R.goal} diese Woche`, '<button class="btn sm" data-a="rideOn">Gefahren</button>', 'ride');
+    else if (R && R.done < R.goal && !ck.sick) row('bike', 'Rolle: heute Pause', walk ? 'Dafür 20–30 min spazieren' : `Jeden zweiten Tag reicht, noch ${R.goal - R.done} diese Woche`, '<button class="btn ghost sm" data-a="rideOn">Gefahren</button>', 'ride');
+    else if (walk) row('walk', '20–30 min spazieren', 'Ganz locker, zählt für deine Schritte', '', 'walk');
+    for (const x of tips) { if (x.k === 'alc') row('glass', x.t, 'Gestern gab es welchen', '', x.k); if (x.k === 'nap') row('moon', x.t, 'Vor 15 Uhr, die Nacht war kurz', '', x.k); if (x.k === 'stress') row('pulse', x.t, 'Langsam atmen, Handy weg', '', x.k); if (x.k === 'rhythm') more.push(x); }
+    const p = bedPlan(d, planMorning());
+    if (p.H.length >= 3) { const late = lateEffect(d); row('moon', bedTitle(p), late ? `Nach ${hhmm(late.T)} nur Ø ${late.late} statt ${late.early} % Erholung` : p.mode === 'free' ? 'Ohne Wecker, zur gewohnten Zeit' : `Für ${hm(p.need * 60)} h Schlaf`, `<button class="drgo" data-a="spShow" aria-label="Schlaf-Plan öffnen">${I.chev}</button>`, 'bed'); }
+    const notes = (c.notes || []).map(newTxt); if (g && g.brake.length) notes.push('Bremst gerade: ' + g.brake.join(' · ')); const short = notes.map(n => n.split(':')[0].replace(' empfohlen', '')).join(' · ');
+    const body = notes.map(n => `<li>${esc(n)}</li>`).join('') + more.map(x => `<li><b>${esc(x.t)}.</b> ${esc(x.x)}</li>`).join('');
+    return `<div class="card daycard"><div class="ctitle"><h3>Heute</h3></div>${rows.join('')}${body ? `<button class="dwhy" data-a="dayWhy" aria-expanded="${!!st.dayWhy}"><b>Warum?</b><span class="ell">${esc(short || 'Tipps')}</span><em>${st.dayWhy ? '⌃' : '⌄'}</em></button>${st.dayWhy ? `<ul class="notes">${body}</ul>` : ''}` : ''}</div>`;
+  }
+  const trendTxt = tr => `${tr.pct > 0 ? '+' : tr.pct < 0 ? '−' : '±'}${fmt(Math.abs(tr.pct), 2)} %`;
+  function weekStrip(d) {
+    const w = d.week, L = d.weight && d.weight.latest; if (!w) return weightNudge(d); const R = w.ride, S = w.steps, K = w.strength; const k = v => v == null ? '–' : fmt(Math.round(v / 100) / 10, 1) + 'k';
+    const tr = d.weight && d.weight.trend, trT = tr ? trendTxt(tr) + '/Wo' : ''; const days = L ? Math.round((new Date(todayIso() + 'T12:00:00') - new Date(L.date + 'T12:00:00')) / 864e5) : null; const old = days == null || days > 3;
+    const c = (n, v, sub, done, a) => `<${a ? 'button data-a="' + a + '"' : 'div'} class="${done}"><span>${n}</span><b class="num">${v}</b><em>${sub}</em></${a ? 'button' : 'div'}>`;
+    return `<div class="card wstrip"><div class="ctitle"><h3>Diese Woche</h3><span class="aside">${w.mini && w.mini.done ? '+ ' + w.mini.done + ' Mini · ' : ''}${S.today != null ? 'heute ' + fmt(S.today) + ' Schritte' : ''}</span></div><div class="ws4">${c('Studio', K.done + '/' + K.goal, K.done >= K.goal ? 'geschafft' : 'noch ' + (K.goal - K.done), K.done >= K.goal ? 'done' : '')}${c('Rolle', R.done + '/' + R.goal, R.done >= R.goal ? 'geschafft' : 'noch ' + (R.goal - R.done), R.done >= R.goal ? 'done' : '')}${c('Schritte Ø', k(S.avg), 'Ziel ' + k(S.goal), (S.avg || 0) >= S.goal ? 'done' : '')}${c('Gewicht', L ? fmt(L.kg, 1) : '–', L ? (old ? 'eintragen' : trT ? trT : days === 0 ? 'heute' : 'vor ' + days + (days === 1 ? ' Tag' : ' Tagen')) : 'eintragen', old ? 'todo' : tr && tr.pct < -0.5 ? 'warn' : '', 'weightSheet')}</div></div>`;
+  }
+  function musCard(d) {
+    const M = musInfo(d), ms = (d.muscles || []).filter(m => m.pain || m.sore || m.status !== 'fresh').sort((a, b) => (b.pain || 0) - (a.pain || 0) || b.pct - a.pct), last = d.strength && d.strength.last;
+    const tx = m => m.pain >= 2 ? 'Schmerz stark' : m.pain ? 'Schmerz leicht' : m.sore ? 'Muskelkater ' + SORE_L[m.sore] : (m.status === 'tired' ? 'ermüdet' : 'teilweise') + (m.readyIn ? ' · ~' + (m.readyIn >= 36 ? Math.round(m.readyIn / 24) + ' T' : m.readyIn + ' h') : '');
+    const all = (d.muscles || []).length; const list = ms.length ? ms.slice(0, 4).map(m => `<div><i class="dot ${m.pain >= 2 || m.status === 'tired' ? 'low' : 'mid'}"></i><span>${esc(m.label)}</span><b>${tx(m)}</b></div>`).join('') + `<div><i class="dot on"></i><span>${ms.length > 4 ? '+ ' + (ms.length - 4) + ' weitere, ' : ''}${all - ms.length} von ${all} erholt</span></div>` : `<div><i class="dot on"></i><span>Alle Muskeln sind erholt</span></div>`;
+    return `<button class="card mcard mus2" data-a="muskel"><div class="mfig">${window.BodyFig ? BodyFig.img({ view: 'front', m: M.m }) : ''}</div><div class="grow"><div class="ctitle"><h3>Muskeln</h3><span class="aside">${I.chev}</span></div><div class="mlist">${list}</div>${last ? `<div class="tiny muted">Letztes Training: ${last.date === todayIso() ? 'heute' : dShort(last.date)}</div>` : ''}</div></button>`;
   }
   // Nacht ohne Messung: klar sagen und die eigene Schlafangabe abfragen (fließt in die geschätzte Erholung ein)
   function nightCard(d) {
@@ -363,21 +356,6 @@
 
   // Ein älterer Worker rät bei „gelb“ und nach Alkohol noch vom Steigern ab – Satzwerk 4.52 macht das nicht mehr (gleiche Texte wie Worker 2.31)
   const newTxt = t => String(t || '').replace('Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.', 'Sätze und Gewicht wie geplant – der erste Satz zeigt, was heute geht, 1–2 Wdh. Reserve.').replace('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.', 'Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.').replace(/(\d{2})\.(\d)(?!\d)/g, '$1,$2');
-  // 1.10 (Nutzerwunsch 19.11.): eine kompakte Zusammenfassung – wie fit, was das fürs Training heißt, nichts doppelt
-  function recCard(d) {
-    const c = d.recommendation; const w = c.week || { done: 0, goal: 2 };
-    const dots = Array.from({ length: Math.max(w.goal, w.done) }, (_, i) => `<i class="${i < w.done ? 'on' : ''}"></i>`).join('');
-    const days = d.body && d.body.insights && d.body.insights.strengthDays.days.length ? d.body.insights.strengthDays.days.join(' · ') : '';
-    const good = c.good && c.good.length && c.level !== 'rest' && c.level !== 'done' ? c.good.slice(0, 4) : [];
-    const avoid = c.avoid && c.avoid.length && c.level !== 'rest' && c.level !== 'done' ? c.avoid : [];
-    const notes = (c.notes || []).slice(0, 2);
-    return `<div class="card navy rec compact"><div class="rrow"><i class="ric">${I.bulb}</i><div class="grow"><b>Deine Tagesempfehlung</b><span>${esc(c.title)}</span></div></div><p>${esc(newTxt(c.text))}</p>
-      ${good.length ? `<div class="pills"><span class="pl">Gut</span>${good.map(g => `<span class="pill">${esc(g)}</span>`).join('')}</div>` : ''}
-      ${avoid.length ? `<div class="pills"><span class="pl">Schonen</span>${avoid.map(g => `<span class="pill dim">${esc(g)}</span>`).join('')}</div>` : ''}
-      ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(newTxt(n))}</li>`).join('')}</ul>` : ''}
-      ${regenHtml(d)}
-      ${d.week ? '' : `<div class="weekdots"><div class="dots">${dots}</div><span>${w.done} von ${w.goal} diese Woche${days ? ' · gute Tage ' + esc(days) : ''}</span></div>`}</div>`;
-  }
 
   function muscleCard(d) {
     const ms = d.muscles || []; const last = d.strength && d.strength.last;
@@ -406,12 +384,6 @@
       <div class="center"><i>${I.moon}</i><b class="num">${Math.floor(Math.round(s.total / 60) / 60)}<small>h</small> ${Math.round(s.total / 60) % 60}<small>min</small></b><span>Gesamtschlaf</span></div></div>
       <div class="smet"><div><span>Schlafwert</span><b class="num">${s.score != null ? s.score : '–'}</b></div><div><span>Tiefschlaf</span><b class="num">${s.deep != null ? hm(s.deep) + ' h' : '–'}</b></div></div>
       <div class="smsg ${good ? 'ok' : ''}"><i>${good ? I.check : I.info}</i><span>${good ? ((d.recovery || {}).color === 'green' ? 'Dein Schlaf war erholsam. Du bist gut regeneriert.' : 'Du hast lang genug geschlafen. Ganz erholt bist du trotzdem noch nicht.') : 'Dein Schlaf war kürzer als sonst. Heute lieber früher ins Bett.'}</span></div></div>`;
-  }
-  function sleepLine(d) {
-    const h = document.createElement('div'); h.innerHTML = sleepPlan(d);
-    const v = h.querySelector('.bigval'); if (!v) return '';
-    const lbl = h.querySelector('.bigval').previousElementSibling; const w = h.querySelector('.bigval + .small');
-    return `<button class="card" data-a="tab" data-k="schlaf" style="display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;min-height:56px"><div><div class="tiny muted">${lbl ? lbl.textContent : 'Schlaf'}</div><b class="num" style="font-size:22px">${v.textContent}</b>${w ? `<div class="tiny" style="color:var(--accent)">${w.textContent}</div>` : ''}</div><span class="muted" style="font-size:22px">›</span></button>`;
   }
   function rhythmCard() {
     const C = LS.get('sleepcfg', {}) || {};
@@ -469,13 +441,14 @@
     return null;
   }
   /* „Was dir jetzt hilft“: nur wenn die Erholung nicht grün ist oder der Körper Zeichen zeigt; höchstens 3 Tipps aus den eigenen Werten, Bettzeit immer zuerst. Ändert die Erholungszahl nicht. */
+  function bedTitle(p, now = new Date()) { const h = now.getHours(), n = h * 60 + now.getMinutes() - (h < 12 ? 0 : 1440); return (h >= 18 || h < 4) && n >= p.ideal ? 'Jetzt ins Bett' : `Bis ${hhmm(p.ideal)} ins Bett`; }
   function regen(d, now = new Date()) {
     const r = d.recovery || {}, g = d.signals || {}; const flag = !!((g.stress && g.stress.flag) || (g.deload && g.deload.suggest));
     if (r.score == null || (r.color === 'green' && !flag)) return null;
     const ck = (d.body && d.body.checkin) || {}, s = d.sleep || {}, h = now.getHours(), tips = [];
-    const p = bedPlan(d, planMorning()), late = lateEffect(d); const nowM = h * 60 + now.getMinutes() - (h < 12 ? 0 : 1440); const due = (h >= 18 || h < 4) && nowM >= p.ideal;
+    const p = bedPlan(d, planMorning()), late = lateEffect(d); 
     const bedTxt = late ? `Nach ${hhmm(late.T)} Uhr eingeschlafen lag deine Erholung im Schnitt bei ${late.late} %, sonst bei ${late.early} %.` : p.mode === 'free' ? 'Ohne Wecker, aber zur gewohnten Zeit – so bleibt dein Rhythmus.' : `Dann schaffst du ${hm(p.need * 60)} h Schlaf.`;
-    tips.push({ k: 'bed', i: 'moon', t: due ? 'Jetzt ins Bett' : `Heute bis ${hhmm(p.ideal)} ins Bett`, x: bedTxt });
+    tips.push({ k: 'bed', i: 'moon', t: bedTitle(p, now), x: bedTxt });
     if (!ck.sick) {
       if (ck.alc) tips.push({ k: 'alc', i: 'glass', t: 'Heute keinen Alkohol', x: 'Gestern gab es welchen – das kann Ruhepuls und HRV in der Nacht verschlechtern.' });
       if (s.has && s.reason !== 'partial' && s.total < (p.need - 60) * 60 && h < 15) tips.push({ k: 'nap', i: 'moon', t: '20 min Mittagsschlaf', x: `Heute Nacht nur ${hm(s.total)} h. Kurz und vor 15 Uhr, sonst schläfst du abends schlechter ein.` });
@@ -484,15 +457,9 @@
       const S = d.week && d.week.steps, low = S && S.avg != null && S.avg < 0.7 * S.goal, rest = (d.recommendation || {}).level === 'rest';
       if ((rest || low) && h >= 4 && h < 21) tips.push({ k: 'walk', i: 'walk', t: '20–30 min spazieren', x: (rest ? 'Ganz locker, kein hartes Training.' : 'Lockere Bewegung hilft beim Erholen.') + (low ? ` Zuletzt Ø ${fmt(Math.round(S.avg / 100) * 100)} Schritte am Tag, dein Ziel sind ${fmt(S.goal)}.` : '') });
     }
-    const said = ((d.recommendation || {}).notes || []).slice(0, 2).some(n => /HRV|Ruhepuls/.test(n));   // steht schon in der Empfehlung → nicht doppelt
+    const said = ((d.recommendation || {}).notes || []).some(n => /HRV|Ruhepuls/.test(n));   // steht schon in der Empfehlung → nicht doppelt
     const brake = said ? [] : (r.parts || []).filter(x => x.score < 60).sort((a, b) => a.score * 1 - b.score).map(x => x.k === 'hrv' ? `HRV ${x.value} statt ${x.base} ms` : x.k === 'rhr' ? `Ruhepuls ${x.value} statt ${fmt(x.base)}` : `Schlaf ${hm(x.value * 3600)} von ${hm(x.base * 3600)} h`);
     return { tips: tips.slice(0, 3), brake };
-  }
-  function regenHtml(d) {
-    const g = regen(d); if (!g) return '';
-    return `<div class="regen"><div class="pl">Was dir jetzt hilft</div>${g.brake.length ? `<div class="rgb">Bremst gerade: ${esc(g.brake.join(' · '))}</div>` : ''}
-      ${g.tips.map(x => `<div class="rgi" data-tip="${x.k}"><i>${I[x.i]}</i><div><b>${esc(x.t)}</b><span>${esc(x.x)}</span></div></div>`).join('')}
-      <button class="rgo" data-a="spShow">Schlaf-Plan öffnen<span>›</span></button></div>`;
   }
   // Abend-Erinnerung: Bettzeit der nächsten 10 Nächte an den Worker (nur Datum, Uhrzeit, Schlafdauer), Mitteilung etwa 45 min vorher
   function bedItems(d) {
@@ -608,7 +575,7 @@
     const ratio = L.ratio && L.ratio.ratio;
     const ratioTxt = ratio == null ? '' : ratio > 1.5 ? 'deutlich mehr als gewohnt' : ratio > 1.2 ? 'etwas mehr als gewohnt' : ratio < 0.7 ? 'weniger als gewohnt' : 'im üblichen Rahmen';
     const acts = (L.activities || []).map(a => `<div class="act"><div class="grow"><b class="ell" style="display:block">${esc(a.name || actName(a.type))}</b><div class="tiny muted">${a.time ? a.time + ' · ' : ''}${Math.round((a.dur || 0) / 60)} min${a.avgHr ? ' · Ø ' + a.avgHr + ' bpm' : ''}</div></div><span class="pts num">${a.score}</span></div>`).join('');
-    return `<div class="card"><div class="ctitle"><h3>Belastung heute</h3><span class="aside">${L.steps != null ? fmt(L.steps) + ' Schritte' : ''}</span></div>
+    return `<div class="card loadnow"><div class="ctitle"><h3>Belastung heute</h3><span class="aside">${L.steps != null ? fmt(L.steps) + ' Schritte' : ''}</span></div>
       <div class="split"><div class="bigval num">${L.score}<small>/ 100</small></div><div class="small ink2" style="text-align:right">${ratioTxt ? 'Woche: ' + ratioTxt : ''}</div></div>
       ${acts ? `<div class="acts">${acts}</div>` : '<div class="tiny muted" style="margin-top:8px">Keine Aktivität aufgezeichnet – nur Alltag.</div>'}
       <div class="minibars" aria-label="Belastung der letzten 7 Tage">${hist.map((h, i) => `<div class="${i === hist.length - 1 ? 'today' : ''}"><i style="height:${Math.max(4, (h.load || 0) / max * 100)}%"></i><span>${DAYS[wd(h.date)]}</span></div>`).join('')}</div>
@@ -620,7 +587,7 @@
   function signalCard(d) {
     const g = d.signals; if (!g) return '';
     let h = '';
-    const shown = ((d.recommendation || {}).notes || []).slice(0, 2), inRec = shown.some(n => /Stress/i.test(n));
+    const shown = (d.recommendation || {}).notes || [], inRec = shown.some(n => /Stress/i.test(n));
     if (g.stress && g.stress.flag && !inRec) h += `<div class="banner bad"><div><b>Stresszeichen heute.</b> ${esc(g.stress.reasons.join(' · '))}. Locker bleiben, viel trinken, früh schlafen – fühlst du dich krank, ganz Pause. Keine Diagnose.</div></div>`;
     if (g.deload && g.deload.suggest && !shown.some(n => /^Leichtere Woche/.test(n))) h += `<div class="banner warn"><div><b>Leichtere Woche empfohlen.</b> ${esc(g.deload.reasons.join(' · '))}. In Satzwerk erscheint der Vorschlag für eine Deload-Woche.</div></div>`;
     return h;
@@ -705,17 +672,6 @@
     if (L && days <= 3) return '';
     return `<button class="wnudge" data-a="weightSheet"><span>Körpergewicht</span><b>${L ? 'zuletzt vor ' + days + ' Tagen' : 'noch nicht eingetragen'}</b><i>Eintragen</i></button>`;
   }
-  function weightCard(d) {
-    const w = d.weight || {}; const L = w.latest; const tr = w.trend;
-    const when = L ? (L.date === todayIso() ? 'heute' : dShort(L.date)) + (L.src === 'garmin' ? ' · Garmin' : '') : '';
-    const trTxt = tr ? `${tr.pct > 0 ? '+' : tr.pct < 0 ? '−' : '±'}${fmt(Math.abs(tr.pct), 2)} % pro Woche` : '';
-    const trHint = tr ? (tr.pct <= -0.25 && tr.pct >= -0.5 ? 'im Ziel (−0,25 bis −0,5 %)' : tr.pct < -0.5 ? 'schneller als Ziel – Muskeln schützen' : tr.pct > 0 ? 'Gewicht steigt – Ziel wären −0,25 bis −0,5 %' : 'langsamer als Ziel (−0,25 bis −0,5 %)') : 'Trend nach zwei Wochen mit Werten';
-    return `<div class="card"><div class="ctitle"><h3>Körpergewicht</h3><span class="aside">${when}</span></div>
-      <div class="split"><div class="bigval num">${L ? fmt(L.kg, 1) : '–'}<small>kg</small></div>
-        <button class="btn" data-a="weightSheet" style="min-height:44px">Eintragen</button></div>
-      <div class="small ink2" style="margin-top:8px">${trTxt ? '<b>' + trTxt + '</b> · ' : ''}${trHint}</div>
-      <div class="tiny muted" style="margin-top:4px">Satzwerk übernimmt den Wert für Klimmzüge, Dips & Co.</div></div>`;
-  }
   function weightSheet() {
     const L = st.data && st.data.weight && st.data.weight.latest;
     st.wIn = st.wIn || (L ? L.kg : 85);
@@ -753,11 +709,13 @@
       ${chartCard('hrv', 'HRV', h, { key: 'hrv', type: 'line', unit: 'ms', avg: avg('hrv'), aside: avg('hrv') != null ? 'Ø ' + fmt(avg('hrv')) + ' ms' : '' })}
       ${chartCard('rhr', 'Ruhepuls', h, { key: 'rhr', type: 'line', unit: 'bpm', avg: avg('rhr'), aside: avg('rhr') != null ? 'Ø ' + fmt(avg('rhr'), 1) + ' bpm' : '' })}
       ${chartCard('sleep', 'Schlaf', h, { key: 'sleep', type: 'bar', unit: 'h', fmtv: v => hm(v * 3600) + ' h', avg: avg('sleep'), aside: avg('sleep') != null ? 'Ø ' + hm(avg('sleep') * 3600) + ' h' : '' })}
-      ${chartCard('kg', 'Körpergewicht', h, { key: 'kg', type: 'line', unit: 'kg', fmtv: v => fmt(v, 1) + ' kg', avg: avg('kg'), aside: avg('kg') != null ? 'Ø ' + fmt(avg('kg'), 1) + ' kg' : '' })}
+      ${chartCard('kg', 'Körpergewicht', h, { key: 'kg', type: 'line', unit: 'kg', fmtv: v => fmt(v, 1) + ' kg', avg: avg('kg'), aside: (avg('kg') != null ? 'Ø ' + fmt(avg('kg'), 1) + ' kg' : '') + (d.weight && d.weight.trend ? ' · ' + trendTxt(d.weight.trend) + '/Woche' : '') })}
+      ${loadCard(d)}
       ${chartCard('load', 'Belastung', h, { key: 'load', type: 'bar', max: 100, unit: '', marks: 'strength', aside: (() => { const n = h.reduce((t, x) => t + (x.strength || 0), 0); return n + '× Kraft'; })() })}
       ${trendCard(d)}
       ${weekLoadCard(d)}
       ${recCheckCard(d)}
+      ${bbCard(d)}
       ${bodyCard(d)}
       <div class="tiny muted" style="text-align:center">Auf ein Diagramm tippen zeigt den Tageswert. Punkte unter der Belastung = Kraft-Einheit aus Satzwerk.</div></div>`;
   }
@@ -994,6 +952,8 @@
     navBack() { Nav.back(); },
     refresh() { load(true); },
     why() { if (st.data) whySheet(); },
+    loadGo() { A.tab({ dataset: { k: 'verlauf' } }); setTimeout(() => { const e = $('.loadnow'); if (e) window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + window.scrollY - 90)); }, 60); },
+    dayWhy() { st.dayWhy = !st.dayWhy; render(); },
     weightSheet() { st.wIn = null; weightSheet(); },
     nightSet(t) { const cur = (st.data && st.data.body && st.data.body.flags && st.data.body.flags.sleepEst) || {};
       const se = { h: t.dataset.h ? +t.dataset.h : (cur.h || 7), q: t.dataset.q != null ? +t.dataset.q : (cur.q ?? 1) };
