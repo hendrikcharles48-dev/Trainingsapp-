@@ -23,6 +23,7 @@ jobs:
         run: |
           node pwa/build.js
           node tools/engine.test.js
+          node tools/verlauf.test.js
           node tools/model.test.js
           node tools/sw-push.test.js
           node tools/sim.test.js

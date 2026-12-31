@@ -690,6 +690,12 @@ t('4.58: Kelso Shrugs sind Isolation für den oberen Rücken und ersetzen kein R
   assert.ok(E.alternatives({ id: 'x', p: ['scap'], r: 'iso', sets: 3 }, 'gym', pr, []).some(o => o.ex.id === 'kelso-shrug'), 'am eigenen Platz wählbar');
   assert.deepEqual([ex.eq.join(), D.byId['kelso-shrug-db'].eq.join(), String(E.repRange('iso', ex))], ['mach', 'db2,bench', '8,14']); // er macht sie an der Maschine mit Brustpolster
 });
+// ---------- 4.60: Mini pendelt nicht zwischen zwei Liegestütz-Varianten ----------
+t('4.60: Mini – schwerere Variante war zu schwer → erst 3 Wdh. über die Obergrenze', () => {
+  const add = k => E.todayISO(new Date(Date.now() + k * 864e5)), P0 = { answers: {}, settings: { mini: { on: true } } }, M = (d, id, r) => ({ date: d, ts: 1, exercises: [{ exId: id, sets: [{ reps: r, rir: 1 }, { reps: r, rir: 1 }] }] });
+  const ch = minis => E.miniPlan(P0, { today: add(0), minis, force: true }).items.find(i => i.m === 'chest'), hi = D.byId.pushup.rr[1]; const up = ch([M(add(-2), 'pushup', hi)]).exId; assert.notEqual(up, 'pushup', 'oben → schwerer');
+  const a = ch([M(add(-6), up, 1), M(add(-2), 'pushup', hi)]); assert.deepEqual([a.exId, a.reps], ['pushup', hi + 1]); assert.equal(ch([M(add(-6), up, 1), M(add(-2), 'pushup', hi + 3)]).exId, up, 'dann wieder probieren');
+});
 // ---------- 4.59: früher steigern (nur Satzwerk des Nutzers, setEarly) ----------
 const early = fn => { E.setEarly(true); try { fn(); } finally { E.setEarly(false); } };
 const agoD = d => E.todayISO(new Date(Date.now() - d * 864e5));
