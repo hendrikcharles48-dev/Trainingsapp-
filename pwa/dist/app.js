@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.57.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.57.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -3371,7 +3371,7 @@
     swapWorkout(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry); const left = Math.max(1, S.planned - S.done.length);
       const later = !S.finished && st.active.exercises.some((x, k) => k !== s.i && !(entry.ss && x.ss === entry.ss) && !exState(x).finished);
-      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
+      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li sw" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
       const alts = swapBusy(entry); return `<div class="stack"><div><div class="eyebrow">Gerät besetzt?</div><h2>${esc(ex.name)}</h2></div>
         ${later ? `<button class="btn" data-a="exLater" data-i="${s.i}">${I.later} Später machen</button>` : ''}
         <div class="small muted">Oder tauschen, nur für heute${S.done.length ? ` (${S.done.length} ${S.done.length === 1 ? 'Satz bleibt' : 'Sätze bleiben'}, noch ${left})` : ''}:</div>
