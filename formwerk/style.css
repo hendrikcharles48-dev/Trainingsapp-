@@ -573,3 +573,5 @@ html[data-theme="light"] .ws4 .done { border-color: var(--green); }
 @media (max-width: 380px) { .tophero h1 { font-size: 23px; } .tophero .ring { flex-basis: 104px !important; width: 104px !important; height: 104px !important; } .vals b { font-size: 19px; } .vals span, .vals em, .ws4 span, .ws4 em { font-size: 11px; } }
 .mus2 .mlist span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mus2 .mlist b { flex: none; }
 @media (max-width: 380px) { .daycard .dr span { font-size: 12px; letter-spacing: -.01em; } .daycard .dr { gap: 10px; } .ckdone .ckpill { padding: 0 10px; font-size: 12px; } .mus2 { gap: 10px; } .mus2 .mfig { flex-basis: 66px; } .mus2 .mlist b { font-size: 12px; } .mus2 .mlist span { font-size: 13.5px; } }
+.ckpills.big { margin-top: 10px; } .ckpills.big .ckpill { min-height: 44px; padding: 0 11px; }
+@media (max-width: 380px) { .ckpills.big .ckpill { padding: 0 9px; font-size: 12.5px; } }

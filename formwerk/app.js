@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.8.0';
+  const VERSION = '2.8.1';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -105,7 +105,7 @@
   const Tiles = (() => {
     const page = () => st.tab + (st.sub ? ':' + st.sub : '');
     const root = () => document.querySelector('#view > .stack') || document.querySelector('#view .stack');
-    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|eyebrow|sethead)(\s|$)/; // 2.3.4: Ringe, Gewicht, Tagesabfrage verschiebbar
+    const FIX = /(^|\s)(banner|standrow|seg|chips|head|ptitle|eyebrow|sethead|cktop|ckdone)(\s|$)/; // 2.3.4: Ringe, Gewicht verschiebbar; Tagesabfrage seit 2.8.1 fest
     const movable = r => [...r.children].filter(c => !FIX.test(c.className) && c.offsetHeight > 0);
     const keysOf = list => {
       const base = list.map(c => { const cls = c.className.toString().split(/\s+/).filter(x => x && !/^(card|stack|section|flat|row|on|open|set|navy|cmp|tdrag)$/.test(x)).join('.').replace('minismall', 'minicard'); const h = c.querySelector('h1,h2,h3,.fhead b'); return [cls, h ? h.textContent.trim().slice(0, 30) : '']; });
@@ -286,9 +286,9 @@
   function todayView() {
     const d = st.data;
     if (!d) return header('Heute') + banners() + (st.loading ? '<div class="stack"><div class="skeleton" style="height:340px"></div><div class="skeleton"></div><div class="skeleton"></div></div>' : `<div class="card"><p class="ink2" style="margin:0">Noch keine Daten. Nach unten ziehen oder oben rechts aktualisieren.</p></div>`);
-    // 2.3.1: Tagesabfrage ganz oben, solange sie heute noch offen ist (danach kompakte Zeile an alter Stelle)
-    const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC.replace('<div class="card">', '<div class="card cktop">') : '';   // 2.3.3: offen = fest oben, eigene Kachel-Anordnung verschiebt sie nicht
-    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${topCard(d)}${valRow(d)}${dayCard(d)}${weekStrip(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${musCard(d)}<div class="standrow">${standLine()}</div></div>`;
+    // 2.8.1: offene Tagesfrage direkt unter Ring und Werten, beantwortet ganz nach unten (nicht verschiebbar, sonst bliebe sie an der eigenen Stelle)
+    const ckC = checkCard(d), ckOpen = ckC.includes('class="ckq"') || ckC.includes('data-a="ckBB"'); const ckCard = ckC.replace('<div class="card">', '<div class="card cktop">');
+    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${topCard(d)}${valRow(d)}${ckOpen ? ckCard : ''}${dayCard(d)}${weekStrip(d)}${nightCard(d)}${signalCard(d)}${musCard(d)}${ckOpen ? '' : ckCard}<div class="standrow">${standLine()}</div></div>`;
   }
   /* 2.8: Startseite – Urteil des Tages, vier Werte, was heute zählt, Woche: alles ohne Scrollen; Einzelheiten hinter „Warum?“ */
   function topCard(d) {
@@ -611,8 +611,8 @@
     const bb = b.baseball || { today: {}, yesterday: {} };
     // Schalter zeigen den wirksamen Stand: feste Zeit = automatisch an (abwählbar), Uhr-Aktivität = fest
     const bbLabel = (x, l) => l + (x.recorded ? ' (Uhr)' : x.auto === true ? ' · am Puls erkannt' : x.auto === false ? ' · nicht erkannt' : x.planned ? ' ' + x.from : '');
-    const tog = (k, x, l) => `<button class="ckchip ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`} style="flex:1;min-height:44px"><b class="ell">${bbLabel(x, l)}</b>${x.on ? '<span>ja</span>' : ''}</button>`;
-    const bbRow = bbOff() ? '' : `<div style="display:flex;gap:6px;margin-top:10px">${tog('bbToday', bb.today, 'Heute Baseball')}${tog('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
+    const pill = (k, x, l) => `<button class="ckpill ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`}>${bbLabel(x, l)}${x.on ? ' ✓' : ''}</button>`;
+    const bbRow = bbOff() ? '' : `<div class="ckpills big">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`;
     const bbQ = b.askBaseball && !bbOff() ? `<div class="row" style="display:flex;align-items:center;gap:8px;margin-top:12px"><span class="small ink2" style="flex:1">Gestern Baseball${b.askBaseball.from ? ' ' + b.askBaseball.from : ''} – warst du da?</span><button class="btn" data-a="ckBB" data-v="1" style="min-height:44px">Ja</button><button class="btn" data-a="ckBB" data-v="0" style="min-height:44px">Nein</button></div>` : '';
     if (!c) return `<div class="card"><div class="ctitle"><h3>Morgen-Check</h3><span class="aside">10 Sekunden</span></div>
       <div class="ckq"><button class="btn primary" data-a="ckOk">${I.check} Alles gut</button><button class="btn" data-a="ckOpen">Muskelkater / Schmerz</button></div>${bbQ || bbRow}</div>`;
@@ -622,7 +622,6 @@
     const sx = Object.entries(c.soreX || {}).map(([k, v]) => `${(ms.find(m => m.k === k) || { label: k }).label} (${SORE_L[v]})`);
     const extra = [sx.length ? 'Nicht vom Krafttraining: ' + sx.join(', ') : '', c.feel ? ['', 'Gefühl schlapp', 'Gefühl normal', 'Gefühl fit'][c.feel] : '', c.alc ? 'Alkohol gestern' : '', c.stress ? 'viel Stress' : ''].filter(Boolean); const txt2 = extra.length ? (txt === 'Alles gut.' ? '' : txt.replace(/\.$/, '') + ' · ') + extra.join(' · ') : txt;
     // fertig: kompakte Zeile – nur noch kurz, was eingetragen ist, plus die beiden Baseball-Schalter als kleine Pillen
-    const pill = (k, x, l) => `<button class="ckpill ${x.on ? 'on' : ''}" ${x.recorded ? 'disabled' : `data-a="ckFlag" data-k="${k}" data-on="${x.on ? 1 : 0}"`}>${bbLabel(x, l)}${x.on ? ' ✓' : ''}</button>`;
     return `<div class="card ckdone"><button class="ckline" data-a="ckOpen"><span class="ckok">${I.check}</span><span class="ell small ink2" style="flex:1">${esc(txt2)}</span><span class="tiny muted">Ändern</span></button>
       ${bbQ || (bbOff() ? '' : `<div class="ckpills">${pill('bbToday', bb.today, 'Heute Baseball')}${pill('bb', bb.yesterday, 'Gestern Baseball')}</div>`)}</div>`;
   }
