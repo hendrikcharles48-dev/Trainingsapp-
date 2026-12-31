@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.58'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.60'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1220,16 +1220,18 @@
   }
   // Rudern mit Brustpolster am selben Gerät, an das eine Schulterblatt-Übung (scap) angehängt wird; null = steht normal bei den kleinen Übungen
   function padRow(sl, all, loc) {
-    const ex = getEx(sl.ex[loc]); if (!ex || ex.pat !== 'scap' || sl.r !== 'iso' || sl.ss) return null; const key = ex.eq.filter(q => q !== 'bench');
+    const ex = getEx(sl.ex[loc]); if (!ex || ex.pat !== 'scap' || sl.ss) return null; const key = ex.eq.filter(q => q !== 'bench');
     return all.find(o => { const e = o !== sl && getEx(o.ex[loc]); return e && !o.ss && e.pat === 'hpull' && e.role === 'c' && key.every(q => e.eq.includes(q)); }) || null;
   }
   // Frage im Startfenster (nie von selbst im Plan): Kelso Shrugs als Lieblingsübung → 2 Sätze direkt nach dem Rudern mit Brustpolster. Nein = für dieses Training nicht wieder
-  function askKelso(p, di, loc) {
-    const pr = P(), id = 'kelso-shrug', d = p.days[di]; if (SOLO || !d || !(pr.favs || []).includes(id) || E.skipMuscles(pr).has('upperback') || E.lowMuscles(pr).has('upperback')) return;
-    const q = { kind: 'add', planId: p.id, dayId: d.id, loc, exId: id, why: 'direkt nach dem Rudern, gleiche Maschine' };
+  // 4.59 (Nutzerwunsch 31.12.): im Wechsel – nach Rudern mit Brustpolster an der Maschine, nach dem Kabelrudern am Kabel mit breiter Stange
+  function askKelso(p, di, loc) { for (const id of ['kelso-shrug', 'kelso-shrug-cable']) if (askKelso1(p, di, loc, id)) return; }
+  function askKelso1(p, di, loc, id) {
+    const pr = P(), d = p.days[di], cable = id === 'kelso-shrug-cable'; if (SOLO || !d || !(pr.favs || []).some(f => f === 'kelso-shrug' || f === id) || E.skipMuscles(pr).has('upperback') || E.lowMuscles(pr).has('upperback')) return;
+    const q = { kind: 'add', planId: p.id, dayId: d.id, loc, exId: id, why: cable ? 'direkt nach dem Rudern, am selben Kabelzug mit breiter Stange' : 'direkt nach dem Rudern, gleiche Maschine' };
     if ((pr.exNo || {})[exKey(q)] || (pr.exAsk || []).some(x => x.planId === p.id && exKey(x) === exKey(q)) || d.slots.some(sl => (getEx(sl.ex[loc]) || {}).pat === 'scap')) return;
     const slot = { id: 's' + uid(), p: ['scap'], r: 'iso', sets: 2, rest: E.defaultRest('iso', p.goal), rr: null, ex: { [loc]: id }, why: { [loc]: ['deine Lieblingsübung, direkt nach dem Rudern'] }, locked: { [loc]: true } };
-    if (!padRow(slot, d.slots, loc)) return; pr.exAsk = (pr.exAsk || []).concat(Object.assign({ d: E.todayISO(), slotId: slot.id, slot }, q)); // andere vorgemerkte Fragen bleiben stehen
+    if (!padRow(slot, d.slots, loc)) return; pr.exAsk = (pr.exAsk || []).concat(Object.assign({ d: E.todayISO(), slotId: slot.id, slot }, q)); return true; // andere vorgemerkte Fragen bleiben stehen
   }
   const ordShown = (d, loc) => ordSlots(d.slots.filter(sl => sl.ex[loc]), loc); // Übungen dieses Orts, so sortiert wie im Training
   // Übung in der gezeigten Liste verschieben; Plätze, die nur für den anderen Ort gelten, bleiben stehen. false = die App sortiert es wieder zurück (schwere Übungen zuerst)
@@ -1792,7 +1794,7 @@
   function platSlot(exId) { const p = plan(); if (!p) return null; const L = [defLoc()].concat((p.locs || []).filter(l => l !== defLoc())); for (const loc of L) for (let di = 0; di < p.days.length; di++) { if (p.days[di].off) continue; const sl = p.days[di].slots.find(x => x.ex && x.ex[loc] === exId); if (sl) return { p, di, day: p.days[di], sl, loc }; } return null; }
   function platKind(ex, why, tried) {
     if (why.cause === 'rare') return { kind: 'rhythm' }; if (why.cause === 'rec') return { kind: 'hold' };
-    const S = platSlot(ex.id); if (!S) return { kind: 'tip' }; const c = E.prescription(S.sl, ex, P(), S.p); const has = k => tried.includes(k);
+    const S = platSlot(ex.id); if (!S) return { kind: 'tip' }; const c = E.prescription(S.sl, ex, P(), S.p); const has = k => tried.includes(k) || k === 'rr' && Array.isArray((P().exRR || {})[ex.id]); /* 4.60: selbst gewählter Wdh.-Bereich wird nicht infrage gestellt */
     if (why.cause === 'sets' && !has('set') && (S.sl.sets || 0) < (S.sl.r === 'main' || S.sl.r === 'sec' ? 5 : 4)) { const m = ex.prim[0]; const day = E.planVolume(S.p, P(), S.loc).perDay[S.di] || {}; if ((day[m] || 0) + 1 <= 11) return { kind: 'set', slotId: S.sl.id, planId: S.p.id, old: S.sl.sets, neu: S.sl.sets + 1 }; }
     if (!has('rr') && ex.kind !== 'hold' && S.sl.r !== 'skill' && S.sl.r !== 'core' && S.sl.r !== 'cond') return { kind: 'rr', slotId: S.sl.id, planId: S.p.id, old: c.rr, oldCust: S.sl.custRR || null, neu: E.plateauRR(S.sl.r, c.rr, ex) };
     if (!has('swap')) { const a = swapAlts(ex, S.sl, S.loc, S.day.slots.map(x => x.ex[S.loc]))[0]; if (a) return { kind: 'swap', slotId: S.sl.id, planId: S.p.id, dayId: S.day.id, loc: S.loc, old: ex.id, neu: a.ex.id }; }
@@ -2212,7 +2214,7 @@
     const hist = histOf(entry.exId);
     let rec = E.recommend(ex, presc, done.filter(s => !s.nc), hist, { profile: P(), loc: st.active.loc, band: entry.band || null });
     // Modus „bestätigen“: Gewichtssteigerung erst nach Tipp (bis dahin gleiches Gewicht wie zuletzt, Wdh. oben)
-    if (rec.up && adjMode() === 'confirm' && !entry.upOk && !done.length) rec = Object.assign({}, rec, { w: rec.up.from, reps: rec.up.reps0, upPending: rec.up, notes: rec.notes.filter(n => !/oben geschafft/.test(n)) });
+    if (rec.up && adjMode() === 'confirm' && !entry.upOk && !done.length) rec = Object.assign({}, rec, { w: rec.up.from, reps: rec.up.reps0, upPending: rec.up, notes: rec.notes.filter(n => !/oben geschafft|^Mehr Gewicht statt/.test(n)) });
     // 4.49.2: nach „Trotzdem weiter“/„+ Satz“ gilt die beim Tippen gemerkte Satzzahl – rec.setsRec wächst nach einem Abbruch mit jedem Satz mit, die Übung wurde sonst nie fertig
     let planned = Math.max(1, (rec.stop && entry.ignoreStop ? entry.goBase ?? presc.sets : rec.setsRec) + (entry.extra || 0));
     if (rec.stop && !entry.ignoreStop) planned = Math.max(done.length, 1);
@@ -2347,7 +2349,7 @@
       const main = isHold ? `${fmt(rec.sec)} s${unitNote}` : (showW ? (kind === 'bw' ? (rec.w ? '+' + fmt(rec.w) + ' kg · ' : 'Körpergewicht · ') : fmt(rec.w) + ' kg · ') : '') + `${fmt(rec.reps)} Wdh.${unitNote}`;
       wupHtml = !nw && rec.warmup && rec.warmup.length && !done.length ? `<div class="wup"><span>Aufwärmen</span>${rec.warmup.map(w => `<b>${fmt(w.w)} kg × ${w.reps}</b>`).join('')}<i>zählt nicht als Satz · kurze Pause</i></div>` : '';
       target = `<div class="target"><div class="row between"><span class="eyebrow">Satz ${n} von ${planned} · Empfehlung</span><span class="small" style="font-weight:800;opacity:.65">${settings().rpe && !isHold ? '' : 'Reserve '}${rirLabel(rec.rir, ex)}</span></div><b>${main}</b>
-        ${rec.upPending ? `<button class="btn sm upbtn" data-a="upOk" data-i="${idx}">Alle Sätze oben geschafft – auf ${fmt(rec.upPending.to)} kg steigern?</button>` : ''}
+        ${rec.upPending ? `<button class="btn sm upbtn" data-a="upOk" data-i="${idx}">${rec.upPending.early ? 'Das nächste Gewicht müsste gehen' : 'Alle Sätze oben geschafft'} – auf ${fmt(rec.upPending.to)} kg steigern?</button>` : ''}
       </div>`;
       const tipOpen = !!st.tipOpen; // 4.37: Erklärung eingeklappt
       const last = prevSets[done.length] ? shortSet(ex, prevSets[done.length]) : '';
@@ -2386,7 +2388,24 @@
 
   // 3.62 (Nutzerwunsch 14.12.): Tausch-Vorschläge = gleiche Bewegung UND gleiche Hauptmuskeln. Erst Übungen mit demselben ersten Hauptmuskel,
   // dann mit mindestens einem gemeinsamen Hauptmuskel; Übungen ohne gemeinsamen Hauptmuskel fallen weg (nur als Auffüllung, wenn < 3 passen)
+  /* 4.59 (Nutzerwunsch 31.12.): Kelso Shrugs dürfen ein Rudern für den oberen Rücken ersetzen (Maschine mit Brustpolster oder Kabel) – sie treffen aber nur den Trapez,
+     darum nur, wenn an dem Tag noch eine andere Übung für den Latissimus drin ist. Gleiches Gerät zuerst, steht an dritter Stelle der Vorschläge. */
+  const latIn = ids => ids.some(id => ((getEx(id) || {}).prim || []).includes('lats'));
+  function kelsoAlts(ex, loc, used) {
+    if (SOLO || !ex || ex.pat !== 'hpull' || ex.role !== 'c' || !ex.prim.includes('upperback') || !ex.eq.some(q => q === 'mach' || q === 'gcable')) return [];
+    const others = (used || []).filter(id => id && id !== ex.id); if (!latIn(others) || others.some(id => (getEx(id) || {}).pat === 'scap')) return []; const eq = E.locEquip(P(), loc);
+    return (ex.eq.includes('gcable') ? ['kelso-shrug-cable', 'kelso-shrug'] : ['kelso-shrug', 'kelso-shrug-cable']).map(getEx).filter(x => x && !x.hidden && E.available(x, eq)).map(x => ({ ex: x, s: 0, reasons: ['Nur der obere Rücken – für den Latissimus ist heute schon eine andere Übung drin'] }));
+  }
   function swapAlts(ex, slot, loc, used) {
+    const K = kelsoAlts(ex, loc, used), L = swapAlts0(ex, slot, loc, used).filter(x => !(ex && ex.pat === 'hpull' && x.ex.pat === 'scap')); return K.length ? [...L.slice(0, 2), ...K, ...L.slice(2)] : L;
+  }
+  // Rudern gegen Kelso Shrugs getauscht: 3 Sätze reichen. Gilt der Platz auch für den anderen Ort, bleibt er dort unverändert und dieser Ort bekommt einen eigenen. Gibt die Stelle zurück
+  function padSets(d, k, loc) {
+    const sl = d.slots[k], ex = getEx(sl.ex[loc]); if (!ex || ex.pat !== 'scap' || sl.sets <= 3) return k;
+    if (Object.keys(sl.ex).filter(l => sl.ex[l]).length < 2) { sl.sets = 3; return k; }
+    const n = JSON.parse(JSON.stringify(sl)); n.id = 's' + uid(); n.sets = 3; n.ex = { [loc]: ex.id }; n.why = { [loc]: (sl.why || {})[loc] || [] }; n.locked = { [loc]: true }; delete n.ss; delete sl.ex[loc]; d.slots.splice(k + 1, 0, n); return k + 1;
+  }
+  function swapAlts0(ex, slot, loc, used) {
     const base = E.alternatives(slot, loc, P(), used).filter(x => !ex || x.ex.id !== ex.id);
     if (!ex || !ex.prim || !ex.prim.length) return base;
     const first = ex.prim[0];
@@ -2432,7 +2451,7 @@
     if (!nc && !entry.ss && entry.presc && !entry.presc.deload && (ex.kind === 'load' || ex.kind === 'bw')) {
       const prevS = entry.sets.filter(x => x.done && !x.nc && x.reps != null).slice(-1)[0];
       if (prevS && (prevS.w || 0) === (set.w || 0) && (prevS.band || '') === (set.band || '')) {
-        const d = (prevS.reps || 0) - (set.reps || 0); set.rd = d <= 1 ? -15 : d >= 3 ? 30 : 0;
+        const d = (prevS.reps || 0) - (set.reps || 0); set.rd = d <= 1 ? (rir === 0 || entry.presc.easy ? 0 : -15) : d >= 3 ? 30 : 0; // 4.60: gehalten, aber am Limit → Pause bleibt
       }
     }
     entry.sets.push(set); entry.draft = null;
@@ -2485,7 +2504,7 @@
   function learnRest(a) {
     const p = P(); if (!p) return []; const out = [];
     for (const e of a.exercises) {
-      const ex = getEx(e.exId); if (!ex || e.ss || !e.presc || e.restCut /* 4.36: Pause war nur wegen der Zeit kürzer – daraus nichts lernen */ || (e.presc.deload) || !['load', 'bw'].includes(ex.kind)) continue;
+      const ex = getEx(e.exId); if (!ex || e.ss || !e.presc || e.restCut /* 4.36: Pause war nur wegen der Zeit kürzer – daraus nichts lernen */ || (e.presc.deload) || e.presc.easy || e.presc.loadF < 1 || e.presc.noUp === 'red' /* 4.60: bewusst leichte Tage halten die Wdh. von selbst – sagt nichts über die Pause */ || !['load', 'bw'].includes(ex.kind)) continue;
       const S = e.sets.filter(x => x.done && !x.nc && x.reps != null); if (S.length < 2) continue;
       const same = S.filter(x => (x.w || 0) === (S[0].w || 0) && (x.band || '') === (S[0].band || '')); if (same.length < 2) continue;
       const r0 = same[0].reps, rl = same[same.length - 1].reps, drop = r0 - rl;
@@ -2495,14 +2514,15 @@
       // 4.15: Lernen in beide Richtungen. Einbruch → +30 s; knapp (−2 Wdh.) und deutlich länger pausiert → +15 s;
       // Wdh. halten (≤ 1 weniger) an 2 Einheiten hintereinander → −15 s bis zur Untergrenze je Rolle (E.restMin, Grundübung 2:30).
       const ra0 = (p.restAdj || {})[e.exId] || {}; const per = drop / (same.length - 1); const bad = per > 2 || (drop >= 3 && drop / r0 >= 0.4); // 4.51: je Folgesatz bewertet – 1–2 Wdh. weniger pro Satz sind bei Reserve 1 normal (vorher „−3 insgesamt“ → Pausen wuchsen immer weiter)
-      let next = cur, ok = ra0.ok || 0;
+      let next = cur, ok = ra0.ok || 0; const lim = same[same.length - 1].rir === 0; // 4.60: gehalten, aber am Limit = Pause nicht kürzen
       if (bad) { next = cur + 30; ok = 0; }
       else if (drop >= 2) { ok = 0; if (real != null && real >= plan + 30) next = cur + 15; }
-      else { ok += 1; if (ok >= 2) { next = cur - 15; ok = 0; } }
+      else if (!lim) { ok += 1; if (ok >= 2) { next = cur - 15; ok = 0; } }
+      const sh = ra0.sh; if (next < cur && sh && next <= sh.s && Date.now() - new Date(sh.d) < 120 * 864e5) next = cur; // 4.60: diese kürzere Pause war schon einmal zu kurz → 4 Monate nicht wieder probieren (vorher kürzer–Einbruch–länger im Kreis)
       const lo = Math.min(base, E.restMin(e.presc.role)) - base;
       next = Math.max(lo, Math.min(Math.max(base, E.restCap(e.presc.role, P())) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
       if (next === cur && ok !== (ra0.ok || 0)) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: cur, ok }); }
-      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: next, d: E.todayISO(), ok }); out.push(ex.name + ' ' + mmss(base + next));
+      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: next, d: E.todayISO(), ok }, bad ? { sh: { s: cur, d: E.todayISO() } } : {}); out.push(ex.name + ' ' + mmss(base + next));
         decLog('pause', 'Pause ' + ex.name, mmss(base + cur), mmss(base + next), bad ? 'Wdh. brachen von ' + r0 + ' auf ' + rl + ' ein' : next < cur ? 'Wdh. hielten zweimal in Folge – kürzere Pause reicht' : 'Knapper Abfall bei langer Pause', { exs: [e.exId], expect: 'Wdh. bleiben in allen Sätzen stabil' }); }
     }
     return out;
@@ -2615,8 +2635,8 @@
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
     const oldT = E.volTargets(pr, pl);
-    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO });
-    L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; // 4.7: Experimente (+1 Satz) und Ergebnis
+    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO, platM: new Set(Object.entries(pr.plat || {}).filter(([, x]) => x.st === 'yes').flatMap(([id]) => (getEx(id) || { prim: [] }).prim)) });
+    L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; L.dn = r.dn; L.expNo = r.expNo; // 4.7: Experimente (+1 Satz) und Ergebnis
     if (E.timeCap(pr)) r.T = E.volTargets(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
     let ch;
@@ -2915,7 +2935,7 @@
     const out = []; if (!ex) return out; const inj = ((P().answers || {}).injuries || []).filter(t => (ex.inj || []).includes(t)); const favs = P().favs || [];
     const IN = { shoulder: 'Schulter', elbow: 'Ellbogen', wrist: 'Handgelenk', lowback: 'unteren Rücken', knee: 'Knie' };
     if (inj.length && !favs.includes(ex.id)) out.push(ex.name + ' belastet ' + inj.map(t => IN[t] || t).join(' & ') + ' – dort hast du Beschwerden eingetragen.');
-    if (slotR === 'main' && ex.role !== 'c') out.push(ex.name + ' ist eine Isolationsübung auf dem Platz einer Grundübung – schwere Mehrgelenksübungen bringen dort mehr.');
+    if (slotR === 'main' && ex.role !== 'c' && ex.pat !== 'scap') out.push(ex.name + ' ist eine Isolationsübung auf dem Platz einer Grundübung – schwere Mehrgelenksübungen bringen dort mehr.');
     return out;
   }
   function guard(msgs, go) {
@@ -2978,7 +2998,7 @@
         ${st.tab === 'uebungen' && !st.ov ? (() => { const rr = rrOf(ex), sec = rrStep(ex) === 5, er = (P().exRR || {})[ex.id], cust = Array.isArray(er) || (er !== 'std' && (P().plans || []).some(p => p.days.some(d => d.slots.some(x => x.custRR && Object.values(x.ex || {}).includes(ex.id)))));
           return `<div class="card flat stack rrbox" style="gap:10px"><div class="row between"><b>${sec ? 'Zeit pro Satz' : 'Wiederholungen'}</b>${cust ? `<button class="btn ghost sm" data-a="exRR" data-k="std" data-id="${ex.id}">Standard</button>` : ''}</div>
           <div class="minigrid">${[['lo', 'von', rr[0]], ['hi', 'bis', rr[1]]].map(([k, l, v]) => `<div><span class="lbl">${l}${sec ? ' (Sek.)' : ''}</span><div class="mini"><button data-a="exRR" data-k="${k}" data-d="${-rrStep(ex)}" data-id="${ex.id}" aria-label="${l} weniger">−</button><b class="num" style="flex:1;text-align:center">${v}</b><button data-a="exRR" data-k="${k}" data-d="${rrStep(ex)}" data-id="${ex.id}" aria-label="${l} mehr">+</button></div></div>`).join('')}</div>
-          <div class="small muted">Gilt in allen Plänen ab dem nächsten Training.</div></div>`; })() : ''}
+          <div class="small muted">Gilt in allen Plänen ab dem nächsten Training.${E.earlyOk(ex, roleOfEx(ex)) ? ` Ab ${E.earlyAt(rr)} Wdh. im ersten Satz prüft die App, ob du das nächste Gewicht schon schaffst.` : ''}</div></div>`; })() : ''}
         ${(() => { const pg = E.progProfile(ex, h, rrOf(ex), bw); if (pg.n < 3) return ''; const sp = { fast: 'Du steigerst dich hier schnell – größere Sprünge', slow: 'Hier geht es langsamer – erst 2× oben, dann kleinste Stufe', normal: 'Normales Tempo' }[pg.speed];
           return `<div class="card flat small"><b>Dein Tempo</b><div class="muted">${sp}${pg.rate != null ? ' · ≈ ' + (pg.rate > 0 ? '+' : '') + String(pg.rate).replace('.', ',') + ' % pro Woche' : ''}${pg.ok + pg.fail ? ' · Steigerungen ' + pg.ok + ' von ' + (pg.ok + pg.fail) + ' geklappt' : ''}</div></div>`; })()}
         ${ex.kind === 'load' || (ex.kind === 'bw' && ex.addw) ? `<button class="btn sm" style="align-self:flex-start" data-a="wOpen" data-id="${ex.id}">⚖ Verfügbare Gewichte${ownW(ex, st.active ? st.active.loc : defLoc()) ? ': ' + ownW(ex, st.active ? st.active.loc : defLoc()).map(x => fmt(x)).join(', ') + ' kg' : ' festlegen'}</button>` : ''}
@@ -3998,7 +4018,7 @@
     platBack(t) { const pr = P(); const x = (pr.plat || {})[t.dataset.id]; if (!x) return; const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
       if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldEx !== undefined) P().exRR[t.dataset.id] = x.oldEx; else if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
-    slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
+    slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.concat(kelsoAlts(getEx(sl.ex[loc]), loc, plan().days[s.d].slots.map(x => x.ex[loc]))).find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; s.s = padSets(plan().days[s.d], s.s, loc); touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
     slotMove(t) { const s = st.sheet; const d = plan().days[s.d], sl = d.slots[s.s], loc = plan().place || st.planLoc || defLoc(); const L = ordShown(d, loc), i = L.indexOf(sl), j = i + +t.dataset.dir; if (i < 0 || j < 0 || j >= L.length) return; if (!ordMove(d, loc, i, j)) { toast(ORD_NO, 3500); return; } s.s = d.slots.indexOf(sl); touchPlan(); Store.saveProfile(); renderSheet(); render(); },
     slotDel() { st.sheet.confirm = true; renderSheet(); },
     slotDelYes() { const s = st.sheet; plan().days[s.d].slots.splice(s.s, 1); touchPlan(); Store.saveProfile(); closeSheet(); render(); },
@@ -4165,7 +4185,7 @@
   function spPut(di, k, id) {
     const x = spCur(), d = x && x.days[di], ex = getEx(id); if (!d || !ex) return; const loc = spLoc(x);
     if (d.slots.some((q, j) => j !== k && q.ex[loc] === id)) { toast(ex.name + ' ist in diesem Training schon drin'); return; }
-    if (k != null) { const sl = d.slots[k]; sl.ex[loc] = id; sl.why = Object.assign({}, sl.why, { [loc]: ['Von dir gewählt'] }); sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (!(sl.p || []).includes(ex.pat)) sl.p = [ex.pat, ...(sl.p || [])]; delete sl.custRR; }
+    if (k != null) { const sl = d.slots[k]; sl.ex[loc] = id; sl.why = Object.assign({}, sl.why, { [loc]: ['Von dir gewählt'] }); sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (!(sl.p || []).includes(ex.pat)) sl.p = [ex.pat, ...(sl.p || [])]; delete sl.custRR; padSets(d, k, loc); }
     else { const r = ex.role === 'c' && d.slots.filter(q => q.r === 'main').length < 2 ? 'main' : roleOfEx(ex); d.slots.push({ id: 's' + uid(), p: [ex.pat], r, sets: 3, rest: E.defaultRest(r, x.goal), rr: (E.goalRanges(x.goal) || {})[r] || null, ex: { [loc]: id }, why: { [loc]: ['Von dir hinzugefügt'] }, locked: { [loc]: true } }); }
     spSaved(x); closeSheet(); render(); toast(ex.name + (k != null ? ' eingetauscht' : ' hinzugefügt'));
   }
@@ -4175,7 +4195,7 @@
       if (s.mode === 'swapWorkout') { doSwapWorkout(s.i, id, !!s.plan); return; }
       if (s.mode === 'plan') { addToPlan(s.d, id); return; }
       if (s.mode === 'sp') { spPut(s.d, s.s, id); return; }
-      if (s.mode === 'slot') { const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); sl.ex[loc] = id; sl.why[loc] = ['Von dir gewählt']; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(ex.name + ' im Plan'); }
+      if (s.mode === 'slot') { const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); sl.ex[loc] = id; sl.why[loc] = ['Von dir gewählt']; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); padSets(plan().days[s.d], s.s, loc); touchPlan(); Store.saveProfile(); closeSheet(); render(); toast(ex.name + ' im Plan'); }
     }
   function addToWorkout(id, slot) {
     if (!st.active) return;
@@ -4198,8 +4218,9 @@
   function swapBusy(entry) {
     const ex = getEx(entry.exId); const slot = findSlot(entry) || { p: [ex.pat], r: entry.presc.role }; const inW = new Set(st.active.exercises.map(e => e.exId)); const rd = FW.readyData && FW.readyData(); const hurt = new Set(((rd && rd.pain) || []).filter(q => +q.lvl >= 1 && q.inj).map(q => q.inj));
     const m = ex.prim[0]; const same = q => q.eq.some(e => ['gcable', 'bb', 'rack'].includes(e) && ex.eq.includes(e));
-    const L = swapAlts(ex, slot, st.active.loc, [...inW]).filter(x => !inW.has(x.ex.id) && (x.ex.prim || []).includes(m) && !E.painOf(x.ex).some(q => hurt.has(q)));
-    return L.map((x, k) => ({ x, k, r: (x.ex.prim[0] === m ? 0 : 2) + (x.ex.pat === ex.pat ? 0 : 1.5) + (x.ex.kind === ex.kind ? 0 : 1) + (same(x.ex) ? 1 : 0) - (histOf(x.ex.id).length ? 1 : 0) })).sort((a, b) => a.r - b.r || a.k - b.k).map(o => o.x);
+    const L = swapAlts(ex, slot, st.active.loc, [...inW]).filter(x => !inW.has(x.ex.id) && ((x.ex.prim || []).includes(m) || x.ex.pat === 'scap' && ex.pat === 'hpull' /* 4.59 */) && !E.painOf(x.ex).some(q => hurt.has(q)));
+    const R = L.map((x, k) => ({ x, k, r: (x.ex.prim[0] === m ? 0 : 2) + (x.ex.pat === ex.pat ? 0 : 1.5) + (x.ex.kind === ex.kind ? 0 : 1) + (same(x.ex) ? 1 : 0) - (histOf(x.ex.id).length ? 1 : 0) })).sort((a, b) => a.r - b.r || a.k - b.k).map(o => o.x);
+    if (ex.pat !== 'hpull') return R; const pad = x => x.ex.pat === 'scap'; const N = R.filter(x => !pad(x)); return [...N.slice(0, 3), ...R.filter(pad), ...N.slice(3)]; // 4.59: Kelso Shrugs gleich nach den drei Empfehlungen
   }
   // letzte Werte und Startgewicht; ohne Verlauf nie ein Gewicht erfinden → Testsatz
   function swapStart(entry, nx) {
@@ -4220,7 +4241,7 @@
     const nd = e.sets.filter(s => s.done).length; const left = Math.max(1, exState(e).planned - nd); const n = swapEntry(e, id);
     // 4.19: erledigte Sätze bleiben bei der alten Übung (nicht „nicht geschafft“: Rest zählt als gestrichen), nur die restlichen wechseln
     if (nd) { e.closed = true; e.cut = Math.max(0, (e.presc.sets || 0) - nd); n.presc.sets = left; delete e.draft; st.active.exercises.splice(i + 1, 0, n); st.active.cur = i + 1; if (e.ss) delete e.ss; }
-    else { n.presc.sets = left; n.extraEx = e.extraEx; n.tpx = e.tpx; if (e.adj) n.adj = e.adj; st.active.exercises[i] = n; }
+    else { n.presc.sets = ex.pat === 'scap' ? Math.min(3, left) : left; n.extraEx = e.extraEx; n.tpx = e.tpx; if (e.adj) n.adj = e.adj; st.active.exercises[i] = n; }
     st.active.pin = false;
     if (alsoPlan && slot) { slot.ex[st.active.loc] = id; slot.why[st.active.loc] = ['Von dir gewählt']; slot.locked = Object.assign({}, slot.locked, { [st.active.loc]: true }); touchPlan(); Store.saveProfile(); }
     Store.saveActive(); closeSheet(); renderOverlay(); toast('Getauscht: ' + ex.name);
@@ -4633,7 +4654,7 @@
     });
     W('slotDelYes', () => { const s = st.sheet; return guardPlan(c => { c.days[s.d].slots.splice(s.s, 1); }, s.d); }, true);
     W('addToPlanDo', t => { const di = +t.dataset.d, id = t.dataset.id; const ex = getEx(id); const loc = st.planLoc || defLoc(); return guardPlan(c => { c.days[di].slots.push({ id: 'g', p: [ex.pat], r: 'iso', sets: 3, ex: { [loc]: id } }); }, di).concat(guardEx(ex)); }, true);
-    W('slotSwap', t => { const s = st.sheet, sl = slotOf(); if (!sl) return []; const loc = st.planLoc || defLoc(); const ex = getEx(t.dataset.id); return guardEx(ex, sl.r).concat(guardPlan(c => { c.days[s.d].slots[s.s].ex[loc] = t.dataset.id; }, s.d)); }, true);
+    W('slotSwap', t => { const s = st.sheet, sl = slotOf(); if (!sl) return []; const loc = st.planLoc || defLoc(); const ex = getEx(t.dataset.id), old = getEx(sl.ex[loc]); return guardEx(ex, sl.r).concat(ex && ex.pat === 'scap' && old && old.pat !== 'scap' && !latIn(plan().days[s.d].slots.filter(x => x !== sl).map(x => x.ex[loc])) ? ['Ohne das Rudern fehlt an diesem Tag eine Übung für den Latissimus – Kelso Shrugs trainieren nur den oberen Rücken.'] : []).concat(guardPlan(c => { c.days[s.d].slots[s.s].ex[loc] = t.dataset.id; }, s.d)); }, true);
     W('slotMove', () => (st.guardMv ? [] : (st.guardMv = true, ['Die Reihenfolge im Training legt Satzwerk selbst fest: erst die schweren Übungen (priorisierte Muskeln zuerst), dann die kleinen (priorisierte zuerst), dann Rumpf. Die Reihenfolge hier wirkt nur innerhalb dieser Gruppen.'])));
     const heavy = en => { const ex = getEx(en.exId); return !!(ex && (ex.role === 'c' || ex.pat === 'scap')); }; // 4.58: Kelso Shrugs gehören direkt hinter das Rudern
     W('focusEx', t => { const i = +t.dataset.i; const en = st.active.exercises[i]; if (!en || heavy(en) || en.sets.some(x => x.done) || st.active.gWarnF) return [];
@@ -4646,6 +4667,7 @@
   if (SOLO) window.SatzApi = { st, P, plan, getEx, render, openSheet, closeSheet, toast, loc: () => st.homeLoc || defLoc(), save: () => Store.saveProfile() }; // 4.42: für die Einführung (tour.js)
   (async function boot() {
     try { wrapGuards(); } catch (e) { }
+    E.setEarly(!SOLO); // 4.59: früher steigern, nur für ihn
     await Store.init();
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie

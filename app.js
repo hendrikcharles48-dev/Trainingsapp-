@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.59'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.60'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -1794,7 +1794,7 @@
   function platSlot(exId) { const p = plan(); if (!p) return null; const L = [defLoc()].concat((p.locs || []).filter(l => l !== defLoc())); for (const loc of L) for (let di = 0; di < p.days.length; di++) { if (p.days[di].off) continue; const sl = p.days[di].slots.find(x => x.ex && x.ex[loc] === exId); if (sl) return { p, di, day: p.days[di], sl, loc }; } return null; }
   function platKind(ex, why, tried) {
     if (why.cause === 'rare') return { kind: 'rhythm' }; if (why.cause === 'rec') return { kind: 'hold' };
-    const S = platSlot(ex.id); if (!S) return { kind: 'tip' }; const c = E.prescription(S.sl, ex, P(), S.p); const has = k => tried.includes(k);
+    const S = platSlot(ex.id); if (!S) return { kind: 'tip' }; const c = E.prescription(S.sl, ex, P(), S.p); const has = k => tried.includes(k) || k === 'rr' && Array.isArray((P().exRR || {})[ex.id]); /* 4.60: selbst gewählter Wdh.-Bereich wird nicht infrage gestellt */
     if (why.cause === 'sets' && !has('set') && (S.sl.sets || 0) < (S.sl.r === 'main' || S.sl.r === 'sec' ? 5 : 4)) { const m = ex.prim[0]; const day = E.planVolume(S.p, P(), S.loc).perDay[S.di] || {}; if ((day[m] || 0) + 1 <= 11) return { kind: 'set', slotId: S.sl.id, planId: S.p.id, old: S.sl.sets, neu: S.sl.sets + 1 }; }
     if (!has('rr') && ex.kind !== 'hold' && S.sl.r !== 'skill' && S.sl.r !== 'core' && S.sl.r !== 'cond') return { kind: 'rr', slotId: S.sl.id, planId: S.p.id, old: c.rr, oldCust: S.sl.custRR || null, neu: E.plateauRR(S.sl.r, c.rr, ex) };
     if (!has('swap')) { const a = swapAlts(ex, S.sl, S.loc, S.day.slots.map(x => x.ex[S.loc]))[0]; if (a) return { kind: 'swap', slotId: S.sl.id, planId: S.p.id, dayId: S.day.id, loc: S.loc, old: ex.id, neu: a.ex.id }; }
@@ -2451,7 +2451,7 @@
     if (!nc && !entry.ss && entry.presc && !entry.presc.deload && (ex.kind === 'load' || ex.kind === 'bw')) {
       const prevS = entry.sets.filter(x => x.done && !x.nc && x.reps != null).slice(-1)[0];
       if (prevS && (prevS.w || 0) === (set.w || 0) && (prevS.band || '') === (set.band || '')) {
-        const d = (prevS.reps || 0) - (set.reps || 0); set.rd = d <= 1 ? -15 : d >= 3 ? 30 : 0;
+        const d = (prevS.reps || 0) - (set.reps || 0); set.rd = d <= 1 ? (rir === 0 || entry.presc.easy ? 0 : -15) : d >= 3 ? 30 : 0; // 4.60: gehalten, aber am Limit → Pause bleibt
       }
     }
     entry.sets.push(set); entry.draft = null;
@@ -2504,7 +2504,7 @@
   function learnRest(a) {
     const p = P(); if (!p) return []; const out = [];
     for (const e of a.exercises) {
-      const ex = getEx(e.exId); if (!ex || e.ss || !e.presc || e.restCut /* 4.36: Pause war nur wegen der Zeit kürzer – daraus nichts lernen */ || (e.presc.deload) || !['load', 'bw'].includes(ex.kind)) continue;
+      const ex = getEx(e.exId); if (!ex || e.ss || !e.presc || e.restCut /* 4.36: Pause war nur wegen der Zeit kürzer – daraus nichts lernen */ || (e.presc.deload) || e.presc.easy || e.presc.loadF < 1 || e.presc.noUp === 'red' /* 4.60: bewusst leichte Tage halten die Wdh. von selbst – sagt nichts über die Pause */ || !['load', 'bw'].includes(ex.kind)) continue;
       const S = e.sets.filter(x => x.done && !x.nc && x.reps != null); if (S.length < 2) continue;
       const same = S.filter(x => (x.w || 0) === (S[0].w || 0) && (x.band || '') === (S[0].band || '')); if (same.length < 2) continue;
       const r0 = same[0].reps, rl = same[same.length - 1].reps, drop = r0 - rl;
@@ -2514,14 +2514,15 @@
       // 4.15: Lernen in beide Richtungen. Einbruch → +30 s; knapp (−2 Wdh.) und deutlich länger pausiert → +15 s;
       // Wdh. halten (≤ 1 weniger) an 2 Einheiten hintereinander → −15 s bis zur Untergrenze je Rolle (E.restMin, Grundübung 2:30).
       const ra0 = (p.restAdj || {})[e.exId] || {}; const per = drop / (same.length - 1); const bad = per > 2 || (drop >= 3 && drop / r0 >= 0.4); // 4.51: je Folgesatz bewertet – 1–2 Wdh. weniger pro Satz sind bei Reserve 1 normal (vorher „−3 insgesamt“ → Pausen wuchsen immer weiter)
-      let next = cur, ok = ra0.ok || 0;
+      let next = cur, ok = ra0.ok || 0; const lim = same[same.length - 1].rir === 0; // 4.60: gehalten, aber am Limit = Pause nicht kürzen
       if (bad) { next = cur + 30; ok = 0; }
       else if (drop >= 2) { ok = 0; if (real != null && real >= plan + 30) next = cur + 15; }
-      else { ok += 1; if (ok >= 2) { next = cur - 15; ok = 0; } }
+      else if (!lim) { ok += 1; if (ok >= 2) { next = cur - 15; ok = 0; } }
+      const sh = ra0.sh; if (next < cur && sh && next <= sh.s && Date.now() - new Date(sh.d) < 120 * 864e5) next = cur; // 4.60: diese kürzere Pause war schon einmal zu kurz → 4 Monate nicht wieder probieren (vorher kürzer–Einbruch–länger im Kreis)
       const lo = Math.min(base, E.restMin(e.presc.role)) - base;
       next = Math.max(lo, Math.min(Math.max(base, E.restCap(e.presc.role, P())) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
       if (next === cur && ok !== (ra0.ok || 0)) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: cur, ok }); }
-      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: next, d: E.todayISO(), ok }); out.push(ex.name + ' ' + mmss(base + next));
+      if (next !== cur) { p.restAdj = p.restAdj || {}; p.restAdj[e.exId] = Object.assign({}, ra0, { s: next, d: E.todayISO(), ok }, bad ? { sh: { s: cur, d: E.todayISO() } } : {}); out.push(ex.name + ' ' + mmss(base + next));
         decLog('pause', 'Pause ' + ex.name, mmss(base + cur), mmss(base + next), bad ? 'Wdh. brachen von ' + r0 + ' auf ' + rl + ' ein' : next < cur ? 'Wdh. hielten zweimal in Folge – kürzere Pause reicht' : 'Knapper Abfall bei langer Pause', { exs: [e.exId], expect: 'Wdh. bleiben in allen Sätzen stabil' }); }
     }
     return out;
@@ -2634,8 +2635,8 @@
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
     const oldT = E.volTargets(pr, pl);
-    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO });
-    L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; // 4.7: Experimente (+1 Satz) und Ergebnis
+    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO, platM: new Set(Object.entries(pr.plat || {}).filter(([, x]) => x.st === 'yes').flatMap(([id]) => (getEx(id) || { prim: [] }).prim)) });
+    L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; L.dn = r.dn; L.expNo = r.expNo; // 4.7: Experimente (+1 Satz) und Ergebnis
     if (E.timeCap(pr)) r.T = E.volTargets(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
     let ch;
