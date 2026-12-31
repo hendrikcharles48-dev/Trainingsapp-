@@ -206,6 +206,7 @@
   T.kelso = { k: [{ hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[124, 164], [120, 164]], rw: 1 }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[124, 152], [120, 152]], ars: 0.8, rw: 1 }], p: [{ k: 'bench', x1: 70, y1: 145, x2: 124, y2: 100 }, { k: 'db', h: [0, 1] }] };
   T.chestrow = { k: [{ hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[128, 160], [124, 160]], rw: 1 }, { hip: [70, 128], t: 130, f: [[14, 182], [22, 182]], tp: [1, 1], h: [[100, 118], [96, 118]], rw: 1 }], p: [{ k: 'bench', x1: 70, y1: 145, x2: 124, y2: 100 }, { k: 'db', h: [0, 1] }] };
   T.seatedrow = { k: [{ rw: 1, hip: [70, 160], t: 160, f: [[152, 172], [150, 175]], ks: [1, 1], h: [[150, 120], [146, 120]] }, { rw: 1, hip: [70, 160], t: 186, f: [[152, 172], [150, 175]], ks: [1, 1], h: [[100, 136], [96, 136]], es: [1, 1] }], p: [{ k: 'cable', from: [200, 128] }, { k: 'box', x: 40, y: 164, w: 50 }] };
+  T.kelsocable = { k: [{ rw: 1, hip: [70, 160], t: 176, f: [[152, 172], [150, 175]], ks: [1, 1], h: [[146, 118], [142, 118]] }, { rw: 1, hip: [70, 160], t: 178, f: [[152, 172], [150, 175]], ks: [1, 1], h: [[136, 119], [132, 119]], ars: 0.86 }], p: T.seatedrow.p };
   // Hohes Rudern an der Maschine: sitzend, Brust am Polster, Zug schräg von oben (~45°) nach hinten unten
   T.machhighrow = { k: [{ rw: 1, hip: [70, 150], t: 168, f: [[118, 182], [112, 182]], h: [[124, 62], [120, 62]] }, { rw: 1, hip: [70, 150], t: 170, f: [[118, 182], [112, 182]], h: [[84, 116], [80, 116]] }], p: [{ k: 'seat', x: 70, y: 152, pad: [96, 104] }] };
   T.machinerow = { k: [{ rw: 1, hip: [70, 150], t: 175, f: [[118, 182], [112, 182]], h: [[140, 102], [136, 102]] }, { rw: 1, hip: [70, 150], t: 180, f: [[118, 182], [112, 182]], h: [[92, 106], [88, 106]], es: [1, 1] }], p: [{ k: 'seat', x: 70, y: 152, pad: [110, 96] }] };
@@ -430,7 +431,7 @@
     'seated-db-press': ['press', 'db', true], 'landmine-press': 'landmine', 'push-press': ['press', 'bb'],
     'wall-pushup': 'wallpu', 'knee-pushup': 'kneepush', 'deficit-pushup': 'deficitpu', 'cable-press': 'cflyF', 'incline-machine': 'chestpress', 'incline-machine-fixed': 'chestpress', 'db-squeeze-press': ['bench', 'db'],
     'machine-dip': 'dipmach', 'straight-bar-dip': ['dip', 'post'], 'incline-db-fly': ['inclinefly', 'db'], 'cable-fly-low': 'cflyLowF',
-    'db-lateral-seated': ['latSeatF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'kelso-shrug': 'kelsomach', 'kelso-shrug-db': 'kelso', 'ytw-raise': 'ytwSide',
+    'db-lateral-seated': ['latSeatF', 'db'], 'db-upright-row': 'uprowF', 'db-rear-row': 'chestrow', 'kelso-shrug': 'kelsomach', 'kelso-shrug-cable': 'kelsocable', 'kelso-shrug-db': 'kelso', 'ytw-raise': 'ytwSide',
     'cable-curl': 'cablecurl', 'bb-curl': ['curl', 'bb'], 'spider-curl': 'spider', 'db-preacher': 'preacher', 'cross-hammer': ['curl', 'db'],
     'cable-pushdown-1arm': 'pushdown', 'bb-skull': 'skull', 'cable-kickback': 'kickback', 'machine-triceps': 'pushdown',
     'heel-goblet': 'goblet', 'box-squat': 'boxsq', 'wall-sit': 'wallsit', 'reverse-nordic': 'revnordic', 'sl-leg-ext': 'legext',

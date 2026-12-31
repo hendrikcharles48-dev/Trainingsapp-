@@ -690,6 +690,52 @@ t('4.58: Kelso Shrugs sind Isolation für den oberen Rücken und ersetzen kein R
   assert.ok(E.alternatives({ id: 'x', p: ['scap'], r: 'iso', sets: 3 }, 'gym', pr, []).some(o => o.ex.id === 'kelso-shrug'), 'am eigenen Platz wählbar');
   assert.deepEqual([ex.eq.join(), D.byId['kelso-shrug-db'].eq.join(), String(E.repRange('iso', ex))], ['mach', 'db2,bench', '8,14']); // er macht sie an der Maschine mit Brustpolster
 });
+// ---------- 4.59: früher steigern (nur Satzwerk des Nutzers, setEarly) ----------
+const early = fn => { E.setEarly(true); try { fn(); } finally { E.setEarly(false); } };
+const agoD = d => E.todayISO(new Date(Date.now() - d * 864e5));
+const HE = (id, L) => L.map(([d, sets, x]) => ({ date: agoD(d), bw: 85, entry: Object.assign({ exId: id, rirT: 2, sets: sets.map(([w, reps, rir]) => ({ w, reps, rir })) }, x || {}) }));
+const PE = kg => ({ answers: {}, settings: {}, exW: { 'db-curl@gym': kg || [8, 10, 12, 14, 16, 18, 20], 'cable-lateral@gym': [5, 10, 15, 20, 25] } });
+const RE = (id, h, o, pr, done) => E.recommend(D.byId[id], Object.assign({ sets: 3, rr: [6, 12], rir: 2, rest: 120, role: 'iso' }, o || {}), done || [], h, { profile: pr || PE(), loc: 'gym' });
+t('4.59: früher steigern – ab der Mitte mehr Gewicht, sonst 1 Wdh. mehr; ausgeschaltet bleibt alles wie vorher', () => {
+  const h = HE('db-curl', [[4, [[20, 10, 2], [20, 9, 2]]]]), pr = PE([18, 20, 21, 22, 24]); { const r = RE('db-curl', h, {}, pr); assert.deepEqual([r.w, r.reps], [20, 11], 'aus'); }
+  early(() => { const r = RE('db-curl', h, {}, pr); assert.equal(r.w, 21); assert.ok(r.reps >= 6 && r.reps <= 9 && r.up.early && r.up.from === 20, JSON.stringify([r.w, r.reps, r.up]));
+    assert.equal(RE('db-curl', HE('db-curl', [[4, [[20, 8, 2], [20, 8, 2]]]]), {}, pr).w, 20, 'unter der Mitte: erst mehr Wdh.');
+    assert.equal(RE('db-curl', HE('db-curl', [[4, [[20, 10, 0], [20, 9, 0]]]]), {}, pr).w, 20, 'am Limit: nicht steigern');
+    assert.equal(RE('db-curl', HE('db-curl', [[4, [[20, 10, 2], [20, 4, 0]]]]), {}, pr).w, 20, 'zweiter Satz klar zu wenig');
+    const c = RE('cable-lateral', HE('cable-lateral', [[4, [[15, 13, 1], [15, 12, 1]]]]), { rr: [8, 16] }); assert.deepEqual([c.w, c.reps], [15, 14], 'Sprung 15 → 20 kg zu groß');
+    const k = RE('kelso-shrug', HE('kelso-shrug', [[4, [[50, 12, 2], [50, 12, 2]]]]), { rr: [8, 14] }); assert.deepEqual([k.w, k.reps], [50, 13], 'Kelso Shrugs: erst ganz oben'); });
+});
+t('4.59: jede Übung lernt, was mehr Gewicht kostet', () => early(() => {
+  const h = HE('db-curl', [[12, [[10, 12, 2], [10, 11, 2]]], [8, [[12, 10, 1], [12, 9, 1]]], [4, [[12, 11, 1], [12, 9, 1]]]]); const s = E.stepCost(D.byId['db-curl'], h); assert.equal(s.n, 1); assert.ok(s.k < 0.8 && s.k > 0.5, JSON.stringify(s));
+  const ohne = RE('db-curl', h.slice(2)), mit = RE('db-curl', h); assert.equal(ohne.w, 12, 'ohne Erfahrung bleibt es beim Gewicht'); assert.equal(mit.w, 14, 'mit Erfahrung steigert er'); assert.ok(mit.reps >= 6 && mit.reps <= 8, mit.reps + '');
+  const L = HE('db-curl', [[12, [[10, 12, 2]]], [8, [[12, 10, 1]], { rd: 1 }]]); assert.equal(E.stepCost(D.byId['db-curl'], L).n, 0, 'bewusst leichter Tag zählt nicht'); assert.equal(E.stepCost(D.byId['db-curl'], HE('db-curl', [[60, [[10, 12, 2]]], [8, [[12, 10, 1]]]])).n, 0, 'lange Pause dazwischen zählt nicht');
+}));
+t('4.59: verfehlt → zurück zum alten Gewicht, dort erst bis ganz oben', () => early(() => {
+  const pr = PE([18, 20, 21, 22, 24]); const h = HE('db-curl', [[12, [[20, 10, 2], [20, 9, 2]]], [8, [[21, 4, 0], [20, 8, 1]]], [4, [[20, 10, 2], [20, 9, 2]]]]); assert.deepEqual([RE('db-curl', h, {}, pr).w, RE('db-curl', h, {}, pr).reps], [20, 11]);
+  assert.equal(RE('db-curl', h.slice(0, 2), {}, pr).w, 20, 'gleich danach leichter'); { const g = n => RE('db-curl', h.concat(HE('db-curl', [[1, [[20, n, 2], [20, 10, 2]]]])), {}, pr), a = g(12); assert.deepEqual([a.w, a.reps], [20, 13], 'nach dem Fehlversuch 2 Wdh. mehr als sonst'); assert.equal(g(14).w, 21, 'danach neuer Versuch mit derselben Stufe'); }
+  const r = RE('db-curl', HE('db-curl', [[4, [[12, 11, 2], [12, 9, 2]]]]), {}, PE(), [{ done: true, w: 14, reps: 5, rir: 1 }]); assert.equal(r.w, 12, 'im Training: 14 kg zu schwer → nächster Satz wieder 12 kg'); assert.ok(r.reps >= 6);
+}));
+t('4.59: kein früheres Steigern bei Schmerz, rot, leichterer Woche, nach der Pause', () => early(() => {
+  const pr = PE([18, 20, 21, 22, 24]), h = HE('db-curl', [[4, [[20, 10, 2], [20, 9, 2]]]]); for (const o of [{ noUp: 'pain' }, { noUp: 'red' }]) { const r = RE('db-curl', h, o, pr); assert.deepEqual([r.w, r.reps, !!r.up], [20, 10, false], JSON.stringify(o)); assert.ok(!r.notes.some(n => /^Mehr Gewicht statt/.test(n))); }
+  assert.ok(RE('db-curl', h, { deload: true, rir: 3 }, pr).w <= 20); assert.ok(RE('db-curl', h, { easy: 1, rir: 3 }, pr).w <= 20); assert.ok(RE('db-curl', HE('db-curl', [[30, [[20, 10, 2]]]]), {}, pr).w <= 20); assert.ok(RE('db-curl', h, { loadF: 0.9 }, pr).w <= 20);
+}));
+t('4.59: 60 Einheiten am Stück – es geht aufwärts, nie zwei Fehlversuche hintereinander, kein Hin und Her', () => early(() => {
+  for (const [id, rr, step, w0, kT] of [['db-curl', [6, 12], 2, 10, 0.5], ['db-curl', [6, 12], 2, 10, 1.2], ['db-curl', [6, 12], 1, 20, 1], ['bench', [5, 10], 5, 60, 0.8], ['bench', [5, 10], 2.5, 60, 1], ['cable-lateral', [8, 16], 5, 15, 0.7], ['cable-lateral', [8, 16], 5, 15, 1.1]]) {
+    const list = Array.from({ length: 60 }, (_, i) => w0 + i * step), pr = { answers: {}, settings: {}, exW: { [id + '@gym']: list } }; let H = [], miss = 0, ups = 0, mr = 0, last = w0, flips = 0, dir = 1; const all = [];
+    // wahre Kraft: mit dem Startgewicht gehen R0 Wdh. bis zum Ende (je Einheit +0,35), mit w noch R; kT = wie viele Wdh. ihn mehr Gewicht wirklich kostet (1 = wie die Formel)
+    for (let s = 0; s < 60; s++) {
+      const h = H.map((x, i) => ({ date: agoD((H.length - i) * 4), bw: 85, entry: x })); const p = { sets: 3, rr, rir: 2, rest: 120, role: id === 'bench' ? 'main' : 'iso' }; const r = E.recommend(D.byId[id], p, [], h, { profile: pr, loc: 'gym' }); const w = r.w || w0; all.push(w + 'x' + r.reps);
+      const R0 = rr[0] + 4 + s * 0.35, R = Math.max(1, R0 - kT * (R0 - 30 * (w0 * (1 + R0 / 30) / w - 1))); const reps = Math.max(1, Math.min(r.reps || rr[0], Math.floor(R))); const rir = Math.min(3, Math.floor(R) - reps);
+      const bad = reps < rr[0] - 1; if (s && w > last) { ups++; if (dir < 0) flips++; dir = 1; } else if (s && w < last) dir = -1; if (bad) { mr++; miss++; } else mr = 0; assert.ok(mr < 2, id + ' zweimal hintereinander verfehlt: ' + all.join(' ')); last = w;
+      H.push({ exId: id, rirT: 2, sets: [{ w, reps, rir }, { w, reps: Math.max(1, reps - 1), rir: Math.max(0, rir - 1) }] });
+    }
+    assert.ok(last > w0 && ups >= 2, id + ' steigert nicht: ' + all.join(' ')); assert.ok(miss <= 4 && flips <= 4, id + ' ' + step + ' ' + kT + ' Fehlversuche ' + miss + ', Hin und Her ' + flips + ': ' + all.join(' '));
+  }
+}));
+t('4.59: Kelso Shrugs am Kabel und als Ersatz – immer kleine Übung, kurze Pause', () => {
+  const ex = D.byId['kelso-shrug-cable']; assert.deepEqual([ex.eq.join(), ex.prim.join(), ex.pat, ex.role], ['gcable', 'upperback', 'scap', 'i']); const p = mkPlan();
+  for (const r of ['main', 'sec', 'iso']) { const x = E.prescription({ id: 'q', p: ['hpull'], r, sets: 3, rest: r === 'main' ? 210 : r === 'sec' ? 165 : 90, rr: [5, 10], ex: { gym: ex.id } }, ex, profile(), p); assert.deepEqual([x.role, String(x.rr)], ['iso', '8,14']); assert.ok(x.rest <= 120, r + ' Pause ' + x.rest); }
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

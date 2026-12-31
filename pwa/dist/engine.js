@@ -1368,9 +1368,9 @@
     if (role === 'iso') return ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side.slice() : ex && ex.pat === 'scap' ? [8, 14] : REP_POLICY.iso.slice(); // 4.58: Schulterblatt-Übungen nicht unter 8 (zu schwer = die Arme ziehen mit)
     return null;
   }
-  function slotRole(slot, ex) { return slot && ex && ex.role === 'c' && (slot.r === 'iso' || slot.r === 'core') ? 'sec' : slot ? slot.r : null; }
+  function slotRole(slot, ex) { if (slot && ex && ex.pat === 'scap') return 'iso'; /* 4.59: Kelso Shrugs bleiben eine kleine Übung, auch auf dem Platz eines Ruderns */ return slot && ex && ex.role === 'c' && (slot.r === 'iso' || slot.r === 'core') ? 'sec' : slot ? slot.r : null; }
   function prescription(slot, ex, profile, plan) {
-    const wi = weekInfo(plan, profile); const mis = !!(slot && slotRole(slot, ex) !== slot.r);
+    const wi = weekInfo(plan, profile); const mis = !!(slot && slotRole(slot, ex) !== slot.r), pad = mis && ex.pat === 'scap';
     const role = slot ? slotRole(slot, ex) : (ex.role === 'c' ? 'sec' : ex.role === 'i' ? 'iso' : ex.role === 's' ? 'skill' : ex.role === 'x' ? 'cond' : 'core');
     let sets = slot ? slot.sets : (role === 'iso' ? 3 : 3);
     const exp = (profile.answers || {}).exp;
@@ -1386,8 +1386,8 @@
     const er = ((profile || {}).exRR || {})[ex.id]; // 4.54: eigener Bereich je Übung (Reiter „Übungen“) geht vor, gilt in jedem Plan; 'std' = bewusst Standard
     if (Array.isArray(er)) rr = er.slice(); else if (slot && slot.custRR && er !== 'std') rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
-    let rest = slot && slot.rest != null && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
-    if (mis && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
+    let rest = slot && slot.rest != null && !pad && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
+    if (mis && !pad && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
     const tc = timeCap(profile); if (tc && tc <= 45 && !(slot && slot.restOk)) rest = Math.min(rest, restMin(role)); // 4.33: kurze Wunschdauer → Pausen an der Untergrenze
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.max(rir, Math.min(2, rir + lr)); /* 4.51: nie über Reserve 2 (Nutzervorgabe 1–2) */ // gelernt: mehr Reserve, wenn die Erholung nicht reicht
@@ -1517,6 +1517,31 @@
     if (b(L) > b(ln)) return N.concat(Object.assign({}, L, { date: last.date }));
     return N.slice(0, -1).concat(Object.assign({}, ln, { date: last.date, back: 1 }));
   }
+  /* 4.59 (Nutzerwunsch 31.12., nur für ihn): früher steigern. Er schafft mit mehr Gewicht mehr Wdh., als die Formel erwartet, und bei vielen Wdh. fallen die nächsten Sätze stärker ab.
+     Darum ab der Mitte des Bereichs (earlyAt) prüfen, ob das nächste Gewicht mit mindestens der Untergrenze geht – dann mehr Gewicht statt noch eine Wdh. An macht es app.js (setEarly). */
+  let EARLY = false; const setEarly = v => { EARLY = !!v; };
+  const earlyOk = (ex, role) => EARLY && !!ex && ex.kind === 'load' && ex.pat !== 'scap' /* zu schwer = die Arme ziehen mit */ && role !== 'core' && role !== 'cond' && role !== 'skill';
+  const earlyAt = rr => rr[0] + Math.ceil((rr[1] - rr[0]) / 2);
+  const set1 = h => (h.entry.sets || []).find(s => s.done !== false && (+s.w || 0) > 0 && (+s.reps || 0) > 0) || null;
+  const capSet = s => (+s.reps || 0) + Math.min(3, Math.max(0, +s.rir || 0)); // Wdh. bis zum Ende; Reserve über 3 ist ungenau (4.13.2)
+  /* Was kostet mehr Gewicht bei DIESER Übung? k = verlorene Wdh. ÷ von der Formel erwartete, aus den letzten 4 Steigerungen (erster Satz, normale Einheiten, ≤ 21 Tage auseinander).
+     Die Formel selbst zählt wie eine Beobachtung mit – aus einer einzigen Steigerung wird also nie viel abgeleitet. */
+  function stepCost(ex, hist) {
+    const N = (hist || []).filter(h => !h.entry.rd && !h.dl && set1(h)), K = [];
+    for (let i = 1; i < N.length; i++) {
+      const a = set1(N[i - 1]), b = set1(N[i]); if (!(+b.w > +a.w + 1e-9) || (new Date(N[i].date) - new Date(N[i - 1].date)) / 864e5 > 21) continue;
+      const R = capSet(a), loss = R - 30 * (a.w * (1 + R / 30) / b.w - 1); if (loss > 0.5) K.push(Math.max(0.2, Math.min(1.5, (R - capSet(b)) / loss)));
+    }
+    const L = K.slice(-4); return { k: (L.reduce((t, x) => t + x, 0) + 1) / (L.length + 1), n: L.length };
+  }
+  // Wdh. im ersten Satz mit dem neuen Gewicht w bei Reserve rir
+  function repsAfter(ex, hist, s, w, rir) { const R = capSet(s), loss = R - 30 * (s.w * (1 + R / 30) / w - 1); return R - stepCost(ex, hist).k * loss - rir; }
+  // Wie oft dieses Gewicht zuletzt hintereinander verfehlt wurde (erster Satz klar unter der Untergrenze, 0 = nie oder zuletzt geschafft, 120 Tage) → dann erst wieder bis zur Obergrenze, bei jedem Mal 2 Wdh. weiter (höchstens 4)
+  function missed(hist, w, lo, rir) {
+    let n = 0; for (let i = hist.length - 1; i >= 0; i--) { const s = set1(hist[i]); if (!s || +s.w < w - 1e-9 || hist[i].entry.rd || hist[i].dl) continue; if (daysAgo(hist[i].date) > 120 || (+s.reps || 0) + Math.max(0, (+s.rir || 0) - rir) >= lo - 1) break; n++; }
+    return n;
+  }
+
   function recommend(ex, presc, doneSets, hist, ctx) {
     hist = normalHist(ex, hist, bodyweight(ctx.profile)); const back = hist.length && hist[hist.length - 1].back;
     const fall = falling(ex, hist, bodyweight(ctx.profile)); if (fall && !presc.noUp) presc = Object.assign({}, presc, { noUp: 'fall' });
@@ -1529,7 +1554,7 @@
     if (presc.noUp) {
       const lastH = hist.length ? hist[hist.length - 1] : null;
       const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
-      if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.reps = presc.rr[1]; out.notes = out.notes.filter(n => !/Gewicht, Wdh\.|Progression/.test(n)); out.notes.push('Heute keine Gewichtssteigerung' + (NOUP_T[presc.noUp] ? ': ' + NOUP_T[presc.noUp] : '')); }
+      if (lastW > 0 && out.w > lastW) { out.w = floorTo(lastW); out.reps = out.up && out.up.early ? Math.max(presc.rr[0], out.up.reps0 - 1) : presc.rr[1]; if (EARLY) delete out.up; /* 4.59: heute gar nicht steigern, auch nicht auf Tipp */ out.notes = out.notes.filter(n => !/Gewicht, Wdh\.|Progression|^Mehr Gewicht statt/.test(n)); out.notes.push('Heute keine Gewichtssteigerung' + (NOUP_T[presc.noUp] ? ': ' + NOUP_T[presc.noUp] : '')); }
     }
     if (presc.deload) { // 3.38.1 (gefunden von tools/sanity.js): leichtere Woche = Gewicht bleibt, nie höher als zuletzt
       const lastH = hist.length ? hist[hist.length - 1] : null; const lastW = lastH ? Math.max(0, ...(lastH.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)) : 0;
@@ -1650,6 +1675,10 @@
         const prevH = hist.length > 1 ? hist[hist.length - 2] : null;
         const prevTop = prevH && snap(+((prevH.entry.sets || []).find(s => s.done !== false) || {}).w || 0, opts) === anchor && (+(((prevH.entry.sets || []).filter(s => s.done !== false)[0] || {}).reps) || 0) >= hi; // 4.13: Top-Satz
         let w = anchor, reps;
+        /* 4.59: früher steigern – erster Satz mindestens in der Mitte des Bereichs (nicht am Limit), höchstens ein Satz und der nur knapp unter der Untergrenze, das nächste Gewicht geht voraussichtlich ab der Untergrenze und wurde nicht zuletzt verfehlt */
+        const early = earlyOk(ex, presc.role), nextUp = opts.find(o => o > anchor + 1e-9 && o >= anchor + progStep(ex) - 1e-9), after = o => repsAfter(ex, hist, lastSets[0], o, rirT);
+        const missN = early && nextUp != null ? missed(hist, nextUp, lo, rirT) : 0, under = atA.filter(s => (+s.reps || 0) < lo);
+        const upNow = early && !topFirst && nextUp != null && anchor > 0 && r0 >= earlyAt([lo, hi]) && (+lastSets[0].rir || 0) >= Math.max(1, lastRIRT - 1) && under.length <= 1 && under.every(s => +s.reps >= lo - 1) && after(nextUp) >= lo - 0.25 && !missN;
         /* 4.52 (Nutzerfreigabe 29.12.): Kraft hält gut 3 Wochen ohne Training. Bis 21 Tage Pause geht es normal weiter; danach einmal eine Stufe leichter mit den Wdh. vom letzten Mal,
            und lief das gut, beim nächsten Mal direkt zurück zum alten Gewicht (statt es über Wochen neu zu erarbeiten). */
         const dn1 = opts.filter(o => o < anchor - 1e-9 && o <= anchor - progStep(ex) + 1e-9).pop() ?? (ai > 0 ? opts[ai - 1] : anchor);
@@ -1659,12 +1688,17 @@
         if (presc.easy && lastDays <= 21) { reps = Math.min(hi, re3); if (reps < lo - 1 && dn1 < anchor) { w = dn1; reps = Math.max(lo - 1, Math.min(hi, r0, Math.floor(capR(dn1) + 0.25))); } reps = Math.max(1, reps); notes.push(w < anchor ? 'Nach der Pause mit 3 Wdh. Reserve: heute eine Stufe leichter' : 'Nach der Pause: gleiches Gewicht, aber 3 Wdh. Reserve lassen'); }
         else if (lastDays > 21) { w = dn1; reps = Math.max(lo, Math.min(hi, r0)); if (presc.easy) reps = Math.max(1, lo - 1, Math.min(reps, Math.floor(capR(dn1) + 0.25))); out.comeback = 1; notes.push('Seit ' + Math.round(lastDays) + ' Tagen nicht gemacht: ' + (w < anchor ? 'eine Stufe leichter' : 'gleiches Gewicht') + ' – läuft es gut, bist du nächstes Mal wieder bei ' + String(anchor).replace('.', ',') + ' kg'); }
         else if (backTo > anchor && r0 >= lo && (+lastSets[0].rir || 0) >= Math.min(1, lastRIRT) && capR(backTo) >= lo - 1) { w = backTo; reps = Math.max(lo, Math.min(hi, Math.floor(capR(backTo) + 0.25))); out.comeback = 2; notes.push('Zurück beim Gewicht von vor der Pause'); }
+        else if (upNow && !(allTop && r0 >= hi)) {
+          w = nextUp; reps = Math.max(lo, Math.min(hi, Math.floor(after(nextUp) + 0.25))); out.up = { from: anchor, to: nextUp, reps0: Math.min(hi, r0 + 1), early: 1 };
+          notes.push('Mehr Gewicht statt mehr Wdh.: +' + String(Math.round((nextUp - anchor) * 10) / 10).replace('.', ',') + ' kg, heute ' + reps + ' Wdh. – sind es weniger als ' + lo + ', geht es mit weniger Gewicht weiter');
+        }
+        else if (early && allTop && nextUp != null && r0 < hi + Math.min(4, 2 * missN)) { const h2 = hi + Math.min(4, 2 * missN); reps = Math.min(h2, Math.max(hi, r0) + 1); notes.push('Das nächste Gewicht war zuletzt zu schwer: hier erst bis ' + h2 + ' Wdh., dann noch einmal probieren'); }
         else if (allTop && pg.speed === 'slow' && (pg.fail || 0) > 0 && !prevTop) /* 4.13: „langsam“ bremst nur, wenn eine Steigerung schon gescheitert ist – sonst hält es sich selbst fest */ { reps = hi; notes.push('Hier steigerst du dich langsamer: Obergrenze noch einmal schaffen, dann mehr Gewicht'); }
         else if (allTop) {
           // 3.24: Langhantel +2,5 kg (Oberkörper) / +5 kg (Unterkörper), Kurzhantel/Maschine/Kabel kleinste Stufe; Wdh. zurück ans untere Ende
           const step = progStep(ex); let up = opts.find(o => o > anchor + 1e-9 && o >= anchor + step - 1e-9);
-          if (up != null && pg.speed === 'fast') { const up2 = step ? opts.find(o => o >= anchor + 2 * step - 1e-9) : opts[opts.indexOf(up) + 1]; if (up2 != null && (up2 - anchor) / Math.max(anchor, 1) <= 0.1) up = up2; }
-          if (up != null && (baseLoad + up) > 0) { w = up; reps = Math.max(lo, Math.min(hi, Math.floor(capR(up) + 0.25))); /* 4.51: so viele Wdh., wie mit dem neuen Gewicht bei der Ziel-Reserve gehen (vorher immer die Untergrenze: 65×10 → 67,5×5 = Reserve 5+, zu leicht für Wachstum) */ out.up = { from: anchor, to: up, reps0: hi }; notes.push((pg.speed === 'fast' ? 'Hier steigerst du dich schnell: +' : 'Erster Satz oben geschafft: +') + String(Math.round((up - anchor) * 10) / 10).replace('.', ',') + ' kg, heute ' + reps + ' Wdh.' + (reps > lo ? ' – sind es weniger, ist das ok (ab ' + lo + ')' : '')); }
+          if (up != null && pg.speed === 'fast') { const up2 = step ? opts.find(o => o >= anchor + 2 * step - 1e-9) : opts[opts.indexOf(up) + 1]; if (up2 != null && (up2 - anchor) / Math.max(anchor, 1) <= 0.1 && (!early || !missN && after(up2) >= lo - 0.25)) up = up2; }
+          if (up != null && (baseLoad + up) > 0) { w = up; reps = Math.max(lo, Math.min(hi, Math.floor((early ? after(up) : capR(up)) + 0.25))); /* 4.51: so viele Wdh., wie mit dem neuen Gewicht bei der Ziel-Reserve gehen (vorher immer die Untergrenze: 65×10 → 67,5×5 = Reserve 5+, zu leicht für Wachstum) */ out.up = { from: anchor, to: up, reps0: hi }; notes.push((pg.speed === 'fast' ? 'Hier steigerst du dich schnell: +' : 'Erster Satz oben geschafft: +') + String(Math.round((up - anchor) * 10) / 10).replace('.', ',') + ' kg, heute ' + reps + ' Wdh.' + (reps > lo ? ' – sind es weniger, ist das ok (ab ' + lo + ')' : '')); }
           else { reps = hi; notes.push('Schwerstes Gewicht: langsamer ablassen (3 s) macht es härter'); }
         } else if (r0 < lo - 1) {
           const dn = ai > 0 ? opts[ai - 1] : anchor; w = dn; reps = fit(capR(dn));
@@ -1683,7 +1717,8 @@
         // 3.66: letzter Satz unter dem Wdh.-Bereich → restliche Sätze etwas leichter (höchstens −10 %, wie in Studien zu Back-off-Sätzen getestet), damit sie im Zielbereich bleiben
         const lastD = done[done.length - 1]; const lw = +lastD.w || w, lr = +lastD.reps || 0;
         if (lr && lr < lo - (presc.easy ? 1 : 0) && lw > 0 && ex.kind === 'load') {
-          const lighter = opts.filter(o => o < lw - 1e-9 && o >= lw * 0.9 - 1e-9);
+          const w0 = earlyOk(ex, presc.role) && +lastSets[0].w < lw - 1e-9 ? +lastSets[0].w : lw; // 4.59: heute gesteigert und nicht geschafft → zurück zum Gewicht vom letzten Mal, auch wenn das mehr als 10 % sind (12 → 14 kg)
+          const lighter = opts.filter(o => o < lw - 1e-9 && o >= Math.min(lw * 0.9, w0) - 1e-9);
           const dn = lighter.filter(o => capR(o) >= lo).pop() ?? lighter[0];
           if (dn != null) { out.w = dn; out.reps = Math.max(lo, Math.min(hi, clampReps(capR(dn), hi))); out.dp = true; out.backoff = true; notes.push('Letzter Satz unter ' + lo + ' Wdh.: etwas leichter, damit die nächsten Sätze im Zielbereich bleiben'); return out; }
         }
@@ -2136,7 +2171,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();
