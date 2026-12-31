@@ -2,7 +2,7 @@
    die App zeigt an. Speicher nur mit Präfix „formwerk_“ (geteilte Adresse mit Satzwerk, Kochwerk …). */
 (function () {
   'use strict';
-  const VERSION = '2.6.1';
+  const VERSION = '2.7.0';
   /* Fehlerprotokoll (1.24): unerwartete Fehler landen lokal in `formwerk_errlog` (letzte 30), sonst passiert nichts. Mehr → „Fehlerprotokoll“ kopiert es. */
   const ErrLog = {
     list() { try { const l = JSON.parse(localStorage.getItem('formwerk_errlog') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
@@ -59,6 +59,9 @@
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>',
+    walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="4.5" r="1.8"/><path d="M8 21l2.6-6.2L9.5 11l2.8-3 2.6 3.2 3.1 1.1M9.5 11L7 12.6M12.3 15l2.2 2.4.8 3.6"/></svg>',
+    glass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l-.8 6.2a4.2 4.2 0 0 1-8.4 0L7 3zM12 13.5V20M8.5 20.5h7"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
     bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
@@ -91,7 +94,7 @@
       st.error = e.message;
       if (e.status === 401) { toast('Passwort falsch – bitte neu eingeben'); }
     }
-    st.loading = false; render(); suppSync();
+    st.loading = false; render(); suppSync(); bedSync();
   }
 
   /* ---------- Ansichten ---------- */
@@ -300,7 +303,7 @@
     const eve = new Date().getHours() >= 18 || new Date().getHours() < 3;
     // 2.3.1: Tagesabfrage ganz oben, solange sie heute noch offen ist (danach kompakte Zeile an alter Stelle)
     const ckC = checkCard(d); const ckTop = ckC.includes('class="ckq"') ? ckC.replace('<div class="card">', '<div class="card cktop">') : '';   // 2.3.3: offen = fest oben, eigene Kachel-Anordnung verschiebt sie nicht
-    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${eve ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
+    return `<div class="head brandhead">${brandBar()}</div>` + `<div class="stack">${banners()}${ckTop}${eve && !regen(d) ? sleepLine(d) : ''}${ringCard(d)}${recCard(d)}${vitalTiles(d)}${nightCard(d)}${ckTop ? '' : checkCard(d)}${signalCard(d)}${muscleCard2(d)}${weekCard(d)}${weightNudge(d)}${loadCard(d)}${weightCard(d)}${bbCard(d)}<div class="standrow">${standLine()}</div></div>`;
   }
   // Diese Woche (1.15 / Worker 2.19): Studio, Rolle, Schritte auf einen Blick; Rolle zählt die Uhr, sonst von Hand
   function weekCard(d) {
@@ -359,7 +362,7 @@
   function animateRing() { const c = $('#ringVal'); if (c) c.style.strokeDashoffset = c.dataset.to; }
 
   // Ein älterer Worker rät bei „gelb“ und nach Alkohol noch vom Steigern ab – Satzwerk 4.52 macht das nicht mehr (gleiche Texte wie Worker 2.31)
-  const newTxt = t => String(t || '').replace('Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.', 'Sätze und Gewicht wie geplant – der erste Satz zeigt, was heute geht, 1–2 Wdh. Reserve.').replace('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.', 'Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.');
+  const newTxt = t => String(t || '').replace('Sätze wie geplant, heute nicht steigern, eher 2 Wdh. Reserve.', 'Sätze und Gewicht wie geplant – der erste Satz zeigt, was heute geht, 1–2 Wdh. Reserve.').replace('Gestern Alkohol: Training geht, aber heute keine Steigerung und keine Rekordversuche – viel Wasser trinken.', 'Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.').replace(/(\d{2})\.(\d)(?!\d)/g, '$1,$2');
   // 1.10 (Nutzerwunsch 19.11.): eine kompakte Zusammenfassung – wie fit, was das fürs Training heißt, nichts doppelt
   function recCard(d) {
     const c = d.recommendation; const w = c.week || { done: 0, goal: 2 };
@@ -372,6 +375,7 @@
       ${good.length ? `<div class="pills"><span class="pl">Gut</span>${good.map(g => `<span class="pill">${esc(g)}</span>`).join('')}</div>` : ''}
       ${avoid.length ? `<div class="pills"><span class="pl">Schonen</span>${avoid.map(g => `<span class="pill dim">${esc(g)}</span>`).join('')}</div>` : ''}
       ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(newTxt(n))}</li>`).join('')}</ul>` : ''}
+      ${regenHtml(d)}
       ${d.week ? '' : `<div class="weekdots"><div class="dots">${dots}</div><span>${w.done} von ${w.goal} diese Woche${days ? ' · gute Tage ' + esc(days) : ''}</span></div>`}</div>`;
   }
 
@@ -401,7 +405,7 @@
     return `<div class="card shero"><div class="sring"><svg viewBox="0 0 232 232"><defs><linearGradient id="rgS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A6BFF"/><stop offset="1" stop-color="#22C3F3"/></linearGradient></defs><circle class="trk" cx="116" cy="116" r="100" fill="none" stroke-width="14"/><circle cx="116" cy="116" r="100" fill="none" stroke="url(#rgS)" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - f)).toFixed(1)}" transform="rotate(-90 116 116)"/></svg>
       <div class="center"><i>${I.moon}</i><b class="num">${Math.floor(Math.round(s.total / 60) / 60)}<small>h</small> ${Math.round(s.total / 60) % 60}<small>min</small></b><span>Gesamtschlaf</span></div></div>
       <div class="smet"><div><span>Schlafwert</span><b class="num">${s.score != null ? s.score : '–'}</b></div><div><span>Tiefschlaf</span><b class="num">${s.deep != null ? hm(s.deep) + ' h' : '–'}</b></div></div>
-      <div class="smsg ${good ? 'ok' : ''}"><i>${good ? I.check : I.info}</i><span>${good ? 'Dein Schlaf war erholsam. Du bist gut regeneriert.' : 'Dein Schlaf war kürzer als sonst. Heute lieber früher ins Bett.'}</span></div></div>`;
+      <div class="smsg ${good ? 'ok' : ''}"><i>${good ? I.check : I.info}</i><span>${good ? ((d.recovery || {}).color === 'green' ? 'Dein Schlaf war erholsam. Du bist gut regeneriert.' : 'Du hast lang genug geschlafen. Ganz erholt bist du trotzdem noch nicht.') : 'Dein Schlaf war kürzer als sonst. Heute lieber früher ins Bett.'}</span></div></div>`;
   }
   function sleepLine(d) {
     const h = document.createElement('div'); h.innerHTML = sleepPlan(d);
@@ -418,31 +422,118 @@
     const open = !!(st.mo && st.mo.rh);
     return `<div class="rhfold" id="sleepRhythm" style="margin-top:14px;border-top:1px solid var(--line);padding-top:4px"><button class="fhead" data-a="moFold" data-k="rh" aria-expanded="${open}"><b>Mein Rhythmus</b><span class="aside">gilt jede Woche</span><i class="fchev${open ? ' up' : ''}">${I.chev}</i></button>${open ? body : ''}</div>`;
   }
-  function sleepPlan(d) {
-    // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
-    const H = (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep).slice(-14);
-    const mod = (ts, loc) => { const x = new Date(ts); return loc ? x.getUTCHours() * 60 + x.getUTCMinutes() : x.getHours() * 60 + x.getMinutes(); };
+  /* 2.7 (Nutzerwunsch 31.12.): EINE Rechnung für Schlaf-Plan, Tipps, Rückblick und Abend-Erinnerung.
+     bedPlan(d, morgen) → {mode, wake, need, ideal, latest} – Zeiten in Minuten ab Mitternacht dieses Morgens (negativ = Abend davor). */
+  const FALL = 15;   // Minuten zum Einschlafen
+  const mod = (ts, loc) => { const x = new Date(ts); return loc ? x.getUTCHours() * 60 + x.getUTCMinutes() : x.getHours() * 60 + x.getMinutes(); };
+  const bedOf = h => { const m = mod(h.sleepStart, h.sleepLocal); return m < 720 ? m : m - 1440; };
+  const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const r5 = m => Math.round(m / 5) * 5;
+  const avgOf = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  const wdOf = iso => new Date(iso + 'T12:00:00').getDay();
+  const isWork = iso => { const g = wdOf(iso); return g >= 1 && g <= 5; };
+  const nights = d => (d.history || []).filter(h => h.sleepStart && h.sleepEnd && h.sleep);
+  // Nächster Morgen: kurz nach Mitternacht heute; sobald die letzte Nacht gemessen ist (oder ab mittags) der morgige
+  const planMorning = () => { const h = new Date().getHours(), s = (st.data || {}).sleep || {}; return h < 4 || (h < 12 && !(s.has && (st.data || {}).date === dLocal(0)) && s.reason !== 'notWorn') ? dLocal(0) : dLocal(1); };
+  function bedPlan(d, morning) {
+    const H = nights(d).slice(-14), work = isWork(morning);
     const med = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
-    const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
-    const r5 = m => Math.round(m / 5) * 5; const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes();
-    const morning = now.getHours() < 12 ? dLocal(0) : dLocal(1); const mDay = new Date(morning + 'T12:00:00').getDay(); const work = mDay >= 1 && mDay <= 5;
-    const bed = H.map(h => { const m = mod(h.sleepStart, h.sleepLocal); return m < 720 ? m + 1440 : m; });
-    const wkH = H.filter(h => { const g = new Date(h.date + 'T12:00:00').getDay(); return (g >= 1 && g <= 5) === work; });
-    const usualWake = H.length >= 3 ? r5(med((wkH.length >= 3 ? wkH : H).map(h => mod(h.sleepEnd, h.sleepLocal)))) : 420;
-    const usualBed = bed.length >= 3 ? r5(med(bed)) : null;
-    const need = Math.round(((d.sleep && d.sleep.need) || 8 * 3600) / 60); const avg = H.length ? H.reduce((t, h) => t + h.sleep, 0) / H.length * 60 : null;
-    const miss = avg != null ? Math.round(need - avg) : 0;
+    const usualOf = w => { const x = H.filter(h => isWork(h.date) === w); return x.length >= 3 ? r5(med(x.map(h => mod(h.sleepEnd, h.sleepLocal)))) : null; };
+    let usualWake = usualOf(work) != null ? usualOf(work) : H.length >= 3 ? r5(med(H.map(h => mod(h.sleepEnd, h.sleepLocal)))) : 420, capped = false;
+    // Wochenende ohne eigene Einstellung: höchstens 1 h später als werktags – sonst wird aus langem Ausschlafen eine Bettzeit um 2 Uhr
+    if (!work) { const c = (LS.get('sleepcfg', {}) || {}).work || {}; const wW = c.mode === 'wake' && c.wake != null ? c.wake : usualOf(true); if (wW != null && usualWake > wW + 60) { usualWake = wW + 60; capped = true; } }
+    const bed = H.map(bedOf), usualBed = bed.length >= 3 ? r5(med(bed)) : null;
+    const need = Math.round(((d.sleep && d.sleep.need) || 8 * 3600) / 60);
     const set = (LS.get('sleepset', {}) || {})[morning] || {}; const cfg = Object.assign({ mode: 'auto' }, (LS.get('sleepcfg', {}) || {})[work ? 'work' : 'we']);
     const mode = set.mode || (cfg.mode === 'free' ? 'free' : 'wake'); const wake = set.wake != null ? set.wake : (cfg.mode === 'wake' && cfg.wake != null ? cfg.wake : usualWake);
-    const FALL = 15; let main, sub, win = '';
+    const ideal = r5(mode === 'free' && usualBed != null ? usualBed : wake - need - FALL);
+    return { H, bed, work, set, cfg, mode, wake, need, usual: H.length >= 3, capped, ideal, latest: mode === 'free' ? ideal : r5(wake - Math.min(need, 420) - FALL) };
+  }
+  // Rückblick: letzte 7 Nächte rechtzeitig eingeschlafen? (Wecker: noch ≥ 7 h bis zum Aufstehen, Ausschlafen: höchstens 30 min später als sonst)
+  function bedWeek(d) {
+    const by = Object.fromEntries(nights(d).map(h => [h.date, h])); const out = [];
+    for (let k = 6; k >= 0; k--) { const date = isoAdd(d.date, -k), h = by[date]; if (!h) { out.push({ date }); continue; } const p = bedPlan(d, date), b = bedOf(h); out.push({ date, at: b, ok: b <= p.latest + (p.mode === 'free' ? 30 + FALL : FALL) }); }
+    const m = out.filter(x => x.at != null); return { days: out, n: m.length, ok: m.filter(x => x.ok).length };
+  }
+  const isoAdd = (iso, k) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+  // HRV und Ruhepuls: letzte 7 Tage gegen die Woche davor und gegen „früher“ (Tag 29–90). Der feste Vergleich ist nötig, weil die 30-Tage-Basis bei einem langen Tief mitsinkt.
+  function bodyTrend(d) {
+    const H = d.history || []; const part = (from, to, f) => H.filter(h => h.date <= isoAdd(d.date, -from) && h.date >= isoAdd(d.date, -to)).map(f).filter(v => v > 0);
+    const one = (k, f, step, up) => { const a = part(0, 6, f), b = part(7, 13, f), c = part(28, 89, f); if (a.length < 4 || b.length < 4) return null; const x = avgOf(a), y = avgOf(b), z = c.length >= 15 ? avgOf(c) : null; const df = (x - y) * (up ? 1 : -1); return { k, now: x, prev: y, old: z, dir: df >= step(y) ? 1 : df <= -step(y) ? -1 : 0 }; };
+    return { hrv: one('hrv', h => h.hrv, y => y * 0.03, true), rhr: one('rhr', h => (h.sleep || h.hrv) ? h.rhr : null, () => 0.7, false) };
+  }
+  // Eigene Werte: Erholung nach spätem gegen frühes Einschlafen (letzte 60 Tage), nur bei klarem Unterschied und ≥ 5 Nächten je Seite
+  function lateEffect(d) {
+    const H = nights(d).filter(h => h.rec != null && h.date > isoAdd(d.date, -60));
+    for (const T of [30, 0, -30, -60]) { const a = H.filter(h => bedOf(h) >= T), b = H.filter(h => bedOf(h) < T); if (a.length < 5 || b.length < 5) continue; const x = avgOf(a.map(h => h.rec)), y = avgOf(b.map(h => h.rec)); if (y - x >= 8) return { T, late: Math.round(x), early: Math.round(y), n: a.length }; }
+    return null;
+  }
+  /* „Was dir jetzt hilft“: nur wenn die Erholung nicht grün ist oder der Körper Zeichen zeigt; höchstens 3 Tipps aus den eigenen Werten, Bettzeit immer zuerst. Ändert die Erholungszahl nicht. */
+  function regen(d, now = new Date()) {
+    const r = d.recovery || {}, g = d.signals || {}; const flag = !!((g.stress && g.stress.flag) || (g.deload && g.deload.suggest));
+    if (r.score == null || (r.color === 'green' && !flag)) return null;
+    const ck = (d.body && d.body.checkin) || {}, s = d.sleep || {}, h = now.getHours(), tips = [];
+    const p = bedPlan(d, planMorning()), late = lateEffect(d); const nowM = h * 60 + now.getMinutes() - (h < 12 ? 0 : 1440); const due = (h >= 18 || h < 4) && nowM >= p.ideal;
+    const bedTxt = late ? `Nach ${hhmm(late.T)} Uhr eingeschlafen lag deine Erholung im Schnitt bei ${late.late} %, sonst bei ${late.early} %.` : p.mode === 'free' ? 'Ohne Wecker, aber zur gewohnten Zeit – so bleibt dein Rhythmus.' : `Dann schaffst du ${hm(p.need * 60)} h Schlaf.`;
+    tips.push({ k: 'bed', i: 'moon', t: due ? 'Jetzt ins Bett' : `Heute bis ${hhmm(p.ideal)} ins Bett`, x: bedTxt });
+    if (!ck.sick) {
+      if (ck.alc) tips.push({ k: 'alc', i: 'glass', t: 'Heute keinen Alkohol', x: 'Gestern gab es welchen – das kann Ruhepuls und HRV in der Nacht verschlechtern.' });
+      if (s.has && s.reason !== 'partial' && s.total < (p.need - 60) * 60 && h < 15) tips.push({ k: 'nap', i: 'moon', t: '20 min Mittagsschlaf', x: `Heute Nacht nur ${hm(s.total)} h. Kurz und vor 15 Uhr, sonst schläfst du abends schlechter ein.` });
+      if (ck.stress) tips.push({ k: 'stress', i: 'pulse', t: 'Abends 10 min runterkommen', x: 'Du hast Stress eingetragen: langsam atmen, etwa 6 Atemzüge pro Minute, Handy weg.' });
+      if (p.bed.length >= 5) { const m = avgOf(p.bed), sd = Math.sqrt(avgOf(p.bed.map(x => (x - m) ** 2))); if (sd >= 45) tips.push({ k: 'rhythm', i: 'clock', t: 'Jeden Tag ähnlich ins Bett', x: `In den letzten ${p.bed.length} Nächten bist du zwischen ${hhmm(Math.min(...p.bed))} und ${hhmm(Math.max(...p.bed))} Uhr eingeschlafen. Höchstens 1 h Unterschied, auch am Wochenende.` }); }
+      const S = d.week && d.week.steps, low = S && S.avg != null && S.avg < 0.7 * S.goal, rest = (d.recommendation || {}).level === 'rest';
+      if ((rest || low) && h >= 4 && h < 21) tips.push({ k: 'walk', i: 'walk', t: '20–30 min spazieren', x: (rest ? 'Ganz locker, kein hartes Training.' : 'Lockere Bewegung hilft beim Erholen.') + (low ? ` Zuletzt Ø ${fmt(Math.round(S.avg / 100) * 100)} Schritte am Tag, dein Ziel sind ${fmt(S.goal)}.` : '') });
+    }
+    const said = ((d.recommendation || {}).notes || []).slice(0, 2).some(n => /HRV|Ruhepuls/.test(n));   // steht schon in der Empfehlung → nicht doppelt
+    const brake = said ? [] : (r.parts || []).filter(x => x.score < 60).sort((a, b) => a.score * 1 - b.score).map(x => x.k === 'hrv' ? `HRV ${x.value} statt ${x.base} ms` : x.k === 'rhr' ? `Ruhepuls ${x.value} statt ${fmt(x.base)}` : `Schlaf ${hm(x.value * 3600)} von ${hm(x.base * 3600)} h`);
+    return { tips: tips.slice(0, 3), brake };
+  }
+  function regenHtml(d) {
+    const g = regen(d); if (!g) return '';
+    return `<div class="regen"><div class="pl">Was dir jetzt hilft</div>${g.brake.length ? `<div class="rgb">Bremst gerade: ${esc(g.brake.join(' · '))}</div>` : ''}
+      ${g.tips.map(x => `<div class="rgi" data-tip="${x.k}"><i>${I[x.i]}</i><div><b>${esc(x.t)}</b><span>${esc(x.x)}</span></div></div>`).join('')}
+      <button class="rgo" data-a="spShow">Schlaf-Plan öffnen<span>›</span></button></div>`;
+  }
+  // Abend-Erinnerung: Bettzeit der nächsten 10 Nächte an den Worker (nur Datum, Uhrzeit, Schlafdauer), Mitteilung etwa 45 min vorher
+  function bedItems(d) {
+    const out = []; let m = planMorning();
+    for (let k = 0; k < 10; k++, m = isoAdd(m, 1)) { const p = bedPlan(d, m); if (p.mode === 'free' && p.H.length < 3) continue; const mid = new Date(m + 'T00:00:00').getTime(); const at = Math.floor((mid + (p.ideal - 45) * 60e3) / 900e3) * 900e3; if (at > Date.now()) out.push({ d: m, t: at, bed: hhmm(p.ideal), h: p.mode === 'free' ? null : hm(p.need * 60) }); }
+    return out;
+  }
+  let bedSig = '', bedTm = 0;
+  function bedSync(wait) {
+    clearTimeout(bedTm); if (wait) { bedTm = setTimeout(() => bedSync(), 1500); return; }
+    try {
+      if (!st.cfg || !st.data || !nights(st.data).length) return; const body = { on: LS.get('bedRemind', true) !== false, items: bedItems(st.data) };
+      const sig = JSON.stringify(body); if (sig === bedSig) return; bedSig = sig;
+      api('/v1/bed', { method: 'PUT', body, timeout: 15000 }).then(r => { if (r && r.push != null && r.push !== LS.get('bedPush', null)) { LS.set('bedPush', r.push); if (st.tab === 'schlaf') render(); } }).catch(() => { bedSig = ''; });
+    } catch (e) { bedSig = ''; }
+  }
+  // Rückblick und Erinnerung im aufgeklappten Schlaf-Plan
+  function bedBack(d) {
+    const w = bedWeek(d), T = bodyTrend(d), on = LS.get('bedRemind', true) !== false, N = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+    const say = { hrv: ['sinkt noch', 'gleich geblieben', 'wird besser'], rhr: ['steigt noch', 'gleich geblieben', 'wird besser'] };
+    const row = (x, name, unit, f) => x ? `<div class="bbt"><div><b>${name} ${f(x.now)}${unit}</b><span>Woche davor ${f(x.prev)}${x.old != null ? ` · vor 1–3 Monaten ${f(x.old)}` : ''}</span></div><em class="${x.dir > 0 ? 'up' : x.dir < 0 ? 'dn' : ''}">${say[x.k][x.dir + 1]}</em></div>` : '';
+    const tr = row(T.hrv, 'HRV', ' ms', v => fmt(v)) + row(T.rhr, 'Ruhepuls', '', v => fmt(v, 1));
+    const first = bedItems(d)[0];
+    return `<div class="bedback">${w.n >= 3 ? `<div class="bbh"><b>Rechtzeitig eingeschlafen</b><span class="num">${w.ok} von ${w.n} Nächten</span></div>
+      <div class="bbw">${w.days.map(x => `<div class="${x.at == null ? 'none' : x.ok ? 'ok' : ''}"><span>${N[wdOf(x.date)]}</span><i>${x.ok ? I.check : ''}</i><b class="num">${x.at == null ? '–' : hhmm(x.at)}</b></div>`).join('')}</div>
+      <div class="tiny muted">Der Tag ist der Morgen danach. Haken = bis zum Aufstehen waren noch 7 h Schlaf drin.</div>` : ''}${tr ? `<div class="bbts">${tr}</div>` : ''}
+      <div class="goalrow bedrem"><div class="grow"><div style="font-weight:600">Erinnerung am Abend</div><div class="tiny muted">${on && LS.get('bedPush', null) === false ? 'Erst Mitteilungen erlauben: Satzwerk → Einstellungen → Erinnerungen & Signale' : on && first ? `Etwa 45 min vorher, nächste ${first.d === dLocal(0) || first.t < new Date(dLocal(1) + 'T00:00:00').getTime() ? 'heute' : 'morgen'} um ${hhmm(mod(first.t, false))} Uhr` : 'Mitteilung etwa 45 min vor deiner Bettzeit'}</div></div><button class="ckpill ${on ? 'on' : ''}" data-a="bedRemind" aria-pressed="${on}" style="min-height:44px;min-width:64px">${on ? 'An' : 'Aus'}</button></div></div>`;
+  }
+  function sleepPlan(d) {
+    // 1.21 (Nutzerwunsch 17.12.): Aufstehzeit oder „Ausschlafen“ für den nächsten Morgen wählbar, Einschlaf-Fenster (ideal ↔ spätestens), abends ganz oben
+    const now = new Date(); const nowM = now.getHours() * 60 + now.getMinutes(); const morning = planMorning(), mDay = wdOf(morning);
+    const { H, bed, work, set, cfg, mode, wake, need, usual, capped, ideal, latest } = bedPlan(d, morning);
+    const avg = H.length ? H.reduce((t, h) => t + h.sleep, 0) / H.length * 60 : null; const miss = avg != null ? Math.round(need - avg) : 0;
+    let main, sub, win = '';
     if (mode === 'wake') {
-      const ideal = wake - need - FALL, latest = wake - Math.min(need, 420) - FALL;
-      main = hhmm(r5(ideal)) + (latest > ideal + 4 ? '–' + hhmm(r5(latest)) : '');
-      sub = `Einschlafen ${latest > ideal + 4 ? 'zwischen ' + hhmm(r5(ideal)) + ' (' + hm(need * 60) + ' h, dein Ziel) und spätestens ' + hhmm(r5(latest)) + ' (7 h)' : 'bis ' + hhmm(r5(ideal)) + ' (' + hm(need * 60) + ' h)'} – inkl. ${FALL} min zum Einschlafen.`;
-      const toIdeal = ((r5(ideal) - nowM) % 1440 + 1440) % 1440;
+      main = hhmm(ideal) + (latest > ideal + 4 ? '–' + hhmm(latest) : '');
+      sub = `Einschlafen ${latest > ideal + 4 ? 'zwischen ' + hhmm(ideal) + ' (' + hm(need * 60) + ' h, dein Ziel) und spätestens ' + hhmm(latest) + ' (7 h)' : 'bis ' + hhmm(ideal) + ' (' + hm(need * 60) + ' h)'} – inkl. ${FALL} min zum Einschlafen.`;
+      const toIdeal = ((ideal - nowM) % 1440 + 1440) % 1440;
       if (now.getHours() >= 17 || now.getHours() < 3) win = toIdeal <= 600 ? `Noch ${hm(toIdeal * 60)} h bis zum Fenster` : 'Fenster läuft';
     } else {
-      const extra = Math.max(0, Math.min(60, miss)); const dur = need + extra; const b = usualBed != null ? usualBed : wake - need - FALL;
+      const extra = Math.max(0, Math.min(60, miss)); const dur = need + extra; const b = ideal;
       main = hhmm(b); sub = `Ausschlafen: ins Bett etwa wie sonst (${hhmm(b)}) und ohne Wecker bis etwa ${hhmm(b + FALL + dur)} schlafen (≈ ${hm(dur * 60)} h${extra ? ', holt ' + extra + ' min nach' : ''}). Viel später ins Bett verschiebt deinen Rhythmus für die nächsten Tage.`;
     }
     const tips = [];
@@ -450,15 +541,15 @@
     if (bed.length >= 5) { const mean = bed.reduce((t, x) => t + x, 0) / bed.length; const sd = Math.sqrt(bed.reduce((t, x) => t + (x - mean) ** 2, 0) / bed.length); if (sd >= 45) tips.push(`Deine Einschlafzeit schwankt um etwa ±${r5(sd)} min – ungefähr gleiche Zeiten machen das Einschlafen leichter.`); }
     const dayN = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][mDay];
     // 2.3.9 (Nutzerwunsch 19.12.): Kachel standardmäßig klein (Titel + Bettzeit in einer Zeile), Tipp klappt auf (`st.mo.sp`)
-    const when = `für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})`; const spOpen = !!(st.mo && st.mo.sp);
+    const when = `für ${morning === dLocal(0) ? 'heute' : 'morgen'} früh (${dayN})`; const spOpen = !!(st.mo && st.mo.sp), wk = spOpen ? null : bedWeek(d);
     if (!spOpen) return `<div class="card" id="sleepPlan" style="padding:0"><button class="fhead" data-a="moFold" data-k="sp" aria-expanded="false" style="min-height:64px;padding:12px 16px">
-      <div style="flex:1;min-width:0"><div class="tiny muted">Schlaf-Plan · ${when}</div><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="small muted">${mode === 'wake' ? 'Einschlafen' : 'Ins Bett gegen'}</span><b class="bigval num" style="font-size:24px">${main}</b>${win ? `<span class="small" style="color:var(--accent)">${esc(win)}</span>` : ''}</div></div><i class="fchev">${I.chev}</i></button></div>`;
+      <div style="flex:1;min-width:0"><div class="tiny muted">Schlaf-Plan · ${when}</div><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span class="small muted">${mode === 'wake' ? 'Einschlafen' : 'Ins Bett gegen'}</span><b class="bigval num" style="font-size:24px">${main}</b>${win ? `<span class="small" style="color:var(--accent)">${esc(win)}</span>` : ''}</div>${wk.n >= 3 ? `<div class="tiny muted" style="margin-top:2px">${wk.ok} von ${wk.n} Nächten rechtzeitig</div>` : ''}</div><i class="fchev">${I.chev}</i></button></div>`;
     return `<div class="card" id="sleepPlan"><button class="fhead" data-a="moFold" data-k="sp" aria-expanded="true" style="padding:0;min-height:44px;margin-bottom:8px"><b style="font-size:17px">Schlaf-Plan</b><span class="aside tiny muted">${when}</span><i class="fchev up">${I.chev}</i></button>
       <div class="ckpills" style="margin-bottom:12px"><button class="ckpill ${mode === 'wake' ? 'on' : ''}" data-a="spMode" data-v="wake" style="flex:1;min-height:44px">Aufstehen</button><button class="ckpill ${mode === 'free' ? 'on' : ''}" data-a="spMode" data-v="free" style="flex:1;min-height:44px">Ausschlafen</button></div>
-      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : cfg.mode === 'wake' && cfg.wake != null ? 'dein Rhythmus (' + (work ? 'Werktage' : 'Wochenende') + ')' : H.length >= 3 ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
+      ${mode === 'wake' ? `<div class="goalrow" style="margin-bottom:10px"><div><div style="font-weight:600">Aufstehen um</div><div class="tiny muted">${set.wake != null ? 'von dir gewählt' : cfg.mode === 'wake' && cfg.wake != null ? 'dein Rhythmus (' + (work ? 'Werktage' : 'Wochenende') + ')' : capped ? 'höchstens 1 h später als werktags' : usual ? 'wie meist an ' + (work ? 'Werktagen' : 'Wochenenden') : 'Standard'}</div></div><div class="stepper"><button data-a="spWake" data-d="-15" aria-label="Früher">−</button><b class="num">${hhmm(wake)}</b><button data-a="spWake" data-d="15" aria-label="Später">+</button></div></div>` : ''}
       <div><div class="tiny muted">${mode === 'wake' ? 'Einschlaf-Fenster' : 'Ins Bett gegen'}</div><div class="bigval num" style="font-size:${main.length > 6 ? 34 : 44}px">${main}</div>${win ? `<div class="small" style="color:var(--accent);margin-top:2px">${esc(win)}</div>` : ''}</div>
       <p class="small ink2" style="margin:10px 0 0">${esc(sub)}</p>
-      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}${rhythmCard()}</div>`;
+      ${tips.map(t => `<p class="tiny muted" style="margin:8px 0 0">${esc(t)}</p>`).join('')}${bedBack(d)}${rhythmCard()}</div>`;
   }
   /* 1.20 (Nutzerwunsch 17.12.): Supplemente – eigene Liste, täglich abhaken, Einhaltung der letzten 7 Tage. Nur lokal (formwerk_supp), nie im Worker/Repo. */
   const SUPP_PRE = [['Kreatin', '5 g'], ['Vitamin D', ''], ['Omega-3', ''], ['Magnesium', ''], ['Eiweiß-Shake', '']];
@@ -529,9 +620,9 @@
   function signalCard(d) {
     const g = d.signals; if (!g) return '';
     let h = '';
-    const inRec = ((d.recommendation || {}).notes || []).slice(0, 2).some(n => /Stress/i.test(n));
+    const shown = ((d.recommendation || {}).notes || []).slice(0, 2), inRec = shown.some(n => /Stress/i.test(n));
     if (g.stress && g.stress.flag && !inRec) h += `<div class="banner bad"><div><b>Stresszeichen heute.</b> ${esc(g.stress.reasons.join(' · '))}. Locker bleiben, viel trinken, früh schlafen – fühlst du dich krank, ganz Pause. Keine Diagnose.</div></div>`;
-    if (g.deload && g.deload.suggest) h += `<div class="banner warn"><div><b>Leichtere Woche empfohlen.</b> ${esc(g.deload.reasons.join(' · '))}. In Satzwerk erscheint der Vorschlag für eine Deload-Woche.</div></div>`;
+    if (g.deload && g.deload.suggest && !shown.some(n => /^Leichtere Woche/.test(n))) h += `<div class="banner warn"><div><b>Leichtere Woche empfohlen.</b> ${esc(g.deload.reasons.join(' · '))}. In Satzwerk erscheint der Vorschlag für eine Deload-Woche.</div></div>`;
     return h;
   }
   /* ----- Morgen-Check: Muskelkater und Schmerz ----- */
@@ -936,8 +1027,10 @@
     explain: explainSheet,
     closeSheet,
     insAll() { st.insAll = !st.insAll; render(); },
-    spMode(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; S[m] = Object.assign({}, S[m], { mode: t.dataset.v }); for (const k of Object.keys(S)) if (k < dLocal(-7)) delete S[k]; LS.set('sleepset', S); render(); },
-    spWake(t) { const m = new Date().getHours() < 12 ? dLocal(0) : dLocal(1); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); },
+    spShow() { st.mo = st.mo || {}; st.mo.sp = true; A.tab({ dataset: { k: 'schlaf' } }); },
+    bedRemind() { const on = LS.get('bedRemind', true) === false; LS.set('bedRemind', on); bedSync(); render(); toast(on ? 'Erinnerung am Abend an' : 'Erinnerung am Abend aus'); },
+    spMode(t) { const m = planMorning(); const S = LS.get('sleepset', {}) || {}; S[m] = Object.assign({}, S[m], { mode: t.dataset.v }); for (const k of Object.keys(S)) if (k < dLocal(-7)) delete S[k]; LS.set('sleepset', S); render(); bedSync(true); },
+    spWake(t) { const m = planMorning(); const S = LS.get('sleepset', {}) || {}; const cur = S[m] && S[m].wake != null ? S[m].wake : (+(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[0] * 60 + +(($('#sleepPlan > .goalrow .stepper b') || {}).textContent || '07:00').split(':')[1]); S[m] = Object.assign({ mode: 'wake' }, S[m], { wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepset', S); render(); bedSync(true); },
     suppEdit() { openSheet(suppSheet()); },
     suppTap(t) { const S = suppData(); const d = dLocal(); const a = new Set(S.log[d] || []); const k = t.dataset.k; a.has(k) ? a.delete(k) : a.add(k); S.log[d] = [...a];
       const cut = dLocal(-400); for (const k2 of Object.keys(S.log)) if (k2 < cut) delete S.log[k2]; LS.set('supp', S); suppSync(); render(); },
@@ -962,8 +1055,8 @@
       if (!bbOff()) { LS.set('bbkeep', { days: s.sportDays, times: s.sportTimes }); LS.set('bbOff', true); await saveSettings({ sportDays: [] }); toast('Baseball aus'); }
       else { const k = LS.get('bbkeep', null) || { days: [], times: {} }; LS.set('bbOff', false); await saveSettings({ sportDays: k.days || [], sportTimes: k.times || {} }); toast('Baseball an'); }
     },
-    rhMode(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; C[k] = Object.assign({}, C[k], { mode: t.dataset.v }); LS.set('sleepcfg', C); render(); },
-    rhWake(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; const cur = C[k] && C[k].wake != null ? C[k].wake : (k === 'work' ? 390 : 480); C[k] = Object.assign({}, C[k], { mode: 'wake', wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepcfg', C); render(); },
+    rhMode(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; C[k] = Object.assign({}, C[k], { mode: t.dataset.v }); LS.set('sleepcfg', C); render(); bedSync(true); },
+    rhWake(t) { const C = LS.get('sleepcfg', {}) || {}; const k = t.dataset.t; const cur = C[k] && C[k].wake != null ? C[k].wake : (k === 'work' ? 390 : 480); C[k] = Object.assign({}, C[k], { mode: 'wake', wake: Math.max(240, Math.min(720, cur + +t.dataset.d)) }); LS.set('sleepcfg', C); render(); bedSync(true); },
     tint(t) { try { localStorage.setItem('formwerk_tint', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     theme(t) { try { localStorage.setItem('formwerk_theme', t.dataset.v); } catch (e) { } applyTheme(); render(); },
     async rgw(t) { const s = Object.assign({ rideGoal: 3 }, st.data && st.data.settings); await saveSettings({ rideGoal: Math.min(7, Math.max(1, (s.rideGoal || 3) + +t.dataset.d)) }); },
@@ -1036,5 +1129,5 @@
 
   render();
   if (st.cfg) load(false);
-  window.Formwerk = { st, render, load, VERSION };
+  window.Formwerk = { st, render, load, VERSION, regen, bedPlan, bedWeek, bodyTrend, bedItems };
 })();
