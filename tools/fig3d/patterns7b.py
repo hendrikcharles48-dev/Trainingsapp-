@@ -9,7 +9,7 @@ ON = {k: v.split(',') for k, v in (x.split(':') for x in '''
 ring-dip:chest,triceps ring-pushup:chest,triceps ring-row:upperback,lats ring-pullup:lats,upperback ring-pistol:quads,glutes ring-tri-ext:triceps tuck-lsit:abs db-bss:quads,glutes dead-hang:forearms active-hang:lats,upperback 
 scap-pull:lats,upperback neg-pullup:lats,biceps band-pullup:lats,biceps chinup:lats,biceps neutral-pullup:lats,biceps wide-pullup:lats,upperback lsit-pullup:lats,abs archer-pullup:lats,biceps oap-neg:lats,biceps 
 false-grip-hang:forearms table-row:upperback,lats door-row:upperback,lats inverted-row:upperback,lats ring-row-incline:upperback,lats ring-row-elev:upperback,lats ring-archer-row:upperback,lats ring-face-pull:rdelt,upperback 
-db-row:lats,upperback db-row-pair:upperback,lats db-chest-row:upperback,lats db-rear-row:rdelt,upperback bb-row:upperback,lats pendlay-row:upperback,lats tbar-row:lats,upperback seal-row:upperback,lats pushup:chest,triceps 
+db-row:lats,upperback db-row-pair:upperback,lats db-chest-row:upperback,lats db-rear-row:rdelt,upperback bb-row:upperback,lats pendlay-row:upperback,lats tbar-row:lats,upperback seal-row:upperback,lats kelso-shrug:upperback kelso-shrug-db:upperback pushup:chest,triceps 
 knee-pushup:chest,triceps wall-pushup:chest,triceps incline-pushup:chest,triceps decline-pushup:chest,fdelt diamond-pushup:triceps,chest archer-pushup:chest,triceps deficit-pushup:chest,triceps pseudo-planche-pu:fdelt,chest 
 pike-pushup:fdelt,triceps pike-pushup-elev:fdelt,triceps dip:chest,triceps dip-support:triceps,chest neg-dip:chest,triceps straight-bar-dip:chest,triceps bench-dip:triceps ring-support:triceps,chest rto-ring-dip:chest,triceps 
 ring-fly:chest db-bench:chest,triceps db-incline:chest,fdelt incline-bench:chest,fdelt close-bench:triceps,chest db-fly:chest incline-db-fly:chest db-squeeze-press:chest,triceps db-floor-press:chest,triceps 
@@ -481,10 +481,12 @@ def prone_bench(G, PADP, A, L0, L1, w=0.27):
         for sd in (-1, 1): G.box((sd * 0.22, y, 0.03), (0.062, 0.084, 0.064), None, 'acc', 'none', 0.0, rec=False)
 def prone_ex(t, C, cal, a=50, H=(0.16, 0.62), mode='row', pad=(0.36, 0.17)):
     s = ease(t); A, D, B, H, P = prone(C, cal, a, H); fl = a > 80; prone_legs(C, P, H, R_(90) if fl else math.acos(min(1, max(0, (H[2] - 0.155) / 0.797))), float_=fl)
-    pr0, pr1 = {'row': (0.30, -0.15), 'rear': (0.30, -0.10), 'curl': (0.25, 0.15), 'ytw': (0.0, -0.18)}[mode]; el = 0.0 if mode != 'ytw' else lerp(0.25, -0.10, s); clav(P, A, el, lerp(pr0, pr1, s)); sh, _ = C.shoulders(P); grips = []; PADP = A3(0, H[1], H[2]) * 0 + A3(0, -0.24, 0.98) if not fl else A3(0, -0.30, 0.78)
+    pr0, pr1 = {'row': (0.30, -0.15), 'rear': (0.30, -0.10), 'curl': (0.25, 0.15), 'ytw': (0.0, -0.18), 'kelso': (0.40, -0.22)}[mode]; el = 0.0 if mode != 'ytw' else lerp(0.25, -0.10, s); clav(P, A, el, lerp(pr0, pr1, s)); sh, _ = C.shoulders(P); grips = []; PADP = A3(0, H[1], H[2]) * 0 + A3(0, -0.24, 0.98) if not fl else A3(0, -0.30, 0.78)
     for S in 'LR':
         sx = SX[S]; q0, _ = C.shoulders(clav({**P, 'arm' + S: {}}, A, 0, pr0, S)); q1, _ = C.shoulders(clav({**P, 'arm' + S: {}}, A, 0, pr1, S)); g0 = reach(C, q0[S], (0, 0, -1.0), 0.02, 0.985) + X * sx * 0.02
         if mode == 'row': g = vlerp(g0, q1[S] + A3(sx * (0.07 + 1.4 * dR()), 0.17 - 0.9 * dR(), -0.265), s); hold(C, P, S, sh[S], g, FW, DB_HANDLE_R, vlerp(BK + X * sx * 0.3, A3(sx * 0.25, 0.8, 0.5), s), X * sx, grips)
+        elif mode == 'kelso':      # Kelso Shrug: Arm bleibt lang und hängt senkrecht, nur das Schulterblatt bewegt sich
+            g = reach(C, sh[S], (0, 0, -1.0), 0.02, 0.985) + X * sx * 0.02; hold(C, P, S, sh[S], g, FW, DB_HANDLE_R, BK + X * sx * 0.3, X * sx, grips)
         elif mode == 'rear': w = R_(70) * smooth(0, 0.8, s); g = vlerp(g0, q1[S] + A3(sx * 0.25, 0.04, -0.275), s) + X * sx * 0.05 * math.sin(math.pi * s); hold(C, P, S, sh[S], g, rot_z(FW, sx * -w * -1), DB_HANDLE_R, vlerp(BK + X * sx * 0.6, A3(sx * 1.0, 0.25, 0.5), smooth(0, 0.5, s)), rot_z(X * sx, sx * w) * 1.0, grips)
         elif mode == 'curl':
             th = R_(lerp(4, 128, s)); u = nrm((sx * 0.05, 0.0, -1.0)); f = nrm((sx * 0.0, -math.sin(th), -math.cos(th))); n = A3(0, -math.cos(th), math.sin(th)); g = sh[S] + u * C.LU + f * (C.LF + C.K.GR); setarm(P, S, fist=True, uarm=u, farm=f, hdir=f, hz=-n, pole=A3(sx * 0.2, 1.0, -0.1), roll=0.45); grips.append((S, g, X, DB_HANDLE_R))
@@ -497,6 +499,8 @@ def prone_ex(t, C, cal, a=50, H=(0.16, 0.62), mode='row', pad=(0.36, 0.17)):
     return dict(P=P, gear=gear, grips=grips, contacts=[dict(mask='chest', p0=PADP, n=-B)])
 reg('db-chest-row', prone_ex)
 reg('db-rear-row', prone_ex, mode='rear')
+reg('kelso-shrug-db', prone_ex, mode='kelso')
+reg('kelso-shrug', p_mrow, clav=clav)      # an der Rudermaschine mit Brustpolster (so macht er sie)
 reg('seal-row', prone_ex, a=87, H=(0.24, 0.90))
 reg('spider-curl', prone_ex, mode='curl', a=48)
 reg('ytw-raise', prone_ex, mode='ytw', a=52)

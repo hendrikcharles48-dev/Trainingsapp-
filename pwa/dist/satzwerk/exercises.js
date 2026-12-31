@@ -23,7 +23,7 @@
   const PATTERNS = {
     vpull: 'Vertikal ziehen', hpull: 'Horizontal ziehen', vpush: 'Vertikal drücken', hpush: 'Horizontal drücken',
     dip: 'Dips', fly: 'Brust-Isolation', side: 'Seitliche Schulter', rear: 'Hintere Schulter', biceps: 'Bizeps',
-    triceps: 'Trizeps', latiso: 'Lat-Isolation', squat: 'Kniebeuge', lunge: 'Einbeinig / Ausfallschritt',
+    triceps: 'Trizeps', latiso: 'Lat-Isolation', scap: 'Schulterblätter', squat: 'Kniebeuge', lunge: 'Einbeinig / Ausfallschritt',
     hinge: 'Hüftbeuge', glute: 'Gesäß', hamcurl: 'Beinbeuger', quadiso: 'Beinstrecker', calf: 'Waden',
     core: 'Rumpf', skill: 'Skill', cond: 'Kondition'
   };
@@ -343,5 +343,9 @@
   /* ---------- Neu 4.6.7: Curls im Sitzen (Nutzerwunsch) ---------- */
   X('db-curl-seated', 'Kurzhantel-Curls im Sitzen', 'biceps', 'i', 'load', ['db', 'bench'], ['biceps'], ['forearms'], { lvl: 1, std: 0.15, rr: [8, 15], alias: ['Curls im Sitzen', 'Sitzende Curls'], d: 'Aufrecht auf der Bank sitzen, Hanteln mit nach vorn zeigenden Handflächen hochcurlen. Im Sitzen kommt weniger Schwung aus dem Körper.', c: ['Kilo pro Hantel', 'Ellbogen bleiben am Körper'] });
   X('hammer-curl-seated', 'Hammer-Curls im Sitzen', 'biceps', 'i', 'load', ['db', 'bench'], ['biceps', 'forearms'], [], { lvl: 1, std: 0.16, rr: [8, 15], alias: ['Hammer Curls sitzend'], d: 'Aufrecht auf der Bank, neutraler Griff (Daumen oben). Trainiert zusätzlich Oberarmmuskel und Unterarme, ohne Schwung.', c: ['Kilo pro Hantel'] });
+
+  /* ---------- Neu 4.58: Kelso Shrugs (Nutzerwunsch, Lieblingsübung; er macht sie an Rudermaschinen mit Brustpolster, als Zusatz direkt nach dem Rudern). Eigene Bewegung „scap“: ersetzt nie von selbst ein Rudern oder eine Übung für die hintere Schulter. Kein Nackentraining. ---------- */
+  X('kelso-shrug', 'Kelso Shrugs (Maschine)', 'scap', 'i', 'load', ['mach'], ['upperback'], [], { lvl: 1, std: 0.6, rr: [8, 14], alias: ['Kelso Shrugs', 'Kelsoshrugs', 'Kelsoschrugs', 'Kelso Schrugs', 'Kelso Shrug', 'Schulterblatt-Shrugs', 'Kelso Shrugs Rudermaschine'], d: 'An einer Rudermaschine mit Brustpolster, am besten direkt nach dem Rudern: Arme bleiben gestreckt, nur die Schulterblätter nach hinten zusammenziehen. Trainiert den mittleren Trapez zwischen den Schulterblättern, ohne dass der Bizeps vorher müde wird.', c: ['Oben 1 s halten', 'Zusammen, nicht hoch zu den Ohren', 'Am besten immer dieselbe Maschine'] });
+  X('kelso-shrug-db', 'Kelso Shrugs (Kurzhanteln)', 'scap', 'i', 'load', ['db2', 'bench'], ['upperback'], [], { lvl: 1, std: 0.28, rr: [8, 14], alias: ['Kelso Shrugs Schrägbank', 'Kelso Shrugs brustgestützt'], d: 'Bauch auf der Schrägbank, Arme hängen lang nach unten. Nur die Schulterblätter nach hinten zusammenziehen – die Arme bleiben gestreckt. Gute Alternative, wenn die Rudermaschine besetzt ist.', c: ['Kilo pro Hantel', 'Oben 1 s halten', 'Zusammen, nicht hoch zu den Ohren'] });
   window.EXDB = { list: L, byId: Object.fromEntries(L.map(e => [e.id, e])), MUSCLES, GROUPS, EQUIP, PATTERNS };
 })();

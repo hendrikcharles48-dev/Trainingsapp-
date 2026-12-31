@@ -62,6 +62,8 @@
   function gymDb() { return [...rangeList(1, 10, 1), ...rangeList(12, 60, 2)]; }
 
   /* Mögliche Lasten für eine Übung am Ort. null = beliebig (freie Eingabe, Schritt 0.5). */
+  // 4.56.1: volle Kalendertage seit einem Datum (vorher zählte die Uhrzeit mit: am Nachmittag von Tag 21 galt schon „über 21 Tage“, das Startfenster rechnet in ganzen Tagen)
+  const daysAgo = d => Math.round((new Date(todayISO() + 'T12:00:00') - new Date(String(d).slice(0, 10) + 'T12:00:00')) / 864e5);
   function loadOptions(ex, loc, profile) {
     const set = profile.settings || {};
     // Von dir festgelegte Gewichte für genau diese Übung (pro Ort)
@@ -475,6 +477,14 @@
   function freqOf(profile) { const se = (profile && profile.settings) || {}; const wn = profile && profile.weekN;
     if (wn && wn.wk === todayISO(startOfWeek()) && +wn.n > 0) return Math.min(4, +wn.n);
     return +se.freq || +se.freqAuto || +se.freqPlan || 2; } // 4.33: freqPlan = Trainingstage aus dem Fragebogen (nur Ausgabe für Freunde)
+  /* 4.55 (Nutzerwunsch 30.12.): „Diese Woche kommt noch eins“ – nur beim voraussichtlich letzten Training der Kalenderwoche (Mo–So). done = Trainings dieser Woche vor heute.
+     null = nicht anbieten: Woche nicht beantwortet, nicht das letzte, Sonntag (kein Tag mehr übrig), mehr als 4, oder die Wochenfrage wurde gerade eben erst beantwortet. */
+  function weekMore(wn, done, today) {
+    if (!wn || !(+wn.n > 0) || wn.wk !== todayISO(startOfWeek(new Date(today + 'T12:00:00')))) return null;
+    if (wn.moreD === today) return 'on';
+    if (done + 1 < +wn.n || done + 2 > 4 || new Date(today + 'T12:00:00').getDay() === 0) return null;
+    return !done && wn.t && todayISO(new Date(wn.t)) === today ? null : 'off';
+  }
   /* 3.44 (Nutzerwunsch 10.12.: „mittlerer Aufwand, bester Effekt – 80/20“): Aufwand „effizient“ hält je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12).
      Belege: Schoenfeld/Ogborn/Krieger 2017 (Metaanalyse: < 5 Sätze +5,4 %, 5–9 +6,6 %, ≥ 10 +9,8 % Muskelzuwachs), Pelland/Remmert/Robinson/Hinson/Zourdos (Meta-Regression,
      anteilige Sätze: Zuwachs flacht ab, Kraft schon ab ≈ 3 Sätzen/Woche kaum mehr), Schoenfeld: Mindestdosis ≈ 4 Sätze/Woche.
@@ -865,6 +875,7 @@
       const c = comp(m), so = soreOf(m);
       if (oftenBad && busy) { d = -1; txt = 'Erholung oft gelb/rot → 1 Satz weniger'; }
       else if (c != null && c < 0.75) { d = -1; txt = 'Geplante Sätze oft nicht geschafft (' + Math.round(c * 100) + ' %) → 1 Satz weniger'; }
+      else if (so != null && so >= 3 && ctx.soreSoft && !(t != null && t <= -0.5) && !(c != null && c < 0.9)) txt = 'Oft starker Muskelkater, aber die Leistung hält – Ziel bleibt'; // 4.53 (Nutzerfreigabe 29.12., nur für ihn): Muskelkater allein sagt nichts über zu viel Volumen (kommt nach Pausen und Ungewohntem)
       else if (so != null && so >= 3) { d = -1; txt = 'Nach dem Training meist starker Muskelkater → 1 Satz weniger'; }
       else if (pre.high(m) && !(t != null && t >= 1)) { d = -1; txt = 'Menge war dir zuletzt zu viel → 1 Satz weniger'; }
       else if (oftenBad) { hold = true; txt = 'Erholung oft gelb/rot, aber noch deutlich unter dem Wochenziel trainiert → Ziel bleibt'; }
@@ -1006,7 +1017,7 @@
     return rankFor(wide, ctx).filter(x => x.s > -30);
   }
   function widenPatterns(p) {
-    const near = { vpull: ['hpull', 'latiso'], hpull: ['vpull'], hpush: ['dip', 'fly'], dip: ['hpush', 'triceps'], vpush: ['hpush'], squat: ['lunge'], lunge: ['squat'], hinge: ['glute', 'hamcurl'], glute: ['hinge'], hamcurl: ['hinge'], quadiso: ['squat', 'lunge'], side: ['rear', 'vpush'], rear: ['side', 'hpull'], latiso: ['vpull'], fly: ['hpush'], biceps: [], triceps: ['dip'], calf: [] };
+    const near = { vpull: ['hpull', 'latiso'], hpull: ['vpull'], hpush: ['dip', 'fly'], dip: ['hpush', 'triceps'], vpush: ['hpush'], squat: ['lunge'], lunge: ['squat'], hinge: ['glute', 'hamcurl'], glute: ['hinge'], hamcurl: ['hinge'], quadiso: ['squat', 'lunge'], side: ['rear', 'vpush'], rear: ['side', 'hpull'], latiso: ['vpull'], scap: ['hpull'], fly: ['hpush'], biceps: [], triceps: ['dip'], calf: [] };
     const out = [...p]; for (const x of p) for (const y of (near[x] || [])) if (!out.includes(y)) out.push(y);
     return out;
   }
@@ -1017,7 +1028,7 @@
      gleichwertige Übungen für bereite Muskeln ersetzt (gleiche Rolle und Sätze). Vorrang: Favoriten, dann Übungen
      aus den eigenen Plänen, Muskeln mit wenig Sätzen diese Woche. Ergebnis ist ein Tag-Objekt, der Plan bleibt unverändert. */
   const READY_PATS = { main: ['squat', 'hinge', 'vpull', 'hpull', 'hpush', 'vpush', 'dip', 'lunge', 'glute'], sec: ['hpull', 'vpull', 'hpush', 'vpush', 'dip', 'lunge', 'squat', 'hinge', 'glute', 'latiso'],
-    iso: ['side', 'rear', 'biceps', 'triceps', 'fly', 'latiso', 'calf', 'hamcurl', 'quadiso'], core: ['core'] };
+    iso: ['side', 'rear', 'biceps', 'triceps', 'fly', 'latiso', 'scap', 'calf', 'hamcurl', 'quadiso'], core: ['core'] };
   const ROLE_ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 };
   function readyDay(day, loc, profile, plan, block, plans) {
     const exOf = id => DB.byId[id] || ((profile && profile.custom) || []).find(e => e.id === id);
@@ -1085,12 +1096,15 @@
      Gleiche Form und Regeln wie Worker readinessFor/volumeSignals – adjustDay und learnVolume bleiben unverändert.
      checks[d] = {feel 1–3, alc, sick, pain: {stelle: 1 leicht | 3 stark}, sore: {gruppe: 1 leicht | 3 mittel | 4 stark}} */
   const PAIN_L = { schulter: ['Schulter', 'shoulder'], ellbogen: ['Ellbogen', 'elbow'], knie: ['Knie', 'knee'], ruecken: ['Rücken', 'lowback'], sonstiges: ['Sonstiges', null] };
+  // 4.56: Stufen 1–5 → 1 leicht, 2 mittel, 3 stark; soreMax = der stärkere Wert je Gruppe
+  const cat4 = o => { const r = {}; for (const [g, v] of Object.entries(o || {})) if (+v > 0) r[g] = +v <= 2 ? 1 : +v === 3 ? 2 : 3; return r; };
+  const soreMax = (a, b) => { const o = Object.assign({}, a); for (const g in b || {}) o[g] = Math.max(o[g] || 0, b[g]); return o; };
   function localReady(checks, today) {
     let c = (checks || {})[today], prev = false;
-    if (!c) { const y = (checks || {})[isoAdd(today, -1)]; if (!y) return null; c = { sore: y.sore, pain: y.pain }; prev = true; } // von gestern gelten nur Muskelkater und Schmerz
-    const sore = {}; for (const [g, v] of Object.entries(c.sore || {})) if (+v > 0) sore[g] = +v <= 2 ? 1 : +v === 3 ? 2 : 3;
+    if (!c) { const y = (checks || {})[isoAdd(today, -1)]; if (!y) return null; c = { sore: y.sore, pain: y.pain, soreX: y.soreX }; prev = true; } // von gestern gelten nur Muskelkater und Schmerz
+    const soreOwn = cat4(c.sore), soreX = Object.assign({}, c.soreX), sore = soreMax(soreOwn, cat4(soreX));
     const pain = Object.entries(c.pain || {}).filter(([, v]) => +v >= 1).map(([k, v]) => ({ k, label: (PAIN_L[k] || [k])[0], inj: (PAIN_L[k] || [])[1] || null, lvl: +v }));
-    return { date: today, recovery: null, color: 'none', checkin: !prev, prev, sick: !!c.sick, sore, pain, alc: !!c.alc, feel: c.feel || null, stress: false, yesterdayBaseball: false };
+    return { date: today, recovery: null, color: 'none', checkin: !prev, prev, sick: !!c.sick, sore, soreOwn, soreX, xDay: !prev && !!c.soreX, pain, alc: !!c.alc, feel: c.feel || null, stress: false, yesterdayBaseball: false };
   }
   // Muskelkater 1–2 Tage nach dem Training je Gruppe, Schnitt der letzten 28 Tage (nur Tage mit Angabe zählen)
   function localVol(checks, workouts, today, exOf) {
@@ -1098,21 +1112,25 @@
     for (const d of new Set((workouts || []).map(w => w.date).filter(d => d > from && d < today))) {
       const after = [ck[isoAdd(d, 1)], ck[isoAdd(d, 2)]].filter(Boolean); if (!after.length) continue; const hit = new Set();
       for (const w of workouts) if (w.date === d) for (const e of w.exercises || []) { const ex = exOf(e.exId); if (ex) groupsHit(ex).forEach(g => hit.add(g)); }
-      for (const g of hit) { sum[g] = (sum[g] || 0) + Math.max(...after.map(c => +((c.sore || {})[g] || 0))); soreN[g] = (soreN[g] || 0) + 1; }
+      for (const g of hit) { const own = after.filter(c => (c.sore || {})[g] || !((c.soreX || {})[g] > 0)); if (!own.length) continue; sum[g] = (sum[g] || 0) + Math.max(...own.map(c => +((c.sore || {})[g] || 0))); soreN[g] = (soreN[g] || 0) + 1; }
     }
     const sore = {}; for (const g in sum) sore[g] = Math.round(sum[g] / soreN[g] * 10) / 10;
     return Object.keys(sore).length ? { rec7: null, rec28: null, sore, soreN, pain: {}, weeks: [] } : null;
   }
   /* 4.49 (Nutzerwunsch 28.12.: vor dem Training 3–5 Fragen für Erholung und Volumen-Lernen): Antworten in profile.pre[datum] =
-     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3 (wie Formwerk), feel5 1 sehr schlapp … 5 topfit, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1 leicht|3 mittel|4 stark},
+     {t, wid, wd (letztes Training, auf das sich die Antworten beziehen), feel 1–3 (wie Formwerk), feel5 1 sehr schlapp … 5 topfit, so 'none'|'short' 1–2 Tage|'long' 3+ Tage|'now' heute noch, where {gruppe: 1–5 (vor 4.56 nur 1|3|4)}, x {gruppe: 1–5} = Muskelkater NICHT vom Krafttraining (4.56; {} = keiner, fehlt = nicht gefragt; xw = noch nicht bei Formwerk),
       vol 'low2' viel zu wenig|'low' etwas wenig|'ok'|'high' etwas viel|'high2' viel zu viel, pain {stelle: 1|3}, skip}. Fehlt ein Feld, wurde es nicht beantwortet (nie als „keiner“ werten). */
   // Tageszustand: Antworten ergänzen, was Formwerk heute noch nicht weiß (ein Morgen-Check von heute geht vor)
   function preReady(rd, c, today) {
+    const o = preBase(rd, c, today); if (!c || c.skip || !c.x || !c.xw) return o; const b = o || localReady({ [today]: {} }, today);
+    return Object.assign({}, b, { sore: soreMax(b.soreOwn || b.sore, cat4(c.x)), soreX: c.x, xDay: true }); // 4.56: heute genauso schonen, der stärkere Wert zählt
+  }
+  function preBase(rd, c, today) {
     if (!c || c.skip || !(c.feel || c.so || c.pain)) return rd;
     if (rd && rd.checkin && !c.wait) return c.feel && (!rd.feel || rd.feel === c.feel) ? Object.assign({}, rd, { feel: c.feel, feel5: c.feel5 }) : rd;
     const l = localReady({ [today]: { feel: c.feel, pain: c.pain, sore: c.so === 'now' ? c.where : {} } }, today);
     if (c.feel5) l.feel5 = c.feel5; if (!rd) return l;
-    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) { o.feel = c.feel; o.feel5 = c.feel5; } if (c.so) o.sore = l.sore; if (c.pain) o.pain = l.pain; return o;
+    const o = Object.assign({}, rd, { checkin: true, prev: false }); if (c.feel) { o.feel = c.feel; o.feel5 = c.feel5; } if (c.so) { o.soreOwn = l.sore; o.sore = soreMax(l.sore, cat4(rd.soreX)); } if (c.pain) o.pain = l.pain; return o;
   }
   // Signale fürs Volumen-Lernen (28 Tage): Muskelkater-Dauer je Gruppe (0 keiner · 1 kurz · 4 drei Tage und länger) und die letzten 3 Antworten zur Menge
   function preSignals(profile, workouts, today, exOf) {
@@ -1123,7 +1141,7 @@
       const w = (workouts || []).find(x => x.id === c.wid); if (!w) continue; const hit = new Set(), mus = new Set();
       for (const e of w.exercises || []) { const ex = exOf(e.exId); if (ex) { groupsHit(ex).forEach(g => hit.add(g)); ex.prim.forEach(m => mus.add(m)); } }
       if (c.so) for (const g of hit) {
-        const on = (c.where || {})[g]; const days = Math.round((new Date(c.d || today) - new Date(c.wd)) / 864e5);
+        const on = (c.where || {})[g]; if (!on && (c.x || {})[g]) continue; const days = Math.round((new Date(c.d || today) - new Date(c.wd)) / 864e5);
         const v = c.so === 'none' ? 0 : c.so === 'short' ? 1 : !on ? 0 : c.so === 'long' || days >= 3 ? 4 : +on;
         sum[g] = (sum[g] || 0) + v; n[g] = (n[g] || 0) + 1;
       }
@@ -1347,7 +1365,7 @@
   function repRange(role, ex) {
     if (role === 'main') return REP_POLICY.main.slice();
     if (role === 'sec') return REP_POLICY.sec.slice();
-    if (role === 'iso') return ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side.slice() : REP_POLICY.iso.slice();
+    if (role === 'iso') return ((ex && ex.prim) || [])[0] === 'sdelt' ? REP_POLICY.side.slice() : ex && ex.pat === 'scap' ? [8, 14] : REP_POLICY.iso.slice(); // 4.58: Schulterblatt-Übungen nicht unter 8 (zu schwer = die Arme ziehen mit)
     return null;
   }
   function slotRole(slot, ex) { return slot && ex && ex.role === 'c' && (slot.r === 'iso' || slot.r === 'core') ? 'sec' : slot ? slot.r : null; }
@@ -1365,7 +1383,8 @@
     if (ex.kind === 'load' && ex.role === 'c' && slot && slot.rr && !mis && !(ex.rr && ex.rr[0] > slot.rr[1])) rr = slot.rr;
     if (ex.kind === 'load' && ex.role === 'i' && slot && slot.rr) rr = [Math.max(slot.rr[0], ex.rr ? ex.rr[0] : 0), Math.max(slot.rr[1], ex.rr ? ex.rr[1] : 0)];
     if (ex.kind === 'load') { const fx = repRange(role, ex); if (fx) rr = fx; } // 4.10: feste Bereiche für Gewichtsübungen
-    if (slot && slot.custRR) rr = slot.custRR;
+    const er = ((profile || {}).exRR || {})[ex.id]; // 4.54: eigener Bereich je Übung (Reiter „Übungen“) geht vor, gilt in jedem Plan; 'std' = bewusst Standard
+    if (Array.isArray(er)) rr = er.slice(); else if (slot && slot.custRR && er !== 'std') rr = slot.custRR;
     const g0 = baseGoal((profile && profile.answers || {}).goal);
     let rest = slot && slot.rest != null && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
     if (mis && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
@@ -1502,9 +1521,9 @@
     hist = normalHist(ex, hist, bodyweight(ctx.profile)); const back = hist.length && hist[hist.length - 1].back;
     const fall = falling(ex, hist, bodyweight(ctx.profile)); if (fall && !presc.noUp) presc = Object.assign({}, presc, { noUp: 'fall' });
     const out = recommendCore(ex, presc, doneSets, hist, ctx); if (fall) { out.falling = true; out.notes.push('Leistung fällt seit 3 Einheiten: heute nicht steigern, Pause 30 s länger lassen, auf Schlaf und Essen achten'); }
-    if (!doneSets.some(s => s.done) && out.reps > presc.rr[0] && rirGuard(presc, hist)) { out.reps -= 1; out.rirGuard = true; out.notes.push('Zuletzt zweimal bis zum Versagen: heute 1 Wdh. weniger – 1–2 Wdh. Reserve lassen, das bringt mehr Kraft über die Wochen'); }
+    if (!presc.easy && !doneSets.some(s => s.done) && out.reps > presc.rr[0] && rirGuard(presc, hist)) { out.reps -= 1; out.rirGuard = true; out.notes.push('Zuletzt zweimal bis zum Versagen: heute 1 Wdh. weniger – 1–2 Wdh. Reserve lassen, das bringt mehr Kraft über die Wochen'); }
     if (doneSets.some(s => s.done) || !(out.w > 0) || ex.kind !== 'load') return out;
-    if (back && !presc.deload && !(presc.loadF < 1)) out.notes.unshift('Letztes Mal war bewusst leichter – heute wieder dein normales Gewicht');
+    if (back && !presc.deload && !presc.easy && !(presc.loadF < 1)) out.notes.unshift('Letztes Mal war bewusst leichter – heute wieder dein normales Gewicht');
     const opts = loadOptions(ex, ctx.loc, ctx.profile);
     const floorTo = v => { if (!opts || !opts.length) return Math.max(0, Math.floor(v * 2) / 2); const lo = opts.filter(o => o <= v + 1e-9); return lo.length ? lo[lo.length - 1] : opts[0]; };
     if (presc.noUp) {
@@ -1543,7 +1562,7 @@
         const lastSets = (lastH.entry.sets || []).filter(s => s.done !== false);
         const lastRIRT = lastH.entry.rirT ?? rirT;
         const hitAll = lastSets.length && lastSets.every(s => (ex.kind === 'hold' ? true : (+s.reps || 0) >= lo) && (+s.rir || 0) <= lastRIRT + 1);
-        const days = (Date.now() - new Date(lastH.date).getTime()) / 864e5;
+        const days = daysAgo(lastH.date);
         if (days > 45) { base *= 0.87; notes.push('Längere Pause: Start etwas leichter'); }
         else if (days > 21) { if (ex.kind !== 'load') { base *= 0.94; notes.push('Seit ' + Math.round(days) + ' Tagen nicht gemacht: leicht reduziert'); } } // Gewichte: 4.52 eine Stufe leichter, siehe unten
         else if (hitAll && !presc.deload) {
@@ -1601,7 +1620,7 @@
     if (ex.kind === 'bw' && (!opts || opts.length <= 1)) {
       const r = capReps(baseLoad);
       out.w = 0; out.reps = clampReps(r, hi);
-      if (r > hi + 2 && ctx.band) notes.push('Band hilft zu viel: nimm ein leichteres Band oder trainiere ohne');
+      if (presc.easy) { /* 4.53: nach der Pause keine schwerere Stufe */ } else if (r > hi + 2 && ctx.band) notes.push('Band hilft zu viel: nimm ein leichteres Band oder trainiere ohne');
       else if (r > hi + 2) { out.harder = chainStep(ex, 1, profile, loc); notes.push('Zu leicht: ' + (out.harder ? 'nächste Stufe probieren' : 'langsamer (3 s ablassen) oder Pause am tiefsten Punkt')); }
       if (r < lo - 1) { out.easier = chainStep(ex, -1, profile, loc); if (out.easier) notes.push('Unter dem Zielbereich: leichtere Stufe wäre sinnvoll'); }
       return out;
@@ -1609,7 +1628,7 @@
     /* Doppelte Progression (Gewichte mit fester Auswahl): erst Wdh. bis zur Obergrenze steigern, dann das
        nächste Gewicht und wieder unten anfangen. Gilt nur mit frischem Verlauf, nicht im Deload, nicht mit Band. */
     const lastH = hist.length ? hist[hist.length - 1] : null;
-    const lastDays = lastH ? (Date.now() - new Date(lastH.date).getTime()) / 864e5 : 999;
+    const lastDays = lastH ? daysAgo(lastH.date) : 999;
     const lastSets = lastH ? (lastH.entry.sets || []).filter(s => s.done !== false && (+s.reps || 0) > 0) : [];
     if (opts && opts.length > 1 && lastSets.length && lastDays <= (ex.kind === 'load' ? 45 : 21) && !presc.deload && !ctx.band && !calib) {
       const lastRIRT = lastH.entry.rirT ?? rirT;
@@ -1635,7 +1654,10 @@
            und lief das gut, beim nächsten Mal direkt zurück zum alten Gewicht (statt es über Wochen neu zu erarbeiten). */
         const dn1 = opts.filter(o => o < anchor - 1e-9 && o <= anchor - progStep(ex) + 1e-9).pop() ?? (ai > 0 ? opts[ai - 1] : anchor);
         const backTo = comebackW(hist, opts);
-        if (lastDays > 21) { w = dn1; reps = Math.max(lo, Math.min(hi, r0)); out.comeback = 1; notes.push('Seit ' + Math.round(lastDays) + ' Tagen nicht gemacht: ' + (w < anchor ? 'eine Stufe leichter' : 'gleiches Gewicht') + ' – läuft es gut, bist du nächstes Mal wieder bei ' + String(anchor).replace('.', ',') + ' kg'); }
+        /* 4.53 (Nutzerfreigabe 29.12., nur für ihn): erstes Training nach ≥ 14 Tagen Pause mit Reserve 3 – gleiches Gewicht, entsprechend weniger Wdh.; nur wenn das klar unter den Bereich fiele, eine Stufe leichter */
+        const re3 = Math.min(r0, r0 + Math.min(3, +lastSets[0].rir || 0) - rirT);
+        if (presc.easy && lastDays <= 21) { reps = Math.min(hi, re3); if (reps < lo - 1 && dn1 < anchor) { w = dn1; reps = Math.max(lo - 1, Math.min(hi, r0, Math.floor(capR(dn1) + 0.25))); } reps = Math.max(1, reps); notes.push(w < anchor ? 'Nach der Pause mit 3 Wdh. Reserve: heute eine Stufe leichter' : 'Nach der Pause: gleiches Gewicht, aber 3 Wdh. Reserve lassen'); }
+        else if (lastDays > 21) { w = dn1; reps = Math.max(lo, Math.min(hi, r0)); if (presc.easy) reps = Math.max(1, lo - 1, Math.min(reps, Math.floor(capR(dn1) + 0.25))); out.comeback = 1; notes.push('Seit ' + Math.round(lastDays) + ' Tagen nicht gemacht: ' + (w < anchor ? 'eine Stufe leichter' : 'gleiches Gewicht') + ' – läuft es gut, bist du nächstes Mal wieder bei ' + String(anchor).replace('.', ',') + ' kg'); }
         else if (backTo > anchor && r0 >= lo && (+lastSets[0].rir || 0) >= Math.min(1, lastRIRT) && capR(backTo) >= lo - 1) { w = backTo; reps = Math.max(lo, Math.min(hi, Math.floor(capR(backTo) + 0.25))); out.comeback = 2; notes.push('Zurück beim Gewicht von vor der Pause'); }
         else if (allTop && pg.speed === 'slow' && (pg.fail || 0) > 0 && !prevTop) /* 4.13: „langsam“ bremst nur, wenn eine Steigerung schon gescheitert ist – sonst hält es sich selbst fest */ { reps = hi; notes.push('Hier steigerst du dich langsamer: Obergrenze noch einmal schaffen, dann mehr Gewicht'); }
         else if (allTop) {
@@ -1660,7 +1682,7 @@
         const w = +done[0].w || 0; const first = +done[0].reps || hi;
         // 3.66: letzter Satz unter dem Wdh.-Bereich → restliche Sätze etwas leichter (höchstens −10 %, wie in Studien zu Back-off-Sätzen getestet), damit sie im Zielbereich bleiben
         const lastD = done[done.length - 1]; const lw = +lastD.w || w, lr = +lastD.reps || 0;
-        if (lr && lr < lo && lw > 0 && ex.kind === 'load') {
+        if (lr && lr < lo - (presc.easy ? 1 : 0) && lw > 0 && ex.kind === 'load') {
           const lighter = opts.filter(o => o < lw - 1e-9 && o >= lw * 0.9 - 1e-9);
           const dn = lighter.filter(o => capR(o) >= lo).pop() ?? lighter[0];
           if (dn != null) { out.w = dn; out.reps = Math.max(lo, Math.min(hi, clampReps(capR(dn), hi))); out.dp = true; out.backoff = true; notes.push('Letzter Satz unter ' + lo + ' Wdh.: etwas leichter, damit die nächsten Sätze im Zielbereich bleiben'); return out; }
@@ -1672,7 +1694,9 @@
     const ideal = C / (1 + (t + rirT) / 30) - baseLoad;
     if (!opts) opts = rangeList(ex.kind === 'bw' ? 0 : 0.5, Math.max(10, ideal * 2), ideal > 20 ? 2.5 : ideal > 6 ? 1 : 0.5);
     let bestO = null, bestD = Infinity;
-    for (const o of opts) {
+    const w0 = lastDays > 45 && ex.kind === 'load' && !done.length && lastSets.length ? Math.max(...lastSets.map(s => +s.w || 0)) : 0; // 4.56.1: nach langer Pause nie schwerer als zuletzt
+    const pool = w0 > 0 && opts[0] <= w0 + 1e-9 ? opts.filter(o => o <= w0 + 1e-9) : opts;
+    for (const o of pool) {
       const L = baseLoad + o; if (!(L > 0)) continue;
       const r = capReps(L);
       let d;
@@ -1857,7 +1881,7 @@
     const lastDateOf = m => { for (let i = minis.length - 1; i >= 0; i--) if ((minis[i].exercises || []).some(e => { const x = exOf(e.exId); return x && hitsM(x, m); })) return minis[i].date; return null; };
     // Gewicht (3.63, Nutzerwunsch: wie im Studio): Verlauf dieser Übung, sonst Kurzhantel-Gewicht aus dem Studio für denselben Muskel; auf die Gewichtsliste gerundet
     const snapKg = (ex, kg) => { const o = loadOptions(ex, 'home', profile) || []; if (!o.length) return Math.round(kg * 2) / 2; let b = o[0]; for (const v of o) if (v <= kg + 1e-9) b = v; return b; };
-    const miniRR = x => (x.kind === 'load' && repRange('iso', x)) || x.rr; // 4.10
+    const miniRR = x => (Array.isArray((profile.exRR || {})[x.id]) && profile.exRR[x.id]) || (x.kind === 'load' && repRange('iso', x)) || x.rr; // 4.10
     const kgFor = (ex, m, room) => {
       const h = hist(ex.id);
       if (h && h.length) { try { const sl = { id: 'mini-' + m, r: 'iso', p: [m], sets: room, rr: repRange('iso', ex) || ex.rr, ex: { home: ex.id } }; const pr = prescription(sl, ex, profile, plan || {}); pr.rir = 2; pr.sets = room; const rec = recommend(ex, pr, [], h, { profile, loc: 'home' }); if (rec && rec.w > 0) return { w: rec.w, reps: rec.reps || 0 }; } catch (e) { /* weiter */ } }
@@ -1921,6 +1945,28 @@
     out.items = items; out.muscles = items.map(i => i.m); out.due = true; out.next = today;
     out.minutes = Math.max(3, Math.round(items.reduce((t, i) => t + i.sets, 0) * 1.2)); out.skipped = skipped;
     return out;
+  }
+  /* 4.53 (Nutzerfreigabe 29.12., nur für ihn): Schutz in Trainingspausen – nach 7 Tagen ohne Reiz für Brust/Rücken je 2 leichte Sätze (Liegestütz, Rudern an den Ringen), Reserve 3, etwa 10 min.
+     Grund: der Schutz vor starkem Muskelkater nach der letzten Einheit lässt über Wochen nach; kleine Vorreize frischen ihn auf (Belege schwach → nur Vorschlag, nie Pflicht).
+     Läuft auch bei ausgeschalteter Mini; nie bei rot/krank, Muskelkater ≥ 2, passendem Schmerz oder „Nicht trainieren“. Gleiche Form wie miniPlan. */
+  function guardMini(profile, ctx) {
+    ctx = ctx || {}; const today = ctx.today || todayISO(); const out = { on: false, guard: true, due: false, done: false, why: '', next: isoAdd(today, 7), items: [], muscles: [], minutes: 0, wk: {}, days: 0 };
+    const minis = ctx.minis || [], real = ctx.workouts || []; if (real.length < 3) return out;
+    const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id)); const dd = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+    const tm = minis.find(w => w.date === today && w.guard); if (tm) { out.on = out.done = true; out.why = 'Heute schon gemacht'; return out; }
+    const last = real.reduce((m, w) => w.date > m ? w.date : m, ''); out.days = dd(last, today); if (out.days < 7) return out;
+    const rd = ctx.ready || null; if (rd && (rd.color === 'red' || rd.sick)) return out;
+    const sore = (rd && splitSore(rd).sore) || {}; const pain = new Set(((rd && rd.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
+    const skip = skipMuscles(profile), eq = locEquip(profile, 'home'); const hist = ctx.hist || (() => []); const items = [];
+    for (const [m, ids, hit, gs] of [['chest', ['pushup', 'incline-pushup', 'knee-pushup'], ['chest'], ['brust']], ['back', ['ring-row-incline', 'ring-row'], ['lats', 'upperback'], ['lat', 'trapez']]]) {
+      if (hit.every(q => skip.has(q)) || gs.some(g => (sore[g] || 0) >= 2)) continue;
+      const lastM = real.concat(minis).reduce((d, w) => w.date > d && (w.exercises || []).some(e => { const x = exOf(e.exId); return x && (x.prim || []).some(q => hit.includes(q)) && (e.sets || []).some(s => s.done !== false); }) ? w.date : d, ''); if (lastM && dd(lastM, today) < 7) continue;
+      const ex = ids.map(exOf).find(e => e && available(e, eq) && !painOf(e).some(t => pain.has(t))); if (!ex) continue;
+      const rr = Array.isArray((profile.exRR || {})[ex.id]) ? profile.exRR[ex.id] : ex.rr; /* 4.56.1: eigener Wdh.-Bereich gilt auch hier */ let reps = Math.round((rr[0] + rr[1]) / 2); try { const r = recommend(ex, { sets: 2, rr, rir: 3, rest: 90, role: 'sec', easy: 1 }, [], hist(ex.id), { profile, loc: 'home' }); if (r && r.reps > 0) reps = Math.min(reps, r.reps); } catch (e) { /* Mitte des Bereichs */ } // höchstens Mitte des Bereichs: soll locker bleiben, auch wenn mehr ginge
+      items.push({ m, exId: ex.id, name: ex.name, sets: 2, rr, reps, w: 0, kind: ex.kind, why: m === 'chest' ? 'Locker – hält die Brust ans Training gewöhnt' : 'Locker – hält den Rücken ans Training gewöhnt', rir: 3 });
+    }
+    if (!items.length) return out;
+    out.on = out.due = true; out.items = items; out.muscles = items.map(i => i.m); out.next = today; out.minutes = items.length * 5; return out;
   }
   function chainStep(ex, dir, profile, loc) {
     if (!ex.grp) return null;
@@ -2090,7 +2136,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    loadOptions, miniPlan, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

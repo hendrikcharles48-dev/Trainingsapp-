@@ -8,7 +8,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.52'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.58'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -212,7 +212,7 @@
     const rd0 = FW.readyData.bind(FW), vs0 = FW.volSignals.bind(FW), qc0 = FW.quickCheck.bind(FW);
     FW.readyData = () => FW.configured() ? rd0() : P() ? E.localReady(P().checks, E.todayISO()) : null;
     FW.volSignals = () => FW.configured() ? vs0() : P() ? E.localVol(P().checks, st.workouts, E.todayISO(), getEx) : null;
-    FW.quickCheck = async b => { if (FW.configured()) return qc0(b); const p = P(), min = E.todayISO(new Date(Date.now() - 400 * 864e5)); const c = Object.assign({}, p.checks, { [E.todayISO()]: b }); for (const d in c) if (d < min) delete c[d]; p.checks = c; Store.saveProfile(true); };
+    FW.quickCheck = async b => { if (FW.configured()) return qc0(b); const p = P(), min = E.todayISO(new Date(Date.now() - 400 * 864e5)); const c = Object.assign({}, p.checks, { [E.todayISO()]: Object.assign(p.checks && (p.checks[E.todayISO()] || {}).soreX ? { soreX: p.checks[E.todayISO()].soreX } : {}, b) }); for (const d in c) if (d < min) delete c[d]; p.checks = c; Store.saveProfile(true); };
     const co0 = FW.coach.bind(FW); FW.coach = () => co0() || localCoach(); // 4.35: Wochenbericht rechnet das Handy selbst
     const q = E.CHECKIN.find(x => x.id === 'sport'); if (q) q.q = 'Wie viel anderer Sport?';
   }
@@ -228,13 +228,37 @@
     const t = E.todayISO(), min = E.todayISO(new Date(Date.now() - 14 * 864e5)); const w = st.workouts.filter(x => x.date >= min && x.date < t && (x.exercises || []).length).sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-1)[0];
     return w && !Object.entries(P().pre || {}).some(([d, c]) => d !== t && c.wid === w.id && !c.skip) ? w : null;
   }
-  function preSheet(back) {
+  // 4.56.1: Kennung dessen, was in Formwerk steht. c.fw = Stand nach dem letzten Senden; ist er heute anders, wurde dort danach etwas geändert und Formwerk geht vor
+  const fwSig = r => { const o = x => Object.entries(x || {}).sort(); return JSON.stringify([!!(r && r.checkin), r && r.feel || 0, !!(r && r.sick), o(r && r.soreOwn), o(r && r.soreX), ((r && r.pain) || []).map(p => [p.k, +p.lvl || 0]).sort()]); };
+  const fwNewer = (c, raw) => !!(c.sent && c.fw && raw && raw.checkin && fwSig(raw) !== c.fw);
+  const preVals = s => JSON.stringify([s.feel, s.so, s.where, s.vol, s.hurt, s.pain, s.xs, s.whereX]);
+  /* An Formwerk: alles (c.q), wenn Muskelkater UND Schmerz beantwortet sind, sonst nur „von etwas anderem“ (c.xw). again = später nachholen (4.56.1: Antworten ohne Netz kamen vorher nie an);
+     steht dort inzwischen ein Morgen-Check, der nicht von hier ist, geht er vor. */
+  let preBusy = false;
+  async function preSend(again) {
+    const c = preToday(); if (!c || c.skip || !(c.q || c.xw) || (again && (preBusy || !FW.configured()))) return; preBusy = true;
+    try {
+      if (again) { const j = await FW.fetchReadiness(true); if (!j || preToday() !== c) return; if (c.q && j.checkin && (!c.re || (c.fw && fwSig(preRaw()) !== c.fw))) { delete c.q; delete c.wait; Store.saveProfile(); } }
+      const raw = preRaw(), done = () => { const x = preToday(), r = preRaw(); return x && x.t === c.t ? [x, r] : null; };
+      if (c.q) { await FW.quickCheck(Object.assign({}, ownCheck() ? (P().checks || {})[c.d] : null, { feel: c.feel || null, pain: c.pain, sore: c.so === 'now' ? c.where : {} }, c.x ? { soreX: c.x } : null)); const y = done(); if (y) { const [x, r] = y; delete x.wait; delete x.q; delete x.re; x.sent = true; if (r && r.checkin) x.fw = fwSig(r); else delete x.fw; if (r && r.xDay) delete x.xw; Store.saveProfile(); } }
+      // 4.56: nur „von etwas anderem“ melden – ändert den Morgen-Check nicht (xDay kennt erst der neue Worker, der alte würde ihn leeren)
+      else if (c.xw && FW.configured() && raw && raw.xDay !== undefined) { await FW.quickCheck({ xOnly: true, soreX: c.x }); const y = done(); if (y && y[1] && y[1].xDay) { delete y[0].xw; if (y[0].fw) y[0].fw = fwSig(y[1]); Store.saveProfile(); } }
+    } catch (e) { /* ohne Netz gilt die Antwort hier trotzdem, preSend(true) holt es nach */ } finally { preBusy = false; }
+  }
+  // 4.56.1: kommt der heutige Stand aus Formwerk erst, wenn das Fenster schon offen ist, verschwinden Fragen, die dort schon beantwortet sind (nur solange noch nichts angetippt ist)
+  function preFresh() {
+    const s = st.sheet; if (!s || s.type !== 'pre' || preVals(s) !== s.init) return; const n = preSheet(s.back, s.byHand); if (!n) { if (s.back) openSheet(s.back); else closeSheet(); return; }
+    if (JSON.stringify(n.ask) !== JSON.stringify(s.ask) || n.init !== s.init) { st.sheet = n; renderSheet(); }
+  }
+  function preSheet(back, byHand) {
     const after = w => { const D = ownCheck() ? Object.keys(P().checks || {}) : FW.ckDays ? FW.ckDays() : []; return [1, 2].some(n => D.includes(E.todayISO(new Date(new Date(w.date + 'T12:00:00').getTime() + n * 864e5)))); };
-    const c = preToday() || {}, raw = preRaw(), mc = !!(raw && raw.checkin && !c.wait && !c.sent), w = preLast();
-    const s = { type: 'pre', back, feel: c.feel5 || (c.feel ? c.feel + 1 : null), so: c.so || null, where: Object.assign({}, c.where), vol: c.vol || null, hurt: c.pain ? (Object.keys(c.pain).length ? 1 : 0) : null, pain: Object.assign({}, c.pain), wid: w && w.id, mc,
+    const c = preToday() || {}, raw = preRaw(), nw = fwNewer(c, raw), mc = !!(raw && raw.checkin && !c.wait && (!c.sent || nw)), w = preLast();
+    // 4.56 (Nutzerwunsch 30.12.): Muskelkater, der nicht vom Krafttraining kommt – eigene Frage, öffnet das Fenster nie allein; was heute schon in Formwerk steht, ist vorausgefüllt
+    const x0 = (c.xw ? c.x : raw && raw.xDay ? raw.soreX : c.x) || null;
+    const s = { type: 'pre', back, byHand, xs: x0 ? (Object.keys(x0).length ? 'yes' : c.x ? 'none' : null) : null, whereX: Object.assign({}, x0), pick: null, feel: mc && raw.feel && raw.feel !== c.feel ? null : c.feel5 || (c.feel ? c.feel + 1 : null), so: c.so || null, where: Object.assign({}, c.where), vol: c.vol || null, hurt: c.pain && !mc ? (Object.keys(c.pain).length ? 1 : 0) : null, pain: mc ? {} : Object.assign({}, c.pain), wid: w && w.id, mc,
       // 4.49.1 (Nutzerwunsch: „das ist bei Formwerk schon Frage 2“): Muskelkater nur fragen, wenn Formwerk ihn nicht kennt – nach dem letzten Training kein Morgen-Check (Tag 1–2) oder heute und gestern keiner
       ask: { feel: !(mc && raw.feel), so: (!!w && !after(w)) || !(raw && (raw.checkin || raw.prev)) || !!c.so, vol: !!w, pain: !mc } };
-    return Object.values(s.ask).some(Boolean) ? s : null;
+    const any = Object.values(s.ask).some(Boolean); s.ask.x = true; s.init = preVals(s); return any || byHand ? s : null;
   }
   const ownCheck = () => SOLO && !FW.configured(); // „Wie geht's dir heute?“ läuft lokal
   // Profil aus dem Fragebogen: Wunschdauer und Trainingstage gelten wirklich, Waden sind dabei, einmalige Umstellungen für alte Pläne entfallen
@@ -355,6 +379,42 @@
     }
     pr.one444 = E.todayISO(); Store.saveProfile(true);
   }
+  /* 4.54 (Nutzerwunsch 29.12.): Kurzhantel- und Hammer-Curls einmalig auf 6–12 Wdh. – nur bei ihm, nur wenn dort noch nichts eingestellt ist */
+  function curls454() {
+    const pr = P(); if (SOLO || !pr || pr.rr454) return; const m = pr.exRR = pr.exRR || {};
+    if (['db-curl', 'hammer-curl'].some(id => m[id] === undefined)) { Backup.snapshot('vor-wdh-4.54'); for (const id of ['db-curl', 'hammer-curl']) if (m[id] === undefined) m[id] = [6, 12]; }
+    pr.rr454 = E.todayISO(); Store.saveProfile(true);
+  }
+  /* 4.57.1 (Nutzer-Ja im Chat, 30.12.): Ganzkörper A einmalig umstellen – Rudern am Kabel → Hohes Rudern, breites Latziehen raus (das enge bleibt). Nur bei ihm, mit Sicherung davor; was er in der App selbst mit „Behalten“ beantwortet hat, bleibt. */
+  /* 4.58 (Nutzerwunsch 31.12., Lieblingsübung): Kelso Shrugs einmalig als Favorit; in den Plan kommen sie nur auf sein Ja */
+  function kelso458() {
+    const pr = P(); if (SOLO || !pr || pr.kelso458) return; pr.favs = pr.favs || []; if (!pr.favs.includes('kelso-shrug')) pr.favs.push('kelso-shrug');
+    pr.kelso458 = E.todayISO(); Store.saveProfile(true);
+  }
+  function back4571() {
+    const pr = P(); if (SOLO || !pr || pr.back4571 || st.active) return; const loc = 'gym'; let snap = false; const save = () => { if (!snap) { Backup.snapshot('vor-plan-4.57'); snap = true; } };
+    for (const p of pr.plans || []) for (const d of p.days || []) {
+      if (d.name !== 'Ganzkörper A') continue; const at = id => d.slots.find(sl => sl.ex && sl.ex[loc] === id); const row = at('seated-row'), lat = at('lat-pulldown'); const q = { planId: p.id, dayId: d.id, loc };
+      if (row && !at('machine-high-row') && (pr.swapNo || {})[row.id + '@' + loc] !== 'machine-high-row') { save(); row.ex[loc] = 'machine-high-row'; row.why = Object.assign({}, row.why, { [loc]: ['Von dir bestätigt: Tausch'] }); row.locked = Object.assign({}, row.locked, { [loc]: true }); noAgain(q, 'seated-row');
+        decLog('tausch', 'Übung ' + getEx('seated-row').name, getEx('seated-row').name, getEx('machine-high-row').name, 'Von dir entschieden', { exs: ['seated-row', 'machine-high-row'] }); }
+      if (lat && at('neutral-pulldown') && !(pr.exNo || {})[exKey(Object.assign({ kind: 'drop', exId: 'lat-pulldown' }, q))]) { save(); delete lat.ex[loc]; if (!Object.values(lat.ex).some(Boolean)) d.slots = d.slots.filter(sl => sl !== lat); noAgain(q, 'lat-pulldown');
+        decLog('plan-weg', 'Übung ' + getEx('lat-pulldown').name, getEx('lat-pulldown').name, 'gestrichen', 'Von dir entschieden', { exs: ['lat-pulldown'] }); }
+      if (row || lat) { p.edited = true; pr.swapAsk = (pr.swapAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.from === 'seated-row')); pr.exAsk = (pr.exAsk || []).filter(x => !(x.dayId === d.id && x.planId === p.id && x.kind === 'drop' && x.exId === 'lat-pulldown')); }
+    }
+    // „Hohes Rudern in A, Rudern am Kabel in B“: Ganzkörper B und Training B im Zweier-Split bekommen Rudern am Kabel (3 Sätze) dazu, das Latziehen dort bleibt (höchstens 3 Sätze)
+    for (const p of pr.plans || []) for (const d of p.days || []) {
+      if (!(d.name === 'Ganzkörper B' || (p.sp === 2 && d.name === 'Training B'))) continue; const exs = d.slots.map(sl => getEx((sl.ex || {})[loc])).filter(Boolean), pull = d.slots.find(sl => sl.ex && ['neutral-pulldown', 'lat-pulldown'].includes(sl.ex[loc]));
+      if (!pull || exs.some(e => e.pat === 'hpull' && e.role === 'c')) continue; save(); if (pull.sets > 3) pull.sets = 3; const ex = getEx('seated-row');
+      d.slots.splice(d.slots.indexOf(pull) + 1, 0, { id: 's' + uid(), p: [ex.pat], r: 'sec', sets: 3, rest: E.defaultRest('sec', p.goal), rr: (E.goalRanges(p.goal) || {}).sec || null, ex: { [loc]: ex.id }, why: { [loc]: ['Dein Wunsch: im Wechsel mit dem Hohen Rudern in A'] }, locked: { [loc]: true } }); p.edited = true;
+      decLog('plan-neu', 'Übung ' + ex.name, '–', ex.name + ' (' + (p.name || d.name) + ')', 'Von dir entschieden', { exs: [ex.id] });
+    }
+    pr.back4571 = E.todayISO(); Store.saveProfile(true);
+  }
+  // 4.54: Wdh.-Bereich je Übung – profile.exRR[exId] = [von, bis] oder 'std'. Vorschläge (Plateau, Wochenbericht) müssen ihn ändern, sonst wirken sie nicht.
+  const setRR = (exId, sl, rr) => { const m = P().exRR; if (m && m[exId] !== undefined) m[exId] = rr.slice(); else sl.custRR = rr.slice(); };
+  const ownRR = ex => { const r = ((P() || {}).exRR || {})[ex.id]; return Array.isArray(r) ? r : null; };
+  const rrStep = ex => (ex.kind === 'hold' || ex.kind === 'int' ? 5 : 1);
+  const rrLim = ex => (ex.kind === 'hold' || ex.kind === 'int' ? [5, 600] : [ex.kind === 'load' ? 3 : 1, ex.kind === 'load' && ex.role === 'c' ? 20 : 30]);
   // Empfohlene Pläne, an denen der Nutzer etwas geändert hat, werden nie mehr automatisch umgebaut
   function touchPlan() { const p = plan(); if (p && !p.custom) p.edited = true; }
   const autoPlan = p => p && !p.custom && !p.edited;
@@ -466,6 +526,7 @@
     const act = (pr.plans || []).find(x => pr.plan && x.id === pr.plan.id); if (act) pr.plan = act;
     if (pr.exNotes && pr.exNotes[c.id] && !pr.exNotes[b.id]) pr.exNotes[b.id] = pr.exNotes[c.id];
     for (const k of Object.keys(pr.exW || {})) if (k.startsWith(c.id + '@')) { const nk = b.id + k.slice(c.id.length); if (!pr.exW[nk]) pr.exW[nk] = pr.exW[k]; }
+    if (pr.exRR && pr.exRR[c.id] && !pr.exRR[b.id]) pr.exRR[b.id] = pr.exRR[c.id];
     if (st.active) { st.active = swap(st.active); Store.saveActive(true); }
     // erst die neue Liste setzen, dann speichern (saveWorkout speichert st.workouts)
     const changed = []; st.workouts = st.workouts.map(w => { if (!JSON.stringify(w).includes(from)) return w; const nw = swap(w); changed.push(nw); return nw; });
@@ -530,16 +591,6 @@
   const thumb = ex => `<div class="thumb">${figSVG(ex)}</div>`;
   // Hinweis, wenn eine Isolationsübung vor einer Grundübung für denselben Muskel steht
   // Diese Woche Mo–So: heute in Navy, Baseball als feste Termine, erledigte Trainings mit Haken
-  function orderHint(day, loc) {
-    const exs = day.slots.map(sl => ({ sl, ex: getEx(sl.ex[loc]) })).filter(x => x.ex);
-    for (let i = 0; i < exs.length; i++) {
-      if (!['iso', 'core'].includes(exs[i].sl.r)) continue;
-      const m = new Set(exs[i].ex.prim);
-      const later = exs.slice(i + 1).find(x => x.sl.r === 'main' && x.ex.prim.concat(x.ex.sec || []).some(z => m.has(z)));
-      if (later) return `<div class="tiny muted" style="margin:-4px 0 6px">Tipp: „${esc(later.ex.name)}“ vor „${esc(exs[i].ex.name)}“ bringt mehr – Grundübung zuerst.</div>`;
-    }
-    return '';
-  }
   function dayFocus(day, loc) {
     const cnt = {}; for (const sl of day.slots) { const ex = getEx(sl.ex[loc]); if (!ex) continue; for (const g in D.GROUPS) if (ex.prim.some(m => D.GROUPS[g].includes(m))) cnt[g] = (cnt[g] || 0) + (sl.r === 'main' ? 2 : 1); }
     return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 3).join(' / ');
@@ -561,6 +612,12 @@
   const allW = () => { const m = miniLog(); return m.length ? st.workouts.concat(m) : st.workouts; };
   function miniCalc() {
     const p = plan(); if (!p || !P()) return { on: false };
+    // 4.53 (nur für ihn): 7 Tage ohne Studio → kurze Schutz-Einheit, auch wenn die Mini aus ist; ist sie an, kommt nur dazu, was ihr fehlt (Rücken)
+    const g = SOLO || miniGym() ? null : E.guardMini(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), ready: FW.readyData ? FW.readyData() : null, hist: histOf });
+    const M = miniPlanNow(p); if (!g || !g.on) return M; if (!M.on) return g; if (g.done || M.done) return M;
+    if (!M.due) return g; const add = g.items.filter(i => i.m === 'back'); return add.length ? Object.assign({}, M, { items: M.items.concat(add), muscles: M.muscles.concat('back'), minutes: M.minutes + 5 }) : M;
+  }
+  function miniPlanNow(p) {
     return E.miniPlan(P(), { today: E.todayISO(), workouts: st.workouts, minis: miniLog(), plan: p, ready: FW.readyData ? FW.readyData() : null, hist: histOf, force: !!st.miniForce, eff: false, light: miniGym() });
   }
   // Studio-Tag heute (schon trainiert oder läuft) → Mini rutscht unter die Einheit; sonst ganz nach oben
@@ -615,26 +672,27 @@
   function miniRow() {
     if (st.active || !P() || !plan()) return '';
     const m = miniCalc(); if (!m.on) return '';
-    if (m.done) return `<div class="minirow row"><div class="grow"><b>Mini heute geschafft</b><div class="small muted">Nächste: ${esc(dayName(m.next))}</div></div><button class="btn ghost sm" data-a="miniUndo">Rückgängig</button></div>`;
+    if (m.done) return `<div class="minirow row"><div class="grow"><b>${m.guard ? 'Kurze Einheit geschafft' : 'Mini heute geschafft'}</b><div class="small muted">${m.guard ? 'Reicht für 7 Tage, wenn du nicht ins Studio kommst' : 'Nächste: ' + esc(dayName(m.next))}</div></div><button class="btn ghost sm" data-a="miniUndo">Rückgängig</button></div>`;
     if (!m.due) return `<div class="minirow row"><div class="grow" style="min-width:0"><b>Mini-Einheit</b><div class="small muted">${esc(m.why)}${m.next > E.todayISO() && !/morgen/.test(m.why) ? ' · nächste: ' + esc(dayName(m.next)) : ''}</div></div><button class="btn ghost sm nowrap" data-a="miniForce">Trotzdem jetzt</button></div>`;
     const wk = Object.keys(m.wk).filter(k => m.wk[k][1] > 0).map(k => (k === 'chest' ? 'Brust ' : k === 'sdelt' ? 'Seitheben ' : 'Bizeps ') + Math.round(m.wk[k][0]) + '/' + m.wk[k][1]).join(' · ');
     const mg = miniGym(), auto = mg && gymTomorrowAuto() && !(P().mini || {}).gym;
-    const names = [...new Set(m.items.map(i => i.m === 'chest' ? 'Brust' : i.m === 'sdelt' ? 'Seitheben' : 'Bizeps'))].join(' · ');
-    if (!st.miniOpen) return `<button class="minirow minismall" data-a="miniFold" aria-expanded="false"><div class="grow" style="min-width:0;text-align:left"><b>Mini heute · ca. ${m.minutes} Min</b><div class="small muted ell">${esc(names)}</div></div><span class="chev down">${I.chev}</span></button>`;
-    return `<div class="minirow stack minicard"><div class="row" style="align-items:center"><button class="minihead grow" data-a="miniFold" aria-expanded="true"><span class="eyebrow">Mini heute · ca. ${m.minutes} Min</span><span class="chev up">${I.chev}</span></button><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
+    const names = [...new Set(m.items.map(i => i.m === 'chest' ? 'Brust' : i.m === 'back' ? 'Rücken' : i.m === 'sdelt' ? 'Seitheben' : 'Bizeps'))].join(' · ');
+    const ttl = m.guard ? 'Kurze Einheit' : 'Mini heute';
+    if (!st.miniOpen) return `<button class="minirow minismall" data-a="miniFold" aria-expanded="false"><div class="grow" style="min-width:0;text-align:left"><b>${ttl} · ca. ${m.minutes} Min</b><div class="small muted ell">${m.guard ? m.days + ' Tage Pause · ' : ''}${esc(names)}</div></div><span class="chev down">${I.chev}</span></button>`;
+    return `<div class="minirow stack minicard"><div class="row" style="align-items:center"><button class="minihead grow" data-a="miniFold" aria-expanded="true"><span class="eyebrow">${ttl} · ca. ${m.minutes} Min</span><span class="chev up">${I.chev}</span></button><button class="btn ghost sm" data-a="miniEdit">Anpassen</button></div>
       <div class="mlist">${m.items.map(i => `<div class="mrow"><div class="grow" style="min-width:0"><b class="ell" style="display:block">${esc(i.name)}</b><div class="tiny muted clamp2">${esc(i.why)}</div></div><div class="mval num"><b>${i.sets} × ${i.reps}</b><span>${i.kind === 'load' && i.w > 0 ? fmt(i.w, 1) + ' kg · ' : ''}Reserve ${i.rir || 2}</span></div></div>`).join('')}</div>
-      <div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Pause 2–5 min, wie es passt · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>
+      ${m.guard ? '<div class="tiny muted">Seit ' + m.days + ' Tagen kein Training. Ein paar leichte Sätze können den Muskelkater nach der Pause kleiner machen – freiwillig, sicher belegt ist es nicht.</div>' : `<div class="row" style="align-items:center;gap:10px"><button class="chip${mg ? ' on' : ''}" data-a="miniGym" aria-pressed="${mg}">${mg ? I.check + ' ' : ''}Morgen Studio</button><div class="tiny muted grow" style="min-width:0">${mg ? 'Brust geschont' + (auto ? ' · erkannt' : '') : 'Pause 2–5 min, wie es passt · Tipp, wenn du morgen ins Studio gehst'}<br>Woche: ${esc(wk)}</div></div>`}
       <button class="btn primary big" data-a="miniDone">Alles geschafft</button></div>`;
   }
-  function miniSave(items) {
+  function miniSave(items, guard) {
     const p = P(); const bw = E.bodyweight(p);
-    const exs = items.filter(i => i.sets > 0 && i.reps > 0).map(i => ({ exId: i.exId, sets: Array.from({ length: i.sets }, () => { const o = { rir: i.rir || 2, reps: i.reps }; if (i.w > 0) o.w = i.w; return o; }), rirT: 2, rr: i.rr }));
+    const exs = items.filter(i => i.sets > 0 && i.reps > 0).map(i => ({ exId: i.exId, sets: Array.from({ length: i.sets }, () => { const o = { rir: i.rir || 2, reps: i.reps }; if (i.w > 0) o.w = i.w; return o; }), rirT: i.rir === 3 ? 3 : 2, rr: i.rr }));
     if (!exs.length) return;
     const vol = exs.reduce((t, e) => { const ex = getEx(e.exId); return t + e.sets.reduce((u, s) => u + (ex && ex.kind === 'load' ? (s.w || 0) * (s.reps || 0) : ex && ex.kind === 'bw' ? (bw * (ex.bwf || 0) + (s.w || 0)) * (s.reps || 0) : 0), 0); }, 0);
-    const w = { id: 'mini-' + Date.now(), ts: Date.now(), date: E.todayISO(), name: 'Mini', mini: true, loc: 'home', dur: 0, bw, exercises: exs, prs: [], vol: Math.round(vol) };
+    const w = { id: 'mini-' + Date.now(), ts: Date.now(), date: E.todayISO(), name: guard ? 'Kurze Einheit' : 'Mini', mini: true, guard: guard ? 1 : undefined, loc: 'home', dur: 0, bw, exercises: exs, prs: [], vol: Math.round(vol) };
     p.mini = Object.assign({}, p.mini, { log: miniLog().concat([w]) });
     Store.saveProfile(); Store.wv++; FW.changed(); st.miniForce = false; miniSync(true); render();
-    toast('Mini abgehakt', 6000, { a: 'miniUndo', l: 'Rückgängig' });
+    toast(guard ? 'Kurze Einheit abgehakt' : 'Mini abgehakt', 6000, { a: 'miniUndo', l: 'Rückgängig' });
   }
   /* Morgen-Mitteilung (Worker 2.17): die App meldet, ab wann die nächste Mini fällig ist; der Worker schickt um 8 Uhr, wenn sie dann noch offen ist */
   // 3.65: Studio-Erinnerung (Worker 2.20) – Standard an, sobald Mitteilungen eingerichtet sind; sonst nur auf Wunsch
@@ -1040,10 +1098,17 @@
   }
   const weekLite = () => { const w = P() && P().weekN; return !!(w && w.lite && w.wk === E.todayISO(E.startOfWeek())); };
   const weekAsked = () => { const w = P() && P().weekN; return !!(w && w.wk === E.todayISO(E.startOfWeek()) && +w.n > 0); };
+  // 4.55: ein Tipp im Startfenster statt Menü – gilt nur für diese Woche
+  const weekDoneN = () => { const sow = E.todayISO(E.startOfWeek()), t = E.todayISO(); return st.workouts.filter(w => w.date >= sow && w.date < t).length; };
+  function weekMoreRow() {
+    const m = E.weekMore(P().weekN, weekDoneN(), E.todayISO()); if (!m) return ''; const on = m === 'on';
+    return `<button class="li accrow" data-a="weekMore" aria-pressed="${on}"><span class="accbox">${on ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">Diese Woche kommt noch eins</div><div class="tiny muted">${on ? 'Die Sätze sind auf heute und das nächste Mal verteilt.' : 'Antippen, wenn du nach heute nochmal gehst.'}</div></div></button>`;
+  }
   // 4.45 (Nutzer 26.12.: „zeitlich bedingt abgelehnt“): ein Nein gilt 14 Tage und nur im selben Plan (Schlüssel muskel@planId); ältere Einträge ohne Plan zählen nicht für Splits
   const addNein = (m, p) => { const n = P().addNo || {}, t = E.todayISO(); return n[m + '@' + p.id] > t || (!(p.sp > 1) && n[m] > t); };
   function setSuggestions(day, di, loc, rd) {
     const pmS = E.prioMuscles(P()), lmS = E.lowMuscles(P());
+    const more = E.weekMore(P().weekN, weekDoneN(), E.todayISO()) === 'on'; // 4.55: es kommt noch ein Training – heute keine zusätzliche Frage nach einer neuen Übung
     const p = plan(); if (!p) return []; const T = E.volTargets(P(), p, false, day); const sowIso = E.todayISO(E.startOfWeek());
     const wk = E.weeklyMuscleSets(allW(), sowIso);
     const doneIds = new Set(st.workouts.filter(w => w.date >= sowIso && (!w.planId || w.planId === p.id)).map(w => w.dayId).filter(Boolean));
@@ -1073,7 +1138,7 @@
       if (nt >= 2) break; const g = M2G[m]; if (sore[g] >= 1 || lmS.has(m)) continue;
       const plus = out.filter(x => x.delta > 0 && getEx(slots.find(q => q.id === x.slotId).ex[loc]).prim.includes(m)).length;
       const gap = T[m] - ((wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0)) - plus; if (gap < 3) continue;
-      const sl = slots.find(x => x.r === 'iso' && getEx(x.ex[loc]).role === 'i' && getEx(x.ex[loc]).prim.includes(m) && !out.some(o => o.tech && o.slotId === x.id) && !E.painOf(getEx(x.ex[loc])).some(i => painInj.has(i)));
+      const sl = slots.find(x => x.r === 'iso' && getEx(x.ex[loc]).role === 'i' && getEx(x.ex[loc]).pat !== 'scap' && getEx(x.ex[loc]).prim.includes(m) && !out.some(o => o.tech && o.slotId === x.id) && !E.painOf(getEx(x.ex[loc])).some(i => painInj.has(i)));
       if (!sl) continue; const ex = getEx(sl.ex[loc]); const tech = ex.kind === 'load' ? 'drop' : 'myo';
       out.push({ id: 'dp:' + sl.id, slotId: sl.id, tech, text: (tech === 'drop' ? 'Dropsatz: ' : 'Myo-Reps: ') + ex.name, why: D.MUSCLES[m] + ': Woche ≈ ' + Math.round(gap) + ' Sätze unter Ziel – letzter Satz zählt dann 1,5' }); nt++;
     }
@@ -1084,9 +1149,9 @@
         if (sl) { usedSlot.add(sl.id); take(getEx(sl.ex[loc]), 1); out.push({ id: 'sg:' + sl.id + ':+1z', slotId: sl.id, delta: 1, text: '+1 Satz ' + getEx(sl.ex[loc]).name, why: 'Zug zu Druck nur ≈ ' + fmt(pull / Math.max(1, push), 1) + ' : 1 – Schultern ausgleichen' }); }
       } }
     // 3.40: Schulterschutz bei Baseball – mindestens 2 Sätze hintere Schulter/Außenrotation pro Woche (Face Pulls, Reverse Fly …)
-    if (!SOLO && !dlW && sportDaysEff().length && !weak && !out.some(o => o.add && o.add.m === 'rdelt')) {
+    if (!SOLO && !day._easy && !dlW && sportDaysEff().length && !weak && !out.some(o => o.add && o.add.m === 'rdelt')) {
       const rd2 = (wk.rdelt || 0) + (sess.rdelt || 0) + (rest.rdelt || 0);
-      if (rd2 < 2 && !(sore.schultern >= 1)) { const eq0 = E.locEquip(P(), loc); const fav0 = new Set(P().favs || []); const inDay0 = new Set(slots.map(sl => sl.ex[loc]));
+      if (rd2 < 2 && !more && !(sore.schultern >= 1)) { const eq0 = E.locEquip(P(), loc); const fav0 = new Set(P().favs || []); const inDay0 = new Set(slots.map(sl => sl.ex[loc]));
         let c0 = E.allExercises(P()).filter(x => x.prim.includes('rdelt') && (x.role === 'i' || x.role === 'c') && x.kind !== 'int' && E.available(x, eq0) && !inDay0.has(x.id) && !E.painOf(x).some(i => painInj.has(i) || i === 'shoulder' && sore.schultern)).sort((a, b) => (fav0.has(b.id) - fav0.has(a.id)) || a.lvl - b.lvl)[0];
         if (c0 && room(c0, 3)) take(c0, 3); else c0 = null; // zählt mit gegen den Deckel (sonst wird die Einheit zu lang)
         if (c0) out.push({ id: 'add:rdelt', add: { m: 'rdelt', exId: c0.id }, text: '+ ' + c0.name + ' (3 Sätze)', why: 'Schulterschutz für Baseball: hintere Schulter diese Woche erst ≈ ' + Math.round(rd2) + ' Sätze' }); } }
@@ -1103,11 +1168,11 @@
     const projM = m => (wk[m] || 0) + (sess[m] || 0) + (rest[m] || 0) + plusOf(m); const direct = m => slots.some(sl => getEx(sl.ex[loc]).prim.includes(m));
     // 4.45: abgelehnter Muskel (addNein) versperrt den anderen nicht mehr die Frage
     const miss = Object.keys(T).filter(m => T[m] > 0 && !addNein(m, p) && !(sore[M2G[m]] >= 1) && !direct(m) && (!(w21[m] > 0) && !(sess[m] > 0) || projM(m) < T[m] * 0.5)).sort((a, b) => (projM(a) / T[a] + (a === 'abs' ? 0.5 : 0)) - (projM(b) / T[b] + (b === 'abs' ? 0.5 : 0))); // Bauch bekommt von Grundübungen viel mit → große Muskeln zuerst
-    if (miss.length && !dlW && !day._re && !day._min && !weak) {
+    if (miss.length && !more && !dlW && !day._re && !day._min && !weak) {
       const eq = E.locEquip(P(), loc); const favs = new Set(P().favs || []); const known = new Set(st.workouts.flatMap(w => (w.exercises || []).map(e => e.exId)));
       const inDay = new Set(slots.map(sl => sl.ex[loc]));
       for (const m of miss) {
-        const c = E.allExercises(P()).filter(x => x.prim.includes(m) && (x.role === 'i' || x.role === 'k') && x.kind !== 'int' && E.available(x, eq) && !inDay.has(x.id) && !E.painOf(x).some(i => painInj.has(i)))
+        const c = E.allExercises(P()).filter(x => x.prim.includes(m) && (x.role === 'i' || x.role === 'k') && x.pat !== 'scap' /* 4.58: nur als Zusatz nach dem Rudern (askKelso) */ && x.kind !== 'int' && E.available(x, eq) && !inDay.has(x.id) && !E.painOf(x).some(i => painInj.has(i)))
           .sort((a, b) => (favs.has(b.id) - favs.has(a.id)) || (known.has(b.id) - known.has(a.id)) || (a.lvl - b.lvl))[0];
         if (c && !room(c, 3)) continue;
         if (c) { take(c, 3); out.push({ id: 'add:' + m, r: projM(m) / T[m], add: { m, exId: c.id }, text: '+ ' + c.name + ' (3 Sätze)', why: D.MUSCLES[m] + (w21[m] > 0 ? ': Woche erst ≈ ' + Math.round(projM(m)) + ' von ' + T[m] + ' Sätzen, heute keine eigene Übung' : ': seit 3 Wochen kein Satz') + ' – kurze Übung am Ende' }); break; }
@@ -1119,9 +1184,9 @@
   /* 4.17 (Nutzerwunsch 21.12.): Übungen werden nie ohne Frage getauscht – auch nicht bei „Vollautomatisch“. Tausche aus dem Lernen liegen in profile.swapAsk und werden beim nächsten Trainingsstart gefragt;
      Tausche wegen Schmerz/Muskelkater/Baseball ebenso (s.sw bzw. s.pm), nichts vorausgewählt. */
   const swapKey = q => q.slotId + '@' + q.loc;
-  function queueSwap(planId, dayId, slotId, loc, from, to) {
+  function queueSwap(planId, dayId, slotId, loc, from, to, why) {
     const pr = P(); if (!pr || !from || !to || from === to || ((pr.swapNo || {})[slotId + '@' + loc]) === to) return false;
-    pr.swapAsk = (pr.swapAsk || []).filter(q => !(q.planId === planId && q.slotId === slotId && q.loc === loc)).concat({ planId, dayId, slotId, loc, from, to, d: E.todayISO() }); return true;
+    pr.swapAsk = (pr.swapAsk || []).filter(q => !(q.planId === planId && q.slotId === slotId && q.loc === loc)).concat(Object.assign({ planId, dayId, slotId, loc, from, to, d: E.todayISO() }, why ? { why } : {})); return true;
   }
   // 4.18 (Nutzerwunsch 22.12.): auch Dazunehmen und Streichen nur mit Ja – gemerkt in profile.exAsk, gefragt beim nächsten Trainingsstart; abgelehnt in profile.exNo
   const exKey = q => q.kind + ':' + q.dayId + ':' + q.loc + ':' + q.exId;
@@ -1130,29 +1195,71 @@
     pr.exAsk = (pr.exAsk || []).filter(x => !(x.planId === q.planId && x.kind === q.kind && (q.kind === 'add' || x.slotId === q.slotId))).concat(Object.assign({ d: E.todayISO() }, q)); return true;
   }
   // 4.45 (Nutzerwunsch 26.12.: neue Übungen „immer vorm Start ins Training“ fragen): Training eines Splits ohne eigene Trizepsübung → Frage im Startfenster (Ja = steht danach im Plan)
+  const isTri = q => { const e = getEx(q.exId); return !!e && e.role === 'i' && e.prim[0] === 'triceps'; };
+  // 4.56.1: eine andere vorgemerkte neue Übung verdrängt den Trizeps nicht mehr (je Plan nur eine Frage, queueEx ersetzt sie; das Wochen-Lernen schlägt sie später wieder vor)
   function askTriceps(p, di, loc) {
-    const d = p.days[di]; if (!(p.sp > 1) || !d || ((P().exAsk) || []).some(x => x.planId === p.id && x.kind === 'add')) return;
+    const d = p.days[di]; if (!(p.sp > 1) || !d || ((P().exAsk) || []).some(x => x.planId === p.id && x.kind === 'add' && isTri(x))) return;
     const x = E.addTriceps(p, P(), loc).find(t => t.di === di); if (x) queueEx({ kind: 'add', planId: p.id, dayId: d.id, loc, exId: x.ex.id, slotId: x.slot.id, slot: x.slot, why: 'bisher keine eigene Trizepsübung' });
   }
   function exPending(p, day, loc) {
     return ((P() || {}).exAsk || []).filter(q => q.planId === p.id && q.dayId === day.id && q.loc === loc && getEx(q.exId) && !getEx(q.exId).hidden && (q.kind === 'add' ? !day.slots.some(sl => sl.ex[loc] === q.exId) : day.slots.some(sl => sl.id === q.slotId && sl.ex[loc] === q.exId)));
   }
+  // 4.57: was er selbst gestrichen oder weggetauscht hat, schlägt das Wochen-Lernen für dieses Training nicht wieder als neu vor
+  const noAgain = (q, exId) => { const pr = P(); pr.exNo = Object.assign({}, pr.exNo, { [exKey({ kind: 'add', dayId: q.dayId, loc: q.loc, exId })]: E.todayISO() }); };
   function swapPending(p, day, loc) {
     return ((P() || {}).swapAsk || []).filter(q => q.planId === p.id && q.dayId === day.id && q.loc === loc && getEx(q.to) && !getEx(q.to).hidden && day.slots.some(sl => sl.id === q.slotId && sl.ex[loc] === q.from) && !day.slots.some(sl => sl.ex[loc] === q.to));
   }
+  /* Reihenfolge im Training (3.39/3.67): Skill → schwere Übungen (priorisierte Muskeln zuerst, „Wenig“ zuletzt) → Isolation (priorisiert zuerst) → Rumpf; innerhalb der Gruppe gilt die Reihenfolge des Plans.
+     4.57 (Nutzerwunsch 30.12.): EINE Rechnung für Training UND alle Listen im Plan – vorher zeigte der Plan die Reihenfolge, in der die Übungen dazukamen. */
+  function ordSlots(slots, loc) {
+    const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 }; const pm = E.prioMuscles(P()), lm = E.lowMuscles(P());
+    const isP = sl => { const ex = getEx(sl.ex[loc]); return ex && pm.has(ex.prim[0]) ? 0 : ex && lm.has(ex.prim[0]) ? 2 : 1; };
+    const role = sl => E.slotRole(sl, getEx(sl.ex[loc])) || sl.r; const grp = r => r === 'skill' ? 0 : (r === 'main' || r === 'sec') ? 1 : r === 'iso' ? 2 : 3;
+    return slots.map((sl, i) => ({ sl, i, g: grp(role(sl)), p: isP(sl), k: ORD[role(sl)] ?? 3 })).sort((a, b) => a.g - b.g || a.p - b.p || a.k - b.k || a.i - b.i).map(x => x.sl).reduce((L, sl, i, all) => { // 4.58 (Nutzerwunsch 31.12.): Kelso Shrugs als Zusatz direkt nach dem Rudern an derselben Maschine – kein Gerätewechsel
+      if (padRow(sl, all, loc)) return L; L.push(sl); for (const x of all) if (padRow(x, all, loc) === sl) L.push(x); return L; }, []);
+  }
+  // Rudern mit Brustpolster am selben Gerät, an das eine Schulterblatt-Übung (scap) angehängt wird; null = steht normal bei den kleinen Übungen
+  function padRow(sl, all, loc) {
+    const ex = getEx(sl.ex[loc]); if (!ex || ex.pat !== 'scap' || sl.r !== 'iso' || sl.ss) return null; const key = ex.eq.filter(q => q !== 'bench');
+    return all.find(o => { const e = o !== sl && getEx(o.ex[loc]); return e && !o.ss && e.pat === 'hpull' && e.role === 'c' && key.every(q => e.eq.includes(q)); }) || null;
+  }
+  // Frage im Startfenster (nie von selbst im Plan): Kelso Shrugs als Lieblingsübung → 2 Sätze direkt nach dem Rudern mit Brustpolster. Nein = für dieses Training nicht wieder
+  function askKelso(p, di, loc) {
+    const pr = P(), id = 'kelso-shrug', d = p.days[di]; if (SOLO || !d || !(pr.favs || []).includes(id) || E.skipMuscles(pr).has('upperback') || E.lowMuscles(pr).has('upperback')) return;
+    const q = { kind: 'add', planId: p.id, dayId: d.id, loc, exId: id, why: 'direkt nach dem Rudern, gleiche Maschine' };
+    if ((pr.exNo || {})[exKey(q)] || (pr.exAsk || []).some(x => x.planId === p.id && exKey(x) === exKey(q)) || d.slots.some(sl => (getEx(sl.ex[loc]) || {}).pat === 'scap')) return;
+    const slot = { id: 's' + uid(), p: ['scap'], r: 'iso', sets: 2, rest: E.defaultRest('iso', p.goal), rr: null, ex: { [loc]: id }, why: { [loc]: ['deine Lieblingsübung, direkt nach dem Rudern'] }, locked: { [loc]: true } };
+    if (!padRow(slot, d.slots, loc)) return; pr.exAsk = (pr.exAsk || []).concat(Object.assign({ d: E.todayISO(), slotId: slot.id, slot }, q)); // andere vorgemerkte Fragen bleiben stehen
+  }
+  const ordShown = (d, loc) => ordSlots(d.slots.filter(sl => sl.ex[loc]), loc); // Übungen dieses Orts, so sortiert wie im Training
+  // Übung in der gezeigten Liste verschieben; Plätze, die nur für den anderen Ort gelten, bleiben stehen. false = die App sortiert es wieder zurück (schwere Übungen zuerst)
+  function ordMove(d, loc, from, to) {
+    const L = ordShown(d, loc), was = L.map(sl => sl.id).join(); if (from < 0 || to < 0 || from >= L.length || to >= L.length || from === to) return false;
+    const [m] = L.splice(from, 1), dir = to > from ? 1 : -1; const same = () => ordSlots(L, loc).map(sl => sl.id).join() === was;
+    L.splice(to, 0, m); while (same()) { to += dir; if (to < 0 || to > L.length - 1) return false; L.splice(L.indexOf(m), 1); L.splice(to, 0, m); } // 4.58: über ein angehängtes Paar (Rudern + Kelso Shrugs) hinweg
+    L.splice(0, L.length, ...ordSlots(L, loc));
+    let k = 0; d.slots = d.slots.map(sl => sl.ex[loc] ? L[k++] : sl); return true;
+  }
+  const ssNextP = (d, sl, loc) => { const L = ordShown(d, loc), i = L.indexOf(sl); return i < 0 ? null : L[i + 1] || null; };
+  const ORD_NO = 'Bleibt so: erst schwere Übungen, dann kleine – priorisierte Muskeln zuerst';
   function tpItems(tp, p) { const ra = P().restAdj || {}; // Übungsliste aus E.timePlan mit echten Sätzen und Pausen
     return tp.items.map(it => { const pr = it.slot ? E.prescription(it.slot, it.ex, P(), p) : null;
       return { slotId: it.slot ? it.slot.id : null, ex: it.ex, sets: it.spec ? it.sets : it.one || (it.slot && it.slot.keep1) ? 1 : pr.sets + (it.boost || 0), rr: pr ? pr.rr : (it.ex.rr || [8, 12]), rest: capRest((it.spec ? it.rest : Math.max(30, Math.round(pr.rest * it.factor / 5) * 5)) + ((ra[it.ex.id] || {}).s || 0), it.slot, it.role), role: it.role, tech: it.slot && it.slot.keep1 ? it.slot.tech : undefined, restCut: !it.spec && it.factor < 1 || undefined, adj: it.slot ? (it.slot._adj || []) : [] }; }); }
   const noSs = sg => sg && Object.fromEntries(Object.entries(sg).filter(([k]) => k !== 'ssauto')); // Vergleich mit dem längeren Knopf ohne Supersätze – die gesparte Zeit gehört den Sätzen
+  /* 4.53 (Nutzerfreigabe 29.12., nur für ihn): erstes Training nach ≥ 14 Tagen ohne Training (oder ≥ 28 Tagen an diesem Ort) – Reserve 3 und keine neue Übung, weil der Schutz vor Muskelkater nachlässt. Liefert die Tage, sonst 0. */
+  function pauseEasy(loc) {
+    if (SOLO || !P() || (P().settings || {}).noReentry || !st.workouts.length) return 0; const ds = f => { const l = st.workouts.reduce((m, w) => f(w) && w.date > m ? w.date : m, ''); return l ? Math.round((Date.now() - new Date(l + 'T12:00:00').getTime()) / 864e5) : 999; };
+    const a = ds(() => true), b = ds(w => w.loc === loc); return a >= 14 ? a : b >= 28 ? b : 0;
+  }
   function startCalc(s) {
-    const p = plan(); const loc = s.l; const ask = swapPending(p, p.days[s.d], loc); const sw = s.sw || {};
+    const p = plan(); const loc = s.l; const easy = pauseEasy(loc); /* neue Übungen bleiben vorgemerkt und werden beim nächsten Mal gefragt */ const ask = easy ? [] : swapPending(p, p.days[s.d], loc); const sw = s.sw || {};
     const yesLearn = q => !!(s.swAll || sw['lrn:' + swapKey(q)] === true);
     const base = Object.assign({}, p.days[s.d], { slots: p.days[s.d].slots.map(sl => { const q = ask.find(x => x.slotId === sl.id); return q && yesLearn(q) ? Object.assign({}, sl, { ex: Object.assign({}, sl.ex, { [loc]: q.to }) }) : sl; }) });
-    const askEx = exPending(p, p.days[s.d], loc); const yesEx = q => !!(s.swAll || sw['ex:' + exKey(q)] === true);
+    const askEx = exPending(p, p.days[s.d], loc).filter(q => !(easy && q.kind === 'add')); const yesEx = q => !!(s.swAll || sw['ex:' + exKey(q)] === true);
     for (const q of askEx) if (yesEx(q)) base.slots = q.kind === 'add' ? base.slots.concat([q.slot]) : base.slots.filter(sl => sl.id !== q.slotId);
     let A = dayAdjust(s.d, loc, s.acc || null, s.pm || null, base);
-    const swaps = ask.map(q => ({ id: 'lrn:' + swapKey(q), text: getEx(q.from).name + ' → ' + getEx(q.to).name + ': passt besser, weil es stillsteht', answered: s.swAll || ('lrn:' + swapKey(q)) in sw, yes: yesLearn(q), learn: q }));
-    for (const q of askEx) swaps.push({ id: 'ex:' + exKey(q), text: q.kind === 'add' ? 'Neu dazu: ' + getEx(q.exId).name + ' (' + q.slot.sets + ' Sätze)' + (q.why ? ' – ' + q.why : '') : 'Streichen: ' + getEx(q.exId).name + ' – der Muskel ist auch anders abgedeckt', labels: q.kind === 'add' ? ['Nein', 'Hinzufügen'] : ['Behalten', 'Streichen'], answered: s.swAll || ('ex:' + exKey(q)) in sw, yes: yesEx(q), exAsk: q });
+    const swaps = ask.map(q => ({ id: 'lrn:' + swapKey(q), text: getEx(q.from).name + ' → ' + getEx(q.to).name + ': ' + (q.why || 'passt besser, weil es stillsteht'), answered: s.swAll || ('lrn:' + swapKey(q)) in sw, yes: yesLearn(q), learn: q }));
+    for (const q of askEx) swaps.push({ id: 'ex:' + exKey(q), text: q.kind === 'add' ? 'Neu dazu: ' + getEx(q.exId).name + ' (' + q.slot.sets + ' Sätze)' + (q.why ? ' – ' + q.why : '') : 'Streichen: ' + getEx(q.exId).name + ' – ' + (q.why || 'der Muskel ist auch anders abgedeckt'), labels: q.kind === 'add' ? ['Nein', 'Hinzufügen'] : ['Behalten', 'Streichen'], answered: s.swAll || ('ex:' + exKey(q)) in sw, yes: yesEx(q), exAsk: q });
     const adjSw = A ? A.all.changes.filter(c => c.kind === 'swap') : [];
     if (adjSw.length) {
       const painIds = new Set(A.all.painSlots.map(x => x.slotId));
@@ -1163,12 +1270,7 @@
       A = dayAdjust(s.d, loc, acc, s.pm || null, base);
     }
     let day = A ? A.day : base; day = Object.assign({}, day, { slots: day.slots.map(sl => Object.assign({}, sl)) });
-    { const ORD = { skill: 0, main: 1, sec: 2, iso: 3, core: 4, cond: 5 }; // 3.39: sinnvolle Reihenfolge – schwere, ermüdende Übungen zuerst (Nutzerwunsch 07.12.)
-      // 3.67 (Nutzerwunsch 17.12.): priorisierte Muskeln zuerst – erst schwere Übungen (priorisiert vor anderen), dann Isolation (priorisiert zuerst), dann Rumpf
-      const pm = E.prioMuscles(P()), lm0 = E.lowMuscles(P()); const isP = sl => { const ex = getEx(sl.ex[loc]); return ex && pm.has(ex.prim[0]) ? 0 : ex && lm0.has(ex.prim[0]) ? 2 : 1; };
-      const grp = r => r === 'skill' ? 0 : (r === 'main' || r === 'sec') ? 1 : r === 'iso' ? 2 : 3;
-      const rk = sl => ORD[E.slotRole(sl, getEx(sl.ex[loc])) || sl.r] ?? 3; const gk = sl => grp(E.slotRole(sl, getEx(sl.ex[loc])) || sl.r);
-      day.slots = day.slots.map((sl, i) => ({ sl, i })).sort((a, b) => gk(a.sl) - gk(b.sl) || isP(a.sl) - isP(b.sl) || rk(a.sl) - rk(b.sl) || a.i - b.i).map(x => x.sl); }
+    day.slots = ordSlots(day.slots, loc);
     // 4.52 (Nutzerfreigabe 29.12., ersetzt „⅔ der Sätze, keine Steigerung“ ab 10 Tagen aus 3.40): Kraft und Muskeln halten gut 3 Wochen ohne Training. 10–21 Tage: Sätze und Gewicht wie geplant,
     // 22–45 Tage: Sätze wie geplant, Gewicht eine Stufe leichter (je Übung in E.recommend). Nur nach > 45 Tagen oder beim allerersten Training an einem Ort noch ⅔ der Sätze. Zusatzsätze gibt es nach jeder Pause ab 10 Tagen erst wieder beim nächsten Mal.
     const lastDate = st.workouts.reduce((m, w) => w.date > m ? w.date : m, ''); const gapD = lastDate ? Math.round((Date.now() - new Date(lastDate + 'T12:00:00').getTime()) / 864e5) : 0;
@@ -1181,14 +1283,14 @@
       const tg = E.volTargets(P(), p) || {}, v = {}; const since = E.todayISO(new Date(Date.now() - 6 * 864e5)); for (const w of allW()) if (w.date >= since) for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; ex.prim.concat(ex.sec || []).forEach((m, i) => { v[m] = (v[m] || 0) + e.sets.length * (i ? 0.5 : 1); }); }
       day._sat = {}; for (const m in v) day._sat[m] = Math.min(1.5, v[m] / (tg[m] || 10)); }
     day._eff = tiOf(s) === 0; // 3.46: Tag „Knapp“ → 80/20-Ziele für Vorschläge
-    day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
+    day._easy = easy; day._re = reentry; // Wiedereinstieg: keine Dropsätze/Zusatzsätze-Vorschläge nötig, nur ruhig starten
     // 3.45 (Nutzerwunsch 10.12.: Tage/Wochen mit wenig Zeit): „Minimum“ = Mindestdosis – je Muskel eine Mehrgelenksübung (Skills bleiben) mit 2 Sätzen, höchstens 2 Isolationsübungen
     // für Muskeln ohne Grundübung heute, mit 1 Satz Myo-Reps/Dropsatz; kein Rumpf/Ausdauer. Belege: ≈ 4 Sätze je Muskel/Woche lassen noch wachsen, Kraft schon ab ≈ 3 Sätzen (Pelland et al.).
     if (tiOf(s) === 3) { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const pInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
       const okTech = !reentry && !E.weekInfo(p, P()).deload && !(rdy && (rdy.color === 'red' || rdy.sick)); const covered = new Set(); const keep = new Set(); let nIso = 0; const rl = sl => E.slotRole(sl, getEx(sl.ex[loc])) || sl.r;
       for (const sl of day.slots) { const ex = getEx(sl.ex[loc]); if (!ex || !['main', 'sec', 'skill'].includes(rl(sl)) || rl(sl) !== 'skill' && ex.prim.every(m => covered.has(m))) continue; sl.sets = Math.min(sl.sets, 2); sl._min = true; ex.prim.forEach(m => covered.add(m)); keep.add(sl); }
       for (const sl of day.slots) { const ex = getEx(sl.ex[loc]); if (!ex || rl(sl) !== 'iso' || nIso >= 2 || ex.prim.every(m => covered.has(m))) continue; nIso++; ex.prim.forEach(m => covered.add(m)); sl._min = true; keep.add(sl);
-        const t = okTech && ex.role === 'i' && (ex.kind === 'load' || ex.kind === 'reps') && !E.painOf(ex).some(i => pInj.has(i)) && !ex.prim.some(m => sore[M2G[m]] >= 2) ? (ex.kind === 'load' ? 'drop' : 'myo') : null;
+        const t = okTech && ex.role === 'i' && ex.pat !== 'scap' && ( /* 4.58: Kelso Shrugs nie bis zur letzten Wdh. – dann ziehen die Arme mit */ex.kind === 'load' || ex.kind === 'reps') && !E.painOf(ex).some(i => pInj.has(i)) && !ex.prim.some(m => sore[M2G[m]] >= 2) ? (ex.kind === 'load' ? 'drop' : 'myo') : null;
         if (t) { sl.sets = 1; sl.tech = t; } else sl.sets = Math.min(sl.sets, 2); }
       if (E.timeCap(P())) for (const sl of day.slots) { if (keep.size >= 3) break; if (keep.has(sl) || rl(sl) === 'cond' || !getEx(sl.ex[loc])) continue; sl.sets = Math.min(sl.sets, 2); sl._min = true; keep.add(sl); } // 4.33: kurze Pläne (Wunschdauer) behalten auch im Minimum 3 Übungen
       // kürzere Pausen nur im Minimum (Singer 2024: über 90 s kaum Unterschied fürs Wachstum; Grundübung trotzdem 3 min für die Kraft)
@@ -1222,12 +1324,12 @@
     // 3.42 (Nutzerwunsch 10.12.: Trainingsmethoden nutzen): Zeit knapp streicht sonst ganze Isolationsübungen → Vorschlag: bleibt mit 1 Satz als Dropsatz/Myo-Reps
     // (Studien: gleiches Muskelwachstum in deutlich weniger Zeit). Nie beim Wiedereinstieg, in der leichteren Woche, bei Rot/krank, Schmerz an der Stelle oder Muskelkater dort.
     if (quick && !s._trial && !day._re && !day._min && !E.weekInfo(p, P()).deload) { const rdy = A && A.rd; const sore = (rdy && rdy.sore) || {}; const pInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 1).map(x => x.inj).filter(Boolean));
-      if (!(rdy && (rdy.color === 'red' || rdy.sick))) { const trial = startCalc(Object.assign({}, s, { _trial: true, sg: Object.fromEntries(Object.entries(s.sg || {}).filter(([k]) => !/^tq:/.test(k))) })); const rm = trial.fit ? trial.fit.removed.filter(it => it.slotId && day.slots.some(q => q.id === it.slotId)).map(it => ({ slot: day.slots.find(q => q.id === it.slotId), ex: it.ex })).slice(0, 2) : []; /* 4.51: einmal zugesagt bleibt zugesagt, auch wenn andere Vorschläge danach Zeit freimachen */ for (const sl of day.slots) if ((s.sg || {})['tq:' + sl.id] && getEx(sl.ex[loc]) && !rm.some(x => x.slot && x.slot.id === sl.id)) rm.push({ slot: sl, ex: getEx(sl.ex[loc]) }); for (const it of rm) { const sl = it.slot, ex = it.ex;
-        if (!sl || sl.r !== 'iso' || ex.role !== 'i' || ex.kind === 'hold' || ex.kind === 'int' || E.painOf(ex).some(t => pInj.has(t)) || ex.prim.some(m => sore[M2G[m]] >= 2)) continue;
+      if (!(rdy && (rdy.color === 'red' || rdy.sick))) { const trial = startCalc(Object.assign({}, s, { _trial: true, sg: Object.fromEntries(Object.entries(s.sg || {}).filter(([k]) => !/^tq:/.test(k))) })); const rm = trial.fit ? trial.fit.removed.filter(it => it.slotId && it.ex.pat !== 'scap' && day.slots.some(q => q.id === it.slotId)).map(it => ({ slot: day.slots.find(q => q.id === it.slotId), ex: it.ex })).slice(0, 2) : []; /* 4.51: einmal zugesagt bleibt zugesagt, auch wenn andere Vorschläge danach Zeit freimachen */ for (const sl of day.slots) if ((s.sg || {})['tq:' + sl.id] && getEx(sl.ex[loc]) && !rm.some(x => x.slot && x.slot.id === sl.id)) rm.push({ slot: sl, ex: getEx(sl.ex[loc]) }); for (const it of rm) { const sl = it.slot, ex = it.ex;
+        if (!sl || sl.r !== 'iso' || ex.role !== 'i' || ex.pat === 'scap' || ex.kind === 'hold' || ex.kind === 'int' || E.painOf(ex).some(t => pInj.has(t)) || ex.prim.some(m => sore[M2G[m]] >= 2)) continue;
         const tech = ex.kind === 'load' ? 'drop' : 'myo'; const x = { id: 'tq:' + sl.id, slotId: sl.id, tech, text: ex.name + ': 1 Satz ' + (tech === 'drop' ? 'als Dropsatz' : 'mit Myo-Reps') + ' statt streichen', why: 'Zeit knapp – so trainierst du den Muskel trotzdem, in ≈ 2 min' }; sug.push(x);
         if (sgOn(x.id)) { sl.keep1 = true; sl.tech = tech; } } } }
     day._avoid = E.avoidOf(A && A.rd); const tp = delta ? E.timePlan(day, loc, delta, P(), p) : null;
-    const items = tp ? tpItems(tp, p) : slotItems(day, loc); if (quick) for (const it of items) if (it.slot && it.slot.keep1) { it.sets = 1; it.tech = it.slot.tech; }
+    const items = (tp ? tpItems(tp, p) : slotItems(day, loc)).filter(it => !(easy && !it.slotId && !histOf(it.ex.id).length)); if (quick) for (const it of items) if (it.slot && it.slot.keep1) { it.sets = 1; it.tech = it.slot.tech; }
     // 3.37.1: Extra-Übungen aus „Zeit: Viel“ nie an einer Stelle mit starkem Schmerz (gefunden von tools/sanity.js)
     { const rdy = A && A.rd; const sInj = new Set(((rdy && rdy.pain) || []).filter(x => +x.lvl >= 2).map(x => x.inj).filter(Boolean));
       if (sInj.size) for (let i = items.length - 1; i >= 0; i--) if (!items[i].slotId && E.painOf(items[i].ex).some(t => sInj.has(t))) items.splice(i, 1); }
@@ -1289,7 +1391,7 @@
     if (quick && fit && fit.rest) notes.push('Kürzere Pausen bei kleineren Übungen');
     const cutN = [...new Set((tp ? tp.removed : []).concat(fit ? fit.removed.filter(it => it.slotId) : []).filter(x => !items.some(it => it.ex.id === x.ex.id)).map(x => x.ex.name))]; if (cutN.length) notes.unshift('Weggelassen: ' + cutN.join(', '));
     const left = [...new Set((tp ? tp.removed.map(x => x.slot && x.slot.id) : []).concat(fit ? fit.removed.map(x => x.slotId) : [], capOut))].filter(id => { const b0 = id && !inIt.has(id) && base.slots.find(q => q.id === id), d0 = b0 && day.slots.concat(day._minOut || []).find(q => q.id === id); return !!d0 && d0.ex[loc] === b0.ex[loc]; }); // 4.50: nur wegen Zeit weggelassen (nicht wegen Muskelkater/Schmerz getauscht) → am Ende „Noch Lust?“
-    return { fit, left, tc: tcB || 0, timeOut, notes, swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), quick, reentry, reSoft, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
+    return { fit, left, tc: tcB || 0, timeOut, notes, swaps, open: swaps.filter(x => !x.answered).length, floorNotes, A, day, sug, sgOn, delta, tp, items, time: trainTime(items), quick, easy, reentry, reSoft, reentryLoc: reentryLoc ? locGap : 0, min: !!day._min };
   }
   function readyFor(di, loc) {
     const b = FW.readiness(); const p = plan(); if (!b || !p || !p.days[di]) return null;
@@ -1451,8 +1553,8 @@
     <div class="stack">
       <div class="card navy stack" style="gap:12px"><div class="minis"><div><b>${slots.length}</b><span>Übungen</span></div><div><b>${sets}</b><span>Sätze</span></div><div><b>${estMinutes(d, loc)}</b><span>Minuten</span></div></div>
         ${st.active ? `<button class="btn primary big" data-a="resume">${I.play} Weiter trainieren</button>` : `<button class="btn primary big" data-a="startWorkout" data-d="${di}" data-l="${loc}">Training starten</button>`}</div>
-      ${orderHint(d, loc)}<div class="list">${d.slots.map((sl, si) => sl.ex[loc] ? adjLines(sl) + slotRow(sl, si) : '').join('')}<button class="li addrow" data-a="pickEx" data-mode="plan" data-d="${di}"><div class="thumb" style="display:grid;place-items:center">${I.plus.replace('<svg', '<svg width="22" height="22"')}</div> Übung hinzufügen</button></div>
-      <div class="tiny muted">Übung gedrückt halten und ziehen, um die Reihenfolge zu ändern.${(() => { const o = d.slots.filter(sl => !sl.ex[loc] && Object.values(sl.ex || {}).some(Boolean)).length; return o ? ' ' + o + (o === 1 ? ' Platz gilt' : ' Plätze gelten') + ' nur für ' + (loc === 'gym' ? 'Zuhause' : 'das Studio') + ' und ' + (o === 1 ? 'ist' : 'sind') + ' hier ausgeblendet.' : ''; })()}</div>
+      <div class="list">${ordShown(d, loc).map(sl => adjLines(sl) + slotRow(sl, d.slots.indexOf(sl))).join('')}<button class="li addrow" data-a="pickEx" data-mode="plan" data-d="${di}"><div class="thumb" style="display:grid;place-items:center">${I.plus.replace('<svg', '<svg width="22" height="22"')}</div> Übung hinzufügen</button></div>
+      <div class="tiny muted">Übung gedrückt halten und ziehen, um die Reihenfolge zu ändern. Schwere Übungen kommen immer zuerst.${(() => { const o = d.slots.filter(sl => !sl.ex[loc] && Object.values(sl.ex || {}).some(Boolean)).length; return o ? ' ' + o + (o === 1 ? ' Platz gilt' : ' Plätze gelten') + ' nur für ' + (loc === 'gym' ? 'Zuhause' : 'das Studio') + ' und ' + (o === 1 ? 'ist' : 'sind') + ' hier ausgeblendet.' : ''; })()}</div>
       ${dayVolCard(p, di, loc)}
     </div>`;
   }
@@ -1511,7 +1613,7 @@
   function dayTabs(D_) { const m = D_.map(d => /^(.{4,}) ([A-Z]|\d)$/.exec(d.name || '')); return m.every(x => x && x[1] === m[0][1]) && new Set(m.map(x => x[2])).size === m.length ? m.map(x => 'Training ' + x[2]) : D_.map(d => d.name || ''); }
   function activeCard(p, loc) {
     const D_ = p.days, many = D_.length > 1, nx = spNext(p); let i = D_.findIndex(d => d.id === st.planSel); if (i < 0) i = Math.max(0, nx); const d = D_[i]; if (!d) return '';
-    const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const R = sl.map(q => ({ ex: getEx(q.ex[loc]), pr: E.prescription(q, getEx(q.ex[loc]), P(), p) }));
+    const sl = ordShown(d, loc).filter(q => getEx(q.ex[loc])); const R = sl.map(q => ({ ex: getEx(q.ex[loc]), pr: E.prescription(q, getEx(q.ex[loc]), P(), p) }));
     const info = sl.length ? `${exN(sl.length)} · ${R.reduce((t, r) => t + r.pr.sets, 0)} Sätze · ${spMin(p, d, loc)} min` : 'Noch leer';
     const tag = d.off ? 'Ausgeschaltet' : many && i === nx ? 'Als Nächstes' : '';
     const tb = dayTabs(D_), fit = D_.length <= 3 && tb.every(n => n.length <= (D_.length === 3 ? 11 : 17));
@@ -1526,7 +1628,7 @@
       const sl = d.slots.filter(q => q.ex[loc] && getEx(q.ex[loc])); const h = heroEx(d, loc); const open = draft || !many || !sl.length || (st.spOpen || {})[d.id];
       return `<div class="card navy spday stack" style="gap:12px"><div class="row" style="gap:14px"><div class="grow stack" style="gap:4px;min-width:0"><div class="eyebrow">${many ? `Training ${i + 1} von ${x.days.length}` : 'Dein Training'}${d.off ? ' · ausgeschaltet' : !draft && many && i === nx ? ' · als Nächstes' : ''}</div><h2 class="clamp2" style="font-size:26px">${esc(d.name)}</h2><div class="small ink2 num">${sl.length ? `${exN(sl.length)} · ${sl.reduce((t, q) => t + q.sets, 0)} Sätze · ${spMin(x, d, loc)} min` : 'Noch leer'}</div></div>${h ? `<div class="figtile" style="width:80px;height:80px">${figSVG(h)}</div>` : ''}</div>
         ${!draft && sl.length ? (st.active ? '' : `<button class="btn primary big" data-a="spStart" data-d="${i}">Training starten</button>`) : ''}
-        ${open ? `<div class="spex">${d.slots.map((q, k) => { const ex = q.ex[loc] && getEx(q.ex[loc]); return ex ? `<button class="row" data-a="spEx" data-d="${i}" data-s="${k}"><span class="grow ell">${esc(ex.name)}</span><span class="small muted num">${q.sets} Sätze</span><span class="chev">${I.chev}</span></button>` : ''; }).join('')}</div>
+        ${open ? `<div class="spex">${ordShown(d, loc).map(q => { const k = d.slots.indexOf(q), ex = getEx(q.ex[loc]); return ex ? `<button class="row" data-a="spEx" data-d="${i}" data-s="${k}"><span class="grow ell">${esc(ex.name)}</span><span class="small muted num">${q.sets} Sätze</span><span class="chev">${I.chev}</span></button>` : ''; }).join('')}</div>
           <div class="row" style="gap:8px"><button class="btn sm grow" data-a="pickEx" data-mode="sp" data-d="${i}">Übung hinzufügen</button>${live ? `<button class="btn sm" data-a="dayOpen" data-d="${i}">Bearbeiten</button>` : `<button class="btn sm" data-a="spName" data-d="${i}">Name</button>`}</div>` : ''}
         ${!draft && many && (sl.length || live) ? `<div class="row" style="gap:8px">${sl.length ? `<button class="btn ghost sm grow" data-a="spFold" data-id="${d.id}">${open ? 'Übungen einklappen' : 'Übungen ansehen'}</button>` : ''}${live && many ? `<button class="btn ghost sm grow" data-a="dayOnOff" data-d="${i}">${d.off ? 'Einschalten' : 'Ausschalten'}</button>` : ''}</div>` : ''}</div>`; };
     return `<div class="topbar"><button class="iconbtn" data-a="spBack" aria-label="Zurück">${I.back}</button><div class="grow" style="min-width:0"><div class="eyebrow ell">${draft ? 'Vorschlag · ' : ''}${spKind(x)}${act ? ' · aktiv' : ''}</div><h1 class="clamp2" style="font-size:${(x.name || x.splitName || '').length > 14 ? 22 : 28}px;line-height:1.15">${esc(x.name || x.splitName)}</h1></div>${draft ? '' : `<button class="iconbtn" data-a="planOpen" data-id="${x.id}" aria-label="Plan verwalten">${I.more}</button>`}</div>
@@ -1787,7 +1889,7 @@
       <svg class="achart" viewBox="0 0 ${W} ${H + 16}" aria-hidden="true"><defs><linearGradient id="avg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--g1,#2F7BFF)" stop-opacity=".45"/><stop offset="1" style="stop-color:var(--g1,#2F7BFF)" stop-opacity="0"/></linearGradient></defs>
       <path d="${d} L${X(7)} ${H - 8} L${X(0)} ${H - 8} Z" fill="url(#avg)"/><path d="${d}" fill="none" style="stroke:var(--g1,#3B8BFF)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(7)}" cy="${Y(wk[7].v)}" r="4.5" style="fill:var(--g1,#3B8BFF)" stroke="#06101F" stroke-width="2"/>
       ${wk.map((x, i) => i % 2 ? `<text x="${X(i)}" y="${H + 12}" text-anchor="middle">KW ${x.kw}</text>` : '').join('')}</svg></div>`;
-    const PU = ['hpush', 'vpush', 'dip', 'fly', 'side', 'triceps'], PL = ['vpull', 'hpull', 'rear', 'biceps', 'latiso'], LG = ['squat', 'lunge', 'hinge', 'glute', 'hamcurl', 'quadiso', 'calf'];
+    const PU = ['hpush', 'vpush', 'dip', 'fly', 'side', 'triceps'], PL = ['vpull', 'hpull', 'rear', 'biceps', 'latiso', 'scap'], LG = ['squat', 'lunge', 'hinge', 'glute', 'hamcurl', 'quadiso', 'calf'];
     const cut = E.todayISO(new Date(Date.now() - 28 * 864e5)); const c = [0, 0, 0];
     for (const w of st.workouts) if (w.date >= cut) for (const e of w.exercises) { const x = getEx(e.exId); if (!x) continue; const k = PU.includes(x.pat) ? 0 : PL.includes(x.pat) ? 1 : LG.includes(x.pat) ? 2 : -1; if (k >= 0) c[k] += e.sets.length; }
     const tot = c[0] + c[1] + c[2]; if (!tot) return vol;
@@ -2058,12 +2160,14 @@
     const presc = E.prescription(slot || null, ex, P(), plan());
     const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = Math.max(Math.min(presc.rest, E.restMin(presc.role)), presc.rest + ra.s); presc.rest = capRest(presc.rest, slot, presc.role); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
     // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
-    if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
+    const pe = st.active ? st.active.easy : newEntry.easy;
+    if (pe && ex && !presc.deload && typeof presc.rir === 'number') { const h = histOf(exId), l = h.length ? E.daysAgo(h[h.length - 1].date) : 99; presc.rir = 3; presc.easy = l <= 21 ? 1 : 2; } // 4.53: 1 = letzte Einheit gilt danach weiter als Maßstab, 2 = „eine Stufe leichter“ (4.52) bzw. neu
+    else if (ex && !presc.deload && typeof presc.rir === 'number' && !histOf(exId).length) { presc.rir = Math.min(3, presc.rir + 1); presc.first = true; }
     return Object.assign({ key: uid(), exId, slotId: slot ? slot.id : null, presc, sets: [], extra: 0 }, slot && slot.ss ? { ss: slot.ss } : {});
   }
   function startWorkout(di, loc, delta, rd) {
     const p = plan(); const day = rd ? rd.day : p.days[di];
-    let exercises, timeNote = null;
+    let exercises, timeNote = null; newEntry.easy = pauseEasy(loc);
     if (delta) {
       const tp = E.timePlan(day, loc, delta, P(), p);
       exercises = tp.items.map(it => {
@@ -2087,7 +2191,7 @@
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }
     for (const e of exercises) if (e.floorTxt) { e.adj = (e.adj || []).concat(e.floorTxt); delete e.floorTxt; } // 4.12: Untergrenze sichtbar
     const counts = !rd || rd.counts; // angepasst und weniger als die Hälfte übrig → Plan-Tag bleibt als Nächstes dran
-    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined };
+    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined, easy: newEntry.easy || undefined };
     st.active.start0 = exercises.filter(e => e.slotId).map(e => [e.slotId, e.presc.sets]); // 4.40: Stand beim Start, damit „Plan übernehmen“ nur echte Änderungen meldet
     st.homeDay = null;
     Store.saveActive(true); openWorkout();
@@ -2262,7 +2366,7 @@
       else rows += `<tr><td class="setno">${i + 1}</td>${pv}${isHold ? `<td class="muted num">${fmt(rec.sec)}</td>` : `${showW ? `<td class="muted num">${fmt(rec.w)}</td>` : ''}<td class="muted num">${fmt(rec.reps)}</td>`}<td class="muted small">${rirLabel(rec.rir, ex)}</td><td></td></tr>`;
     }
     const isBB = ex.eq.includes('bb') && ex.kind === 'load';
-    return `${entry.test && !done.length ? '<div class="adjline">Testsatz: nimm ein leichtes Gewicht, mit dem ' + fmt(rec.reps) + ' Wdh. locker gehen. Danach passt die App das Gewicht an.</div>' : presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2 style="font-size:${nameFs(ex.name)}px">${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
+    return `${entry.test && !done.length ? '<div class="adjline">Testsatz: nimm ein leichtes Gewicht, mit dem ' + fmt(rec.reps) + ' Wdh. locker gehen. Danach passt die App das Gewicht an.</div>' : presc.easy && !done.length ? '<div class="adjline">Erstes Training nach der Pause: 3 Wdh. Reserve lassen, damit der Muskelkater kleiner bleibt</div>' : presc.first ? '<div class="adjline">Erstes Mal: 1 Wdh. mehr Reserve – der Muskel gewöhnt sich, weniger Muskelkater</div>' : ''}<div class="stage"><div class="over"><div class="eyebrow ell">${ROLE[presc.role] ? ROLE[presc.role][1] : ''} · ${ex.prim.map(m => D.MUSCLES[m]).join(', ')}</div><h2 style="font-size:${nameFs(ex.name)}px">${esc(ex.name)}</h2></div>${figSVG(ex, { anim: 2.6 })}<div class="setpill" aria-label="Satz ${done.length} von ${planned}">${pills}<b>${done.length}/${planned}</b></div></div>
       ${target}
       ${(() => { const L = ssLabels(st.active.exercises)[idx]; if (!L) return ''; const partners = st.active.exercises.filter((x, k) => k !== idx && x.ss === entry.ss).map(x => getEx(x.exId).name); return `<div class="sschip">⇄ Supersatz ${L} · mit ${esc(partners.join(', '))}<span class="tiny muted"> – nach jedem Satz direkt weiter</span></div>`; })()}
       ${bandRow(entry, idx, ex)}
@@ -2511,7 +2615,7 @@
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
     const oldT = E.volTargets(pr, pl);
-    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals() });
+    const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO });
     L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; // 4.7: Experimente (+1 Satz) und Ergebnis
     if (E.timeCap(pr)) r.T = E.volTargets(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
@@ -2680,7 +2784,7 @@
       const restNote = learnRest(a);
       if (restNote.length) setTimeout(() => toast('Pause angepasst: ' + restNote.join(', '), 5000), 900);
       const bw = E.bodyweight(P());
-      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
+      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' || e.presc.easy === 1 ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
       const prs = [];
       for (const e of exs) {
         const ex = getEx(e.exId); if (!ex || !e.best) continue;
@@ -2834,7 +2938,7 @@
     mini(s) {
       const step = (i, f, l, v) => `<div><small>${l}</small><div class="mini"><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="-1" aria-label="${l} weniger">−</button><b class="num">${fmt(v, f === 'w' ? 1 : 0)}</b><button data-a="miniAdj" data-i="${i}" data-f="${f}" data-d="1" aria-label="${l} mehr">+</button></div></div>`;
       const row = (it, i) => `<div class="card flat stack" style="gap:8px"><b>${esc(it.name)}</b><div class="minigrid" style="grid-template-columns:repeat(2,1fr)">${step(i, 'sets', 'Sätze', it.sets)}${step(i, 'reps', 'Wdh.', it.reps)}${it.kind === 'load' ? step(i, 'w', 'kg', it.w) : ''}${step(i, 'rir', 'Reserve', it.rir || 2)}</div></div>`;
-      return `<div class="stack"><div><div class="eyebrow">Mini</div><h2>Was du geschafft hast</h2><div class="small muted">Reserve = wie viele Wdh. du noch geschafft hättest. Gewicht nach deinem Studio-Training, du kannst es ändern.</div></div>${s.items.map(row).join('')}<button class="btn primary big" data-a="miniSave">Speichern</button></div>`;
+      return `<div class="stack"><div><div class="eyebrow">${s.guard ? 'Kurze Einheit' : 'Mini'}</div><h2>Was du geschafft hast</h2><div class="small muted">Reserve = wie viele Wdh. du noch geschafft hättest.${s.guard ? '' : ' Gewicht nach deinem Studio-Training, du kannst es ändern.'}</div></div>${s.items.map(row).join('')}<button class="btn primary big" data-a="miniSave">Speichern</button></div>`;
     },
     rir(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry);
@@ -2871,6 +2975,10 @@
         <div class="row" style="gap:10px;align-items:flex-start"><div class="row wrap grow" style="gap:6px;min-width:0">${ex.prim.map(m => `<span class="chip on">${D.MUSCLES[m]}</span>`).join('')}${(ex.sec || []).map(m => `<span class="chip">${D.MUSCLES[m]}</span>`).join('')}</div><button class="favbtn inl ${isFav(ex.id) ? 'on' : ''}" data-a="favToggle" data-id="${ex.id}" aria-label="${isFav(ex.id) ? 'Favorit entfernen' : 'Als Favorit markieren'}" aria-pressed="${isFav(ex.id)}">★</button></div>
         ${noteChip(ex.id)}
         ${platCard(ex.id)}
+        ${st.tab === 'uebungen' && !st.ov ? (() => { const rr = rrOf(ex), sec = rrStep(ex) === 5, er = (P().exRR || {})[ex.id], cust = Array.isArray(er) || (er !== 'std' && (P().plans || []).some(p => p.days.some(d => d.slots.some(x => x.custRR && Object.values(x.ex || {}).includes(ex.id)))));
+          return `<div class="card flat stack rrbox" style="gap:10px"><div class="row between"><b>${sec ? 'Zeit pro Satz' : 'Wiederholungen'}</b>${cust ? `<button class="btn ghost sm" data-a="exRR" data-k="std" data-id="${ex.id}">Standard</button>` : ''}</div>
+          <div class="minigrid">${[['lo', 'von', rr[0]], ['hi', 'bis', rr[1]]].map(([k, l, v]) => `<div><span class="lbl">${l}${sec ? ' (Sek.)' : ''}</span><div class="mini"><button data-a="exRR" data-k="${k}" data-d="${-rrStep(ex)}" data-id="${ex.id}" aria-label="${l} weniger">−</button><b class="num" style="flex:1;text-align:center">${v}</b><button data-a="exRR" data-k="${k}" data-d="${rrStep(ex)}" data-id="${ex.id}" aria-label="${l} mehr">+</button></div></div>`).join('')}</div>
+          <div class="small muted">Gilt in allen Plänen ab dem nächsten Training.</div></div>`; })() : ''}
         ${(() => { const pg = E.progProfile(ex, h, rrOf(ex), bw); if (pg.n < 3) return ''; const sp = { fast: 'Du steigerst dich hier schnell – größere Sprünge', slow: 'Hier geht es langsamer – erst 2× oben, dann kleinste Stufe', normal: 'Normales Tempo' }[pg.speed];
           return `<div class="card flat small"><b>Dein Tempo</b><div class="muted">${sp}${pg.rate != null ? ' · ≈ ' + (pg.rate > 0 ? '+' : '') + String(pg.rate).replace('.', ',') + ' % pro Woche' : ''}${pg.ok + pg.fail ? ' · Steigerungen ' + pg.ok + ' von ' + (pg.ok + pg.fail) + ' geklappt' : ''}</div></div>`; })()}
         ${ex.kind === 'load' || (ex.kind === 'bw' && ex.addw) ? `<button class="btn sm" style="align-self:flex-start" data-a="wOpen" data-id="${ex.id}">⚖ Verfügbare Gewichte${ownW(ex, st.active ? st.active.loc : defLoc()) ? ': ' + ownW(ex, st.active ? st.active.loc : defLoc()).map(x => fmt(x)).join(', ') + ' kg' : ' festlegen'}</button>` : ''}
@@ -2945,11 +3053,12 @@
       const p = plan(); const day = p.days[s.d]; const sl = day.slots[s.s]; const loc = st.planLoc || defLoc();
       const ex = getEx(sl.ex[loc]);
       const alts = swapAlts(ex, sl, loc, day.slots.filter(x => x !== sl).map(x => x.ex[loc])).slice(0, 12);
-      const pr = ex ? E.prescription(sl, ex, P(), p) : null; const rr = sl.custRR || (pr && pr.rr) || [8, 12];
+      const pr = ex ? E.prescription(sl, ex, P(), p) : null;
       return `<div class="stack"><div><div class="eyebrow">${esc(day.name)} · ${ROLE[sl.r][1]}</div><h2>${ex ? esc(ex.name) : 'Keine Übung'}</h2></div>
-        <div class="minigrid">${[['sets', 'Sätze', sl.sets, 1], ['rest', 'Pause (Sek.)', sl.rest, 15], ['lo', (ex && (ex.kind === 'hold' || ex.kind === 'int') ? 'Sek.' : 'Wdh.') + ' von', rr[0], ex && ex.kind === 'hold' ? 5 : 1], ['hi', (ex && (ex.kind === 'hold' || ex.kind === 'int') ? 'Sek.' : 'Wdh.') + ' bis', rr[1], ex && ex.kind === 'hold' ? 5 : 1]].map(([k, l, v, st1]) => `<div><label class="lbl" for="sl-${k}">${l}</label><div class="mini"><button data-a="slotStep" data-k="${k}" data-d="${-st1}" aria-label="weniger">−</button><input class="num" id="sl-${k}" inputmode="numeric" data-in="slot" data-k="${k}" value="${v}"><button data-a="slotStep" data-k="${k}" data-d="${st1}" aria-label="mehr">+</button></div></div>`).join('')}</div>
+        <div class="minigrid">${[['sets', 'Sätze', sl.sets, 1], ['rest', 'Pause (Sek.)', sl.rest, 15]].map(([k, l, v, st1]) => `<div><label class="lbl" for="sl-${k}">${l}</label><div class="mini"><button data-a="slotStep" data-k="${k}" data-d="${-st1}" aria-label="weniger">−</button><input class="num" id="sl-${k}" inputmode="numeric" data-in="slot" data-k="${k}" value="${v}"><button data-a="slotStep" data-k="${k}" data-d="${st1}" aria-label="mehr">+</button></div></div>`).join('')}</div>
+        ${ex ? `<div class="small muted">${ex.kind === 'hold' || ex.kind === 'int' ? 'Zeit' : 'Wiederholungen'}: <b style="color:var(--ink)">${rrText(pr.rr, ex)}</b> · ändern im Reiter „Übungen“</div>` : ''}
         <div><div class="lbl">Rolle im Plan</div><div class="chips">${Object.keys(ROLE).map(r => `<button class="chip ${sl.r === r ? 'set' : ''}" data-a="slotRole" data-r="${r}">${ROLE[r][1]}</button>`).join('')}</div></div>
-        ${sl.ss && day.slots.filter(x => x.ss === sl.ss).length > 1 ? `<button class="btn sm" data-a="ssUnlinkP">⇄ Supersatz auflösen</button>` : s.s < day.slots.length - 1 && day.slots[s.s + 1].ex[loc] ? `<button class="btn sm" data-a="ssLinkP">⇄ Supersatz mit „${esc((getEx(day.slots[s.s + 1].ex[loc]) || {}).name || 'nächster Übung')}“</button>` : ''}
+        ${sl.ss && day.slots.filter(x => x.ss === sl.ss).length > 1 ? `<button class="btn sm" data-a="ssUnlinkP">⇄ Supersatz auflösen</button>` : ssNextP(day, sl, loc) ? `<button class="btn sm" data-a="ssLinkP">⇄ Supersatz mit „${esc((getEx(ssNextP(day, sl, loc).ex[loc]) || {}).name || 'nächster Übung')}“</button>` : ''}
         ${ex ? noteChip(ex.id) : ''}
         <div class="row"><button class="btn sm" data-a="slotMove" data-dir="-1">Nach oben</button><button class="btn sm" data-a="slotMove" data-dir="1">Nach unten</button><span class="grow"></span>${s.confirm ? '<button class="btn sm danger" data-a="slotDelYes">Wirklich entfernen</button>' : '<button class="btn sm danger" data-a="slotDel">Entfernen</button>'}</div>
         <div class="section"><div class="head"><h3>Tauschen gegen</h3><span class="small muted">beste Treffer zuerst</span></div>
@@ -3130,9 +3239,13 @@
       const hit = new Set(); if (w) for (const e of w.exercises || []) { const ex = getEx(e.exId); if (ex) E.groupsHit(ex).forEach(g => hit.add(g)); }
       const now = s.so === 'now', gs = Object.keys(E.ADJ_GL).filter(g => now && !s.mc || hit.has(g)); const areas = [['schulter', 'Schulter'], ['ellbogen', 'Ellenbogen'], ['knie', 'Knie'], ['ruecken', 'Rücken'], ['sonstiges', 'Sonstiges']];
       const soList = w ? [['none', 'Keiner'], ['short', '1–2 Tage'], ['long', '3+ Tage'], ...(s.mc ? [] : [['now', 'Noch da']])] : [['none', 'Keiner'], ['now', 'Ja']];
+      const LV = ['', 'Sehr leicht', 'Leicht', 'Mittel', 'Stark', 'Sehr stark'];
+      const mus = (f, list, lv) => { const pk = lv && list.find(g => s.pick === f + ':' + g);
+        return `<div class="stack" style="gap:8px"><div class="tiny muted">${lv ? 'Muskel antippen, dann wie stark.' : 'Wo?'}</div><div style="display:flex;flex-wrap:wrap;gap:8px">${list.map(g => { const v = s[f][g] || 0; return `<button class="chip ${v ? 'on' : ''}" data-a="preWhere" data-f="${f}" data-k="${g}" aria-pressed="${!!v}"${pk === g ? ' style="outline:2px solid var(--accent);outline-offset:2px"' : ''}>${E.ADJ_GL[g]}${v && lv ? ' · ' + LV[v].toLowerCase() : ''}</button>`; }).join('')}</div>${pk ? `<div class="tiny" style="font-weight:700">${E.ADJ_GL[pk]}: wie stark?</div><div class="seg seg5">${[1, 2, 3, 4, 5].map(v => `<button data-a="preLv" data-v="${v}" aria-pressed="${s[f][pk] === v}">${LV[v]}</button>`).join('')}</div>` : ''}</div>`; };
       const Q = [];
       if (s.ask.feel) Q.push(['Wie fühlst du dich?', '', seg('feel', [[1, 'Sehr schlapp'], [2, 'Schlapp'], [3, 'Normal'], [4, 'Fit'], [5, 'Topfit']]).replace('class="seg"', 'class="seg seg5"')]);
-      if (s.ask.so) Q.push([w ? 'Muskelkater nach dem letzten Mal?' : 'Muskelkater heute?', w ? 'Nach ' + esc(wn) : '', seg('so', soList) + (s.so === 'long' || now ? `<div class="stack" style="gap:6px"><div class="tiny muted">${now ? 'Wo? Mehrmals tippen: leicht, mittel, stark.' : 'Wo?'}</div><div style="display:flex;flex-wrap:wrap;gap:8px">${gs.map(g => { const v = s.where[g] || 0; return `<button class="chip ${v ? 'on' : ''}" data-a="preWhere" data-k="${g}" aria-pressed="${!!v}">${E.ADJ_GL[g]}${v && now ? ' · ' + { 1: 'leicht', 3: 'mittel', 4: 'stark' }[v] : ''}</button>`; }).join('')}</div></div>` : '')]);
+      if (s.ask.so) Q.push([w ? 'Muskelkater nach dem letzten Mal?' : 'Muskelkater heute?', w ? 'Nach ' + esc(wn) : '', seg('so', soList) + (s.so === 'long' || now ? `${mus('where', gs, now)}` : '')]);
+      if (s.ask.x) Q.push(['Muskelkater von etwas anderem?', 'Nicht vom Krafttraining, zum Beispiel Sport oder Arbeit', seg('xs', [['none', 'Nein'], ['yes', 'Ja']]) + (s.xs === 'yes' ? mus('whereX', Object.keys(E.ADJ_GL), true) : '')]);
       if (s.ask.vol) Q.push(['Wie war die Menge letztes Mal?', '', seg('vol', [['low2', 'Viel zu wenig'], ['low', 'Etwas wenig'], ['ok', 'Passt'], ['high', 'Etwas viel'], ['high2', 'Viel zu viel']]).replace('class="seg"', 'class="seg seg5"')]);
       if (s.ask.pain) Q.push(['Tut etwas weh?', '', seg('hurt', [[0, 'Nein'], [1, 'Ja']]) + (s.hurt ? `<div class="stack" style="gap:6px">${areas.map(([k, l]) => `<div class="row between" style="gap:8px"><span class="small" style="font-weight:700">${l}</span><div class="seg" style="flex:0 0 190px">${[[1, 'Leicht'], [3, 'Stark']].map(([v, n]) => `<button data-a="prePain" data-k="${k}" data-v="${v}" aria-pressed="${s.pain[k] === v}">${n}</button>`).join('')}</div></div>`).join('')}</div>` : '')]);
       return `<div class="stack prechk" style="gap:20px"><div><div class="eyebrow">Vor dem Training</div><h2>Kurz zu dir</h2></div>
@@ -3252,10 +3365,10 @@
         ${conf && !autoM ? `<div class="stack" style="gap:6px"><div class="row between"><div class="eyebrow">Anpassungen – antippen zum Bestätigen</div><button class="btn ghost sm" data-a="accAll">Alle</button></div>${confList.map(c => `<button class="li accrow" data-a="accTog" data-id="${esc(c.id)}" aria-pressed="${s.acc.has(c.id)}"><span class="accbox">${s.acc.has(c.id) ? I.check : ''}</span><div class="grow small">${esc(c.text)}</div></button>`).join('')}</div>` : ''}
         ${X.sug.some(x => !x.add && !x.ssAuto) && !autoM ? `<div class="stack" style="gap:6px"><div class="eyebrow">Vorschläge für deine Muskeln – antippen zum Übernehmen</div>${X.sug.filter(x => !x.add && !x.ssAuto).map(x => `<button class="li accrow" data-a="sgTog" data-id="${esc(x.id)}" aria-pressed="${X.sgOn(x.id)}"><span class="accbox">${X.sgOn(x.id) ? I.check : ''}</span><div class="grow"><div class="small" style="font-weight:700">${esc(x.text)}</div><div class="tiny muted">${esc(x.why)}</div></div></button>`).join('')}</div>` : ''}
         <div class="card navy stack" style="gap:4px"><div class="row between" style="align-items:flex-end"><div><div class="eyebrow">Dauer ungefähr${label ? ' · ' + label : ''}</div><div style="font-size:30px;font-weight:900;line-height:1.1" class="num">≈ ${T.total} min</div></div><span class="small ink2 num">${T.sets} Sätze</span></div><div class="tiny ink2">Sätze ≈ ${T.work} min · Pausen ≈ ${T.rest} min · Aufwärmen ≈ ${T.warm} min</div></div>
-        ${weekAsked() ? '' : weekCard()}
-        ${X.reentry ? `<div class="card flat small" style="border:1px solid var(--highlight)"><b>${X.reentryLoc && X.reentryLoc >= 999 ? 'Erstes Training ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') : X.reentryLoc ? 'Wiedereinstieg ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') + ' nach ' + X.reentryLoc + ' Tagen' : 'Wiedereinstieg nach ' + X.reentry + ' Tagen'}</b><br>${X.reSoft ? 'Heute etwa ⅔ der Sätze – danach geht es normal weiter.' : X.reentry > 21 ? 'Sätze wie geplant, Gewicht eine Stufe leichter. Läuft es gut, bist du nächstes Mal wieder beim alten Gewicht.' : 'Sätze und Gewicht wie geplant – der erste Satz entscheidet, ob es heute leichter weitergeht.'}</div>` : ''}
+        ${weekAsked() ? weekMoreRow() : weekCard()}
+        ${X.reentry ? `<div class="card flat small" style="border:1px solid var(--highlight)"><b>${X.reentryLoc && X.reentryLoc >= 999 ? 'Erstes Training ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') : X.reentryLoc ? 'Wiedereinstieg ' + (s.l === 'home' ? 'zu Hause' : 'im Studio') + ' nach ' + X.reentryLoc + ' Tagen' : 'Wiedereinstieg nach ' + X.reentry + ' Tagen'}</b><br>${X.reSoft ? 'Heute etwa ⅔ der Sätze – danach geht es normal weiter.' : X.reentry > 21 ? 'Sätze wie geplant, Gewicht eine Stufe leichter. Läuft es gut, bist du nächstes Mal wieder beim alten Gewicht.' : 'Sätze und Gewicht wie geplant – der erste Satz entscheidet, ob es heute leichter weitergeht.'}${X.easy ? ' Hör heute überall 3 Wdh. vor dem Limit auf – das macht den Muskelkater nach der Pause meist kleiner.' : ''}</div>` : ''}
         ${A && A.adj.banner.length ? `<div class="card flat small" style="border:1px solid var(--highlight)">${A.adj.banner.map(esc).join('<br>')}</div>` : ''}
-        ${preAns() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : ownCheck() && FW.readyData() && FW.readyData().checkin ? '<button class="btn ghost sm" data-a="qckOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : !SOLO && PRE_ON && preSheet() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Kurze Fragen beantworten</button>' : ''}${SOLO && !preAns() && !(FW.readyData() && FW.readyData().checkin) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">${ownCheck() ? 'Kurz Gefühl, Muskelkater und Schmerz antippen, dann passt die App das Training an.' : 'Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.'}</div></div><span class="chev">${I.chev}</span></button>` : ''}
+        ${preAns() ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : ownCheck() && FW.readyData() && FW.readyData().checkin ? '<button class="btn ghost sm" data-a="qckOpen" style="align-self:flex-start">Angaben für heute ändern</button>' : !SOLO && PRE_ON ? '<button class="btn ghost sm" data-a="preOpen" style="align-self:flex-start">Kurze Fragen beantworten</button>' : ''}${SOLO && !preAns() && !(FW.readyData() && FW.readyData().checkin) ? `<button class="card row" style="width:100%;text-align:left;gap:12px" data-a="qckOpen"><div class="grow"><b>Wie geht's dir heute?</b><div class="small muted">${ownCheck() ? 'Kurz Gefühl, Muskelkater und Schmerz antippen, dann passt die App das Training an.' : 'Noch kein Morgen-Check – kurz Gefühl und Schmerz eintragen, dann passt die App das Training an.'}</div></div><span class="chev">${I.chev}</span></button>` : ''}
         ${(() => { const list = X.swaps.filter(x => !x.pain); return list.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Deine Übungen – du entscheidest</div>${list.map(x => `<div class="card flat stack" style="gap:6px"><div class="small" style="font-weight:700">${esc(x.text)}</div>${x.why ? `<div class="tiny muted">${esc(x.why)}</div>` : ''}<div class="seg">${[['no', (x.labels || ['Behalten'])[0]], ['yes', (x.labels || [0, 'Tauschen'])[1]]].map(([k, l]) => `<button data-a="swAns" data-id="${esc(x.id)}" data-v="${k}" aria-pressed="${x.answered && x.yes === (k === 'yes')}">${l}</button>`).join('')}</div></div>`).join('')}</div>` : ''; })()}
         ${A && A.all.painSlots.length ? `<div class="stack" style="gap:6px"><div class="eyebrow">Schmerz heute – du entscheidest je Übung</div>${A.all.painSlots.map(x => `<div class="card flat stack" style="gap:6px"><div class="row between" style="gap:8px"><b class="ell">${esc(x.name)}</b><span class="tiny muted" style="flex:none">${esc(x.lbl)}</span></div>${X.swaps.filter(q => q.pain && q.slotId === x.slotId).map(q => `<div class="tiny ink2">${esc(q.text)}</div>`).join('')}<div class="seg">${[['normal', 'Normal'], ['light', 'Leichter'], ['swap', 'Tauschen']].map(([k, l]) => `<button data-a="pmSet" data-id="${esc(x.slotId)}" data-v="${k}" aria-pressed="${((s.pm || {})[x.slotId] || (X.swaps.some(q => q.pain && q.slotId === x.slotId && !q.answered) ? '' : x.def)) === k}">${l}</button>`).join('')}</div></div>`).join('')}<div class="tiny muted">Leichter = 1 Satz weniger, −10 % Gewicht · Tauschen = schonende Übung für denselben Muskel · nur für heute</div></div>` : ''}
         ${(conf || X.sug.some(x => !x.add && !x.ssAuto)) && !autoM ? '<button class="btn ghost sm" data-a="noAsk" style="align-self:flex-start">Nicht mehr nachfragen</button>' : ''}
@@ -3279,7 +3392,7 @@
     swapWorkout(s) {
       const entry = st.active.exercises[s.i]; const ex = getEx(entry.exId); const S = exState(entry); const left = Math.max(1, S.planned - S.done.length);
       const later = !S.finished && st.active.exercises.some((x, k) => k !== s.i && !(entry.ss && x.ss === entry.ss) && !exState(x).finished);
-      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
+      const row = x => { const v = swapStart(entry, x.ex); return `<button class="li sw" data-a="swapDo" data-id="${x.ex.id}">${thumb(x.ex)}<div class="grow" style="min-width:0"><div style="font-weight:700">${esc(x.ex.name)}</div><div class="small muted">${v.last ? 'Zuletzt ' + v.last : 'Noch nie gemacht'}</div><div class="small" style="font-weight:700">${v.start}</div></div></button>`; };
       const alts = swapBusy(entry); return `<div class="stack"><div><div class="eyebrow">Gerät besetzt?</div><h2>${esc(ex.name)}</h2></div>
         ${later ? `<button class="btn" data-a="exLater" data-i="${s.i}">${I.later} Später machen</button>` : ''}
         <div class="small muted">Oder tauschen, nur für heute${S.done.length ? ` (${S.done.length} ${S.done.length === 1 ? 'Satz bleibt' : 'Sätze bleiben'}, noch ${left})` : ''}:</div>
@@ -3409,7 +3522,7 @@
     noteClear() { st.sheet.v = ''; A.noteSave(); },
     ssLinkW(t) { const i = +t.dataset.i; linkSS(st.active.exercises, i); Store.saveActive(); closeSheet(); renderOverlay(); toast('Supersatz erstellt'); },
     ssUnlinkW(t) { unlinkSS(st.active.exercises, +t.dataset.i); Store.saveActive(); closeSheet(); renderOverlay(); toast('Supersatz aufgelöst'); },
-    ssLinkP() { const s = st.sheet; linkSS(plan().days[s.d].slots, s.s); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz im Plan erstellt'); },
+    ssLinkP() { const s = st.sheet, d = plan().days[s.d], sl = d.slots[s.s]; linkSS([sl, ssNextP(d, sl, plan().place || st.planLoc || defLoc())], 0); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz im Plan erstellt'); },
     ssUnlinkP() { const s = st.sheet; unlinkSS(plan().days[s.d].slots, s.s); touchPlan(); Store.saveProfile(); renderSheet(); render(); toast('Supersatz aufgelöst'); },
     tipToggle() { st.tipOpen = !st.tipOpen; if (st.tipOpen) st.howOpen = false; render(); },
     howToggle() { st.howOpen = !st.howOpen; if (st.howOpen) st.tipOpen = false; render(); },
@@ -3581,11 +3694,17 @@
     dayDup() { const s = st.sheet; const p = plan(); const nd = clone(p.days[s.d]); nd.id = 'd' + uid(); nd.name += ' (Kopie)'; for (const sl of nd.slots) { sl.id = 's' + uid(); delete sl.ss; } keepNext(p => p.days.splice(s.d + 1, 0, nd)); closeSheet(); render(); toast('Tag kopiert'); },
     dayDel() { st.sheet.confirm = true; renderSheet(); },
     dayDelYes() { const s = st.sheet; if (plan().days.length < 2) return; keepNext(p => p.days.splice(s.d, 1)); closeSheet(); render(); toast('Tag gelöscht'); },
+    exRR(t) { // 4.54: Wdh.-Bereich der Übung ändern – nur im Reiter „Übungen“ (exInfo)
+      const ex = getEx(t.dataset.id); if (!ex || st.ov) return; const m = P().exRR = P().exRR || {};
+      if (t.dataset.k === 'std') m[ex.id] = 'std';
+      else { const i = t.dataset.k === 'lo' ? 0 : 1, s = rrStep(ex), [mn, mx] = rrLim(ex), gap = s === 5 ? 5 : 2; const rr = rrOf(ex).slice();
+        rr[i] = i ? Math.max(mn + gap, Math.min(mx, rr[1] + +t.dataset.d)) : Math.max(mn, Math.min(mx - gap, rr[0] + +t.dataset.d)); if (rr[1] - rr[0] < gap) { if (i) rr[0] = rr[1] - gap; else rr[1] = rr[0] + gap; } m[ex.id] = rr; }
+      exCache.clear(); Store.saveProfile(); renderSheet();
+    },
     slotStep(t) {
-      const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const k = t.dataset.k; const d = +t.dataset.d; const loc = st.planLoc || defLoc();
+      const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const k = t.dataset.k; const d = +t.dataset.d;
       if (k === 'sets') sl.sets = Math.max(2, Math.min(10, (sl.sets || 3) + d)); // 4.11.1: mindestens 2
       else if (k === 'rest') sl.rest = Math.max(15, Math.min(600, (sl.rest || 90) + d));
-      else { const ex = getEx(sl.ex[loc]); const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i]; sl.custRR = rr; }
       touchPlan(); Store.saveProfile(); renderSheet(); render();
     },
     slotRole(t) {
@@ -3618,24 +3737,29 @@
       Store.saveProfile(true); if (x.id === P().planId) switchLoc(curLoc()); renderSheet(); render(); },
     startWorkout(t) { st.sheet = null; renderSheet(); if (st.active) { openWorkout(); return; }
       const d0 = plan().days[+t.dataset.d]; if (!d0 || !d0.slots.some(s => s.ex[t.dataset.l])) { st.tab = 'plan'; render(); toast('Füge diesem Tag zuerst Übungen hinzu'); return; }
-      try { askTriceps(plan(), +t.dataset.d, t.dataset.l); } catch (e) { }
+      try { askTriceps(plan(), +t.dataset.d, t.dataset.l); } catch (e) { } try { askKelso(plan(), +t.dataset.d, t.dataset.l); } catch (e) { }
       const time = { type: 'time', d: +t.dataset.d, l: t.dataset.l, acc: adjMode() === 'confirm' ? new Set() : null };
       const pre = PRE_ON && !preToday() && !document.querySelector('.tour') ? preSheet(time) : null; FW.fetchReadiness(!!pre); openSheet(pre || time); },
-    preOpen() { const s = preSheet(st.sheet); if (s) openSheet(s); },
-    preSet(t) { const s = st.sheet, k = t.dataset.k, v = k === 'feel' || k === 'hurt' ? +t.dataset.v : t.dataset.v; s[k] = s[k] === v ? null : v; if (k === 'so') s.where = {}; if (k === 'hurt') s.pain = {}; s.err = ''; renderSheet(); },
-    preWhere(t) { const s = st.sheet, k = t.dataset.k, v = s.where[k] || 0; const n = s.so === 'now' ? { 0: 1, 1: 3, 3: 4, 4: 0 }[v] : v ? 0 : 3; if (n) s.where[k] = n; else delete s.where[k]; s.err = ''; renderSheet(); },
+    preOpen() { const s = preSheet(st.sheet, true); if (s) openSheet(s); },
+    preSet(t) { const s = st.sheet, k = t.dataset.k, v = k === 'feel' || k === 'hurt' ? +t.dataset.v : t.dataset.v; s[k] = s[k] === v ? null : v; if (k === 'so') s.where = {}; if (k === 'xs') s.whereX = {}; if (k === 'so' || k === 'xs') s.pick = null; if (k === 'hurt') s.pain = {}; s.err = ''; renderSheet(); },
+    // „3+ Tage“: nur an/aus. Sonst öffnet der Muskel die fünf Stufen (preLv), noch mal dieselbe Stufe = wieder weg
+    preWhere(t) { const s = st.sheet, k = t.dataset.k, f = t.dataset.f || 'where'; if (f === 'where' && s.so === 'long') { if (s.where[k]) delete s.where[k]; else s.where[k] = 3; } else s.pick = s.pick === f + ':' + k ? null : f + ':' + k; s.err = ''; renderSheet(); },
+    preLv(t) { const s = st.sheet, [f, k] = (s.pick || '').split(':'), v = +t.dataset.v; if (!k) return; if (s[f][k] === v) delete s[f][k]; else s[f][k] = v; s.err = ''; renderSheet(); },
     prePain(t) { const s = st.sheet, v = +t.dataset.v; if (s.pain[t.dataset.k] === v) delete s.pain[t.dataset.k]; else s.pain[t.dataset.k] = v; s.err = ''; renderSheet(); },
     preSkip() { const b = st.sheet.back; if (!preToday()) { P().pre = Object.assign({}, P().pre, { [E.todayISO()]: { t: Date.now(), skip: true } }); Store.saveProfile(true); } if (b) openSheet(b); else closeSheet(); },
     preSave() {
-      const s = st.sheet; if (!s.feel && !s.so && !s.vol && s.hurt == null) { A.preSkip(); return; }
-      if ((s.so === 'long' || s.so === 'now') && !Object.keys(s.where).length) { s.err = 'Tippe noch an, wo der Muskelkater war.'; renderSheet(); return; }
+      const s = st.sheet; if (!s.feel && !s.so && !s.vol && s.hurt == null && !s.xs) { A.preSkip(); return; }
+      if ((s.so === 'long' || s.so === 'now') && !Object.keys(s.where).length) { s.err = s.so === 'now' ? 'Wähle beim Muskelkater noch Muskel und Stärke.' : 'Tippe noch an, wo der Muskelkater war.'; renderSheet(); return; }
+      if (s.xs === 'yes' && !Object.keys(s.whereX).length) { s.err = 'Wähle beim anderen Muskelkater noch Muskel und Stärke.'; renderSheet(); return; }
       if (s.hurt && !Object.keys(s.pain).length) { s.err = 'Tippe noch an, wo es weh tut.'; renderSheet(); return; }
       const d = E.todayISO(), w = s.wid && st.workouts.find(x => x.id === s.wid), old = preToday() || {}; const c = { t: Date.now(), d };
+      { const r = preRaw(); if (!s.mc && r && r.checkin && !old.wait && (!old.sent || fwNewer(old, r))) { s.mc = true; s.hurt = null; s.pain = {}; if (r.feel && r.feel !== [0, 1, 1, 2, 3, 3][s.feel || 0]) s.feel = null; } } // 4.56.1: inzwischen steht in Formwerk ein (neuerer) Morgen-Check – der bleibt
       if (w) { c.wid = w.id; c.wd = w.date; } if (s.feel) { c.feel5 = s.feel; c.feel = [0, 1, 1, 2, 3, 3][s.feel]; } if (s.so) { c.so = s.so; if (Object.keys(s.where).length) c.where = s.where; } if (s.vol) c.vol = s.vol; if (s.hurt != null) c.pain = s.pain;
+      const raw = preRaw(), srt = o => JSON.stringify(Object.entries(o || {}).sort()); if (s.xs) { c.x = s.whereX; if (!(raw && raw.xDay && srt(raw.soreX) === srt(c.x))) c.xw = true; }
       // an Formwerk nur, wenn dort heute noch nichts steht und Muskelkater UND Schmerz beantwortet sind (sonst stünde dort fälschlich „keiner“)
-      const send = !s.mc && (FW.configured() || ownCheck()) && !!c.so && !!c.pain; if (send) c.wait = true; else if (old.sent) c.wait = true;
+      const send = !s.mc && (FW.configured() || ownCheck()) && !!c.so && !!c.pain; if (send) { c.wait = c.q = true; if (old.sent || old.re) { c.re = true; c.fw = old.fw; } } else if (old.sent && !s.mc) c.wait = true;
       const min = E.todayISO(new Date(Date.now() - 400 * 864e5)), all = Object.assign({}, P().pre, { [d]: c }); for (const k in all) if (k < min) delete all[k]; P().pre = all; Store.saveProfile(true);
-      if (send) FW.quickCheck(Object.assign({}, ownCheck() ? (P().checks || {})[d] : null, { feel: c.feel || null, pain: c.pain, sore: c.so === 'now' ? c.where : {} })).then(() => { const x = preToday(); if (x && x.t === c.t) { delete x.wait; x.sent = true; Store.saveProfile(); } }).catch(() => { }); // ohne Netz gilt die Antwort hier trotzdem
+      preSend();
       const b = s.back; if (b) { b.acc = adjMode() === 'confirm' ? new Set() : null; openSheet(b); } else closeSheet(); render();
     },
     rateW(t) { const w = st.summary; if (!w) return; w.rating = +t.dataset.r; Store.saveWorkout(w); renderSheet(); },
@@ -3645,14 +3769,14 @@
     tfGo() { const s = st.sheet; const X = startCalc(s); if (X.open) { toast('Bitte erst alle Fragen zu deinen Übungen beantworten'); const q = document.querySelector('[data-a="swAns"], [data-a="pmSet"]'); if (q) q.scrollIntoView({ block: 'center' }); return; }
       const asked = X.swaps.filter(x => x.learn); if (asked.length) { const pr = P(); Backup.snapshot('vor-tausch');
         for (const x of asked) { const q = x.learn; const sl = plan().days[s.d].slots.find(z => z.id === q.slotId); pr.swapAsk = (pr.swapAsk || []).filter(z => z !== q);
-          if (!sl) continue; if (x.yes) { sl.ex[q.loc] = q.to; sl.why = Object.assign({}, sl.why, { [q.loc]: ['Von dir bestätigt: Tausch'] }); sl.locked = Object.assign({}, sl.locked, { [q.loc]: true }); touchPlan(); } else pr.swapNo = Object.assign({}, pr.swapNo, { [swapKey(q)]: q.to });
+          if (!sl) continue; if (x.yes) { sl.ex[q.loc] = q.to; sl.why = Object.assign({}, sl.why, { [q.loc]: ['Von dir bestätigt: Tausch'] }); sl.locked = Object.assign({}, sl.locked, { [q.loc]: true }); noAgain(q, q.from); touchPlan(); } else pr.swapNo = Object.assign({}, pr.swapNo, { [swapKey(q)]: q.to });
           try { decLog('tausch', 'Übung ' + (getEx(q.from) || {}).name, (getEx(q.from) || {}).name, x.yes ? (getEx(q.to) || {}).name : 'behalten', 'Von dir entschieden', { exs: [q.from, q.to] }); } catch (e) { } }
         Store.saveProfile(); }
       const exA = X.swaps.filter(x => x.exAsk); const no = X.swaps.filter(x => x.sug && !x.yes);
       if (exA.length || no.length) { const pr = P(); Backup.snapshot('vor-uebung');
         for (const x of exA) { const q = x.exAsk; const d = plan().days[s.d]; pr.exAsk = (pr.exAsk || []).filter(z => z !== q); const nm = (getEx(q.exId) || {}).name;
           if (!x.yes) pr.exNo = Object.assign({}, pr.exNo, { [exKey(q)]: E.todayISO() });
-          else { if (q.kind === 'add') d.slots.push(q.slot); else { const sl = d.slots.find(z => z.id === q.slotId); if (sl) { delete sl.ex[q.loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots = d.slots.filter(z => z !== sl); } } touchPlan(); }
+          else { if (q.kind === 'add') d.slots.push(q.slot); else { noAgain(q, q.exId); const sl = d.slots.find(z => z.id === q.slotId); if (sl) { delete sl.ex[q.loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots = d.slots.filter(z => z !== sl); } } touchPlan(); }
           try { decLog(q.kind === 'add' ? 'plan-neu' : 'plan-weg', 'Übung ' + nm, q.kind === 'add' ? '–' : nm, x.yes ? (q.kind === 'add' ? nm : 'gestrichen') : (q.kind === 'add' ? 'nicht dazu' : 'behalten'), 'Von dir entschieden', { exs: [q.exId] }); } catch (e) { } }
         for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m + '@' + plan().id]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
         Store.saveProfile(); }
@@ -3679,7 +3803,7 @@
     accAll() { const s = st.sheet; const A = dayAdjust(s.d, s.l, null); if (A) s.acc = new Set(A.adj.changes.map(c => c.id)); renderSheet(); },
     tfMode(t) { st.sheet.mode = t.dataset.k; renderSheet(); },
     timePick(t) { const d = st.sheet.d, l = st.sheet.l; closeSheet(); startWorkout(d, l, +t.dataset.delta); },
-    freeWorkout() { if (st.active) { openWorkout(); return; } st.active = { id: uid(), dayIdx: null, name: 'Freies Training', loc: st.homeLoc || defLoc(), start: Date.now(), bw: E.bodyweight(P()), exercises: [], cur: 0 }; Store.saveActive(true); openWorkout(); openSheet({ type: 'pick', mode: 'workout', q: '' }); },
+    freeWorkout() { if (st.active) { openWorkout(); return; } st.active = { id: uid(), dayIdx: null, name: 'Freies Training', easy: pauseEasy(st.homeLoc || defLoc()) || undefined, loc: st.homeLoc || defLoc(), start: Date.now(), bw: E.bodyweight(P()), exercises: [], cur: 0 }; Store.saveActive(true); openWorkout(); openSheet({ type: 'pick', mode: 'workout', q: '' }); },
     resume() { openWorkout(); },
     wMin() { st.ov = null; keepAwake(false); render(); },
     nextOpen() { const a = st.active; if (!a) return; a.pin = false; a.cur = null; Store.saveActive(); renderOverlay(); renderRest(); },
@@ -3819,6 +3943,9 @@
     tiCapSet(t) { const p = P(), se = p.settings = settings(); se.tiMax = E.btnCapStep(p, +t.dataset.k, +t.dataset.d); Store.saveProfile(); renderSheet(); render(); },
     capSet(t) { const v = +t.dataset.v; if (!SOLO || !(v >= 20)) return; const p = P(), se = p.settings = settings(), pl = plan(); if (pl && !pl.capMin && se.capMin) pl.capMin = se.capMin; se.capMin = v; p.answers = Object.assign({}, p.answers, { duration: String(v) }); Store.saveProfile(); renderSheet(); render(); },
     effortSet(t) { const se = P().settings = settings(); if (t.dataset.v === 'eff') se.effort = 'eff'; else delete se.effort; Store.saveProfile(); renderSheet(); render(); },
+    weekMore() { const w = P().weekN, t = E.todayISO(), n = weekDoneN(); const m = E.weekMore(w, n, t); if (!m) return;
+      if (m === 'on') { w.n = w.moreN; delete w.moreD; delete w.moreN; } else { w.moreN = w.n; w.moreD = t; w.n = n + 2; }
+      Store.saveProfile(); renderSheet(); render(); miniSync(); },
     weekLite() { const pr = P(); const wk = E.todayISO(E.startOfWeek()); const w = pr.weekN && pr.weekN.wk === wk ? pr.weekN : { wk, n: 0, t: Date.now() }; w.lite = !w.lite; pr.weekN = w; Store.saveProfile(); renderSheet(); render(); },
     weekN(t) { const pr = P(); const was = pr.weekN && pr.weekN.wk === E.todayISO(E.startOfWeek()) && pr.weekN.lite; pr.weekN = { wk: E.todayISO(E.startOfWeek()), n: +t.dataset.v, t: Date.now(), lite: was || undefined }; Store.saveProfile(); renderSheet(); render(); },
     freqSet(t) { P().settings = Object.assign(settings(), { freq: +t.dataset.v }); Store.saveProfile(); renderSheet(); render(); },
@@ -3863,16 +3990,16 @@
     gapUndo() { const ga = P().gapAuto; if (!ga) return; let n = 0; for (const a of ga.added || []) { const pl = (P().plans || []).find(x => x.id === a.planId) || plan(); const d = pl && pl.days.find(x => x.id === a.dayId); if (!d) continue; const i = d.slots.findIndex(x => x.id === a.slotId); if (i >= 0) { d.slots.splice(i, 1); n++; } } ga.seen = true; ga.undone = true; touchPlan(); Store.saveProfile(true); render(); toast(n + (n === 1 ? ' Übung' : ' Übungen') + ' wieder entfernt'); },
     platYes(t) { const id = t.dataset.id; const pr = P(); const x = (pr.plat || {})[id]; const ex = getEx(id); if (!x || x.st !== 'open' || !ex) return;
       const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
-      if (['set', 'rr', 'swap'].includes(x.kind)) { if (!sl) { x.st = 'gone'; Store.saveProfile(); platUI(); toast('Übung ist nicht mehr im Plan'); return; } Backup.snapshot('vor-plateau'); if (x.kind === 'set') sl.sets = x.neu; if (x.kind === 'rr') sl.custRR = x.neu.slice(); if (x.kind === 'swap') queueSwap(x.planId, x.dayId, x.slotId, x.loc, x.old, x.neu); else touchPlan(); }
+      if (['set', 'rr', 'swap'].includes(x.kind)) { if (!sl) { x.st = 'gone'; Store.saveProfile(); platUI(); toast('Übung ist nicht mehr im Plan'); return; } Backup.snapshot('vor-plateau'); if (x.kind === 'set') sl.sets = x.neu; if (x.kind === 'rr') { x.oldEx = (P().exRR || {})[id]; setRR(id, sl, x.neu); } if (x.kind === 'swap') queueSwap(x.planId, x.dayId, x.slotId, x.loc, x.old, x.neu); else touchPlan(); }
       x.at = E.todayISO(); x.tried = [...new Set((x.tried || []).concat(x.kind))]; x.st = x.kind === 'swap' ? 'done' : 'yes'; decLog('plateau', 'Plateau ' + ex.name, x.kind === 'set' ? x.old + ' Sätze' : x.kind === 'rr' ? x.old.join('–') + ' Wdh.' : 'wie bisher', x.kind === 'set' ? x.neu + ' Sätze' : x.kind === 'rr' ? x.neu.join('–') + ' Wdh.' : x.kind === 'swap' ? (getEx(x.neu) || {}).name : x.kind === 'hold' ? 'Gewicht halten' : 'regelmäßiger', 'Von dir übernommen', { exs: [id], expect: 'Steigerung in den nächsten 3 Einheiten' });
       Store.saveProfile(); platUI(); toast(x.kind === 'swap' ? 'Frage kommt beim nächsten Trainingsstart' : x.kind === 'set' || x.kind === 'rr' ? 'Gilt ab dem nächsten Training' : 'Gemerkt, wird nach 3 Einheiten geprüft'); },
     platNo(t) { const x = (P().plat || {})[t.dataset.id]; if (!x) return; x.st = 'no'; x.at = E.todayISO(); Store.saveProfile(); platUI(); },
     platDone(t) { const x = (P().plat || {})[t.dataset.id]; if (!x) return; x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); },
     platBack(t) { const pr = P(); const x = (pr.plat || {})[t.dataset.id]; if (!x) return; const pl = (pr.plans || []).concat(pr.plan || []).find(q => q && q.id === x.planId); const sl = pl && pl.days.flatMap(d => d.slots).find(q => q.id === x.slotId);
-      if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
+      if (sl) { Backup.snapshot('vor-plateau'); if (x.kind === 'set' && sl.sets === x.neu) sl.sets = x.old; if (x.kind === 'rr') { if (x.oldEx !== undefined) P().exRR[t.dataset.id] = x.oldEx; else if (x.oldCust) sl.custRR = x.oldCust; else delete sl.custRR; } touchPlan(); } x.st = 'done'; x.at = E.todayISO(); Store.saveProfile(); platUI(); toast('Wieder wie vorher'); },
     slotSheet(t) { openSheet({ type: 'slot', d: +t.dataset.d, s: +t.dataset.s }); },
     slotSwap(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const loc = st.planLoc || defLoc(); const alts = E.alternatives(sl, loc, P(), []); const a = alts.find(x => x.ex.id === t.dataset.id); sl.ex[loc] = t.dataset.id; sl.why[loc] = a ? a.reasons : []; sl.locked = Object.assign({}, sl.locked, { [loc]: true }); if (getEx(t.dataset.id).pat !== sl.p[0] && !sl.p.includes(getEx(t.dataset.id).pat)) sl.p = [getEx(t.dataset.id).pat, ...sl.p]; touchPlan(); Store.saveProfile(); st.sheet.keepScroll = false; renderSheet(); render(); toast('Getauscht: ' + getEx(t.dataset.id).name); },
-    slotMove(t) { const s = st.sheet; const d = plan().days[s.d]; const j = s.s + +t.dataset.dir; if (j < 0 || j >= d.slots.length) return; [d.slots[s.s], d.slots[j]] = [d.slots[j], d.slots[s.s]]; s.s = j; touchPlan(); Store.saveProfile(); renderSheet(); render(); },
+    slotMove(t) { const s = st.sheet; const d = plan().days[s.d], sl = d.slots[s.s], loc = plan().place || st.planLoc || defLoc(); const L = ordShown(d, loc), i = L.indexOf(sl), j = i + +t.dataset.dir; if (i < 0 || j < 0 || j >= L.length) return; if (!ordMove(d, loc, i, j)) { toast(ORD_NO, 3500); return; } s.s = d.slots.indexOf(sl); touchPlan(); Store.saveProfile(); renderSheet(); render(); },
     slotDel() { st.sheet.confirm = true; renderSheet(); },
     slotDelYes() { const s = st.sheet; plan().days[s.d].slots.splice(s.s, 1); touchPlan(); Store.saveProfile(); closeSheet(); render(); },
     deloadToggle() { const p = plan(); const on = E.weekInfo(p, P()).deload; if (on) { p.forceDeload = false; p.forceUntil = null; p.deloadUntil = null; p.meso.start = E.todayISO(); P().dlAsk = E.todayISO(); decLog('deload-ende', 'Deload', 'Deload-Woche', 'normal', 'Von dir beendet', { exs: decMainIds() }); } else { p.forceDeload = true; p.forceUntil = in7(); decLog('deload-start', 'Deload', 'Normale Woche', 'Deload-Woche (−40 % Sätze)', 'Von dir gestartet', { exs: decMainIds(), expect: 'Leistung steigt danach wieder' }); } Store.saveProfile(); closeSheet(); render(); toast(!on ? 'Deload aktiv: halbe Sätze, mehr Reserve' : 'Deload beendet – neuer Zyklus startet mit Woche 1'); },
@@ -3907,7 +4034,7 @@
       const c = st.sheet.c; if (!c.name.trim()) { toast('Bitte einen Namen eingeben'); return; } if (!c.prim.length) { toast('Bitte mindestens einen Muskel wählen'); return; }
       if (st.sheet.edit) { const ex = (P().custom || []).find(x => x.id === st.sheet.edit); if (!ex) return; Backup.snapshot('vor-uebung-aendern');
         const role = ['core'].includes(c.pat) ? 'k' : ['skill'].includes(c.pat) ? 's' : ['cond'].includes(c.pat) ? 'x' : ['vpull', 'hpull', 'vpush', 'hpush', 'dip', 'squat', 'lunge', 'hinge'].includes(c.pat) ? 'c' : 'i';
-        Object.assign(ex, { name: c.name.trim(), pat: c.pat, role, kind: c.kind, eq: c.eq.length ? c.eq.slice() : ['bw'], prim: c.prim.slice(), rr: [+c.lo || 8, +c.hi || 12], edited: new Date().toISOString() }); if ((c.info || '').trim()) ex.info = c.info.trim(); else delete ex.info;
+        Object.assign(ex, { name: c.name.trim(), pat: c.pat, role, kind: c.kind, eq: c.eq.length ? c.eq.slice() : ['bw'], prim: c.prim.slice(), rr: [+c.lo || 8, +c.hi || 12], edited: new Date().toISOString() }); if (Array.isArray((P().exRR || {})[ex.id])) P().exRR[ex.id] = ex.rr.slice(); if ((c.info || '').trim()) ex.info = c.info.trim(); else delete ex.info;
         if (c.kind === 'bw') ex.bwf = ex.bwf || 0.6; if (c.skill && ex.pat === 'skill') ex.skill = c.skill;
         registerCustom(); exCache.clear(); Store.saveProfile(); render(); openSheet({ type: 'exInfo', id: ex.id }); toast('Übung geändert'); return; }
       const ex = { id: 'c-' + uid(), custom: true, name: c.name.trim(), pat: c.pat, role: ['core'].includes(c.pat) ? 'k' : ['skill'].includes(c.pat) ? 's' : ['cond'].includes(c.pat) ? 'x' : ['vpull', 'hpull', 'vpush', 'hpush', 'dip', 'squat', 'lunge', 'hinge'].includes(c.pat) ? 'c' : 'i', kind: c.kind, eq: c.eq.length ? c.eq : ['bw'], prim: c.prim, sec: [], lvl: 2, rr: [+c.lo || 8, +c.hi || 12], d: 'Eigene Übung.', c: [], std: 0.3, bwf: c.kind === 'bw' ? 0.6 : undefined };
@@ -3918,7 +4045,7 @@
       if (ret) { closeSheet(); applyPick(ret, ex.id); toast('Übung angelegt und eingesetzt'); return; }
       render(); openSheet({ type: 'exInfo', id: ex.id }); toast('Übung angelegt');
     },
-    cxEdit(t) { const ex = getEx(t.dataset.id); if (!ex || !ex.custom) return; openSheet({ type: 'custom', edit: ex.id, c: { name: ex.name, pat: ex.pat, kind: ex.kind, prim: ex.prim.slice(), eq: ex.eq.slice(), lo: (ex.rr || [8])[0], hi: (ex.rr || [8, 12])[1], skill: ex.skill, info: ex.info || '' } }); },
+    cxEdit(t) { const ex = getEx(t.dataset.id); if (!ex || !ex.custom) return; openSheet({ type: 'custom', edit: ex.id, c: { name: ex.name, pat: ex.pat, kind: ex.kind, prim: ex.prim.slice(), eq: ex.eq.slice(), lo: (ownRR(ex) || ex.rr || [8])[0], hi: (ownRR(ex) || ex.rr || [8, 12])[1], skill: ex.skill, info: ex.info || '' } }); },
     cxDel(t) { openSheet({ type: 'cxDel', id: t.dataset.id }); },
     decOpen() { openSheet({ type: 'decLog' }); }, // 4.40: Knopf „Warum geändert?“ war seit 4.19 ohne Funktion
     cxDelYes() {
@@ -3953,16 +4080,16 @@
     async rideOff() { try { await FW.ride(false); toast('Zurückgenommen', 2500); } catch (e) { toast(e.message || 'Hat nicht geklappt', 4000); } render(); if (st.sheet && st.sheet.type === 'wk') renderSheet(); },
     async wkRide(t) { const w = FW.week(); if (!w) return; const v = Math.min(7, Math.max(1, w.ride.goal + +t.dataset.d)); await FW.goals({ rideGoal: v }).catch(() => { }); renderSheet(); render(); },
     async wkStep(t) { const w = FW.week(); if (!w) return; const v = Math.min(20000, Math.max(3000, w.steps.goal + 500 * t.dataset.d)); await FW.goals({ stepGoal: v }).catch(() => { }); renderSheet(); render(); },
-    miniDone() { const m = miniCalc(); if (m.due) miniSave(m.items); },
-    miniEdit() { const m = miniCalc(); if (m.due) openSheet({ type: 'mini', items: m.items.map(i => Object.assign({}, i)) }); },
+    miniDone() { const m = miniCalc(); if (m.due) miniSave(m.items, !!m.guard); },
+    miniEdit() { const m = miniCalc(); if (m.due) openSheet({ type: 'mini', guard: !!m.guard, items: m.items.map(i => Object.assign({}, i)) }); },
     miniAdj(t) {
       const s = st.sheet; if (!s || s.type !== 'mini') return; const it = s.items[+t.dataset.i]; if (!it) return; const f = t.dataset.f, d = +t.dataset.d;
       if (f === 'w') { const opts = E.loadOptions(getEx(it.exId), 'home', P()) || []; if (opts.length) { let k = opts.findIndex(o => o >= it.w - 1e-9); if (k < 0) k = opts.length - 1; it.w = opts[Math.max(0, Math.min(opts.length - 1, k + d))]; } else it.w = Math.max(0, it.w + d * 0.5); }
       else if (f === 'rir') it.rir = Math.max(0, Math.min(5, (it.rir == null ? 2 : it.rir) + d)); else if (f === 'sets') it.sets = Math.max(0, Math.min(6, it.sets + d)); else it.reps = Math.max(1, Math.min(60, it.reps + d));
       renderSheet();
     },
-    miniSave() { const s = st.sheet; if (!s || s.type !== 'mini') return; closeSheet(); miniSave(s.items); },
-    miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.forget([last.id]); FW.changed(); st.miniForce = false; miniSync(true); render(); toast('Mini zurückgenommen'); },
+    miniSave() { const s = st.sheet; if (!s || s.type !== 'mini') return; closeSheet(); miniSave(s.items, s.guard); },
+    miniUndo() { const p = P(); const L = miniLog(); const last = L[L.length - 1]; if (!last || last.date !== E.todayISO()) return; p.mini = Object.assign({}, p.mini, { log: L.slice(0, -1) }); Store.saveProfile(); Store.wv++; FW.forget([last.id]); FW.changed(); st.miniForce = false; miniSync(true); render(); toast(last.guard ? 'Zurückgenommen' : 'Mini zurückgenommen'); },
     miniGym() { const p = P(); p.mini = Object.assign({}, p.mini, { gym: miniGym() ? 'off:' + E.todayISO() : E.todayISO() }); Store.saveProfile(); render(); },
     miniForce() { st.miniForce = true; render(); },
     miniToggle(t) { P().settings = Object.assign(settings(), { mini: Object.assign({ muscles: ['chest', 'biceps'] }, settings().mini, { on: t.checked }) }); Store.saveProfile(); miniSync(true); renderSheet(); render(); },
@@ -3990,7 +4117,7 @@
       const { pl, sl } = tg;
       if (a.kind === 'deload') { pl.forceDeload = true; pl.forceUntil = in7(); }
       else if (a.kind === 'sets') sl.sets = a.sets;
-      else if (a.kind === 'rr') sl.custRR = [a.rr[0], a.rr[1]];
+      else if (a.kind === 'rr') setRR(sl.ex[a.loc || defLoc()] || a.exId, sl, a.rr);
       else if (a.kind === 'swap') { const ex = getEx(a.to); sl.ex[a.loc] = a.to; sl.why = Object.assign({}, sl.why, { [a.loc]: ['Vorschlag aus dem Wochenbericht'] }); sl.locked = Object.assign({}, sl.locked, { [a.loc]: true }); if (ex && sl.p && !sl.p.includes(ex.pat)) sl.p = [ex.pat, ...sl.p]; }
       if (!pl.custom) pl.edited = true;
       coachRec(c.id).a[a.id] = 'ok'; exCache.clear(); Store.saveProfile(true); renderSheet(); render(); toast('Übernommen: ' + a.label);
@@ -4187,7 +4314,7 @@
   }
   // 4.28: beim Zusammenführen nur ergänzen, was hier fehlt – Vorhandenes bleibt unverändert
   function mergeProfile(mine, other) {
-    for (const k of ['exNotes', 'exW', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'gapNo', 'tagbNo', 'painLog', 'checks', 'pre']) {
+    for (const k of ['exNotes', 'exW', 'exRR', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'gapNo', 'tagbNo', 'painLog', 'checks', 'pre']) {
       if (!other[k] || typeof other[k] !== 'object') continue; mine[k] = mine[k] || {};
       for (const id in other[k]) if (mine[k][id] === undefined) mine[k][id] = clone(other[k][id]);
     }
@@ -4344,7 +4471,6 @@
     dayName(t) { const d = plan().days[st.sheet.d]; if (d) { d.name = t.value; touchPlan(); Store.saveProfile(); later('dnR', 400, () => { if (!st.ov) render(); }); } },
     slot(t) { const s = st.sheet; const sl = plan().days[s.d].slots[s.s]; const v = num(t.value); if (v == null) return; const k = t.dataset.k; touchPlan();
       if (k === 'sets') sl.sets = Math.max(1, Math.min(10, Math.round(v))); else if (k === 'rest') sl.rest = Math.max(15, Math.min(600, Math.round(v)));
-      else { const ex = getEx(sl.ex[st.planLoc || defLoc()]); const cur = sl.custRR || E.prescription(sl, ex, P(), plan()).rr; const rr = [...cur]; rr[k === 'lo' ? 0 : 1] = Math.max(1, Math.round(v)); if (rr[1] >= rr[0]) sl.custRR = rr; }
       Store.saveProfile(); render(); },
     pickQ(t) { st.sheet.q = t.value; later('pickQ', 120, () => { const el = $('#pickRes'); if (el && st.sheet) el.innerHTML = pickResults(st.sheet); }); },
     iv(t) { T.iv[t.dataset.k] = Math.max(0, Math.round(num(t.value) || 0)); },
@@ -4396,7 +4522,7 @@
       const [m] = a.exercises.splice(L.s, 1); a.exercises.splice(L.to, 0, m);
       if (curKey) a.cur = a.exercises.findIndex(e => e.key === curKey);
       Store.saveActive(); toast('Reihenfolge geändert');
-    } else if (L.to !== L.s) { const slots = plan().days[L.d].slots; const rs = L.rows.map(r => +r.dataset.s); const [m] = slots.splice(rs[L.s], 1); slots.splice(rs[L.to], 0, m); touchPlan(); Store.saveProfile(); toast('Reihenfolge geändert'); }
+    } else if (L.to !== L.s) { if (ordMove(plan().days[L.d], plan().place || st.planLoc || defLoc(), L.s, L.to)) { touchPlan(); Store.saveProfile(); toast('Reihenfolge geändert'); } else toast(ORD_NO, 3500); }
     render();
   }
   document.addEventListener('touchstart', e => { const el = e.target.closest && e.target.closest('[data-drag]'); if (el && !st.sheet) lpStart(el, e.touches[0].clientY); }, { passive: true });
@@ -4503,14 +4629,13 @@
       const s = st.sheet, sl = slotOf(); if (!sl) return []; const k = t.dataset.k, d = +t.dataset.d; const loc = st.planLoc || defLoc(); const ex = getEx(sl.ex[loc]); const role = E.slotRole(sl, ex) || sl.r;
       if (k === 'sets') return guardPlan((c) => { const x = c.days[s.d].slots[s.s]; x.sets = Math.max(1, Math.min(10, (x.sets || 3) + d)); }, s.d);
       if (k === 'rest') { const r = (sl.rest || 90) + d; const out = []; if (d > 0 && r > E.restMax(P()) && !sl.restOk) out.push('Mehr als ' + mmss(E.restMax(P())) + ' Pause – das zieht das Training in die Länge. Bei Einbruch macht Satzwerk die späteren Sätze lieber etwas leichter.'); if (d < 0 && role === 'main' && r < 150) out.push('Grundübung mit weniger als 2:30 Pause – die Folgesätze verlieren deutlich Wiederholungen.'); return out; }
-      const cur = sl.custRR || (ex ? E.prescription(sl, ex, P(), plan()).rr : sl.rr) || [8, 12]; const rr = [...cur]; const i = k === 'lo' ? 0 : 1; rr[i] = Math.max(1, rr[i] + d); if (rr[0] > rr[1]) rr[i ? 0 : 1] = rr[i];
-      const out = []; if (rr[0] < 3 && d < 0) out.push('Unter 3 Wiederholungen trainierst du vor allem Maximalkraft – für Muskelaufbau ist 5–30 sinnvoll.'); if (rr[1] > 30 && d > 0) out.push('Über 30 Wiederholungen werden die Sätze sehr lang und ermüden mehr als nötig.'); if (role === 'main' && rr[1] > 20 && d > 0) out.push('Grundübung über 20 Wiederholungen – da begrenzt eher die Puste als der Muskel.'); return out;
+      return [];
     });
     W('slotDelYes', () => { const s = st.sheet; return guardPlan(c => { c.days[s.d].slots.splice(s.s, 1); }, s.d); }, true);
     W('addToPlanDo', t => { const di = +t.dataset.d, id = t.dataset.id; const ex = getEx(id); const loc = st.planLoc || defLoc(); return guardPlan(c => { c.days[di].slots.push({ id: 'g', p: [ex.pat], r: 'iso', sets: 3, ex: { [loc]: id } }); }, di).concat(guardEx(ex)); }, true);
     W('slotSwap', t => { const s = st.sheet, sl = slotOf(); if (!sl) return []; const loc = st.planLoc || defLoc(); const ex = getEx(t.dataset.id); return guardEx(ex, sl.r).concat(guardPlan(c => { c.days[s.d].slots[s.s].ex[loc] = t.dataset.id; }, s.d)); }, true);
     W('slotMove', () => (st.guardMv ? [] : (st.guardMv = true, ['Die Reihenfolge im Training legt Satzwerk selbst fest: erst die schweren Übungen (priorisierte Muskeln zuerst), dann die kleinen (priorisierte zuerst), dann Rumpf. Die Reihenfolge hier wirkt nur innerhalb dieser Gruppen.'])));
-    const heavy = en => { const ex = getEx(en.exId); return !!(ex && ex.role === 'c'); };
+    const heavy = en => { const ex = getEx(en.exId); return !!(ex && (ex.role === 'c' || ex.pat === 'scap')); }; // 4.58: Kelso Shrugs gehören direkt hinter das Rudern
     W('focusEx', t => { const i = +t.dataset.i; const en = st.active.exercises[i]; if (!en || heavy(en) || en.sets.some(x => x.done) || st.active.gWarnF) return [];
       if (!st.active.exercises.some((e2, j) => j !== i && heavy(e2) && !e2.sets.some(x => x.done) && !e2.closed)) return []; st.active.gWarnF = true; return ['Es sind noch schwere Übungen offen. ' + getEx(en.exId).name + ' jetzt vorzuziehen kostet Leistung bei den Grundübungen.']; });
     W('setPlus', t => { const en = st.active.exercises[+t.dataset.i]; const ex = getEx(en && en.exId); if (!ex) return []; const out = []; const S0 = exState(en);
@@ -4525,7 +4650,7 @@
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
-    normalizePlans(); try { onePlan444(); } catch (e) { } try { autoFreq(); } catch (e) { }
+    normalizePlans(); try { onePlan444(); } catch (e) { } try { curls454(); } catch (e) { } try { back4571(); } catch (e) { } try { kelso458(); } catch (e) { } try { autoFreq(); } catch (e) { }
     try { decChecks(); decLogFill(); } catch (e) { }
     try { applyTheme(); } catch (e) { }
     applyHomeLoc(); if (!st.planLoc) st.planLoc = curLoc(); // zuletzt gewählter Ort bleibt, mit seinem Plan
@@ -4550,9 +4675,10 @@
     render();
     // 4.19: Plateau-Finder – einmal beim Start, nochmal wenn Schlaf/Erholung aus Formwerk da sind
     setTimeout(() => { try { platScan(); } catch (e) { } if (FW.fetchHist) Promise.resolve(FW.fetchHist()).then(d => { if (d) try { platScan(); } catch (e) { } }); }, 3000);
-    FW.init({ workouts: () => allW(), getEx, bwLog: () => (P() && P().bwLog) || [], onWeight: syncWeight, onChange(force) { try { if (st.profile && !st.active) weeklyLearn(); } catch (e) { } miniSync(); if (st.sheet && (st.sheet.type === 'formwerk' || st.sheet.type === 'time')) { if (force || st.sheet.type === 'time') renderSheet(); } else if (!st.ov && !st.sheet && (st.tab === 'heute' || st.tab === 'plan')) render(); } });
+    FW.init({ workouts: () => allW(), getEx, bwLog: () => (P() && P().bwLog) || [], onWeight: syncWeight, onChange(force) { try { if (st.profile && !st.active) weeklyLearn(); } catch (e) { } miniSync(); try { preFresh(); } catch (e) { } if (st.sheet && (st.sheet.type === 'formwerk' || st.sheet.type === 'time')) { if (force || st.sheet.type === 'time') renderSheet(); } else if (!st.ov && !st.sheet && (st.tab === 'heute' || st.tab === 'plan')) render(); } });
     setTimeout(() => { try { umbauAsk(); } catch (e) { } }, 900);
     setTimeout(() => miniSync(), 4000);
+    if (PRE_ON) { setTimeout(() => preSend(true), 2500); window.addEventListener('online', () => setTimeout(() => preSend(true), 1500)); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => preSend(true), 1500); }); } // 4.56.1: Antworten ohne Netz nachreichen
     Cloud.auto(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') Cloud.flush(); else Cloud.soon(5000); }); window.addEventListener('online', () => Cloud.soon(2000));
     // Daten beschädigt oder verschwunden? Sicherungen anbieten
     let missing = false; try { missing = !st.profile && localStorage.getItem('satzsolo.profile') === null; } catch (e) { }
@@ -4574,5 +4700,5 @@
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })();
   // Plausibilitäts-Prüfer (tools/sanity.js): nur mit ?sanity=1 – macht interne Rechnungen von außen prüfbar, ändert nichts
-  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff };
+  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff, pauseEasy, miniCalc };
 })();

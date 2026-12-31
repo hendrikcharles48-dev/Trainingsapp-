@@ -87,7 +87,7 @@ function runAll(max) {
       // 3.42: Dropsatz/Myo-Reps nur an Isolation/Rumpf, nie beim Wiedereinstieg, nie bei roter Erholung, nie an einer Übung mit Schmerz an der Stelle
       for (const x of X.sug.filter(x => x.tech)) { const sl = X.day.slots.find(q => q.id === x.slotId); const ex2 = sl && getEx(sl.ex[loc]);
         if (!sl || sl.r !== 'iso' || (ex2 && ex2.role !== 'i')) bad('Wiss.: Dropsatz/Myo-Reps nicht an einer Isolationsübung', ctx, x.text);
-        if (X.reentry) bad('Dropsatz/Myo-Reps beim Wiedereinstieg', ctx, x.text); if (color === 'red') bad('Dropsatz/Myo-Reps bei roter Erholung', ctx, x.text);
+        if (ex2 && ex2.pat === 'scap') bad('Dropsatz bei Kelso Shrugs (4.58)', ctx, x.text); if (X.reentry) bad('Dropsatz/Myo-Reps beim Wiedereinstieg', ctx, x.text); if (color === 'red') bad('Dropsatz/Myo-Reps bei roter Erholung', ctx, x.text);
         if (ex2 && E.painOf(ex2).some(i => pain.some(([k]) => PAIN[k] === i))) bad('Dropsatz/Myo-Reps trotz Schmerz an der Stelle', ctx, x.text); }
       // 4.13 (Nutzerwunsch 21.12.): 80/20 (Knapp) → je Hauptmuskel nur eine Übung (außer Dropsatz/Myo-Reps-Plätzen und Zusatzübungen)
       if (XA.day && XA.day._eff && !XA.day._min) { const seenM = {}; for (const it of XA.items) { const sl = it.slotId && XA.day.slots.find(q => q.id === it.slotId); if (!it.ex || !sl || it.sets < 2 || sl.keep1 || sl.tech || it.ex.role === 's') continue; const m = it.ex.prim[0]; const o = seenM[m];
@@ -169,6 +169,7 @@ function runAll(max) {
           if (!inSS && !sl.restOk && it.rest > E.restMax(P())) bad('Wiss.: Pause über dem eingestellten Deckel', ctx + tag, e.name + ' ' + it.rest + ' s'); // 4.7
           if (!inSS && (role === 'iso' || role === 'core') && it.rest < 45) bad('Wiss.: Pause bei Isolation zu kurz', ctx + tag, e.name + ' ' + it.rest + ' s');
           if ((ti === 1 || ti === 2) && !inSS && role === 'iso' && !hold && it.rest < E.restMin('iso') && !(sl.rest != null && sl.rest < E.restMin('iso'))) bad('Wiss.: Pause unter der Lern-Untergrenze (4.15)', ctx + tag, e.name + ' ' + it.rest + ' s');
+          if (e.pat === 'scap') { const i = Y.items.indexOf(it), row = Y.items.findIndex(x => x.ex.pat === 'hpull' && x.ex.role === 'c' && e.eq.filter(q => q !== 'bench').every(q => x.ex.eq.includes(q))); if (row >= 0 && i > row + 1 && !sl.ss && !(Y.day.slots.find(q => q.id === Y.items[row].slotId) || {}).ss) bad('Kelso Shrugs stehen nicht direkt nach dem Rudern (4.58)', ctx + tag, e.name); continue; }
           const o = ORD[role] ?? 3; if (!/^add-/.test(sl.id) && !inSS && o < lastOrd) bad('Wiss.: Reihenfolge – schwere Übung nach leichter', ctx + tag, e.name); if (!/^add-/.test(sl.id)) lastOrd = Math.max(lastOrd, o);
         }
         // Supersätze nie mit Mehrgelenksübungen

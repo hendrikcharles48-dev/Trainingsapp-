@@ -684,6 +684,12 @@ t('4.56.1: Tag 21/45 zählt in ganzen Tagen, nach langer Pause nie schwerer', ()
   const S = [{ w: 80, reps: 8, rir: 2 }]; assert.equal(rec(21, S, [5, 10]).w, 80); assert.equal(rec(22, S, [5, 10]).w, 77.5); assert.equal(rec(45, S, [5, 10]).comeback, 1); assert.ok(!rec(46, S, [5, 10]).comeback);
   assert.equal(E.daysAgo(day(21)), 21); assert.ok(rec(70, [{ w: 70, reps: 13, rir: 4 }], [5, 11], 'cable-fly-high').w <= 70, 'schwerer nach 70 Tagen Pause');
 });
+t('4.58: Kelso Shrugs sind Isolation für den oberen Rücken und ersetzen kein Rudern', () => {
+  const ex = D.byId['kelso-shrug']; assert.deepEqual([ex.role, ex.prim.join(), ex.pat], ['i', 'upperback', 'scap']); assert.ok(D.PATTERNS.scap);
+  const pr = { answers: {}, settings: {}, favs: ['kelso-shrug'] }; for (const [p, r] of [['hpull', 'main'], ['hpull', 'sec'], ['rear', 'iso'], ['vpull', 'main']]) assert.ok(!E.alternatives({ id: 'x', p: [p], r, sets: 3 }, 'gym', pr, []).some(o => o.ex.id === 'kelso-shrug'), p + ' ' + r);
+  assert.ok(E.alternatives({ id: 'x', p: ['scap'], r: 'iso', sets: 3 }, 'gym', pr, []).some(o => o.ex.id === 'kelso-shrug'), 'am eigenen Platz wählbar');
+  assert.deepEqual([ex.eq.join(), D.byId['kelso-shrug-db'].eq.join(), String(E.repRange('iso', ex))], ['mach', 'db2,bench', '8,14']); // er macht sie an der Maschine mit Brustpolster
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
