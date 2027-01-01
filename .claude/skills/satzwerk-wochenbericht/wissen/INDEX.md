@@ -84,7 +84,7 @@ die Quelle selbst ansehen.
 
 ### Nahrungsergänzung
 - Lohnt sich: Kreatin, Eiweißpulver bei Lücke, Vitamin D im Winter (bis 20 µg). Koffein gezielt, wenn der Schlaf nicht leidet.
-- Citrullin und Rote Bete: kleiner Effekt. Kollagen für Sehnen: offen. Glycin: Test möglich, schwach belegt.
+- Citrullin und Rote Bete: kleiner Effekt. Kollagen für Sehnen: offen. Glycin: schwach belegt, Behörden uneinig (Dänemark höchstens 1,4 g am Tag); zuerst vorhandenes Kollagen abends nehmen.
 - Weglassen: BCAA bei genug Eiweiß, HMB, Testo-Booster, Fatburner, Ashwagandha. Nur eine Sache auf einmal testen.
 
 ### Werfen
