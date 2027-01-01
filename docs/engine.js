@@ -48,8 +48,9 @@
   }
   function available(ex, eqSet) { return ex.eq.every(e => eqSet.has(e)); }
 
+  const KG_MAX = 800;
   function rangeList(min, max, step) {
-    const out = []; if (!(step > 0) || !(max >= min)) return out;
+    const out = []; max = Math.min(max, KG_MAX); if (!(step > 0) || !(max >= min)) return out; step = Math.max(step, 0.25); // 4.64: nie endlos zählen – eine riesige Zahl im Fragebogen fror die App ein
     for (let v = min; v <= max + 1e-6; v += step) out.push(Math.round(v * 100) / 100);
     return out;
   }
@@ -57,9 +58,24 @@
     const d = (profile.answers || {}).dbSetup;
     if (!d) return [];
     if (d.type === 'adj') return rangeList(+d.min || 2, +d.max || 20, +d.step || 2.5);
-    return (d.list || []).map(Number).filter(x => x > 0).sort((a, b) => a - b);
+    return (Array.isArray(d.list) ? d.list : []).map(Number).filter(x => x > 0 && x <= KG_MAX).sort((a, b) => a - b);
   }
-  function gymDb() { return [...rangeList(1, 10, 1), ...rangeList(12, 60, 2)]; }
+  function gymDb(set) { const s = +(set || {}).dbStep; return s > 0 ? rangeList(s, 60, s) : [...rangeList(1, 10, 1), ...rangeList(12, 60, 2)]; } // 4.64: Kurzhantel-Schritt wählbar
+  /* 4.64 (Nutzerwunsch 01.01.: „25 steht drin, solche Scheiben haben wir aber nicht“): vorhandene Scheiben (settings.plates). Die Langhantel bekommt nur Gewichte, die sich damit laden lassen. */
+  const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+  function platesOf(profile) { const l = ((profile || {}).settings || {}).plates, a = Array.isArray(l) ? PLATES.filter(x => l.includes(x)) : []; return a.length ? a : PLATES; }
+  // wenigste Scheiben für `per` kg je Seite; rest = was mit den vorhandenen Scheiben nicht geht (Tabelle je Scheibensatz nur einmal gerechnet, Schritte von 0,25 kg)
+  const PT = {};
+  function plateTab(P) {
+    const key = P.join(); if (PT[key]) return PT[key]; const n = KG_MAX * 2, best = new Array(n + 1).fill(Infinity), by = new Array(n + 1).fill(0); best[0] = 0;
+    for (let i = 1; i <= n; i++) for (const p of P) { const k = Math.round(p * 4); if (k <= i && best[i - k] + 1 < best[i]) { best[i] = best[i - k] + 1; by[i] = p; } }
+    return PT[key] = { best, by };
+  }
+  function platesFor(per, list) {
+    const T = plateTab((list || PLATES).slice().sort((a, b) => b - a)); per = Math.max(0, Math.min(KG_MAX / 2, +per || 0)); let k = Math.floor(per * 4 + 1e-6);
+    while (k > 0 && !isFinite(T.best[k])) k--; const sum = k / 4, use = []; while (k > 0) { use.push(T.by[k]); k -= Math.round(T.by[k] * 4); }
+    return { use: use.sort((a, b) => b - a), sum, rest: Math.round((per - sum) * 100) / 100 };
+  }
 
   /* Mögliche Lasten für eine Übung am Ort. null = beliebig (freie Eingabe, Schritt 0.5). */
   // 4.56.1: volle Kalendertage seit einem Datum (vorher zählte die Uhrzeit mit: am Nachmittag von Tag 21 galt schon „über 21 Tage“, das Startfenster rechnet in ganzen Tagen)
@@ -78,11 +94,13 @@
     if (loc === 'gym') {
       if (ex.eq.includes('bb')) {
         const base = ex.id === 'ez-curl' ? 10 : 20;
-        return rangeList(base, 320, set.bbStep || 2.5);
+        const l = rangeList(base, 320, set.bbStep || 2.5); if (!Array.isArray(set.plates)) return l;
+        const P = platesOf(profile), ok = l.filter(v => platesFor((v - base) / 2, P).rest < 0.01); return ok.length > 1 ? ok : l;
       }
+      if (ex.eq.includes('gcable') && set.cableStep > 0) return rangeList(set.cableStep, 250, set.cableStep); // 4.64: Kabelturm eigener Schritt (ohne Angabe wie Maschinen)
       if (ex.eq.includes('mach') || ex.eq.includes('gcable')) return rangeList(set.stackStep || 2.5, 250, set.stackStep || 2.5);
       if (ex.eq.includes('cable')) return rangeList(2.5, 120, 2.5);
-      return gymDb();
+      return gymDb(set);
     }
     if (ex.eq.includes('cable')) {
       const c = (profile.answers || {}).cableSetup || {};
@@ -1580,6 +1598,13 @@
     return n;
   }
 
+  /* 4.64: Ein Gewicht, das er wirklich bewegt hat, gibt es – auch wenn es in der Liste fehlt (12 kg × 12 geschafft, Liste springt von 10 auf 14: vorher „gleiches Gewicht“ mit 10 kg).
+     Gilt für das letzte Training am selben Ort und die heutigen Sätze; hat er die Liste oder die Schritte danach geändert, gilt die neue Liste. */
+  function withUsed(opts, ex, ctx, hist, done) {
+    if (!opts || !opts.length || ex.kind !== 'load') return opts; const pr = ctx.profile || {}, k = ex.id + '@' + ctx.loc, since = (pr.exW || {})[k] ? (pr.exWT || {})[k] : (pr.settings || {}).stepT;
+    const h = hist.length ? hist[hist.length - 1] : null, S = (h && (!h.loc || h.loc === ctx.loc) && !(since && String(h.date) <= since) ? (h.entry.sets || []).filter(s => s.done !== false) : []).concat(done || []);
+    const add = [...new Set(S.map(s => +s.w || 0))].filter(w => w > 0 && w <= KG_MAX && !opts.some(o => Math.abs(o - w) < 1e-6)); return add.length ? opts.concat(add).sort((a, b) => a - b) : opts;
+  }
   function recommend(ex, presc, doneSets, hist, ctx) {
     hist = normalHist(ex, hist, bodyweight(ctx.profile)); const back = hist.length && hist[hist.length - 1].back;
     const fall = falling(ex, hist, bodyweight(ctx.profile)); if (fall && !presc.noUp) presc = Object.assign({}, presc, { noUp: 'fall' });
@@ -1587,7 +1612,7 @@
     if (!presc.easy && !doneSets.some(s => s.done) && out.reps > presc.rr[0] && rirGuard(presc, hist)) { out.reps -= 1; out.rirGuard = true; out.notes.push('Zuletzt zweimal bis zum Versagen: heute 1 Wdh. weniger – 1–2 Wdh. Reserve lassen, das bringt mehr Kraft über die Wochen'); }
     if (doneSets.some(s => s.done) || !(out.w > 0) || ex.kind !== 'load') return out;
     if (back && !presc.deload && !presc.easy && !(presc.loadF < 1)) out.notes.unshift('Letztes Mal war bewusst leichter – heute wieder dein normales Gewicht');
-    const opts = loadOptions(ex, ctx.loc, ctx.profile);
+    const opts = withUsed(loadOptions(ex, ctx.loc, ctx.profile), ex, ctx, hist, []);
     const floorTo = v => { if (!opts || !opts.length) return Math.max(0, Math.floor(v * 2) / 2); const lo = opts.filter(o => o <= v + 1e-9); return lo.length ? lo[lo.length - 1] : opts[0]; };
     if (presc.noUp) {
       const lastH = hist.length ? hist[hist.length - 1] : null;
@@ -1680,7 +1705,7 @@
       out.reps = Math.max(1, Math.round(C - rirT)); out.w = 0; return out;
     }
     const baseLoad = ex.kind === 'bw' ? Math.max(bw * ex.bwf * 0.2, bw * ex.bwf - bandKg(ctx.band)) : 0;
-    let opts = ctx.band && ex.kind === 'bw' ? null : loadOptions(ex, loc, profile);
+    let opts = ctx.band && ex.kind === 'bw' ? null : withUsed(loadOptions(ex, loc, profile), ex, ctx, hist, done);
     const capReps = L => 30 * (C / L - 1) - rirT;
     if (ex.kind === 'bw' && (!opts || opts.length <= 1)) {
       const r = capReps(baseLoad);
@@ -2220,7 +2245,7 @@
     return out;
   }
 
-  window.ENGINE = {
+  window.ENGINE = { PLATES, platesOf, platesFor, KG_MAX,
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
     longTerm, learnT, fitCheck, setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL

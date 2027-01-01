@@ -13,7 +13,7 @@ const PLAN = new Set(['tfGo', 'finishAdopt', 'spSwap', 'spDel', 'spSave', 'addTo
 const FAV = ['doneSet', 'doneCur', 'rirPick', 'rirSet', 'restSkip', 'rirOk', 'tfGo', 'startWorkout', 'finishSave', 'preSave', 'nextOpen'];
 const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readFileSync(path.join(root, 'satzwerk', 'solo.js'), 'utf8')) || [])[1]] : null;
 (async () => {
-  const fx = L.fixture(); if (SOLO) Object.assign(fx.profile.settings, { capMin: 60 }); const s = await L.serve(root), b = await chromium.launch(); const bad = {}, acts = {}, planCh = {}; let steps = 0;
+  const fx = L.fixture(); if (SOLO) Object.assign(fx.profile.settings, { capMin: 60 }); const s = await L.serve(root), b = await chromium.launch(); const beat = new Map(), bad = {}, acts = {}, planCh = {}; let steps = 0;
   const hit = (k, x) => { (bad[k] = bad[k] || { n: 0, x }).n++; };
   async function run(seed) {
     const rnd = L.rng(seed), pick = a => a[Math.floor(rnd() * a.length)], leer = seed % 5 === 4; // jeder fünfte Durchgang beginnt ganz ohne Daten
@@ -21,7 +21,7 @@ const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readF
     if (seed % 2 && !leer) { await p.evaluate(() => { const S = __SATZ; S.startWorkout(S.nextDayIdx(), 'gym', 0); }); await p.clock.runFor(500); }
     const log = []; let prev = null, vor = '';
     for (let i = 0; i < STEPS; i++) {
-      steps++; const r = rnd(); let a = '', an = '';
+      beat.set(seed, { t: Date.now(), i, log }); steps++; const r = rnd(); let a = '', an = '';
       try {
         if (r < 0.025) { a = an = 'RELOAD'; await p.reload(); await p.clock.runFor(1500); }
         else if (r < 0.06) { const m = pick([1, 3, 10, 50, 400, 1440, 1440 * 3, 1440 * 12, 1440 * 30]); an = 'ZEIT'; a = 'ZEIT+' + m + 'min'; for (let t = m; t > 0; t -= 14400) await p.clock.fastForward(Math.min(t, 14400) * 60000); await p.clock.runFor(300); }
@@ -55,8 +55,10 @@ const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readF
         for (const id in prev.plan || {}) if (z.plan && z.plan[id] !== undefined && z.plan[id] !== prev.plan[id]) { (planCh[an] = planCh[an] || { n: 0, x: at(), d: [prev.plan[id].slice(0, 300), z.plan[id].slice(0, 300)] }).n++; }
       } prev = z;
     }
-    await p.context().close();
+    beat.delete(seed); await p.context().close();
   }
+  /* 4.64: Die App kann auch einfrieren (Scheibenrechner mit 8-stelliger Zahl) – dann kam hier nie ein Ergebnis. Ein Tipp dauert sonst weit unter 1 s; nach 90 s ohne Fortschritt ist es ein Fund mit Startzahl. */
+  setInterval(() => { for (const [seed, v] of beat) if (Date.now() - v.t > 9e4) { console.log('FEHLER App reagiert nicht mehr (eingefroren)\n       Startzahl ' + seed + ', Tipp ' + v.i + ', davor: ' + JSON.stringify(v.log.slice(-8)).slice(0, 900)); process.exit(1); } }, 5000).unref();
   const q = Array.from({ length: RUNS }, (_, i) => S0 + i); await Promise.all(Array.from({ length: +process.env.PAR || 3 }, async () => { while (q.length) await run(q.shift()); }));
   await b.close(); s.close();
   for (const [k, v] of Object.entries(planCh)) if (!PLAN.has(k)) bad['Übungen im Plan geändert nach „' + k + '“'] = { n: v.n, x: v.x, d: v.d };
