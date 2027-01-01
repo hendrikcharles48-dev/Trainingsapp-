@@ -22,6 +22,7 @@ die Quelle selbst ansehen.
 | `08-ernaehrung.md` | Eiweiß, Defizit, Kreatin, Koffein, Ergänzungsmittel |
 | `09-werfen.md` | Baseball-Wurf, Schulter und Ellbogen, Wurftage planen |
 | `10-dranbleiben-app.md` | Regelmäßigkeit, Motivation, Gestaltung der App |
+| `11-supplemente.md` | Nahrungsergänzung: was lohnt, was nicht, Sicherheit |
 | `VORSCHLAEGE.md` | was schon vorgeschlagen wurde |
 
 ## Das Wichtigste
@@ -80,6 +81,11 @@ die Quelle selbst ansehen.
 - Kreatin: Kraft-Plus gut belegt, Muskel-Plus klein. 3 g am Tag (Verbraucherzentrale als Höchstmenge), 5 g nennt eine
   DGE-Arbeitsgruppe für Sporttreibende.
 - Koffein als Rat höchstens 200 mg auf einmal.
+
+### Nahrungsergänzung
+- Lohnt sich: Kreatin, Eiweißpulver bei Lücke, Vitamin D im Winter (bis 20 µg). Koffein gezielt, wenn der Schlaf nicht leidet.
+- Citrullin und Rote Bete: kleiner Effekt. Kollagen für Sehnen: offen. Glycin: Test möglich, schwach belegt.
+- Weglassen: BCAA bei genug Eiweiß, HMB, Testo-Booster, Fatburner, Ashwagandha. Nur eine Sache auf einmal testen.
 
 ### Werfen
 - Werfen mit Schmerz oder Ermüdung ist der wichtigste Warnfaktor. [mittel]
