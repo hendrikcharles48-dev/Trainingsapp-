@@ -2,8 +2,8 @@
 
 Läuft bei jedem Update von selbst (`.github/workflows/pruefen.yml`). Der letzte Job heißt `pruefen` und ist nur grün, wenn alle Teile grün sind. Regel: Ist er rot oder noch nicht fertig, wird nicht gemergt.
 
-**Technische Sperre auf GitHub: noch offen (01.01.).** Claude darf die Einstellungen des Repositorys nicht ändern, das macht der Nutzer einmal selbst: Repository → Settings → Rules → Rulesets → New branch ruleset → Name frei, Enforcement „Active“, Target „Include default branch“, „Require status checks to pass“ mit dem Check `pruefen` → Create. Ob sie steht, zeigt `gh api repos/<owner>/<repo>/rulesets` (leer = fehlt).
-Nur `pruefen` verlangen, nicht „Workers Builds: formwerk“: Diese Meldung von Cloudflare ist mindestens seit dem 25.12. bei jedem Stand rot, obwohl der Worker aktuell ist (`/v1/ping` gegen `WORKER_VERSION` vergleichen). Die Ursache steht nur im Cloudflare-Protokoll.
+**Technische Sperre auf GitHub: aktiv seit 01.01.2027** (Regelsatz „Nur mit gruener Pruefung“, vom Nutzer angelegt, niemand ausgenommen): Ohne grünes `pruefen` lässt sich nichts nach `main` mergen, direktes Überschreiben und Löschen von `main` ist verboten. Stand: `gh api repos/<owner>/<repo>/rulesets`. Ändern kann sie nur der Nutzer (Settings → Rules → Rulesets); den Job `pruefen` deshalb nie umbenennen.
+„Workers Builds: formwerk“ gehört bewusst nicht dazu: Rot war dort der Probe-Bau für Arbeitszweige (`npx wrangler preview`), nicht der echte. Ob der Worker aktuell ist, zeigt `/v1/ping` gegen `WORKER_VERSION`.
 Ganz ausschließen lassen sich Fehler damit nicht, aber jeder gefundene bekommt eine feste Prüfung und kann so nicht unbemerkt zurückkommen.
 
 ## Funktion → Prüfung
