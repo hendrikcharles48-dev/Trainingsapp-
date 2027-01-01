@@ -1537,11 +1537,13 @@
     const r = h => { const s = (h.entry.sets || []).filter(x => x.done !== false && x.rir != null && x.rir !== ''); return s.length ? s.filter(x => (+x.rir || 0) === 0).length / s.length : null; }; // Anteil Sätze ohne Reserve
     const a = r(hist[hist.length - 1]), b = r(hist[hist.length - 2]); return a != null && b != null && a >= 0.5 && b >= 0.5;
   }
+  // 4.63: beste Satzleistung nur aus Gewicht × Wdh. – „fällt“/„Stillstand“ gilt nur, wenn es auch ohne die geschätzte Reserve so ist
+  function rawBest(ex, h, bw) { return Math.max(0, ...(h.entry.sets || []).filter(s => s.done !== false && +s.reps > 0).map(s => platVal(ex, s, h.bw || h.entry.bw || bw))); }
   // 3.40: Leistung fällt seit 3 Einheiten (je ≥ 3 %) → heute nicht steigern, Hinweis (Schlaf, Essen, Pause)
   function falling(ex, hist, bw) {
     if (!ex || ex.kind === 'hold' || ex.kind === 'int' || !hist || hist.length < 3) return false;
     hist = hist.filter(h => !(h.entry.rd || h.dl)); if (hist.length < 3) return false; // 4.60: bewusst leichte Tage sind kein Leistungsabfall
-    const b = hist.slice(-3).map(h => sessionBest(ex, h.entry, h.bw || bw)); return b[0] > 0 && b[1] < b[0] * 0.97 && b[2] < b[1] * 0.97;
+    const b = hist.slice(-3).map(h => sessionBest(ex, h.entry, h.bw || bw)); const down = x => x[0] > 0 && x[1] < x[0] * 0.97 && x[2] < x[1] * 0.97; return down(b) && down(hist.slice(-3).map(h => rawBest(ex, h, bw)));
   }
   /* 4.51: Ausgangspunkt = letzte NORMALE Einheit. Ein bewusst leichter Tag (Gewicht −10 % wegen Muskelkater/Schmerz oder Erholung rot, entry.rd) oder eine leichtere Woche (dl)
      darf das Gewicht nicht dauerhaft senken (vorher 80 → 70 → am normalen Tag wieder 70 → nächstes −10 % = 62,5). War der leichte Tag trotzdem besser, zählt er. Datum bleibt das der letzten Einheit. */
@@ -1581,7 +1583,7 @@
   function recommend(ex, presc, doneSets, hist, ctx) {
     hist = normalHist(ex, hist, bodyweight(ctx.profile)); const back = hist.length && hist[hist.length - 1].back;
     const fall = falling(ex, hist, bodyweight(ctx.profile)); if (fall && !presc.noUp) presc = Object.assign({}, presc, { noUp: 'fall' });
-    const out = recommendCore(ex, presc, doneSets, hist, ctx); if (fall) { out.falling = true; out.notes.push('Leistung fällt seit 3 Einheiten: heute nicht steigern, Pause 30 s länger lassen, auf Schlaf und Essen achten'); }
+    const out = recommendCore(ex, presc, doneSets, hist, ctx); if (fall) { out.falling = true; out.notes.push('Leistung fällt seit 3 Einheiten: heute nicht steigern, ' + (presc.restFall ? 'Pause ' + presc.restFall + ' s länger, ' : '') + 'auf Schlaf und Essen achten'); }
     if (!presc.easy && !doneSets.some(s => s.done) && out.reps > presc.rr[0] && rirGuard(presc, hist)) { out.reps -= 1; out.rirGuard = true; out.notes.push('Zuletzt zweimal bis zum Versagen: heute 1 Wdh. weniger – 1–2 Wdh. Reserve lassen, das bringt mehr Kraft über die Wochen'); }
     if (doneSets.some(s => s.done) || !(out.w > 0) || ex.kind !== 'load') return out;
     if (back && !presc.deload && !presc.easy && !(presc.loadF < 1)) out.notes.unshift('Letztes Mal war bewusst leichter – heute wieder dein normales Gewicht');
@@ -1807,7 +1809,8 @@
   function stalled(ex, hist, bw) {
     hist = (hist || []).filter(h => !(h.entry.rd || h.dl)); if (!ex || ex.kind === 'hold' || ex.kind === 'int' || hist.length < 4) return false; // 4.60: leichte Tage und leichtere Wochen zählen nicht als Stillstand
     const b = hist.map(h => sessionBest(ex, h.entry, h.bw || bw)); const last3 = b.slice(-3), before = b.slice(0, -3);
-    return Math.max(...last3) <= Math.max(...before) * 1.005;
+    const raw = hist.map(h => rawBest(ex, h, bw));
+    return Math.max(...last3) <= Math.max(...before) * 1.005 && Math.max(...raw.slice(-3)) <= Math.max(...raw.slice(0, -3)) * 1.005;
   }
   /* 4.7 (Auftrag 18.12.): Deload nur bei Bedarf – reine Entscheidung, app.js liefert die Daten.
      in: { w (Wochen am Stück), sessions28, effSets28 (effektive Sätze aller Muskeln, 28 Tage), stalledN, fallingN, fwCount, r0Sets, r0Total, plRatio (geschafft/geplant der letzten 3 Einheiten oder null) }

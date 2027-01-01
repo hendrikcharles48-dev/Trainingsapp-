@@ -805,7 +805,7 @@ export function applyFeel(r, ck, rec) {
   if (!ck || r.level === 'done' || r.level === 'rest' && (ck.sick || r.title !== 'Pause')) return r;
   const x = Object.assign({}, r, { notes: r.notes.slice() });
   if (ck.feel === 3 && x.level === 'light' && x.title === 'Kraft leicht / Technik' && !(rec && rec.color === 'red')) { x.level = 'full'; x.title = 'Kraft voll'; x.text = 'Du fühlst dich fit – normale Einheit, 1–2 Wdh. Reserve. Werte sind etwas schwächer: sauber bleiben.'; x.notes.unshift('Dein Gefühl (fit) zählt heute mehr als die Nachtwerte.'); }
-  else if (ck.feel === 1 && x.level === 'full') { x.level = 'light'; x.title = 'Kraft leicht / Technik'; x.text = 'Du fühlst dich schlapp – Sätze wie geplant, heute nicht steigern, 2 Wdh. Reserve.'; x.notes.unshift('Dein Gefühl (schlapp) zählt heute mehr als die guten Werte.'); }
+  else if (ck.feel === 1 && x.level === 'full') { x.level = 'light'; x.title = 'Kraft leicht / Technik'; x.text = 'Du fühlst dich schlapp – Sätze wie geplant, heute nicht steigern.'; x.notes.unshift('Dein Gefühl (schlapp) zählt heute mehr als die guten Werte.'); }
   if (ck.alc) x.notes.unshift('Gestern Alkohol: Training wie geplant, viel Wasser trinken – der erste Satz zeigt, was geht.');
   if (ck.stress) x.notes.push('Viel Stress: Schlaf und Pausen sind heute besonders wichtig – lieber eine Übung weniger als ein schlechter Satz.');
   return x;
@@ -822,7 +822,8 @@ export function applyLife(r, { today, ck, allStrength, watchStrength, rec }) {
   const doneToday = gymAll.some(s => s.date === today);
   if (gap != null && gap >= 10 && !doneToday && x.level !== 'rest') {
     x.level = 'light'; x.title = 'Wiedereinstieg';
-    x.text = `Nach ${gap} Tagen ohne Kraft: leichter einsteigen – etwa ⅔ der Sätze, 3 Wdh. Reserve. Ab der zweiten Einheit wieder normal.`;
+    // 4.63: gleiche Stufen wie Satzwerk (4.52) – vorher stand hier ab 10 Tagen „⅔ der Sätze“, Satzwerk kürzt aber erst nach mehr als 45
+    x.text = `Nach ${gap} Tagen ohne Kraft: ${gap > 45 ? 'leichter einsteigen – etwa ⅔ der Sätze, heute nicht steigern, 3 Wdh. Reserve' : gap > 21 ? 'ruhig einsteigen – Sätze wie geplant, Gewicht eine Stufe leichter' : 'ruhig einsteigen – Sätze und Gewicht wie geplant'}. Ab der zweiten Einheit wieder normal.`;
   }
   for (const w of watchStrength.filter(w => w.date >= addDays(today, -3))) {
     x.notes.push(`Krafttraining auf der Uhr ${w.date === today ? 'heute' : 'am ' + w.date.slice(8, 10) + '.' + w.date.slice(5, 7) + '.'} ohne Satzwerk – Muskeln grob geschätzt. In Satzwerk nachtragen für genaue Werte.`);

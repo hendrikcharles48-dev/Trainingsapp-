@@ -182,6 +182,7 @@ await t('Wiedereinstieg nach ≥ 10 Tagen ohne Kraft, Uhr-Krafttraining zählt',
   const old = [{ id: 'a', date: addDays(today, -14), end: Date.parse(addDays(today, -14) + 'T18:00:00Z'), exercises: [] }];
   const r = applyLife({ level: 'full', title: 'Kraft voll', text: '', notes: [], good: [] }, { today, ck: null, allStrength: old, watchStrength: [], rec: {} });
   assert.equal(r.title, 'Wiedereinstieg'); assert.equal(r.level, 'light');
+  for (const [d, re, no] of [[12, /wie geplant/, /⅔/], [30, /eine Stufe leichter/, /⅔/], [60, /⅔/, /wie geplant/]]) { const x = applyLife({ level: 'full', title: 'Kraft voll', text: '', notes: [], good: [] }, { today, ck: null, allStrength: [{ date: addDays(today, -d) }], watchStrength: [], rec: {} }); assert.match(x.text, re); assert.doesNotMatch(x.text, no); }
   const days = synthDays(40);
   const s = buildSummary({ days, actsByDate: { [addDays(today, -1)]: [{ id: 7, type: 'strength_training', name: 'Krafttraining', dur: 3600, time: '18:00' }] }, sessions: old, settings: {}, today, now: Date.parse(today + 'T08:00:00Z') });
   assert.notEqual(s.recommendation.title, 'Wiedereinstieg', 'Uhr-Kraft gestern beendet die Pause');

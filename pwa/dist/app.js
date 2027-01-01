@@ -9,7 +9,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.62.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.63'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -2230,6 +2230,7 @@
     const ex = getEx(exId);
     const presc = E.prescription(slot || null, ex, P(), plan());
     const ra = ((P() && P().restAdj) || {})[exId]; if (ra && ra.s && presc.rest >= 60) presc.rest = Math.max(Math.min(presc.rest, E.restMin(presc.role)), presc.rest + ra.s); presc.rest = capRest(presc.rest, slot, presc.role); // 3.67: höchstens 3:30 (außer bewusst gewählt, 3.68)
+    if (ex && !presc.deload && E.falling(ex, histOf(exId), E.bodyweight(P()))) { const r = capRest(presc.rest + 30, slot, presc.role); if (r > presc.rest) { presc.restFall = r - presc.rest; presc.rest = r; } } // 4.63: „Leistung fällt“ verlängert die Pause wirklich (bis zum Deckel)
     // 4.11 Gewöhnung (Repeated-Bout-Effekt, Metaanalyse Doma 2023: die erste Einheit einer neuen Übung macht den meisten Muskelkater, schon eine schützt): erstes Mal 1 Wdh. mehr Reserve
     const pe = st.active ? st.active.easy : newEntry.easy;
     if (pe && ex && !presc.deload && typeof presc.rir === 'number') { const h = histOf(exId), l = h.length ? E.daysAgo(h[h.length - 1].date) : 99; presc.rir = 3; presc.easy = l <= 21 ? 1 : 2; } // 4.53: 1 = letzte Einheit gilt danach weiter als Maßstab, 2 = „eine Stufe leichter“ (4.52) bzw. neu
@@ -2575,7 +2576,7 @@
   function learnRest(a) {
     const p = P(); if (!p) return []; const out = [];
     for (const e of a.exercises) {
-      const ex = getEx(e.exId); if (!ex || e.ss || !e.presc || e.restCut /* 4.36: Pause war nur wegen der Zeit kürzer – daraus nichts lernen */ || (e.presc.deload) || e.presc.easy || e.presc.loadF < 1 || e.presc.noUp === 'red' /* 4.60: bewusst leichte Tage halten die Wdh. von selbst – sagt nichts über die Pause */ || !['load', 'bw'].includes(ex.kind)) continue;
+      const ex = getEx(e.exId); if (!ex || e.ss || !e.presc || e.restCut /* 4.36: Pause war nur wegen der Zeit kürzer – daraus nichts lernen */ || (e.presc.deload) || e.presc.easy || e.presc.loadF < 1 || e.presc.restFall /* 4.63: nur wegen Leistungsabfall länger – nicht als Gewohnheit lernen */ || e.presc.noUp === 'red' /* 4.60: bewusst leichte Tage halten die Wdh. von selbst – sagt nichts über die Pause */ || !['load', 'bw'].includes(ex.kind)) continue;
       const S = e.sets.filter(x => x.done && !x.nc && x.reps != null); if (S.length < 2) continue;
       const same = S.filter(x => (x.w || 0) === (S[0].w || 0) && (x.band || '') === (S[0].band || '')); if (same.length < 2) continue;
       const r0 = same[0].reps, rl = same[same.length - 1].reps, drop = r0 - rl;
