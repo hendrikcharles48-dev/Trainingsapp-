@@ -35,9 +35,9 @@
     { ch: 4, tab: 'plan', sel: '.cyccard', t: 'Leichtere Woche', x: 'Nach harten Wochen kommt eine leichtere. Die App schlägt sie vor, wenn du sie brauchst.' },
     { ch: 4, tab: 'fortschritt', seg: 'muscles', sel: '.muslist', t: 'Sätze je Muskel', x: 'Links dein Stand der letzten 7 Tage gegen das Ziel, daneben die Erholung.' },
     { ch: 4, tab: 'fortschritt', seg: 'overview', sel: '.trainseg', t: 'Analyse und Wochenbericht', x: 'Hier findest du Kraftkurven, Rekorde und alte Trainings. Sonntags ab 18 Uhr kommt ein Wochenbericht.' },
-    { ch: 5, tab: 'mehr', sel: '[data-a="settings"]:not([data-sec])', tap: true, t: 'Einstellungen', x: 'Tippe darauf.' },
-    { ch: 5, tab: 'mehr', open: '[data-a="settings"]:not([data-sec])', then: ['#layer [data-a="setSec"][data-sec="training"]', '#layer [data-a="setSec"][data-sec="zeit"]'], sel: sheetWith('[data-a="capSet"]'), t: 'Trainingsdauer', x: 'Hier stellst du ein, wie lange ein Training höchstens dauern soll.' },
-    { ch: 5, tab: 'mehr', open: '[data-a="settings"]:not([data-sec])', then: ['#layer [data-a="setSec"][data-sec="training"]', '#layer [data-a="setSec"][data-sec="muskeln"]'], sel: '#layer .sheet', t: 'Deine Muskeln', x: 'Pro Muskel wählst du: nicht trainieren, wenig, normal oder Priorität.' },
+    { ch: 5, tab: 'mehr', sel: '[data-a="settings"][data-sec="training"]', tap: true, t: 'Einstellungen', x: 'Die Einstellungen stehen hier ganz oben. Tippe auf „Training“.' },
+    { ch: 5, tab: 'mehr', open: '[data-a="settings"][data-sec="training"]', then: ['#layer [data-a="setSec"][data-sec="zeit"]'], sel: sheetWith('[data-a="capSet"]'), t: 'Trainingsdauer', x: 'Hier stellst du ein, wie lange ein Training höchstens dauern soll.' },
+    { ch: 5, tab: 'mehr', open: '[data-a="settings"][data-sec="training"]', then: ['#layer [data-a="setSec"][data-sec="muskeln"]'], sel: '#layer .sheet', t: 'Deine Muskeln', x: 'Pro Muskel wählst du: nicht trainieren, wenig, normal oder Priorität.' },
     { ch: 5, tab: 'mehr', open: '[data-a="settings"][data-sec="daten"]', sel: '#layer [data-a="exportData"]', t: 'Daten sichern', x: 'Wichtig: Deine Daten liegen nur auf diesem Handy. Speichere ab und zu ein Backup. Auf einem neuen Handy holst du es mit „Ich habe schon Daten“ zurück.' },
     { ch: 5, tab: 'heute', t: 'Fertig!', x: 'Das war alles. Die Einführung findest du jederzeit wieder unter Mehr → „Einführung“. Viel Spaß beim Training!' },
   ];
