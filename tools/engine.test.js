@@ -229,6 +229,19 @@ t('Leistung fällt 3× → heute nicht steigern, Hinweis (3.40)', () => {
   const ok = E.recommend(ex, presc, [], mkH([75, 80, 85], 12), { profile: prof, loc: 'gym' }); assert.ok(!ok.falling);
 });
 
+t('Leistung fällt / Stillstand (4.63): nur weniger eingetragene Reserve bei gleichem Gewicht und gleichen Wdh. ist kein Abfall', () => {
+  const ex = D.byId['bench']; const presc = { role: 'main', rr: [6, 10], rir: 2, sets: 3, rest: 180 }; const prof = { answers: { goal: 'muscle' }, settings: {} };
+  const mk = rows => rows.map(([w, reps, rir], i) => ({ date: E.todayISO(new Date(Date.now() - (rows.length - i) * 4 * 864e5)), bw: 85, entry: { sets: [0, 1, 2].map(() => ({ w, reps, rir })) } }));
+  const same = mk([[60, 8, 4], [60, 8, 2], [60, 8, 0]]);
+  assert.equal(E.falling(ex, same, 85), false); assert.ok(!E.recommend(ex, presc, [], same, { profile: prof, loc: 'gym' }).falling);
+  assert.equal(E.falling(ex, mk([[60, 10, 2], [60, 8, 2], [60, 6, 2]]), 85), true, 'weniger Wdh. zählt weiter');
+  assert.equal(E.falling(ex, mk([[60, 8, 1], [60, 9, 0], [60, 10, 0]]), 85), false);
+  assert.equal(E.stalled(ex, mk([[60, 8, 2], [60, 9, 0], [60, 9, 0], [60, 9, 0]]), 85), false, 'mehr Wdh. ist ein neuer Bestwert, auch wenn sie am Limit waren');
+  const fall = mk([[85, 8, 2], [80, 8, 2], [75, 8, 2]]);
+  const a = E.recommend(ex, presc, [], fall, { profile: prof, loc: 'gym' }); assert.ok(!a.notes.some(n => /Pause/.test(n)), 'ohne längere Pause kein Pausen-Satz');
+  const b = E.recommend(ex, Object.assign({ restFall: 30 }, presc), [], fall, { profile: prof, loc: 'gym' }); assert.ok(b.notes.some(n => /30 s länger/.test(n)));
+});
+
 t('Fragen vor dem Training (4.49): lernen das Volumen, eine einzelne Antwort senkt nie', () => {
   const p = mkPlan(); p.learn = { T: { chest: 14, lats: 14 } };
   const ws = [15, 8, 1].map((k, i) => ({ id: 'w' + i, date: daysAgo(k), loc: 'gym', bw: 80, pl: [['bench', 4, 4], ['lat-pulldown', 4, 4]], exercises: ['bench', 'lat-pulldown'].map(exId => ({ exId, sets: Array.from({ length: 4 }, () => ({ w: 60, reps: 8, rir: 1 })) })) }));
