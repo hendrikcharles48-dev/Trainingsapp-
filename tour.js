@@ -36,8 +36,8 @@
     { ch: 4, tab: 'fortschritt', seg: 'muscles', sel: '.muslist', t: 'Sätze je Muskel', x: 'Links dein Stand der letzten 7 Tage gegen das Ziel, daneben die Erholung.' },
     { ch: 4, tab: 'fortschritt', seg: 'overview', sel: '.trainseg', t: 'Analyse und Wochenbericht', x: 'Hier findest du Kraftkurven, Rekorde und alte Trainings. Sonntags ab 18 Uhr kommt ein Wochenbericht.' },
     { ch: 5, tab: 'mehr', sel: '[data-a="settings"]:not([data-sec])', tap: true, t: 'Einstellungen', x: 'Tippe darauf.' },
-    { ch: 5, tab: 'mehr', open: '[data-a="settings"]:not([data-sec])', then: '#layer [data-a="setSec"][data-sec="training"]', sel: sheetWith('[data-a="capSet"]'), t: 'Trainingsdauer', x: 'Hier stellst du ein, wie lange ein Training höchstens dauern soll.' },
-    { ch: 5, tab: 'mehr', open: '[data-a="settings"]:not([data-sec])', then: '#layer [data-a="setSec"][data-sec="muskeln"]', sel: '#layer .sheet', t: 'Deine Muskeln', x: 'Pro Muskel wählst du: nicht trainieren, wenig, normal oder Priorität.' },
+    { ch: 5, tab: 'mehr', open: '[data-a="settings"]:not([data-sec])', then: ['#layer [data-a="setSec"][data-sec="training"]', '#layer [data-a="setSec"][data-sec="zeit"]'], sel: sheetWith('[data-a="capSet"]'), t: 'Trainingsdauer', x: 'Hier stellst du ein, wie lange ein Training höchstens dauern soll.' },
+    { ch: 5, tab: 'mehr', open: '[data-a="settings"]:not([data-sec])', then: ['#layer [data-a="setSec"][data-sec="training"]', '#layer [data-a="setSec"][data-sec="muskeln"]'], sel: '#layer .sheet', t: 'Deine Muskeln', x: 'Pro Muskel wählst du: nicht trainieren, wenig, normal oder Priorität.' },
     { ch: 5, tab: 'mehr', open: '[data-a="settings"][data-sec="daten"]', sel: '#layer [data-a="exportData"]', t: 'Daten sichern', x: 'Wichtig: Deine Daten liegen nur auf diesem Handy. Speichere ab und zu ein Backup. Auf einem neuen Handy holst du es mit „Ich habe schon Daten“ zurück.' },
     { ch: 5, tab: 'heute', t: 'Fertig!', x: 'Das war alles. Die Einführung findest du jederzeit wieder unter Mehr → „Einführung“. Viel Spaß beim Training!' },
   ];
@@ -122,7 +122,7 @@
     const s = S[i], a = api(), st = a.st;
     if (st.sheet) a.closeSheet();
     if (s.tab) { const same = st.tab === s.tab && !st.planDay && !st.planSee && (s.tab !== 'fortschritt' || st.progSeg === s.seg); if (!same) { st.tab = s.tab; st.planDay = null; st.planSee = null; if (s.tab === 'plan' || s.tab === 'fortschritt') st.trainSeg = s.tab; if (s.seg) { st.progSeg = s.seg; st.anaFrom = ''; } a.render(); } window.scrollTo(0, 0); }
-    if (s.open) { press(s.open); if (s.then) press(s.then); }
+    if (s.open) { press(s.open); (s.then || []).forEach(press); }
   }
   const target = () => { const s = S[i]; if (menuOpen || s.demo || !s.sel) return null; return typeof s.sel === 'function' ? s.sel() : $(s.sel); };
   /* Stelle so scrollen, dass sie über (oder unter) der Erklärkarte frei liegt */

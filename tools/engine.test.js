@@ -775,6 +775,24 @@ t('4.62: bei Mehrgelenksübungen stehen nur mithelfende Arme nie als Hauptmuskel
   const bad = D.list.filter(e => e.role !== 'i' && e.kind !== 'hold' && !ok.has(e.id) && e.prim.some(m => /^(biceps|triceps|forearms)$/.test(m)) && e.prim.some(m => /^(chest|lats|upperback|glutes|hams|quads)$/.test(m))); assert.deepEqual(bad.map(e => e.id), []);
   assert.deepEqual(D.byId['toes-to-bar'].prim, ['abs']); assert.ok(!D.byId['db-snatch'].prim.includes('fdelt'));
 });
+t('4.64: ein Gewicht, das er wirklich benutzt hat, gilt auch ohne Listeneintrag; eine danach geänderte Liste gewinnt', () => {
+  const ex = D.byId['db-lateral'], pr = Object.assign(profile(), { exW: { 'db-lateral@gym': [2, 4, 6, 8, 10, 14, 16, 18] } }), d = n => E.todayISO(new Date(Date.now() - n * 864e5));
+  const H = (w, n) => [{ date: d(n), loc: 'gym', entry: { exId: ex.id, rr: [8, 16], sets: [{ w, reps: 12, rir: 2 }, { w, reps: 11, rir: 2 }] } }], P = { sets: 3, rir: 2, rr: [8, 16], rest: 90, role: 'iso' }, rec = (p, h) => E.recommend(ex, P, [], h, { loc: 'gym', profile: p });
+  const r = rec(pr, H(12, 5)); assert.equal(r.w, 12); assert.ok(r.reps >= 12 && r.reps <= 13, 'Wdh. ' + r.reps);
+  assert.equal(rec(pr, H(10, 5)).w, 10); // steht in der Liste: wie bisher
+  pr.exWT = { 'db-lateral@gym': d(1) }; assert.ok(pr.exW['db-lateral@gym'].includes(rec(pr, H(12, 5)).w), 'Liste danach geändert → nur Gewichte daraus');
+});
+t('4.64: Gewichtssprünge getrennt für Maschinen, Kabelturm, Kurzhantel und Langhantel; ohne Angabe wie vorher', () => {
+  const L = (id, set) => E.loadOptions(D.byId[id], 'gym', { answers: {}, settings: set }), st = l => l[1] - l[0], alt = { bbStep: 5, stackStep: 5 };
+  assert.deepEqual([st(L('machine-chest', alt)), st(L('seated-row', alt)), st(L('bench', alt))], [5, 5, 5]); assert.deepEqual(L('db-lateral', alt).slice(8, 13), [9, 10, 12, 14, 16]);
+  const neu = Object.assign({ cableStep: 2.5, dbStep: 2.5 }, alt); assert.deepEqual([st(L('machine-chest', neu)), st(L('seated-row', neu)), st(L('db-lateral', neu))], [5, 2.5, 2.5]);
+});
+t('4.64: nur vorhandene Scheiben – Langhantel-Vorschläge lassen sich immer genau laden, auch mit ungewöhnlichem Satz', () => {
+  for (const P of [[20, 15, 10, 5, 2.5, 1.25], [20, 10, 5], [25, 10], [15, 10], [20]]) { const o = E.loadOptions(D.byId.bench, 'gym', { answers: {}, settings: { bbStep: 2.5, plates: P } }); assert.ok(o.length > 1 && o[0] === 20);
+    for (const v of o) { const R = E.platesFor((v - 20) / 2, P); assert.ok(R.rest < 0.01 && R.use.every(x => P.includes(x)) && R.use.reduce((a, b) => a + b, 0) * 2 + 20 === v, P + ': ' + v); } }
+  assert.deepEqual(E.platesFor(30, [20, 15, 10]).use, [20, 10]); assert.deepEqual(E.platesFor(30, [25, 15]).use, [15, 15]); const r = E.platesFor(31, [20, 10, 5]); assert.deepEqual([r.sum, r.rest], [30, 1]); assert.deepEqual(E.platesOf({ settings: { plates: [] } }), E.PLATES);
+  const t0 = Date.now(); E.platesFor(1e12); assert.ok(Date.now() - t0 < 300);
+});
 
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);
