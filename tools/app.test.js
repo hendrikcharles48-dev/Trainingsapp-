@@ -301,5 +301,11 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
         const o = { T: n.T, ziel: ch.filter(x => /Ziel/.test(x)), plan: (L.pending ? L.pending.set.length : 0) + '/' + Math.round((E.planVolume(pl, pr, 'gym').week.chest - v0) * 10) / 10 }; window.Date = RD; return o; }, [lite, freq])); ok(!pg.errs.length, 'Wenig Zeit: keine Programmfehler', pg.errs); await pg.context().close(); }
       const [a, c] = R; ok(JSON.stringify(a) === JSON.stringify(c) && c.T.chest >= 17, 'Woche „Wenig Zeit“ behält gelernte Ziele (' + mode + ', ' + freq + '×)', R); ok(c.ziel.every(x => { const m = /Ziel (\d+) → (\d+)/.exec(x); return m && Math.abs(m[2] - m[1]) <= 1; }), 'Wochen-Lernen: je Woche höchstens 1 Satz Änderung angezeigt (' + mode + ', ' + freq + '×)', c.ziel); }
   }
+  { // 4.62.2) Während eine Sicherung geladen wird, zählt kein anderer Tipp (Fund des Zufallstesters: Eingaben in dieser Lücke gingen verloren); danach geht alles wieder, auch wenn der Speicher hängt
+    const pg = await open(fx); const r = await pg.evaluate(async () => { const S = __SATZ, w = ms => new Promise(r => setTimeout(r, ms)), o = {}; await S.Backup.snapshot('test'); const n = S.st.workouts.length, id = (await S.Backup.list())[0].id; S.st.workouts = S.st.workouts.slice(0, 2); tap('tab', { k: 'heute' }); tap('backups'); await w(200);
+      const f = S.P().favs, v = JSON.stringify(f); tap('bkRestoreYes', { id }); tap('tab', { k: 'plan' }); tap('bkRestoreYes', { id }); o.tab = S.st.tab; await w(700); o.voll = S.st.workouts.length === n; tap('tab', { k: 'plan' }); o.danach = S.st.tab;
+      const g = S.Backup.snapshot; S.Backup.snapshot = () => new Promise(() => { }); S.st.workouts = S.st.workouts.slice(0, 2); tap('bkRestoreYes', { id }); await w(6500); S.Backup.snapshot = g; o.haengt = S.st.workouts.length; tap('tab', { k: 'heute' }); o.frei = S.st.tab; return o; });
+    ok(r.tab === 'heute' && r.voll && r.danach === 'plan' && r.haengt === 2 && r.frei === 'heute', 'Sicherung laden: kein Tipp dazwischen, danach wieder frei, auch wenn der Speicher hängt', r); ok(!pg.errs.length, 'Sicherung laden: keine Programmfehler', pg.errs); await pg.context().close();
+  }
   await b.close(); srv.close(); console.log(bad ? bad + ' Fehler' : 'Ablauf-Test ok'); process.exit(bad ? 1 : 0);
 })();
