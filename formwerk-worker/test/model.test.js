@@ -199,6 +199,22 @@ await t('Baseball: Rückfrage am Morgen nach festem Termin ohne Uhr', () => {
   assert.equal(s2.body.askBaseball, false);
 });
 
+await t('4.62: Uhrzeiten stimmen auch am Tag der Zeitumstellung', async () => {
+  const RD = Date, now0 = RD.now; const old = globalThis.fetch;
+  try {
+    for (const [today, yest, utc] of [['2026-10-25', '2026-10-24', '16:00'], ['2027-03-28', '2027-03-27', '17:00'], ['2026-10-26', '2026-10-25', '17:00'], ['2026-07-02', '2026-07-01', '16:00']]) { // 18 Uhr Ortszeit gestern
+      const now = RD.parse(today + 'T09:00:00Z'), start = RD.parse(yest + 'T' + utc + ':00Z'), end = start + 3600e3; Date.now = () => now;
+      const o = new FormwerkStore({ storage: new FakeStorage() }, { TZ: 'Europe/Berlin', GARMIN_API_KEY: 'x' });
+      const hr = { restingHeartRate: 53, heartRateValues: Array.from({ length: 24 * 30 }, (_, i) => { const ts = RD.parse(yest + 'T00:00:00Z') + i * 120e3; return [ts, ts >= start && ts <= end ? 125 : 62]; }) };
+      globalThis.fetch = async () => new Response(JSON.stringify(hr), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      const wd = (new RD(yest + 'T12:00:00Z').getUTCDay() + 6) % 7; const S = { sportDays: [0, 1, 2, 3, 4, 5, 6], sportTimes: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [d, d === wd ? { from: '18:00', dur: 60 } : null])) };
+      await o.autoBaseball(today, S, {}, [], now, { rest: 53 }); const c = (await o.st.get('bbauto'))[yest]; assert.ok(c && c.mean >= 120, yest + ': Fenster um 18 Uhr getroffen, Schnitt ' + (c && c.mean));
+      // Aktivität gestern 18 Uhr: gleicher Zeitpunkt in der Muskel-Rechnung
+      const acts = withCheckinBaseball({}, { [today]: { bb: true } }, null, d => o.tzOff(d), S, today, 1); assert.equal(acts[yest][0].ts, start, yest + ' Baseball-Zeitpunkt');
+    }
+  } finally { Date.now = now0; globalThis.fetch = old; }
+});
+
 await t('Baseball am Puls erkennen', () => {
   const start = Date.parse('2026-11-10T17:00:00Z'), end = start + 2 * 3600e3;
   const mk = f => ({ heartRateValues: Array.from({ length: 24 * 30 }, (_, i) => { const ts = Date.parse('2026-11-10T00:00:00Z') + i * 120e3; return [ts, f(ts)]; }) });

@@ -743,5 +743,25 @@ t('4.59: Kelso Shrugs am Kabel und als Ersatz – immer kleine Übung, kurze Pau
   for (const r of ['main', 'sec', 'iso']) { const x = E.prescription({ id: 'q', p: ['hpull'], r, sets: 3, rest: r === 'main' ? 210 : r === 'sec' ? 165 : 90, rr: [5, 10], ex: { gym: ex.id } }, ex, profile(), p); assert.deepEqual([x.role, String(x.rr)], ['iso', '8,14']); assert.ok(x.rest <= 120, r + ' Pause ' + x.rest); }
 });
 
+/* 4.62 (Funde aus dem Gegenlesen 01.01.) */
+t('4.62: „Wenig Zeit diese Woche“ vergisst kein gelerntes Wochenziel und beendet keinen laufenden Test', () => {
+  const ids = ['bench', 'lat-pulldown', 'db-lateral', 'rope-pushdown', 'leg-press'], ws = Array.from({ length: 10 }, (_, k) => ({ id: 'w' + k, date: agoD(29 - 3 * k), loc: 'gym', bw: 85, exercises: ids.map(exId => ({ exId, rr: [6, 12], rirT: 1, sets: [0, 1, 2, 3].map(() => ({ w: 45 + k * 0.5, reps: 9, rir: 1 })) })), pl: ids.map(id => [id, 4, 4]) }));
+  const p = Object.assign(mkPlan(), { place: 'gym', learn: { T: { chest: 18, lats: 17, sdelt: 14, triceps: 13, quads: 13 }, exp: { quads: { from: 12, to: 13, start: agoD(8), base: 0 } } } }); const wk = E.todayISO(E.startOfWeek());
+  const pr = o => Object.assign(profile(), { settings: { prioM: ['chest', 'lats'], freq: 3 } }, o), a = E.learnVolume(p, pr({}), { workouts: ws }), b = E.learnVolume(p, pr({ weekN: { wk, n: 2, lite: true } }), { workouts: ws });
+  assert.deepEqual(b.T, a.T, 'gleiche Wochenziele wie in einer normalen Woche'); assert.ok(b.T.chest >= 18 && b.T.lats >= 17 && b.T.sdelt >= 14, JSON.stringify(b.T)); assert.deepEqual(b.exp, a.exp); assert.ok(b.exp.quads);
+  const now = E.volTargets(pr({ weekN: { wk, n: 2, lite: true } }), Object.assign({}, p, { learn: b })); assert.ok(now.chest <= 12 && now.sdelt <= 10, 'in dieser Woche selbst gilt weiter weniger');
+});
+t('4.62: ein Plan, der in einer Woche „Wenig Zeit“ gebaut oder ausgeglichen wird, ist so groß wie sonst', () => {
+  const wk = E.todayISO(E.startOfWeek()), mk = lite => Object.assign(profile(), { answers: { location: 'gym', goal: 'muscle', exp: 'some', intensity: 'hard', days: '3', duration: '75', homeEq: [], skills: [], injuries: [], priority: ['Brust'], _seed: 1 }, weekN: { wk, n: 3, lite } });
+  const S = pl => pl.days.map(d => d.slots.map(s => (s.ex.gym || '') + s.sets)), fix = f => { const R0 = Math.random; let z = 7; Math.random = () => { z = (z * 1103515245 + 12345) % 2147483648; return z / 2147483648; }; try { return f(); } finally { Math.random = R0; } }; // die Auswahl würfelt mit
+  assert.deepEqual(fix(() => S(E.buildPlan(mk(true)))), fix(() => S(E.buildPlan(mk(undefined)))));
+  const bal = lite => { const p = JSON.parse(JSON.stringify(mkPlan())); fix(() => E.balancePlan(p, mk(lite))); return S(p); }; assert.deepEqual(bal(true), bal(undefined));
+});
+t('4.62: bei Mehrgelenksübungen stehen nur mithelfende Arme nie als Hauptmuskel', () => {
+  const ok = new Set(['close-bench', 'diamond-pushup', 'machine-dip', 'tuck-bl', 'farmer-carry']); // bewusst Trizeps-Übungen; Tuck Back Lever: gestreckter Arm trägt den Bizeps voll; Farmer’s Walk: der Griff ist die Übung
+  const bad = D.list.filter(e => e.role !== 'i' && e.kind !== 'hold' && !ok.has(e.id) && e.prim.some(m => /^(biceps|triceps|forearms)$/.test(m)) && e.prim.some(m => /^(chest|lats|upperback|glutes|hams|quads)$/.test(m))); assert.deepEqual(bad.map(e => e.id), []);
+  assert.deepEqual(D.byId['toes-to-bar'].prim, ['abs']); assert.ok(!D.byId['db-snatch'].prim.includes('fdelt'));
+});
+
 console.log(`\n${n - fails}/${n} Tests bestanden`);
 if (fails) process.exit(1);

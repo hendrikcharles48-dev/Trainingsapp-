@@ -8,7 +8,7 @@ const GROUP_KEYS = new Set(GROUPS.map(g => g.k)), PAIN_KEYS = new Set(PAIN_AREAS
 import { PAGE } from './page.js';
 import { vapidKeys, sendPush, b64u } from './push.js';
 
-export const WORKER_VERSION = '2.33.0';
+export const WORKER_VERSION = '2.34.0';
 // Wird diese Zahl erhöht, lädt der Worker die Garmin-Daten einmal komplett neu (z. B. nach Änderungen in normalize.js)
 const INS_VERSION = 2; // Langzeit-Auswertungen (Cache ins:sp); 2: id/kg gelesen + Erholungswert-Check
 const NORM_VERSION = 3; // 2: Tageswerte v2 verschachtelt; 3: Schlaf mit SpO2 (Stresszeichen)
@@ -68,7 +68,9 @@ export default {
     if (url.pathname === '/' || url.pathname === '/index.html') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY' } });
     if (!url.pathname.startsWith('/v1/')) return json({ error: 'not_found' }, 404, ch);
     if (!env.APP_PASSWORD) return json({ error: 'setup', message: 'Secret APP_PASSWORD fehlt im Worker.' }, 503, ch);
-    if (url.pathname !== '/v1/live/state' && url.pathname !== '/v1/gw/state' && !(await authorized(req, env))) { await new Promise(r => setTimeout(r, 800)); return json({ error: 'auth', message: 'Passwort falsch.' }, 401, ch); }
+    const open = url.pathname === '/v1/live/state' || url.pathname === '/v1/gw/state'; // Text der letzten Mitteilung, eigener Zufalls-Schlüssel
+    if (open && req.method !== 'GET') return json({ error: 'method' }, 405, ch); // 2.34: hier nur lesen – mitgeschickter Inhalt wird ohne Passwort nie eingelesen
+    if (!open && !(await authorized(req, env))) { await new Promise(r => setTimeout(r, 800)); return json({ error: 'auth', message: 'Passwort falsch.' }, 401, ch); }
     try {
       const res = await store(env).fetch(new Request('https://store' + url.pathname + url.search, { method: req.method, headers: { 'Content-Type': 'application/json' }, body: req.method === 'GET' ? undefined : await req.text() }));
       const out = new Response(res.body, res);
@@ -151,6 +153,7 @@ export class FormwerkStore {
   }
 
   tz() { return this.env.TZ || 'Europe/Berlin'; }
+  tzOff(d) { const M = this.tzM = this.tzM || new Map(); if (!M.has(d)) { if (M.size > 800) M.clear(); const ts = Date.parse(d + 'T12:00:00Z'); M.set(d, tzOffset(this.tz(), isNaN(ts) ? Date.now() : ts)); } return M.get(d); } // 2.34: Abstand zu UTC an diesem Tag (mittags, also nach einer Umstellung in der Nacht)
   today() { return localDate(this.tz()); }
   async meta() { return (await this.st.get('meta')) || { backfilled: false, lastFetch: 0, lastWeekSync: null, error: null, norm: NORM_VERSION }; }
   async settings() { return Object.assign({}, DEFAULT_SETTINGS, (await this.st.get('settings')) || {}); }
@@ -279,7 +282,7 @@ export class FormwerkStore {
     const now = Date.now();
     settings.autoBB = await this.autoBaseball(today, settings, acts, checkins, now, hrz);
     const rides = await this.range('r:', addDays(today, -14), today);
-    const sum = buildSummary({ rides, days, actsByDate: acts, sessions, settings, today, now, manualWeights: await this.weights(), checkins, hr: hrz ? { max: hrz.max, rest: hrz.rest || estimateHr(days, acts).rest } : null, tzOff: tzOffset(this.tz(), now), histDays: 90 });
+    const sum = buildSummary({ rides, days, actsByDate: acts, sessions, settings, today, now, manualWeights: await this.weights(), checkins, hr: hrz ? { max: hrz.max, rest: hrz.rest || estimateHr(days, acts).rest } : null, tzOff: d => this.tzOff(d), histDays: 90 });
     const status = { generated: now, lastFetch: meta.lastFetch || null, lastOk: meta.lastOk || null, errorKind: meta.error ? meta.errorKind || 'other' : null, error: meta.error || null, backfilled: !!meta.backfilled, firstDate: meta.firstDate || null, garminKey: !!this.env.GARMIN_API_KEY, worker: WORKER_VERSION };
     if (kind === 'today') {
       const r = sum.recovery, c = sum.recommendation;
@@ -467,7 +470,7 @@ export class FormwerkStore {
   }
   async liveState(t) {
     const token = await this.st.get('push:token');
-    if (!token || !t || t !== token) return json({ error: 'auth' }, 401);
+    if (!token || !t || !(await sameSecret(t, token))) return json({ error: 'auth' }, 401);
     const live = await this.st.get('live');
     return json(live ? { title: live.title, body: live.body } : { title: 'Satzwerk', body: '' });
   }
@@ -483,7 +486,7 @@ export class FormwerkStore {
     const cut = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
     if (p === '/v1/gw/state') {
       const token = await this.st.get('gw:token'); const t = url.searchParams.get('t');
-      if (!token || !t || t !== token) return json({ error: 'auth' }, 401);
+      if (!token || !t || !(await sameSecret(t, token))) return json({ error: 'auth' }, 401);
       return json((await this.st.get('gw:msg')) || { title: 'Geldwerk', body: '' });
     }
     if (p === '/v1/gw/subscribe' && req.method === 'POST') {
@@ -633,7 +636,7 @@ export class FormwerkStore {
   async autoBaseball(today, settings, acts, checkins, now, hrz) {
     const cache = (await this.st.get('bbauto')) || {};
     const ckBy = Object.fromEntries((checkins || []).map(c => [c.date, c]));
-    const tzOff = tzOffset(this.tz(), now); let g = null, changed = false;
+    let g = null, changed = false;
     // Lernen: Puls-Schnitt der Tage, an denen du „ja, war da“ bestätigt hast (Antwort am Morgen danach oder „Heute Baseball“)
     const yesMeans = Object.entries(cache).filter(([d, v]) => v.mean && ((ckBy[addDays(d, 1)] || {}).bb === true || (ckBy[d] || {}).bbToday === true)).map(([, v]) => v.mean);
     const learned = yesMeans.length >= 2 ? { minMean: Math.min(...yesMeans) } : null;
@@ -641,7 +644,7 @@ export class FormwerkStore {
       const p = planned(settings, d); if (!p) continue;
       if ((acts[d] || []).some(a => sportKind(a.type, a.name) === 'baseball')) continue;       // Uhr-Aktivität zählt ohnehin
       if ((ckBy[addDays(d, 1)] || {}).bb != null || (ckBy[d] || {}).bbToday != null) continue;  // du hast schon geantwortet
-      const start = Date.parse(d + 'T' + p.from + ':00Z') - tzOff, end = start + p.dur * 60e3;
+      const start = Date.parse(d + 'T' + p.from + ':00Z') - this.tzOff(d), end = start + p.dur * 60e3;
       const c = cache[d];
       if (c && c.complete) continue;
       if (now < end + 20 * 60e3 || (c && now - c.checked < 30 * 60e3)) continue;               // erst nach dem Termin, höchstens alle 30 min

@@ -403,6 +403,7 @@
   function allExercises(profile) { return DB.list.concat(((profile && profile.custom) || []).filter(e => !e.hidden)); }
 
   function buildPlan(profile) {
+    profile = longTerm(profile); // 4.62: ein Plan gilt länger als diese Woche
     const a = profile.answers || {};
     const days = Math.min(6, Math.max(2, +a.days || 3));
     let split = a.split && a.split !== 'auto' ? a.split : (days <= 3 ? 'fb' : days === 4 ? 'ul' : days === 5 ? 'ppl' : 'ppl');
@@ -517,6 +518,10 @@
     if (day && (day._eff || day._min)) return 'eff';
     return 'max';
   }
+  // 4.62: für alles, was über diese Woche hinaus gilt (gelernte Wochenziele, Plan): „Wenig Zeit“ zählt nur für die laufende Woche
+  function longTerm(profile) { const w = profile && profile.weekN; return w && w.lite ? Object.assign({}, profile, { weekN: Object.assign({}, w, { lite: undefined }) }) : profile; }
+  // Wochenziel, wie es gelernt und im Plan umgesetzt wird – alt gegen neu immer hiermit vergleichen (volTargets(profile, plan) ist schon auf diese Woche gedeckelt: bei 1×/Woche stand sonst jede Woche „Ziel 11 → 18“)
+  function learnT(profile, plan) { return volTargets(longTerm(profile), plan, !timeCap(profile)); }
   // 3.46: Übungen mit viel Dehnung unter Last (Maeo 2021 Beinbeuger sitzend > liegend, Maeo 2023 Trizeps über Kopf > Pushdown, Pedrosa 2022/Kassiano 2023,
   // Wolf 2023 Metaanalyse: Hinweis zugunsten langer Muskellänge, unsicher) → kleiner Pluspunkt im Modus „Maximal“
   const STRETCH = new Set(['incline-curl', 'bayesian-curl', 'cable-oh-ext', 'db-oh-ext', 'seated-leg-curl', 'db-rdl', 'bb-rdl', 'db-fly', 'incline-db-fly', 'cable-fly', 'cable-fly-low',
@@ -609,6 +614,7 @@
      je Muskel und Einheit ≤ 11 anteilige Sätze, Gesamtsätze ≈ wie Tag A (14–22). Grundübungen zuerst. Ändert nichts selbst. */
   function complementDay(plan, profile, loc, aIdx) {
     if (!plan || !plan.days || !plan.days[aIdx]) return null;
+    profile = longTerm(profile); // 4.62
     const A = plan.days[aIdx]; const T = volTargets(profile, plan); const skip = skipMuscles(profile); const eq = locEquip(profile, loc);
     const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id));
     const aEx = A.slots.map(sl => sl.ex && exOf(sl.ex[loc])).filter(Boolean); const aIds = new Set(aEx.map(e => e.id));
@@ -734,6 +740,7 @@
   }
   // Tin: eigene Ziele (z. B. schrittweise beim automatischen Anpassen), tol: erlaubte Abweichung bevor etwas geändert wird
   function balancePlan(plan0, profile, Tin, tol, opts) {
+    profile = longTerm(profile); // 4.62: ein Plan gilt länger als diese Woche
     const plan = activeView(plan0); // 4.17: nur aktive Trainingstage anpassen
     opts = opts || {}; let added = 0;
     const loc = plan.place || mainLoc(plan, profile); const changes = [];
@@ -825,6 +832,7 @@
      schlecht ist oder mehrere Muskeln schwächer werden; zurück auf 0, wenn alles gut läuft. */
   const FW_G = { brust: ['chest'], lat: ['lats'], trapez: ['upperback'], ruecken: ['lats', 'upperback'], schultern: ['sdelt', 'rdelt'], bizeps: ['biceps'], trizeps: ['triceps'], vorn: ['quads'], hinten: ['glutes', 'hams'], waden: ['calves'], rumpf: ['abs'] };
   function learnVolume(plan, profile, ctx) {
+    profile = longTerm(profile); // 4.62: eine Woche „Wenig Zeit“ senkt gelernte Ziele nicht dauerhaft (18 → 12, danach nur wieder 16) und beendet keinen laufenden Test
     ctx = ctx || {}; const fw = ctx.fw || null; const ws = ctx.workouts || (WK && WK()) || [];
     const L = plan.learn || {}; const T0 = volTargets(profile, plan, true); const def = volTargets(profile);
     const exOf = id => DB.byId[id] || ((profile.custom || []).find(e => e.id === id));
@@ -1766,6 +1774,8 @@
       const l = done[done.length - 1], lw = +l.w || 0, lr = +l.reps || 0, lq = l.rir == null ? rirT : +l.rir || 0; const k = opts.find(o => o > lw + 1e-9);
       const heavier = lr >= lo && lq >= rirT + 2 && k != null && capReps(k) >= lo && (done.every(s => Math.abs((+s.w || 0) - lw) < 1e-9)); const P2 = opts.filter(o => (o <= lw + 1e-9 || heavier && o === k) && !(lr >= lo && lq >= 1 && o < lw - 1e-9));
       if (lw > 0 && P2.length) pool = P2;
+      /* 4.62: auch an schlechten Tagen ab Satz 2 höchstens 10 % leichter (gibt es dort keine Stufe, genau eine) – vorher galt die Grenze nur bei normaler Tagesform (Curls 10 → 8 kg, Seitheben 8 → 6 kg); zurück zum Gewicht vom letzten Mal geht immer */
+      const dn1 = opts.filter(o => o < lw - 1e-9).pop(), bk = lastSets.length && +lastSets[0].w < lw - 1e-9 ? +lastSets[0].w : lw, fl = Math.min(lw * 0.9, dn1 ?? lw, bk), P3 = pool.filter(o => o >= fl - 1e-9); if (lw > 0 && P3.length) pool = P3;
     }
     for (const o of pool) {
       const L = baseLoad + o; if (!(L > 0)) continue;
@@ -2209,7 +2219,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    fitCheck, setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    longTerm, learnT, fitCheck, setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

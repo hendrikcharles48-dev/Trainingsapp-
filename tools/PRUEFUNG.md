@@ -1,4 +1,4 @@
-# Prüfungen: was wird wodurch geprüft (Stand 4.61)
+# Prüfungen: was wird wodurch geprüft (Stand 4.62)
 
 Läuft bei jedem Update von selbst (`.github/workflows/pruefen.yml`). Der letzte Job heißt `pruefen` und ist nur grün, wenn alle Teile grün sind. Regel: Ist er rot oder noch nicht fertig, wird nicht gemergt.
 
