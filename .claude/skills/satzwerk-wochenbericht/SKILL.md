@@ -54,6 +54,21 @@ Einheiten der Woche gegen Plan, harte Sätze je Muskel (`done7`) gegen Ziel/Plan
 (`weight.trendPctPerWeek`, Ziel bei `recomp` −0,25 bis −0,5), Zyklus-Woche, Formwerk (Erholung, Schlaf, Signale,
 Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abgelehnt hat).
 
+## 3a. Gegen das Studienwissen prüfen (Nutzerwunsch 01.01.2027)
+
+Ordner `wissen/` neben dieser Datei: `INDEX.md` (Kurzfassung und Prüfliste), Themen-Dateien `01`–`10` (Training,
+Regeneration, Schlaf, Ernährung, Werfen, Dranbleiben) und `VORSCHLAEGE.md`.
+
+- Jede Woche `INDEX.md` und `VORSCHLAEGE.md` ganz lesen, dazu die Themen-Datei(en), die zu dem passen, was diese Woche
+  auffällt (Steigerung, Sätze, Pausen, Muskelkater, Schlaf …). Fällt nichts auf: die nächste der Reihe nach
+  (Kalenderwoche), so kommt jede regelmäßig dran.
+- Evidenzstufe beachten. „Eigene Einschätzung“ oder „Ableitung“ nie als Studienergebnis ausgeben. Bevor aus einer Zahl
+  eine feste App-Regel wird, die Quelle selbst ansehen.
+- Regeneration und Schlaf gehören dazu: höchstens 1 Punkt im Bericht, und nur, wenn die Daten dazu etwas zeigen.
+- Vorschläge zur App nur, wenn seine Daten sie stützen; nichts mit Stand „nein“ wiederholen. Neue Vorschläge in
+  `VORSCHLAEGE.md` eintragen (nur zur App, **ohne persönliche Daten**) und per Pull Request einspielen – erst, nachdem
+  der Bericht abgelegt ist.
+
 ## 4. Bericht schreiben (`$S/bericht.json`)
 
 ```json
@@ -67,7 +82,8 @@ Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abg
 - **Ruhender Ort (3.63, Nutzerwunsch 15.12.):** `facts.locs.<gym|home>.dormant` = dort seit ≥ 28 Tagen (oder nie) nicht trainiert → für diesen Ort KEINE `actions` und keine Plan-/Volumen-Vorschläge im Bericht; nur still mitzählen. Erst wenn der Nutzer dort wieder plant, bietet die App Empfehlungen an. Gilt für Studio wie Zuhause (wer lange nur zu Hause war, wird im Studio vorsichtig behandelt). Die Mini-Einheit zu Hause ist kein Heim-Training und löst keine Vorschläge aus.
 - `id` = ISO-Kalenderwoche. `title` ≤ 60 Zeichen, `summary` 2–3 Sätze (≤ 600 Zeichen), höchstens 6 `points`, 4 `actions`.
 - Erst das Gute, dann das Wichtigste. Zahlen nennen, die der Nutzer kennt (Sätze, kg, Wdh., Prozent).
-- Vorschläge nur mit klarem Grund aus den Fakten und nach den Regeln in `CLAUDE.md` (Wissenschaftliche Regeln):
+- Vorschläge nur mit klarem Grund aus den Fakten, nach den Regeln in `CLAUDE.md` (Wissenschaftliche Regeln; wo der
+  Code inzwischen anders rechnet, gilt der Code) und dem Studienwissen (3a):
   - `swap`: Übung steht still (`stalled`) → Variante aus `alternatives` (gleiche Bewegung, Level passend, Geräte da).
     Bei Schmerz an einer Stelle (Formwerk `pain`) eine schonendere Variante.
     Morgen-Checks (`morning`): Muskelkater und Schmerz je Stufe 1–5 (1 sehr leicht/kaum … 5 sehr stark, ab Worker 1.8;
@@ -77,8 +93,8 @@ Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abg
     (Ziel je Muskel, Reserve; gelernt aus Kraft, Muskelkater nach dem Training, Erholung). Die App zeigt die Liste im Bericht
     mit „Rückgängig“. Im Text 1 Punkt dazu: die wichtigste Änderung mit Grund (z. B. „Brust bleibt bei 6 Sätzen – viel Muskelkater“).
     Keine eigenen `sets`-Vorschläge für Pläne mit Automatik – nur für Pläne ohne (`learn.auto === false`).
-  - `sets`: Muskel klar unter Ziel (geplant) → +1 Satz an einem passenden Platz, Deckel 15 je Muskel und Woche,
-    im Defizit (`recomp`) eher nicht mehr Volumen. Klar über Deckel → −1.
+  - `sets`: Muskel klar unter seinem Wochenziel (`facts.muscles[].target`, geplant) → +1 Satz an einem passenden Platz,
+    nie über 20 je Muskel und Woche; im Defizit (`recomp`) eher nicht mehr Volumen. Klar über Ziel (ab 3 Sätzen) → −1.
   - `rr`: Wiederholungsbereich, wenn z. B. die Obergrenze dauernd gerissen wird oder Gelenke meckern.
   - `deload`: nur bei mehreren Zeichen (Leistung fällt, Formwerk-Signale, schlechter Schlaf, Check-in) und nicht in der Einstiegswoche.
   - Nichts vorschlagen, was in `coachDone` letzte Woche abgelehnt wurde. Plan `custom`/`edited` darf Vorschläge bekommen –
