@@ -19,7 +19,7 @@ const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readF
     const rnd = L.rng(seed), pick = a => a[Math.floor(rnd() * a.length)], leer = seed % 5 === 4; // jeder fünfte Durchgang beginnt ganz ohne Daten
     const p = await L.open(b, s.base, leer ? null : { profile: fx.profile, workouts: fx.workouts, meta: { schema: 2 } }, { now: Date.now(), pre: PRE, path: SOLO ? '/satzwerk/' : '/', q: '&pre=1', login, seed });
     if (seed % 2 && !leer) { await p.evaluate(() => { const S = __SATZ; S.startWorkout(S.nextDayIdx(), 'gym', 0); }); await p.clock.runFor(500); }
-    const log = []; let prev = null;
+    const log = []; let prev = null, vor = '';
     for (let i = 0; i < STEPS; i++) {
       steps++; const r = rnd(); let a = '', an = '';
       try {
@@ -34,7 +34,7 @@ const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readF
           try { an = JSON.parse(a).a; } catch (e) { an = a; } await p.clock.runFor(rnd() < 0.3 ? 30 : 450);
         }
       } catch (e) { hit('Bedienung bricht ab: ' + e.message.split('\n')[0].slice(0, 100), { seed, i, l: log.slice(-6) }); if (/closed|crash/i.test(e.message)) break; }
-      log.push(a); acts[an] = (acts[an] || 0) + 1; const at = () => ({ seed, i, l: log.slice(-6) }); if (VERB) console.log(seed, i, a);
+      log.push(a); acts[an] = (acts[an] || 0) + 1; if (an === 'guardYes') an = vor; /* „Trotzdem machen“ führt den Knopf aus, der die Warnung ausgelöst hat – der zählt */ else if (!/^(ZEIT|FELD|NICHTS)/.test(an) && an) vor = an; const at = () => ({ seed, i, l: log.slice(-6) }); if (VERB) console.log(seed, i, a);
       for (const e of p.errs.splice(0)) hit('Programmfehler: ' + e.slice(0, 120), at());
       let z; try {
         z = await p.evaluate(pre => {
