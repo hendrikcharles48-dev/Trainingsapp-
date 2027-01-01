@@ -56,8 +56,8 @@ Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abg
 
 ## 3a. Gegen das Studienwissen prüfen (Nutzerwunsch 01.01.2027)
 
-Ordner `wissen/` neben dieser Datei: `INDEX.md` (Kurzfassung und Prüfliste), Themen-Dateien `01`–`10` (Training,
-Regeneration, Schlaf, Ernährung, Werfen, Dranbleiben) und `VORSCHLAEGE.md`.
+Ordner `wissen/` neben dieser Datei: `INDEX.md` (Kurzfassung und Prüfliste), Themen-Dateien `01`–`11` (Training,
+Regeneration, Schlaf, Ernährung, Nahrungsergänzung, Werfen, Dranbleiben) und `VORSCHLAEGE.md`.
 
 - Jede Woche `INDEX.md` und `VORSCHLAEGE.md` ganz lesen, dazu die Themen-Datei(en), die zu dem passen, was diese Woche
   auffällt (Steigerung, Sätze, Pausen, Muskelkater, Schlaf …). Fällt nichts auf: die nächste der Reihe nach
