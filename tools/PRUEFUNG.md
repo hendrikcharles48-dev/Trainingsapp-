@@ -24,7 +24,7 @@ Ganz ausschließen lassen sich Fehler damit nicht, aber jeder gefundene bekommt 
 | Ohne Internet, Mitteilungen | `offline.test.js`, `sw-push.test.js` |
 | Aussehen: Überlappung, Überlauf, zu kleine Knöpfe | `uicheck.js` |
 | Einfrieren durch riesige Zahlen oder kaputte Werte (4.64) | `daten.test.js` (`zahlen`, `speicher`), `zufall.test.js` meldet nach 90 s Stillstand die Startzahl |
-| Gewichtssprünge, vorhandene Scheiben, Ordner der Einstellungen (4.64) | `engine.test.js`, `app.test.js`, `sanity.js` |
+| Gewichtssprünge, vorhandene Scheiben, Ordner der Einstellungen (4.64), Reiter „Mehr“ und längste Pause (4.65) | `engine.test.js`, `app.test.js`, `sanity.js` |
 | Übungsfiguren | `figcheck.js`, `figreview.js` |
 | Was ändert dieses Update wirklich? | `vergleich.js` (meldet nur: Vorschläge und Ansichten, alt gegen neu) |
 | Passt der Vorschlag in Wirklichkeit? | `E.fitCheck`, Wochenbericht „Vorschlag gegen Wirklichkeit“ |
@@ -52,7 +52,7 @@ Ganz ausschließen lassen sich Fehler damit nicht, aber jeder gefundene bekommt 
 
 ## Nur am echten iPhone prüfbar (nach größeren Updates, ≈ 5 min)
 
-- [ ] App vom Home-Bildschirm öffnen: neue Versionsnummer unter Mehr → Einstellungen
+- [ ] App vom Home-Bildschirm öffnen: neue Versionsnummer ganz unten in „Mehr“
 - [ ] Pause starten, Handy sperren, warten: genau eine Mitteilung, wenn die Pause vorbei ist
 - [ ] Ton mit und ohne Stummschalter; das Signal ist in beiden Fällen sichtbar
 - [ ] Mitten im Satz andere App öffnen, 10 min warten, zurück: alles noch da

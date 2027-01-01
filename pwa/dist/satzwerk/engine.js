@@ -198,11 +198,12 @@
   // 4.11 (Nutzerwunsch 20.12.): Priorität je Muskel in den Einstellungen (settings.prioM = Liste von Muskel-Schlüsseln) – fehlt sie, gelten die Gruppen aus dem Fragebogen
   function prioMuscles(profile) { const se = (profile && profile.settings) || {}; if (Array.isArray(se.prioM)) return new Set(se.prioM.filter(m => DB.MUSCLES[m])); const out = new Set(); for (const g of ((profile && profile.answers) || {}).priority || []) for (const m of (DB.GROUPS[g] || [])) out.add(m); return out; }
   function prioGroups(profile) { const se = (profile && profile.settings) || {}; if (!Array.isArray(se.prioM)) return ((profile && profile.answers) || {}).priority || []; const p = prioMuscles(profile); return Object.keys(DB.GROUPS).filter(g => DB.GROUPS[g].some(m => p.has(m))); } // 4.51
-  // 4.7 (Nutzerwunsch): längste Pause einstellbar (3:30 Standard oder 4:00) – profile.settings.restMax
-  function restMax(profile) { const v = profile && profile.settings && profile.settings.restMax; return v === 240 ? 240 : REST_MAX; }
+  // 4.7 (Nutzerwunsch): längste Pause einstellbar (Standard 3:30) – profile.settings.restMax
+  const REST_LO = 150, REST_HI = 300; // 4.65 (Nutzerwunsch 01.01.): frei in 15-s-Schritten, nicht unter der Untergrenze für Grundübungen
+  function restMax(profile) { const v = profile && profile.settings && profile.settings.restMax; return typeof v === 'number' && v >= REST_LO && v <= REST_HI ? v : REST_MAX; }
   function defaultRest(role, goal, max) {
     // 3.15 (Nutzerwunsch: 2 min war zu kurz, Kraftverlust): längere Pausen = mehr Wdh. in den Folgesätzen = mehr Reiz
-    return role === 'main' ? (goal === 'strength' ? (max || REST_MAX) : goal === 'fit' ? 150 : 210) : role === 'sec' ? 165 : role === 'skill' ? 150 : role === 'cond' ? 20 : role === 'core' ? 90 : 120;
+    return role === 'main' ? (goal === 'strength' ? Math.min(240, max || REST_MAX) : goal === 'fit' ? 150 : 210) : role === 'sec' ? 165 : role === 'skill' ? 150 : role === 'cond' ? 20 : role === 'core' ? 90 : 120;
   }
   /* 4.15 (Nutzerwunsch 21.12.: Pausen nicht bei allen Übungen so lang): Startwert je Übung statt nur je Rolle.
      Schwere Grundübung (Langhantel oder Beine) 3:30, übrige Grundübung 3:00, Ergänzung Maschine/Kabel 2:15, frei 2:30,
@@ -1441,6 +1442,7 @@
     const g0 = baseGoal((profile && profile.answers || {}).goal);
     let rest = slot && slot.rest != null && !pad && !(REST_OLD[role] || []).includes(slot.rest) ? slot.rest : restFor(role, ex, g0, restMax(profile));
     if (mis && !pad && rest < restFor('sec', ex, g0)) rest = restFor('sec', ex, g0);
+    if (!(slot && slot.restOk)) rest = Math.min(rest, restMax(profile)); // 4.65: der Deckel gilt auch in Plan und Zeitrechnung (er kann jetzt unter 3:30 liegen)
     const tc = timeCap(profile); if (tc && tc <= 45 && !(slot && slot.restOk)) rest = Math.min(rest, restMin(role)); // 4.33: kurze Wunschdauer → Pausen an der Untergrenze
     let rir = targetRIR(role, ex.kind, profile, wi);
     const lr = plan && plan.learn && plan.learn.rir; if (lr && !wi.deload) rir = Math.max(rir, Math.min(2, rir + lr)); /* 4.51: nie über Reserve 2 (Nutzervorgabe 1–2) */ // gelernt: mehr Reserve, wenn die Erholung nicht reicht
@@ -2245,7 +2247,7 @@
     return out;
   }
 
-  window.ENGINE = { PLATES, platesOf, platesFor, KG_MAX,
+  window.ENGINE = { REST_LO, REST_HI, PLATES, platesOf, platesFor, KG_MAX,
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
     longTerm, learnT, fitCheck, setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL

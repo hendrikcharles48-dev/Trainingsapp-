@@ -439,9 +439,12 @@ t('Untergrenze je Training: Brust/Rücken/Beine 3, nie mehr als geplant, starker
   assert.equal(it2[0].sets, 1, 'starker Muskelkater Brust → bleibt'); assert.equal(it2[1].sets, 3);
   const it3 = [it('a', 'bench', 1, 'main')]; E.sessionFloor(it3, { planned, planItems, sick: true }); assert.equal(it3[0].sets, 1, 'krank → nichts erzwingen');
 });
-t('Pausen-Deckel einstellbar (3:30 / 4:00)', () => {
+t('Pausen-Deckel einstellbar (2:30 bis 5:00, Standard 3:30)', () => {
   assert.equal(E.restMax({}), 210); assert.equal(E.restMax({ settings: { restMax: 240 } }), 240); assert.equal(E.restMax({ settings: { restMax: 999 } }), 210);
-  assert.equal(E.defaultRest('main', 'strength', 240), 240); assert.equal(E.defaultRest('main', 'strength'), 210);
+  for (const v of [150, 165, 225, 300]) assert.equal(E.restMax({ settings: { restMax: v } }), v); for (const v of [149, 0, -5, 301, NaN, Infinity, '300', null, [300]]) assert.equal(E.restMax({ settings: { restMax: v } }), 210, 'ungültig → Standard: ' + v); // 4.65: nie unter 2:30
+  for (const cap of [150, 180, 210, 240, 300]) for (const id of ['bench', 'leg-press', 'machine-high-row', 'db-curl']) { const ex = D.byId[id], pf = g => ({ answers: { goal: g }, settings: { restMax: cap } }); for (const g of ['muscle', 'strength']) { const r = E.prescription({ id: 's', sets: 3, r: ex.role === 'i' ? 'iso' : 'main' }, ex, pf(g)).rest, std = E.prescription({ id: 's', sets: 3, r: ex.role === 'i' ? 'iso' : 'main' }, ex, { answers: { goal: g } }).rest; assert.ok(r <= Math.min(cap, 240), id + ' ' + cap + ' → ' + r); if (g === 'muscle' && cap >= 210) assert.equal(r, std, 'höherer Deckel macht Pausen nicht von selbst länger'); } }
+  assert.equal(E.prescription({ id: 's', sets: 3, r: 'main', rest: 270, restOk: true }, D.byId.bench, { answers: {}, settings: { restMax: 150 } }).rest, 270, 'bewusst länger gewählt bleibt');
+  assert.equal(E.defaultRest('main', 'strength', 240), 240); assert.equal(E.defaultRest('main', 'strength', 300), 240); assert.equal(E.defaultRest('main', 'strength'), 210);
 });
 t('KH-Seitheben 10–20 Wdh.', () => { assert.deepEqual(D.byId['db-lateral'].rr, [10, 20]); assert.deepEqual(D.byId['db-lateral-seated'].rr, [10, 20]); });
 

@@ -9,7 +9,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.64'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.65'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -37,6 +37,7 @@
 
   /* ================= Icons ================= */
   const I = {
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.2 2.2 0 0 0 4 0"/></svg>',
     dumbbell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
     plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="17" rx="2.5"/><path d="M8 2.5v3M16 2.5v3M8 10h8M8 14h8M8 18h5"/></svg>',
     book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>',
@@ -900,14 +901,24 @@
       <details class="card fold mus4w"><summary>Letzte 4 Wochen</summary><div class="stack" style="gap:16px;margin-top:12px">${gs.map(g => `<div class="vrow"><span>${g.k}</span><div class="vbars">${g.v.map((v, i) => `<i style="height:${Math.max(4, v / mx * 100)}%" class="${i === 3 ? 'now' : ''}"><em class="num">${v}</em></i>`).join('')}</div></div>`).join('')}<div class="vlab"><span></span><div class="vbars lab">${['vor 3 W.', 'vor 2 W.', 'Letzte', 'Diese'].map(x => `<i><em>${x}</em></i>`).join('')}</div></div></div></details>
       <div class="tiny muted" style="text-align:center">${M.fw ? (ownCheck() ? 'Erholung aus deinen Sätzen und Angaben' : 'Erholung aus deinen Sätzen und Formwerk') : 'Erholung geschätzt aus deinen Sätzen'} · ${BodyFig.credit}</div>`;
   }
+  // 4.65 (Nutzerwunsch 01.01.): die Bereiche der Einstellungen stehen offen oben im Reiter „Mehr“ (kein Fenster „Einstellungen“ davor)
+  function setAreas() {
+    const se = settings();
+    return {
+      training: ['Training', 'Umfang, Muskeln, Zeit, Gewichte'],
+      signale: ['Erinnerungen & Signale', se.sound ? 'Töne an' : 'Töne aus'],
+      anzeige: ['Anzeige', { dark: 'Dunkel', light: 'Hell', auto: 'Automatisch' }[themeOf()] + ' · Farbe, Kacheln anordnen'],
+      daten: ['Profil & Daten', 'Fragebogen, Sicherung, Export']
+    };
+  }
   function moreView() {
     const row = (a, ic, n, sub, extra) => `<button class="lrow" data-a="${a}" ${extra || ''}><span class="lic">${ic}</span><span class="grow"><b>${n}</b>${sub ? `<em>${sub}</em>` : ''}</span><span class="chev">${I.chev}</span></button>`;
+    const SI = { training: I.dumbbell, signale: I.bell, anzeige: I.gear, daten: I.check }, A4 = setAreas(), head = x => `<div class="eyebrow sethead">${x}</div>`;
     return `<div class="topbar"><h1>Mehr</h1></div><div class="stack">
-      <div class="card list4 more1">${ownCheck() ? row('qckOpen', I.check, 'Wie geht\'s dir heute?', 'Gefühl, Muskelkater, Schmerz') : ''}${SOLO ? row('trainer', I.user, 'Deine Woche', 'Wie oft du diese Woche trainierst') : row('trainer', I.user, 'Nachricht an den Trainer', 'Wünsche, Fragen, Wochenfrage')}${row('tab', I.timer, 'Timer', 'Pause, Intervall, Stoppuhr', 'data-k="timer"')}${row('formwerkSheet', I.chart, SOLO ? 'Uhr verbinden' : 'Formwerk', FW.configured() ? 'Verbunden' : SOLO ? 'Garmin – für später, geht auch ohne' : 'Erholung und Schlaf')}</div>
-      <div class="card list4 more2">${row('settings', I.gear, 'Einstellungen', 'Training, Signale, Anzeige, Daten')}${row('settings', I.check, 'Sicherung & Export', 'Stände, Backup, Import', 'data-sec="daten"')}${row('decOpen', I.note, 'Warum geändert?', 'Protokoll der Anpassungen')}</div>
-      ${SOLO ? `<div class="card list4 more3">${row('tourOpen', I.info, 'Einführung', 'Alles Schritt für Schritt, auch einzelne Kapitel')}</div>` : ''}
-      <button class="btn ghost sm" data-a="umbau">Was ist wo?</button>
-      <div class="tiny muted" style="text-align:center">Satzwerk ${APP_VERSION} · ${BodyFig.credit}</div></div>`;
+      ${head('Einstellungen')}<div class="card list4 more1">${Object.keys(A4).map(k => row('settings', SI[k], A4[k][0], A4[k][1], `data-sec="${k}"`)).join('')}</div>
+      ${head(SOLO ? 'Training & Uhr' : 'Trainer & Werkzeuge')}<div class="card list4 more2">${ownCheck() ? row('qckOpen', I.check, 'Wie geht\'s dir heute?', 'Gefühl, Muskelkater, Schmerz') : ''}${SOLO ? row('trainer', I.user, 'Deine Woche', 'Wie oft du diese Woche trainierst') : row('trainer', I.user, 'Nachricht an den Trainer', 'Wünsche, Fragen, Wochenfrage')}${row('formwerkSheet', I.chart, SOLO ? 'Uhr verbinden' : 'Formwerk', FW.configured() ? 'Verbunden' : SOLO ? 'Garmin – für später, geht auch ohne' : 'Erholung und Schlaf')}${row('tab', I.timer, 'Timer', 'Pause, Intervall, Stoppuhr', 'data-k="timer"')}</div>
+      ${head('Hilfe')}<div class="card list4 more3">${row('decOpen', I.note, 'Warum geändert?', 'Protokoll der Anpassungen')}${SOLO ? row('tourOpen', I.info, 'Einführung', 'Alles Schritt für Schritt, auch einzelne Kapitel') : ''}${row('umbau', I.info, 'Was ist wo?', 'Wo du alles findest')}</div>
+      <div class="tiny muted" style="text-align:center">Satzwerk ${APP_VERSION} · ersetzt keine ärztliche Beratung<br>${BodyFig.credit}</div></div>`;
   }
 
   /* iOS-Navigation: Tab-Wechsel weich überblenden, Unterseiten von rechts hereinschieben (vorige Seite gleitet ein Stück mit und dunkelt ab),
@@ -3570,21 +3581,15 @@
       const TR = {
         plan: ['Anpassung & Umfang', (adjMode() === 'auto' ? 'Vollautomatisch' : 'Bestätigen') + ' · ' + E.freqOf(P()) + '× pro Woche'],
         muskeln: ['Muskeln', [nP ? nP + ' mit Priorität' : '', nS ? nS + ' aus' : ''].filter(Boolean).join(', ') || 'Alle normal'],
-        zeit: ['Dauer & Pausen', (SOLO ? (E.timeCap(P()) ? 'Training ' + E.timeCap(P()) + ' min · ' : '') : 'Normal bis ' + E.btnCaps(P())[1] + ' min · ') + 'Pause bis ' + (E.restMax(P()) === 240 ? '4:00' : '3:30')],
+        zeit: ['Dauer & Pausen', (SOLO ? (E.timeCap(P()) ? 'Training ' + E.timeCap(P()) + ' min · ' : '') : 'Normal bis ' + E.btnCaps(P())[1] + ' min · ') + 'Pause bis ' + mmss(E.restMax(P()))],
         gewichte: ['Gewichte & Scheiben', 'Maschinen ' + fmt(se.stackStep) + ' kg · Kabel ' + fmt(cs) + ' kg · Langhantel ' + fmt(se.bbStep) + ' kg'],
         saetze: ['Sätze abhaken', se.quick ? 'Schnell, ohne Nachfrage' : 'Mit Abfrage der Reserve'],
         mini: ['Mini-Einheit', (se.mini || {}).on ? 'An' : 'Aus'],
         sport: [SPORT + '-Tage', sd.length ? sd.map(k => DAYS[k]).join(', ') : 'Keine festen Tage']
       };
-      const SEC = {
-        training: ['Training', 'Umfang, Muskeln, Zeit, Gewichte, ' + (SOLO ? 'Sport' : 'Baseball')],
-        signale: ['Erinnerungen & Signale', se.sound ? 'Töne an' : 'Töne aus'],
-        anzeige: ['Anzeige', { dark: 'Dunkel', light: 'Hell', auto: 'Automatisch' }[themeOf()] + ' · Farbe, Kacheln anordnen'],
-        daten: ['Profil & Daten', 'Fragebogen, Sicherung, Export']
-      };
+      const SEC = setAreas();
       const menu = o => `<div class="card list4">${Object.keys(o).map(k => `<button class="lrow" data-a="setSec" data-sec="${k}"><span class="grow"><b>${o[k][0]}</b><em>${o[k][1]}</em></span><span class="chev">${I.chev}</span></button>`).join('')}</div>`;
-      if (!SEC[s.sec] && !TR[s.sec]) return `<div class="stack"><h2>Einstellungen</h2>${menu(SEC)}
-        <p class="tiny muted" style="margin:0;text-align:center">Satzwerk ${APP_VERSION} · ersetzt keine ärztliche Beratung<br>${dispLine()}</p></div>`;
+      if (!SEC[s.sec] && !TR[s.sec]) s.sec = 'training';
       const sel = (k, l, cur, list) => `<div><label class="lbl" for="set-${k}">${l}</label><select class="field" id="set-${k}" data-in="setNum" data-k="${k}">${list.map(([v, n]) => `<option value="${v}" ${(cur || '') == v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`, kg = (l, cur) => [...new Set(l.concat(cur > 0 ? [+cur] : []))].sort((a, b) => a - b).map(v => [v, fmt(v) + ' kg']);
       const own = Object.entries(P().exW || {}).map(([k, l]) => ({ id: k.split('@')[0], loc: k.split('@')[1], l })).filter(x => getEx(x.id) && Array.isArray(x.l) && x.l.length), minBB = 2 * PL[PL.length - 1];
       const body = {
@@ -3593,7 +3598,7 @@
         <div class="tiny muted">${adjMode() === 'auto' ? 'Tagesanpassung' + (SOLO ? '' : ' aus Formwerk') + ', Gewichtssteigerung, Sätze je Muskel und leichtere Woche passieren ohne Nachfrage – mit Hinweis. Übungen ändert die App nie ohne dein Ja.' : 'Jede Änderung (Tagesanpassung, Gewichtssteigerung, Sätze je Muskel, leichtere Woche) übernimmst du mit einem Tipp.'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Ich trainiere meist</b><div class="seg">${[[1, '1× pro Woche'], [2, '2×'], [3, '3× +']].map(([v, l]) => `<button data-a="freqSet" data-v="${v}" aria-pressed="${(+settings().freq || +settings().freqAuto || Math.min(3, +settings().freqPlan || 2)) === v}">${l}</button>`).join('')}</div><div class="tiny muted">${weekAsked() ? 'Diese Woche gilt deine Antwort ' + (SOLO ? '' : 'beim Trainer ') + '(' + P().weekN.n + '×). ' : !settings().freq && settings().freqAuto ? 'Erkannt aus deinen Trainings der letzten 8 Wochen – antippen, um es festzulegen. ' : ''}${E.freqOf(P()) === 1 ? 'Eine Einheit pro Woche: je Muskel ' + (settings().effort === 'eff' ? '8 Sätze (Schwerpunkte 10)' : '10 Sätze (Schwerpunkte 11)') + ' – bis etwa 11 bringt eine Einheit noch etwas, darüber kaum. Im Startfenster gibt es Supersätze, damit mehr in die Zeit passt.' : 'Ziele je Muskel ca. ' + (settings().effort === 'eff' ? '10 Sätze pro Woche (Schwerpunkte 12)' : '12 Sätze pro Woche (Schwerpunkte 16)') + ', verteilt auf deine Einheiten.'}</div></div>
         <div class="card flat stack" style="gap:8px"><b>Aufwand</b><div class="seg">${[['auto', 'Maximal · 80/20 bei wenig Zeit'], ['eff', 'Immer 80/20']].map(([v, l]) => `<button data-a="effortSet" data-v="${v}" aria-pressed="${(settings().effort === 'eff' ? 'eff' : 'auto') === v}">${l}</button>`).join('')}</div><div class="tiny muted">${settings().effort === 'eff' ? 'Je Muskel ≈ 10 harte Sätze pro Woche (Schwerpunkte 12). Bis dahin wächst der Muskel deutlich, danach bringt jeder weitere Satz weniger – für Kraft reichen schon ≈ 3 Sätze.' : 'Für den besten Aufbau: je Muskel 12–20 harte Sätze pro Woche (Schwerpunkte 16), gesteigert, wenn Erholung und Leistung mitspielen. In Wochen „Wenig Zeit“ und an Tagen „Knapp“/„Minimum“ gilt automatisch 80/20 (≈ 10 Sätze).'}</div></div>`,
-        zeit: () => `${SOLO ? capCard() : tiCapCard()}<div class="card flat stack" style="gap:8px"><b>Längste Pause</b><div class="seg">${[[210, '3:30'], [240, '4:00']].map(([v, l]) => `<button data-a="restMaxSet" data-v="${v}" aria-pressed="${E.restMax(P()) === v}">${l}</button>`).join('')}</div><div class="tiny muted">Längere Pausen bringen mehr Wiederholungen, kosten aber Zeit. Bei Einbruch wird stattdessen leichter gemacht.</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}</div>`,
+        zeit: () => `${SOLO ? capCard() : tiCapCard()}<div class="card flat stack ticaps" style="gap:10px"><div class="row" style="align-items:center;gap:12px"><div class="grow" style="min-width:0"><b>Längste Pause</b></div><div class="mini" style="flex:0 0 170px"><button data-a="restMaxSet" data-d="-15" aria-label="Längste Pause 15 Sekunden kürzer">−</button><b class="num">${mmss(E.restMax(P()))}</b><button data-a="restMaxSet" data-d="15" aria-label="Längste Pause 15 Sekunden länger">+</button></div></div><div class="tiny muted">Länger plant die App keine Pause. So lang wird sie nur, wenn deine Wiederholungen sonst einbrechen oder du „Viel“ Zeit hast. Kleine Übungen bleiben bei höchstens 2:30.</div></div><div class="list">${tog('autoRest', 'Pausentimer automatisch', 'Startet nach jedem Satz')}</div>`,
         gewichte: () => `<div class="card flat stack" style="gap:10px"><b>Gewichtssprünge im Studio</b><div class="tiny muted">In welchen Schritten du schwerer machen kannst. Die App schlägt nur solche Gewichte vor.</div>
           <div class="sgrid">${sel('stackStep', 'Maschinen', se.stackStep, kg([1.25, 2.5, 5, 7, 10], se.stackStep))}${sel('cableStep', 'Kabelturm', cs, kg([1.25, 2.5, 5, 7, 10], cs))}${sel('dbStep', 'Kurzhanteln', se.dbStep, [['', '1 / 2 kg'], ...kg([1, 2, 2.5, 5], se.dbStep)])}${sel('bbStep', 'Langhantel', se.bbStep, kg([1, 2, 2.5, 5, 10], se.bbStep))}</div>${se.bbStep < minBB - 1e-9 ? `<div class="tiny muted">Langhantel: Mit deinen Scheiben sind ${fmt(minBB)} kg der kleinste Sprung.</div>` : ''}${se.dbStep > 0 ? '' : '<div class="tiny muted">Kurzhanteln 1 / 2 kg: bis 10 kg in 1er-, darüber in 2er-Schritten.</div>'}</div>
         <div class="card flat stack" style="gap:10px"><b>Scheiben für die Langhantel</b><div class="tiny muted">Tippe an, welche es gibt (in kg). Gilt für den Scheibenrechner und die Vorschläge.</div><div class="chips platehave" style="flex-wrap:wrap">${E.PLATES.map(v => `<button class="chip ${PL.includes(v) ? 'on' : ''}" data-a="plateHave" data-v="${v}" aria-pressed="${PL.includes(v)}">${fmt(v)}</button>`).join('')}</div></div>
@@ -3606,15 +3611,15 @@
         signale: () => `<div class="list">${FW.configured() ? `<label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mitteilung im Training</div><div class="small muted">Aktuelle Übung, Gewicht und Wdh. auf dem Sperrbildschirm</div></div><input type="checkbox" data-a="liveToggle" ${se.live ? 'checked' : ''} style="width:22px;height:22px"></label>` : ''}${tog('sound', 'Töne', 'Auf dem iPhone nur ohne Stumm-Schalter')}${tog('vib', 'Vibration', 'Geht auf dem iPhone in Web-Apps nicht – dafür blinkt das Pausenfeld')}</div>
         ${FW.configured() ? `<div class="card flat stack" style="gap:8px"><b>Tages-Erinnerung</b><div class="tiny muted">Höchstens eine kurze Mitteilung am Tag – nur wenn etwas dran ist.</div><div class="list"><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Mini-Einheit</div><div class="small muted">${(se.mini || {}).on ? 'Wenn Mini fällig ist' : 'Mini ist aus (Training → Mini-Einheit)'}</div></div><input type="checkbox" data-a="remindSet" data-k="miniRemind" ${se.miniRemind ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Studio</div><div class="small muted">Wenn Einheiten der Woche fehlen und die Zeit knapp wird</div></div><input type="checkbox" data-a="remindSet" data-k="gymRemind" ${gymOn() ? 'checked' : ''} style="width:22px;height:22px"></label><label class="li" style="cursor:pointer"><div class="grow"><div style="font-weight:600">Rolle</div><div class="small muted">Wenn sie dran ist – nicht an Studio-Tagen</div></div><input type="checkbox" data-a="remindSet" data-k="rideRemind" ${se.rideRemind ? 'checked' : ''} style="width:22px;height:22px"></label></div><div class="row" style="align-items:center;gap:10px"><div class="grow small">Uhrzeit</div><div class="mini" style="max-width:170px;flex:0 0 150px"><button data-a="miniTime" data-d="-1" aria-label="Früher">−</button><b class="num">${esc(se.miniTime || '07:00')}</b><button data-a="miniTime" data-d="1" aria-label="Später">+</button></div></div></div>` : ''}
         <div class="tiny muted" style="margin-top:-6px">Bei gesperrtem Bildschirm kann eine Web-App nichts melden; im Training bleibt der Bildschirm an.</div>`,
-        anzeige: () => `<div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem ${PHONE}.</div></div><div class="card flat stack" style="gap:12px"><b>Farbe</b><div class="tints">${TINTS.map(([v, l, c]) => `<button class="tint" data-a="tintSet" data-v="${v}" aria-pressed="${tintOf() === v}"><i style="background:${c}"></i>${l}</button>`).join('')}</div><div class="tiny muted">Der Muskelstatus bleibt blau, gelb und rot. Dort zeigt die Farbe, wie erholt ein Muskel ist.</div></div><div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="tiny muted">Auf Übersicht, Plan und Analyse eine Kachel 1 Sekunde gedrückt halten, dann verschieben.</div><button class="btn ghost sm" data-a="tileReset">Anordnung zurücksetzen</button></div>`,
+        anzeige: () => `<div class="card flat stack" style="gap:8px"><b>Darstellung</b><div class="seg">${[['dark', 'Dunkel'], ['light', 'Hell'], ['auto', 'Automatisch']].map(([v, l]) => `<button data-a="themeSet" data-v="${v}" aria-pressed="${themeOf() === v}">${l}</button>`).join('')}</div><div class="tiny muted">Automatisch folgt dem ${PHONE}.</div></div><div class="card flat stack" style="gap:12px"><b>Farbe</b><div class="tints">${TINTS.map(([v, l, c]) => `<button class="tint" data-a="tintSet" data-v="${v}" aria-pressed="${tintOf() === v}"><i style="background:${c}"></i>${l}</button>`).join('')}</div><div class="tiny muted">Der Muskelstatus bleibt blau, gelb und rot. Dort zeigt die Farbe, wie erholt ein Muskel ist.</div></div><div class="card flat stack" style="gap:8px"><b>Kacheln anordnen</b><div class="tiny muted">Auf Übersicht, Plan und Analyse eine Kachel 1 Sekunde gedrückt halten, dann verschieben.</div><button class="btn ghost sm" data-a="tileReset">Anordnung zurücksetzen</button></div><div class="tiny muted" style="text-align:center">${dispLine()}</div>`,
         daten: () => `<div class="list"><button class="li" data-a="quizEdit"><div class="grow"><b>Fragebogen bearbeiten</b><div class="small muted">Name, Ziel, Geräte, Tage, Level</div></div><span class="chev">${I.chev}</span></button>${FW.configured() ? `<div class="li"><div class="grow"><b>Körpergewicht</b><div class="small muted">${fmt(E.bodyweight(P()), 1)} kg · kommt aus Formwerk</div></div></div>` : `<button class="li" data-a="bwSheet"><div class="grow"><b>Körpergewicht eintragen</b><div class="small muted">Aktuell ${fmt(E.bodyweight(P()), 1)} kg</div></div><span class="chev">${I.chev}</span></button>`}</div><div class="list">${SOLO ? '' : `<button class="li" data-a="planCopy"><div class="grow"><b>Plan &amp; Favoriten kopieren</b><div class="small muted">Nur Übungsnamen – zum Einfügen in den Chat</div></div><span class="chev">${I.chev}</span></button>`}${Store.mode !== 'db' ? `<button class="li" data-a="cloudSheet"><div class="grow"><b>Automatische Sicherung</b><div class="small muted">${cloudLine()}</div></div><span class="chev">${I.chev}</span></button>` : ''}<button class="li" data-a="formwerkSheet"><div class="grow"><b>${SOLO ? 'Uhr verbinden' : 'Formwerk (Erholung)'}</b><div class="small muted">${esc(FW.statusLine())}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="backups"><div class="grow"><b>Sicherungen auf diesem Gerät</b><div class="small muted">${P() && P().lastExport ? 'Letztes Backup: ' + dateDE(P().lastExport) : 'Noch kein Backup exportiert'}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="errCopy"><div class="grow"><b>Fehlerprotokoll</b><div class="small muted">${ErrLog.list().length ? ErrLog.list().length + ' Einträge – antippen zum Kopieren' : 'Keine Fehler protokolliert'}</div></div><span class="chev">${I.chev}</span></button><button class="li" data-a="exportData"><div class="grow"><b>Backup exportieren</b><div class="small muted">${Store.mode === 'db' ? 'Daten liegen in deinem Konto' : `Daten liegen nur auf diesem ${PHONE}`}</div></div><span class="chev">${I.chev}</span></button><label class="li" for="importFile" style="cursor:pointer"><div class="grow"><b>Backup importieren</b><div class="small muted">Mit Vorschau, nichts geht verloren</div></div><span class="chev">${I.chev}</span></label></div><input type="file" id="importFile" accept=".json,application/json" data-in="importFile" hidden>${SOLO ? '<button class="btn ghost" data-solo="logout">Abmelden</button><div class="tiny muted" style="margin-top:-6px;text-align:center">Deine Trainings bleiben auf dem Handy.</div>' : ''}`
       }[s.sec]();
-      return `<div class="stack"><button class="setback" data-a="setSec" data-sec="${TR[s.sec] ? 'training' : ''}">${I.back}<span>${TR[s.sec] ? 'Training' : 'Einstellungen'}</span></button><h2>${(TR[s.sec] || SEC[s.sec])[0]}</h2>${body}</div>`;
+      return `<div class="stack">${TR[s.sec] ? `<button class="setback" data-a="setSec" data-sec="training">${I.back}<span>Training</span></button>` : ''}<h2>${(TR[s.sec] || SEC[s.sec])[0]}</h2>${body}</div>`;
     },
     // 4.24: Hinweise gebündelt, Vorschlag je Muskel, einmalige Einweisung nach dem Umbau
     hints() { const L = hintList(); return `<div class="stack"><h2>Hinweise</h2>${L.length ? L.map(x => x[1]).join('') : '<div class="small muted">Alles erledigt.</div><button class="btn primary" data-a="closeSheet">Fertig</button>'}</div>`; },
     umbau() {
-      const L = [['Mini-Einheit', 'Übersicht, unten in „Nächste Einheit“'], ['Hinweise', 'Übersicht, eine Zeile zum Öffnen'], ['Pläne und Splits', 'Training → Plan, unten „Weitere Pläne“ und „Neuer Plan“'], ['Sätze und Erholung je Muskel', 'Analyse → Muskeln, oder Tipp auf Muskelstatus'], ['Serie, Rekorde, Kraftkurven', 'Analyse → Kurz und Kraft'], ['Alte Trainings, Gewicht, Erfolge', 'Analyse → Verlauf'], ['Muskeln, Dauer, Gewichtssprünge, Scheiben', 'Mehr → Einstellungen → Training']];
+      const L = [['Mini-Einheit', 'Übersicht, unten in „Nächste Einheit“'], ['Hinweise', 'Übersicht, eine Zeile zum Öffnen'], ['Pläne und Splits', 'Training → Plan, unten „Weitere Pläne“ und „Neuer Plan“'], ['Sätze und Erholung je Muskel', 'Analyse → Muskeln, oder Tipp auf Muskelstatus'], ['Serie, Rekorde, Kraftkurven', 'Analyse → Kurz und Kraft'], ['Alte Trainings, Gewicht, Erfolge', 'Analyse → Verlauf'], ['Muskeln, Dauer, Gewichtssprünge, Scheiben', 'Mehr → Training'], ['Töne, Farbe, Sicherung', 'Mehr, ganz oben']];
       return `<div class="stack"><div><h2>Aufgeräumt: Was ist wo?</h2><div class="small muted">Nichts ist weg, alles hat jetzt genau einen Platz.</div></div><div class="card list4 wolist">${L.map(x => `<div class="lrow"><span class="grow"><b>${x[0]}</b><em>${x[1]}</em></span></div>`).join('')}</div><button class="btn primary big" data-a="closeSheet">Verstanden</button><div class="tiny muted" style="text-align:center">Später wieder unter Mehr → „Was ist wo?“</div></div>`;
     },
     formwerk() { return FW.sheet(); },
@@ -3710,14 +3715,15 @@
     hints() { openSheet({ type: 'hints' }); },
     umbau() { openSheet({ type: 'umbau' }); },
     tourOpen() { if (window.SatzTour) window.SatzTour.menu(); },
-    setSec(t) { st.sheet = { type: 'settings', sec: t.dataset.sec || '' }; renderSheet(); },
+    setSec(t) { st.sheet = { type: 'settings', sec: t.dataset.sec || 'training' }; renderSheet(); },
     histAll() { st.histAll = true; render(); },
     musFlip() { st.musView = st.musView === 'back' ? 'front' : 'back'; render(); },
     navBack() { goBack(); },
     scrim(t, e) { if (e.target === t) closeSheet(); },
     closeSheet() { closeSheet(); },
     closeSheetRender() { closeSheet(); Store.saveActive(); render(); },
-    settings(t) { openSheet({ type: 'settings', sec: (t && t.dataset && t.dataset.sec) || '' }); },
+    // 4.65: ohne Bereich (Zahnrad auf der Übersicht) geht es zum Reiter „Mehr“, dort stehen alle Bereiche offen oben
+    settings(t) { const sec = t && t.dataset && t.dataset.sec; if (sec) return openSheet({ type: 'settings', sec }); closeSheet(); A.tab({ dataset: { k: 'mehr' } }); },
     quizStart() { st.ov = { type: 'quiz', i: 0, answers: { location: 'both', homeEq: ['bar', 'rings', 'db', 'cable'], skills: [], priority: [], injuries: [] } }; render(); focusQuizInput(); },
     quizEdit() { closeSheet(); st.ov = { type: 'quiz', i: 0, answers: clone(P().answers || {}) }; render(); },
     quickStart() {
@@ -4078,7 +4084,7 @@
     tileReset() { Tiles.reset(); toast('Anordnung zurückgesetzt'); },
     tintSet(t) { const se = P().settings = settings(); se.tint = t.dataset.v; Store.saveProfile(); applyTheme(); renderSheet(); render(); },
     themeSet(t) { const se = P().settings = settings(); se.theme = t.dataset.v; Store.saveProfile(); applyTheme(); renderSheet(); render(); },
-    restMaxSet(t) { const se = P().settings = settings(); if (+t.dataset.v === 240) se.restMax = 240; else delete se.restMax; Store.saveProfile(); renderSheet(); render(); },
+    restMaxSet(t) { const se = P().settings = settings(), v = Math.max(E.REST_LO, Math.min(E.REST_HI, E.restMax(P()) + +t.dataset.d)); if (v !== E.REST_MAX) se.restMax = v; else delete se.restMax; Store.saveProfile(); renderSheet(); render(); },
     tiCapSet(t) { const p = P(), se = p.settings = settings(); se.tiMax = E.btnCapStep(p, +t.dataset.k, +t.dataset.d); Store.saveProfile(); renderSheet(); render(); },
     capSet(t) { const v = +t.dataset.v; if (!SOLO || !(v >= 20)) return; const p = P(), se = p.settings = settings(), pl = plan(); if (pl && !pl.capMin && se.capMin) pl.capMin = se.capMin; se.capMin = v; p.answers = Object.assign({}, p.answers, { duration: String(v) }); Store.saveProfile(); renderSheet(); render(); },
     effortSet(t) { const se = P().settings = settings(); if (t.dataset.v === 'eff') se.effort = 'eff'; else delete se.effort; Store.saveProfile(); renderSheet(); render(); },
@@ -4093,7 +4099,7 @@
       if (v === 'skip') sk.add(k); else if (v === 'prio') pr.add(k); else if (v === 'low') lw.add(k);
       P().settings = Object.assign(settings(), { skipM: [...sk], prioM: [...pr], lowM: [...lw] }); Store.saveProfile(); renderSheet(); },
     skipM(t) { const s = [...E.skipMuscles(P())]; const k = t.dataset.k; const n = s.includes(k) ? s.filter(x => x !== k) : s.concat(k); P().settings = Object.assign(settings(), { skipM: n }); Store.saveProfile(); renderSheet(); },
-    noAsk() { P().settings = Object.assign(settings(), { adjMode: 'auto' }); Store.saveProfile(); if (st.sheet) st.sheet.acc = null; renderSheet(); toast('Ab jetzt ohne Nachfrage – ändern unter Einstellungen → Training'); },
+    noAsk() { P().settings = Object.assign(settings(), { adjMode: 'auto' }); Store.saveProfile(); if (st.sheet) st.sheet.acc = null; renderSheet(); toast('Ab jetzt ohne Nachfrage – ändern unter Mehr → Training'); },
     adjModeSet(t) { P().settings = Object.assign(settings(), { adjMode: t.dataset.k }); Store.saveProfile(); renderSheet(); toast(t.dataset.k === 'auto' ? 'Vollautomatisch: Anpassungen ohne Nachfrage' : 'Jede Anpassung mit einem Tipp bestätigen'); },
     upOk(t) { const e = st.active.exercises[+t.dataset.i]; if (!e) return; e.upOk = true; e.draft = null; Store.saveActive(); renderOverlay(); },
     volUndo(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const l = pl && pl.learn && pl.learn.last; if (!l || !l.undo) return;
@@ -4682,7 +4688,7 @@
 
   // Wischen vom linken Rand zur Mitte = einen Schritt zurück (3.21, Nutzerwunsch 18.11., wie in Kochwerk)
   function goBack() {
-    if (st.sheet) { if (st.sheet.type === 'settings' && st.sheet.sec) { const b = document.querySelector('#layer .setback'); A.setSec({ dataset: { sec: b ? b.dataset.sec : '' } }); return true; } closeSheet(); return true; }
+    if (st.sheet) { const b = st.sheet.type === 'settings' && document.querySelector('#layer .setback'); if (b) { A.setSec(b); return true; } closeSheet(); return true; }
     if (st.ov) {
       if (st.ov.type === 'workout') { A.wMin(); return true; }
       if (st.ov.type === 'quiz') { A.qBack(); return true; }
