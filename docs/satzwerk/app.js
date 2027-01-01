@@ -9,7 +9,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.61'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.62'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -2589,6 +2589,7 @@
       if (bad) { next = cur + 30; ok = 0; }
       else if (drop >= 2) { ok = 0; if (real != null && real >= plan + 30) next = cur + 15; }
       else if (!lim) { ok += 1; if (ok >= 2) { next = cur - 15; ok = 0; } }
+      else ok = 0; // 4.62: am Limit unterbricht die Reihe – kürzer erst nach zwei guten Trainings direkt hintereinander
       const sh = ra0.sh; if (next < cur && sh && next <= sh.s && Date.now() - new Date(sh.d) < 120 * 864e5) next = cur; // 4.60: diese kürzere Pause war schon einmal zu kurz → 4 Monate nicht wieder probieren (vorher kürzer–Einbruch–länger im Kreis)
       const lo = Math.min(base, E.restMin(e.presc.role)) - base;
       next = Math.max(lo, Math.min(Math.max(base, E.restCap(e.presc.role, P())) - base, next)); // 3.67: Pause höchstens 3:30 – bei Einbruch wird stattdessen leichter (Back-off)
@@ -2707,10 +2708,10 @@
     opts = opts || {}; const pr = P(); const L = pl.learn = pl.learn || { auto: true };
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
-    const oldT = E.volTargets(pr, pl);
+    const oldT = E.learnT(pr, pl);
     const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO, platM: new Set(Object.entries(pr.plat || {}).filter(([, x]) => x.st === 'yes').flatMap(([id]) => (getEx(id) || { prim: [] }).prim)) });
     Object.assign(L, learnPart(r)); L.low = r.low || {}; L.wk = wk; L.t = Date.now(); // 4.7: Experimente (+1 Satz) und Ergebnis
-    if (E.timeCap(pr)) r.T = E.volTargets(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
+    if (E.timeCap(pr)) r.T = E.learnT(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
     let ch;
     if (opts.full) ch = E.balancePlan(pl, pr);
@@ -2756,9 +2757,9 @@
   }
   // 4.10: Wochen-Lernen direkt übernehmen (Vollautomatisch) – Karte „Plan angepasst“ mit Rückgängig, Einträge im Entscheidungsprotokoll
   function applyLearn(pl, wk) {
-    const L = pl.learn; const oT = E.volTargets(P(), pl), oE = clone(L.exp || {}); delete L.pending;
+    const L = pl.learn; const oT = E.learnT(P(), pl), oE = clone(L.exp || {}); delete L.pending;
     const ch = learnPlan(pl);
-    try { const nT = E.volTargets(P(), pl); for (const m in L.T || {}) { const isNew = L.exp && L.exp[m] && !oE[m], isEnd = oE[m] && !(L.exp || {})[m]; if (nT[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', nT[m] + ' Sätze', (L.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
+    try { const nT = E.learnT(P(), pl); for (const m in L.T || {}) { const isNew = L.exp && L.exp[m] && !oE[m], isEnd = oE[m] && !(L.exp || {})[m]; if (nT[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', nT[m] + ' Sätze', (L.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
     if (ch.length && L.last) { L.last.rep = null; L.last.auto = true; }
     return ch;
   }
@@ -4021,7 +4022,7 @@
     volWhy(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); if (pl && pl.learn && pl.learn.last) pl.learn.last.seen = true; if (pl && pl.id !== P().planId) activatePlan(pl.id); Store.saveProfile(); st.tab = 'plan'; st.planDay = (plan().days[nextDayIdx()] || plan().days[0] || {}).id || null; render(); setTimeout(() => { const c = $('#volCard'); if (c) c.scrollIntoView({ behavior: 'smooth' }); }, 60); },
     volAccept(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const L = pl && pl.learn; const pd = L && L.pending; if (!pd || pd.no) return;
       Backup.snapshot('vor-volumen'); L.last = { wk: pd.wk, ch: pd.ch, undo: clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 }), seen: true, rep: pd.rep, plan: pd.plan };
-      try { const oT = E.volTargets(P(), pl), oE = L.exp || {}; for (const m in pd.T) { const isNew = pd.exp && pd.exp[m] && !oE[m], isEnd = oE[m] && !(pd.exp || {})[m]; if (pd.T[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', pd.T[m] + ' Sätze', (pd.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
+      try { const oT = E.learnT(P(), pl), nT = E.learnT(P(), Object.assign({}, pl, { learn: Object.assign({}, L, learnPart(pd)) })), oE = L.exp || {}; for (const m in pd.T) { const isNew = pd.exp && pd.exp[m] && !oE[m], isEnd = oE[m] && !(pd.exp || {})[m]; if (nT[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', nT[m] + ' Sätze', (pd.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
       L.last.undo.set = applySets(pl, pd.set || setDiff(pl.days, pd.days)); Object.assign(L, learnPart(pd), { t: Date.now() }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },

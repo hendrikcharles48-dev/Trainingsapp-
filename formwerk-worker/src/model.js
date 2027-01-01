@@ -9,6 +9,8 @@ const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
 const sd = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
 const round = (x, d = 0) => (x == null || isNaN(x) ? null : Math.round(x * 10 ** d) / 10 ** d);
 export function addDays(iso, k) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); }
+// 4.62/2.34: Abstand zu UTC für den jeweiligen Tag (Zahl oder Funktion je Datum) – vorher galt der heutige auch für die Tage vor der Zeitumstellung
+const offAt = (o, d) => (typeof o === 'function' ? o(d) : o || 0);
 export function weekday(iso) { return (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7; } // 0 = Mo … 6 = So
 const DAYN = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -406,10 +408,10 @@ export function buildSummary({ days, actsByDate, sessions, settings, today, now,
   // Krafttraining auf der Uhr ohne passende Satzwerk-Einheit (± 3 h) → zählt grob für Muskeln, Woche und Wiedereinstieg
   const covered = (a, d) => (sessions || []).some(s => !s.mini && s.date === d && (!s.end || !a.ts || Math.abs(s.end - (a.ts + (a.dur || 0) * 1000)) < 3 * 3600e3));
   const watchStrength = [];
-  for (let k = 0; k < 30; k++) { const d = addDays(today, -k); for (const a of actsByDate[d] || []) if (sportKind(a.type, a.name) === 'strength') { const ts = Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - tzOff; if (!covered(Object.assign({ ts }, a), d)) watchStrength.push({ id: 'uhr-' + (a.id || d), date: d, time: a.time, dur: a.dur, end: ts + (a.dur || 0) * 1000, exercises: [], watch: true }); } }
+  for (let k = 0; k < 30; k++) { const d = addDays(today, -k); for (const a of actsByDate[d] || []) if (sportKind(a.type, a.name) === 'strength') { const ts = Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - offAt(tzOff, d); if (!covered(Object.assign({ ts }, a), d)) watchStrength.push({ id: 'uhr-' + (a.id || d), date: d, time: a.time, dur: a.dur, end: ts + (a.dur || 0) * 1000, exercises: [], watch: true }); } }
   // Muskeln: Satzwerk + Sport-Aktivitäten der letzten 7 Tage
   const recentActs = [];
-  for (let k = 0; k < 7; k++) { const d = addDays(today, -k); for (const a of actsByDate[d] || []) if (sportKind(a.type, a.name) !== 'strength' || watchStrength.some(w => w.date === d && w.time === a.time)) recentActs.push(Object.assign({}, a, { trimp: activityTrimp(a, hrv), ts: Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - tzOff })); }
+  for (let k = 0; k < 7; k++) { const d = addDays(today, -k); for (const a of actsByDate[d] || []) if (sportKind(a.type, a.name) !== 'strength' || watchStrength.some(w => w.date === d && w.time === a.time)) recentActs.push(Object.assign({}, a, { trimp: activityTrimp(a, hrv), ts: Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - offAt(tzOff, d) })); }
   const allActs = withCheckinBaseball(actsByDate, ckBy, hrv, tzOff, S, today);
   for (let k = 0; k < 7; k++) { const d = addDays(today, -k); for (const a of allActs[d] || []) if (a.assumed) recentActs.push(a); }
   const calib = calibrate({ sessions, allActs, checkins, today, tzOff, hr: hrv });
@@ -587,7 +589,7 @@ export function withCheckinBaseball(actsByDate, ckBy, hr, tzOff = 0, S = DEFAULT
   for (let k = 0; k <= back; k++) {
     const y = addDays(end, -k); const b = baseballDay(ckBy, S, y, actsByDate);
     if (!b.on || b.recorded) continue;
-    out[y] = (out[y] || []).concat([{ id: 'ck-' + y, date: y, time: b.from, name: b.planned ? 'Baseball (feste Zeit)' : 'Baseball (angetippt)', type: 'baseball', dur: b.dur * 60, avgHr: null, assumed: true, trimp: Math.round(b.dur * 1.5), ts: Date.parse(y + 'T' + b.from + ':00Z') - tzOff }]);
+    out[y] = (out[y] || []).concat([{ id: 'ck-' + y, date: y, time: b.from, name: b.planned ? 'Baseball (feste Zeit)' : 'Baseball (angetippt)', type: 'baseball', dur: b.dur * 60, avgHr: null, assumed: true, trimp: Math.round(b.dur * 1.5), ts: Date.parse(y + 'T' + b.from + ':00Z') - offAt(tzOff, y) }]);
   }
   return out;
 }
@@ -630,10 +632,10 @@ export function applyPain(r, pain, muscles) {
 export function calibrate({ sessions, allActs, checkins, today, tzOff = 0, hr }) {
   const acc = {}; let used = 0;
   // Krafttraining von der Uhr nicht mitlernen (meist auch in Satzwerk – sonst doppelt)
-  const flatActs = Object.entries(allActs).flatMap(([d, list]) => (list || []).filter(a => sportKind(a.type, a.name) !== 'strength').map(a => Object.assign({}, a, { trimp: a.trimp || activityTrimp(a, hr), ts: a.ts || Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - tzOff })));
+  const flatActs = Object.entries(allActs).flatMap(([d, list]) => (list || []).filter(a => sportKind(a.type, a.name) !== 'strength').map(a => Object.assign({}, a, { trimp: a.trimp || activityTrimp(a, hr), ts: a.ts || Date.parse(d + 'T' + (a.time || '18:00') + ':00Z') - offAt(tzOff, d) })));
   for (const c of checkins || []) {
     if (!c || c.partial || c.date > today || c.date < addDays(today, -90)) continue;
-    const t = Date.parse(c.date + 'T08:00:00Z') - tzOff;
+    const t = Date.parse(c.date + 'T08:00:00Z') - offAt(tzOff, c.date);
     const ses = (sessions || []).filter(s => s.date >= addDays(c.date, -10) && s.date <= c.date);
     const ac = flatActs.filter(a => a.ts < t && a.ts > t - 7 * 864e5);
     const pred = muscleFatigue(ses, ac, t, null);

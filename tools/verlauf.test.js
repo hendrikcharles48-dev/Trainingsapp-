@@ -13,7 +13,7 @@ for (const early of [true, false]) { E.setEarly(early); sd = 7; for (let run = 0
   const ex = D.byId[id], [lo, hi] = rr, k = 0.5 + rnd() * 0.9, gain = 0.1 + rnd() * 0.4; const list = Array.from({ length: 40 }, (_, i) => w0 - 2 * step + i * step).filter(x => x > 0), pr = { answers: { exp: 'adv' }, settings: {}, exW: { [id + '@gym']: list } };
   const gaps = Array.from({ length: 30 }, () => rnd() < 0.06 ? 14 + Math.floor(rnd() * 20) : 3 + Math.floor(rnd() * 4)); let day = gaps.reduce((a, b) => a + b, 0); const dates = gaps.map(g => day -= g); let H = [], base = lo + 4;
   dates.forEach(shift => {
-    const h = H.map(x => ({ date: ago(x.day - shift), bw: 85, entry: x.e })); base += gain; const form = gau() * 0.035, rirT = 1 + (rnd() < 0.4 ? 1 : 0), p = { sets: 3, rr, rir: rirT, rest: 120, role }; if (rnd() < 0.08) p.noUp = ['red', 'pain', 'feel'][Math.floor(rnd() * 3)];
+    const h = H.map(x => ({ date: ago(x.day - shift), bw: 85, entry: x.e })); base += gain; const form = gau() * 0.035 - (rnd() < 0.1 ? 0.06 + rnd() * 0.1 : 0) /* 4.62: ab und zu ein richtig schlechter Tag */, rirT = 1 + (rnd() < 0.4 ? 1 : 0), p = { sets: 3, rr, rir: rirT, rest: 120, role }; if (rnd() < 0.08) p.noUp = ['red', 'pain', 'feel'][Math.floor(rnd() * 3)];
     const cap = w => { const R0 = base * (1 + form) + form * 20; return R0 - k * (R0 - 30 * (w0 * (1 + R0 / 30) / w - 1)); }; const done = [], L = H[H.length - 1], P = L && L.e.sets[0], clean = L && H.slice(-3).every(x => !x.e.rd) && L.day - shift <= 21 && !(H.length > 1 && H.slice(-3).some((x, i, a) => i && a[i - 1].day - x.day > 21));
     const nm = r => (early ? 'früh ' : '') + id + ' ' + step + ' kg: ' + H.slice(-3).map(x => x.e.sets.map(q => q.w + 'x' + q.reps + '@' + q.rir).join(' ')).join(' | ') + ' || ' + (p.noUp || '') + ' ' + done.map(q => q.w + 'x' + q.reps + '@' + q.rir).join(' ') + ' → ' + r.w + 'x' + r.reps;
     for (let i = 0; i < 4; i++) {
@@ -27,7 +27,7 @@ for (const early of [true, false]) { E.setEarly(early); sd = 7; for (let run = 0
         if (st > 1 && H.slice(-3, -1).some(x => x.e.sets[0].w > P.w && x.e.sets[0].reps < lo - 1)) hit('Zwei Stufen nach einem Fehlversuch', nm(r));
         if (p.noUp && (st > 0 || same && r.reps > Math.max(lo, P.reps))) hit('Steigerung trotz Bremse', nm(r));
       }
-      if (i && !r.stop) { const l = done[i - 1], a = list.indexOf(l.w), b = list.indexOf(w); if (l.reps >= lo && l.rir >= 1 && b < a) hit('Mitten in der Übung leichter, obwohl es lief', nm(r)); if (b > a + 1) hit('Mitten in der Übung zwei Stufen schwerer', nm(r)); if (b > a && (l.reps < lo || l.rir < 2 || r.reps < lo)) hit('Mitten in der Übung schwerer ohne Grund', nm(r)); }
+      if (i && !r.stop) { const l = done[i - 1], a = list.indexOf(l.w), b = list.indexOf(w); if (l.reps >= lo && l.rir >= 1 && b < a) hit('Mitten in der Übung leichter, obwohl es lief', nm(r)); if (b < a - 1 && w < l.w * 0.9 - 1e-9 && !(P && w >= P.w - 1e-9)) hit('Mitten in der Übung mehr als 10 % und mehr als eine Stufe leichter', nm(r)); if (b > a + 1) hit('Mitten in der Übung zwei Stufen schwerer', nm(r)); if (b > a && (l.reps < lo || l.rir < 2 || r.reps < lo)) hit('Mitten in der Übung schwerer ohne Grund', nm(r)); }
       const c = Math.max(0, Math.floor(cap(w) - i * 0.9 + 0.3 * gau())), reps = Math.max(1, Math.min(r.reps, c)); done.push({ done: true, w, reps, rir: Math.max(0, Math.min(4, c - reps + (rnd() < 0.2 ? 1 : 0))) });
     }
     if (done.length) H.push({ day: shift, e: { exId: id, rirT, rr, sets: done.map(({ w, reps, rir }) => ({ w, reps, rir })), rd: p.noUp === 'red' ? 1 : undefined } });
@@ -49,10 +49,10 @@ vol('Muskelkater', { s: () => ({ k: 1, n: 8 }), sore: w => w > 4 && w < 8 ? 3.2 
 
 // ---------- 3. Pausen ----------
 if (fs.existsSync(R + 'app.js')) { const src = fs.readFileSync(R + 'app.js', 'utf8'), a = src.indexOf('  function learnRest(a) {'), p0 = src.slice(a, src.indexOf('\n  }\n', a) + 4).trim(); if (a < 0) hit('learnRest nicht gefunden', 'app.js');
-  else for (const [name, need, mode] of [['braucht 105 s', 105, 0], ['braucht 80 s', 80, 0], ['nur am Limit', 0, 1], ['jedes 2. Mal leicht', 118, 2]]) {
+  else for (const [name, need, mode] of [['braucht 105 s', 105, 0], ['braucht 80 s', 80, 0], ['nur am Limit', 0, 1], ['jedes 2. Mal leicht', 118, 2], ['jedes 2. Mal am Limit', 0, 3]]) {
     const p = { restAdj: {} }, f = new Function('P', 'getEx', 'E', 'mmss', 'decLog', 'return ' + p0)(() => p, id => D.byId[id], E, x => x, () => { }), L = []; let br = 0;
-    for (let i = 0; i < 40; i++) { const rest = 120 + ((p.restAdj['db-curl'] || {}).s || 0), easy = mode === 2 && i % 2, short = !easy && rest < need; if (short) br++; f({ exercises: [{ exId: 'db-curl', presc: { rest, role: 'iso', easy: easy ? 1 : undefined }, sets: (short ? [10, 7, 4] : [10, 10, 9]).map(r => ({ done: true, w: 14, reps: r, rir: mode === 1 ? 0 : 2 })) }] }); L.push(rest); n++; }
-    if (br > 2) hit('Pause wird immer wieder zu kurz', name + ': ' + L.join(' ')); if (mode === 1 && L[39] < 120) hit('Pause gekürzt, obwohl am Limit', L.join(' ')); } }
+    for (let i = 0; i < 40; i++) { const rest = 120 + ((p.restAdj['db-curl'] || {}).s || 0), easy = mode === 2 && i % 2, short = !easy && rest < need; if (short) br++; f({ exercises: [{ exId: 'db-curl', presc: { rest, role: 'iso', easy: easy ? 1 : undefined }, sets: (short ? [10, 7, 4] : [10, 10, 9]).map(r => ({ done: true, w: 14, reps: r, rir: mode === 1 || mode === 3 && i % 2 ? 0 : 2 })) }] }); L.push(rest); n++; }
+    if (br > 2) hit('Pause wird immer wieder zu kurz', name + ': ' + L.join(' ')); if ((mode === 1 || mode === 3) && L[39] < 120) hit(mode === 3 ? 'Pause gekürzt, obwohl es nie zwei gute Trainings in Folge waren' : 'Pause gekürzt, obwohl am Limit', L.join(' ')); } }
 
 const K = Object.keys(bad); for (const k of K) console.log('FAIL ' + bad[k] + ' × ' + k + '\n     ' + ex1[k]);
 console.log(K.length ? '\n' + K.length + ' Regeln verletzt (' + n + ' Entscheidungen)' : n + ' Entscheidungen hintereinander geprüft, 0 Verstöße'); process.exit(K.length ? 1 : 0);

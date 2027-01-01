@@ -85,7 +85,7 @@ function facts(f, summaryF, checkF) {
   // Volumen für nächste Woche (rechnet die App beim neuen Bericht genauso: E.learnVolume je aktivem Plan)
   { const fw = summaryF && fs.existsSync(summaryF) ? read(summaryF).vol || null : null; const ids = new Set([p.planId, ...Object.values(p.planBy || {})]);
     out.volume = (p.plans || []).filter(x => ids.has(x.id) && x.learn && x.learn.auto !== false && (x.days || []).length).map(x => {
-      const r = E.learnVolume(x, p, { workouts: ws, fw, soreSoft: true }); const old = E.volTargets(p, x);
+      const r = E.learnVolume(x, p, { workouts: ws, fw, soreSoft: true }); const old = E.learnT(p, x);
       return { plan: x.name, place: x.place || 'beide', rir: r.rir, rirWas: r.rirWas, notes: r.notes,
         changes: Object.keys(r.T).filter(m => r.T[m] !== old[m]).map(m => ({ muscle: D.MUSCLES[m], from: old[m], to: r.T[m], why: r.why[m] })),
         keep: Object.keys(r.T).filter(m => r.T[m] === old[m] && !/zu wenig Daten/.test(r.why[m])).map(m => ({ muscle: D.MUSCLES[m], target: r.T[m], why: r.why[m] })) };
