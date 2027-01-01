@@ -72,6 +72,7 @@ Schmerz), Morgen-Checks, `coachDone` (was der Nutzer letzte Woche angenommen/abg
     Bei Schmerz an einer Stelle (Formwerk `pain`) eine schonendere Variante.
     Morgen-Checks (`morning`): Muskelkater und Schmerz je Stufe 1–5 (1 sehr leicht/kaum … 5 sehr stark, ab Worker 1.8;
     ältere Einträge liefert der Worker schon umgerechnet). Schmerz ab 2 = schonen, ab 4 = Pause.
+  - Vorschlag gegen Wirklichkeit (4.61): `facts.fit` (4 Wochen; `w` Gewicht wie vorgeschlagen, `r.d` Wdh. samt Reserve gegenüber dem Vorschlag, `p` Pausen in s, `t` Dauer in min, `off` auffällige Übungen). Steht schon als Tabelle im Bericht; nur erwähnen, wenn etwas deutlich abweicht (`r.d` ab ±1,5, Dauer ab 12 min, eine Übung in `off`). Ab etwa 8 Sätzen mit Vorschlag aussagekräftig.
   - Volumen (ab Satzwerk 3.21): `facts.volume` = was die App beim Eintreffen dieses Berichts automatisch am Volumen ändert
     (Ziel je Muskel, Reserve; gelernt aus Kraft, Muskelkater nach dem Training, Erholung). Die App zeigt die Liste im Bericht
     mit „Rückgängig“. Im Text 1 Punkt dazu: die wichtigste Änderung mit Grund (z. B. „Brust bleibt bei 6 Sätzen – viel Muskelkater“).

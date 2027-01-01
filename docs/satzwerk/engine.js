@@ -233,6 +233,26 @@
     if (ex.kind === 'hold' || ex.kind === 'int') return Math.round((rr[0] + rr[1]) / 2) + 10;
     return Math.round(((rr[0] + rr[1]) / 2 * 3.5 + 20) * (ex.uni ? 2 : 1));
   }
+  /* 4.61 (Nutzerwunsch 01.01.: „Empfehlung gegen Ergebnis“): Vorschlag je Satz (`set.v = [Gewicht, Wdh.]`) gegen das, was wirklich ging. Nur normale Sätze (keine leichten Tage, kein Band, kein Supersatz-Tempo).
+     Wdh. zählen samt Reserve gegen die Ziel-Reserve und nur bei Vorschlagsgewicht – sonst vergleicht man Äpfel mit Birnen. → {n, w:{n,same,up,down}, r:{n,d}, p:{n,plan,real}, t:{n,plan,real}, off:[{id,n,d}]} */
+  function fitCheck(ws, getEx) {
+    const w = { n: 0, same: 0, up: 0, down: 0 }, R = [], P = [], T = [], by = {}; let n = 0; const avg = (L, f) => L.length ? L.reduce((t, x) => t + f(x), 0) / L.length : 0; const med = L => { const s = L.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+    for (const wo of ws || []) {
+      if (wo.est > 0 && wo.dur > 600 && !(wo.flags && wo.flags.aborted)) T.push([wo.est, wo.dur / 60]);
+      if (wo.flags && (wo.flags.deload || wo.flags.reduced)) continue;
+      for (const e of wo.exercises || []) {
+        const ex = getEx(e.exId); if (!ex || e.rd || ex.kind === 'hold' || ex.kind === 'int') continue; const S = (e.sets || []).filter(s => s.done !== false);
+        S.forEach((s, i) => {
+          if (e.rest > 0 && i && s.t && S[i - 1].t) { const real = (s.t - S[i - 1].t) / 1000 - setWorkSec(ex, e.rr || ex.rr || [8, 12]); if (real > 5 && real < 900) P.push([e.rest, real]); }
+          if (!Array.isArray(s.v) || s.band || s.v[1] == null) return; n++; const g = s.v[0];
+          if (ex.kind === 'load' && g > 0) { w.n++; const d = (s.w || 0) - g; if (Math.abs(d) < 0.01) w.same++; else if (d > 0) w.up++; else w.down++; if (Math.abs(d) >= 0.01) return; }
+          if (s.reps == null || s.rir == null) return; const d = (+s.reps + Math.min(3, +s.rir)) - (s.v[1] + (e.rirT ?? 2)); R.push(d); (by[e.exId] = by[e.exId] || []).push(d);
+        });
+      }
+    }
+    const off = Object.entries(by).filter(([, L]) => L.length >= 5).map(([id, L]) => ({ id, n: L.length, d: Math.round(avg(L, x => x) * 10) / 10 })).filter(x => Math.abs(x.d) >= 2).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+    return { n, w, r: { n: R.length, d: Math.round(avg(R, x => x) * 10) / 10 }, p: { n: P.length, plan: Math.round(avg(P, x => x[0])), real: Math.round(med(P.map(x => x[1] - x[0])) + avg(P, x => x[0])) }, t: { n: T.length, plan: Math.round(avg(T, x => x[0])), real: Math.round(avg(T, x => x[1])) }, off };
+  }
   function trainTime(items) {
     let work = 0, rest = 0; for (const it of items) { work += it.sets * setWorkSec(it.ex, it.rr); rest += it.sets * it.rest; }
     if (items.length) rest -= items[items.length - 1].rest; // nach dem letzten Satz keine Pause
@@ -865,7 +885,7 @@
     const comp = m => cP[m] >= 4 ? cD[m] / cP[m] : null;
     const skipM = skipMuscles(profile); const prioM = prioMuscles(profile); const lowM = lowMuscles(profile);
     const order = Object.keys(VOL_T).sort((a, b) => prioM.has(b) - prioM.has(a));
-    const dn = Object.assign({}, L.dn || {}), expNo = Object.assign({}, L.expNo || {}); /* 4.60: dn = zuletzt gesenkt am, expNo = Test „+1 Satz“ ohne Wirkung am */ const low = {}; const lowP = L.low || {}; // 4.13: Muskeln, deren Ziel wegen schlechter Erholung unter dem optimalen Bereich liegt
+    const dn = Object.assign({}, L.dn || {}), expNo = Object.assign({}, L.expNo || {}), bk = Object.assign({}, L.bk || {}), bx = Object.assign({}, L.bx || {}); /* 4.61: bk = zuletzt wieder 1 Satz hoch am, bx = das war zu viel am · 4.60: dn = zuletzt gesenkt am, expNo = Test „+1 Satz“ ohne Wirkung am */ const low = {}; const lowP = L.low || {}; // 4.13: Muskeln, deren Ziel wegen schlechter Erholung unter dem optimalen Bereich liegt
     const flo = m => effM ? 10 : prioM.has(m) ? 16 : 12; // 4.11: Lernen bleibt im optimalen Bereich (normal 12–20, Priorität 16–20) // 4.10: priorisierte Muskeln bekommen die Test-Plätze zuerst
     for (const m of order) {
       if (skipM.has(m)) { T[m] = 0; why[m] = 'Nicht trainieren (Einstellung)'; continue; }
@@ -906,12 +926,15 @@
       // 4.13 (Nutzerwunsch 21.12.: „goldene Mitte – so viel Volumen, wie ich regenerieren kann“): schlechte Erholung (oft gelb/rot, Sätze nicht geschafft, starker Muskelkater)
       // darf das Ziel bis 10 (Priorität 12, 80/20 8) senken; ist die Erholung wieder gut, geht es Woche für Woche um 1 zurück in den optimalen Bereich.
       const recDown = d < 0 && /Erholung oft|nicht geschafft|Muskelkater|zu viel/.test(txt || ''); const lowF = effM ? 8 : prioM.has(m) ? 12 : 10;
+      // 4.61: War der letzte Schritt zurück nach oben gleich wieder zu viel (Senkung binnen 6 Wochen), bleibt es 8 Wochen dort – vorher ging es bei dauerhaft knapper Erholung alle paar Wochen 1 Satz rauf und wieder runter
+      if (!recDown && !hold && cur < flo(m) && bx[m] && (new Date(today) - new Date(bx[m])) / 864e5 < 56) { hold = true; txt = (txt || '').replace(/ – (Ziel|Volumen) bleibt$/, '') + ' · 1 Satz mehr war zuletzt zu viel – bleibt vorerst bei ' + cur; }
+      else if (!recDown && !hold && cur < flo(m) && dn[m] && (new Date(today) - new Date(dn[m])) / 864e5 < 21) { hold = true; txt = (txt || '').replace(/ – (Ziel|Volumen) bleibt$/, '') + ' · gerade erst gesenkt – bleibt mindestens 3 Wochen bei ' + cur; } // 4.61: nicht eine Woche runter und die nächste wieder hoch
       const floorNow = recDown ? lowF : hold ? Math.min(flo(m), Math.max(lowF, cur)) : Math.min(flo(m), Math.max(lowF, cur + 1));
       if (recDown && cur <= flo(m)) txt = txt.replace(/ – bleibt im optimalen Bereich, Erholung regelt die Tagesanpassung$/, '') + ' (Untergrenze bei schlechter Erholung ' + lowF + ')';
       let nv = Math.max(floorNow, Math.min(capE, cur + d));
       if (startExp) { if (nv > cur) { exp[m] = { from: cur, to: nv, start: today, base: Math.round(t * 100) / 100 }; nExp++; } }
       if (cur < flo(m) && !recDown && !hold) txt = nv > cur ? txt.replace(/( – Ziel bleibt| – Volumen bleibt)$/, '') + ' · Erholung reicht wieder → zurück Richtung ' + flo(m) + ' Sätze' : txt + ' · Untergrenze ' + flo(m) + ' Sätze';
-      if (recDown && nv < cur) dn[m] = today;
+      if (recDown && nv < cur) { dn[m] = today; if (bk[m] && (new Date(today) - new Date(bk[m])) / 864e5 < 42) bx[m] = today; } else if (nv > cur && cur < flo(m)) bk[m] = today;
       T[m] = nv; why[m] = [tt, txt].filter(Boolean).join(' · '); if (nv < flo(m) && (recDown || cur < flo(m) && lowP[m])) low[m] = 1; // 4.13: nur echte Senkung wegen Erholung darf unter dem optimalen Bereich bleiben
     }
     let downs = 0; for (const id in series) { const p1 = exTrend(series[id]); if (p1 != null && p1 <= -1) downs++; } // 4.51: fallende ÜBUNGEN zählen, nicht Muskeln (Bankdrücken + Rudern allein ergaben schon 3)
@@ -921,7 +944,7 @@
     if (rec7 != null) notes.push('Erholung 7 Tage ' + rec7 + ' %' + (rec28 != null ? ', 28 Tage ' + rec28 + ' %' : ''));
     if (ck) notes.push('Wochen-Check-in: ' + (ck.score >= 2.5 ? 'erschöpft' : ck.score <= -2 ? 'fit' : 'normal'));
     if (rir !== rirWas) notes.push(rir > rirWas ? 'Reserve +1 Wdh. (mehr Puffer zum Erholen)' : 'Reserve wieder normal');
-    return { T, why, rir, rirWas, notes, def, n: recent.length, exp, ref, expEnd, low, dn, expNo };
+    return { T, why, rir, rirWas, notes, def, n: recent.length, exp, ref, expEnd, low, dn, expNo, bk, bx };
   }
 
   function fillDay(day, loc, profile, ab, used, di) {
@@ -2186,7 +2209,7 @@
 
   window.ENGINE = {
     Q, BANDS, canBand, bandKg, abilities, buildPlan, fillDay, alternatives, timePlan, balancePlan, planVolume, prescription, recommend, gearLevel, historyFor, sessionBest, setScore,
-    setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
+    fitCheck, setEarly, earlyOk, earlyAt, stepCost, repsAfter, weekMore, daysAgo, loadOptions, miniPlan, guardMini, miniCfg, avoidOf, planGaps, pickAdd, complementDay, buildSplit, addTriceps, prioMuscles, sessionFloor, painOf, soreLvl, groupsHit, fitTime, restQuick, btnCaps, btnCapStep, BTN_ORDER, BTN_TOL, FLOOR_G, hitG, REST_MAX, REST_MIN, restFor, restMin, restCap, normalHist, timeCap, timeRoom, dayTime, fitPlan, setWorkSec, trainTime, localReady, localVol, preReady, preSignals, groupsOfEx, ADJ_G, ADJ_GL, REP_POLICY, repRange, restMax, deloadCheck, plateauStep, plateauRR, PLAT, wFlags, comparable, plateauFind, plateauReason, plateauAfter, bwTrendPct, cutWarn, slotRole, effortOf, locEquip, available, skipMuscles, betterOptions, restedLately, lowMuscles, LOW_SETS, falling, freqOf, readyDay, adjustDay, stalled, progStep, progProfile, bbHurt, splitSore, learnVolume, volTargets, bodyweight, weekInfo, mesoWeek, todayISO, weeklyMuscleSets, startOfWeek,
     estimate1RM, allExercises, effLoad, refreshSelection, defaultRest, goalRanges, isCut, setWorkouts, mesoBreak, phaseOf, applyCheckin, CHECKIN, PLAN_VERSION, TEMPLATES, SPLIT_NAMES, chainStep, snap, EXP_LVL
   };
 })();

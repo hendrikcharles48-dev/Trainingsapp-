@@ -4,11 +4,12 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
+  const SETMAX = { w: 800, reps: 300, sec: 7200, rir: 5 }, setVal = (k, v) => { const x = Math.min(SETMAX[k] || 300, Math.max(0, v)); return k === 'w' ? Math.round(x * 100) / 100 : Math.round(x); }; // 4.61: höchstens sinnvolle Werte je Satz (vorher 1500)
   const num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; };
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.60'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.61'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -75,7 +76,7 @@
     }
   };
   /* ================= Sicherungen (IndexedDB „satzwerk“, Speicher „snap“) ================= */
-  const SNAP_LBL = { training: 'Nach Training', 'vor-ueberschreiben': 'Stand aus der Sicherung (vor „trotzdem sichern“)', 'vor-uebung-loeschen': 'Vor Übung löschen', 'vor-wochenbericht': 'Vor Wochenbericht-Vorschlag', 'vor-pausen': 'Vor längeren Pausen', 'vor-uebung-umstellen': 'Vor Umstellung eigener Übung', 'vor-uebung-aendern': 'Vor Übung ändern', 'vor-import': 'Vor Import', 'vor-reset': 'Vor „Alle Daten löschen“', 'vor-plan': 'Vor Plan-Neuberechnung', 'vor-update': 'Vor automatischem Plan-Update', 'vor-restore': 'Vor Wiederherstellen', 'vor-loeschen': 'Vor Löschen eines Trainings', 'vor-plaene': 'Vor Umstellung auf mehrere Pläne', 'vor-planloeschen': 'Vor Löschen eines Plans', manuell: 'Von Hand' };
+  const SNAP_LBL = { training: 'Nach Training', 'vor-reparatur': 'Vor automatischer Reparatur', 'vor-ueberschreiben': 'Stand aus der Sicherung (vor „trotzdem sichern“)', 'vor-uebung-loeschen': 'Vor Übung löschen', 'vor-wochenbericht': 'Vor Wochenbericht-Vorschlag', 'vor-pausen': 'Vor längeren Pausen', 'vor-uebung-umstellen': 'Vor Umstellung eigener Übung', 'vor-uebung-aendern': 'Vor Übung ändern', 'vor-import': 'Vor Import', 'vor-reset': 'Vor „Alle Daten löschen“', 'vor-plan': 'Vor Plan-Neuberechnung', 'vor-update': 'Vor automatischem Plan-Update', 'vor-restore': 'Vor Wiederherstellen', 'vor-loeschen': 'Vor Löschen eines Trainings', 'vor-plaene': 'Vor Umstellung auf mehrere Pläne', 'vor-planloeschen': 'Vor Löschen eines Plans', manuell: 'Von Hand' };
   const Backup = {
     p: null,
     open() {
@@ -221,7 +222,7 @@
   const PRE_ON = !(/[?&]sanity=1/.test(location.search) && !/[?&]pre=1/.test(location.search));
   const preRaw = FW.readyData.bind(FW);
   FW.readyData = () => { const c = P() && (P().pre || {})[E.todayISO()]; return c ? E.preReady(preRaw(), c, E.todayISO()) : preRaw(); };
-  const preToday = () => (P().pre || {})[E.todayISO()] || null;
+  const preToday = () => ((P() || {}).pre || {})[E.todayISO()] || null;
   const preAns = () => { const c = PRE_ON && preToday(); return !!(c && !c.skip); };
   // letztes Training (höchstens 14 Tage her, nicht heute), zu dem es noch keine Antwort gibt – Mini zählt nicht
   function preLast() {
@@ -305,7 +306,7 @@
           }
         } catch (e) { this.mode = 'local'; this.loadLocal(); toast('Online-Speicher nicht erreichbar, nutze Gerätespeicher'); }
       } else this.loadLocal();
-      st.workouts.sort((x, y) => (x.ts || 0) - (y.ts || 0));
+      if (Array.isArray(st.workouts)) st.workouts.sort((x, y) => ((x && x.ts) || 0) - ((y && y.ts) || 0)); // Beschädigtes räumt `heal()` danach auf
     },
     loadLocal() { st.profile = LS.get('profile'); st.workouts = LS.get('workouts') || []; st.active = LS.get('active'); },
     pRef() { return this.db.doc('data/users/' + this.uid + '/profile'); },
@@ -340,6 +341,74 @@
       if (this.mode === 'db') this.write('w' + id, () => this.wCol().doc(id).delete());
     }
   };
+
+  /* 4.61 (Nutzerwunsch 01.01.: „nie wieder solche Fehler“): Gespeichertes beim Laden prüfen. Ein Training nur einmal je Kennung (wird die App genau beim Speichern beendet,
+     stand es doppelt drin), ein beschädigtes laufendes Training lässt die App nicht mehr hängen. Nichts verschwindet still: Der alte Stand bleibt als Sicherung „vor-reparatur“
+     und unter satzwerk.corrupt.reparatur erhalten. Reine Funktionen `cleanWs`/`cleanActive`, damit Import, Zusammenführen und Start dieselbe Regel nutzen. */
+  const isO = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  function cleanWs(list) {
+    const bad = [], by = new Map(); let fixed = list == null || Array.isArray(list) ? 0 : 1; const n = w => w.exercises.reduce((t, e) => t + e.sets.length, 0);
+    for (const w0 of Array.isArray(list) ? list : []) {
+      if (!isO(w0) || !w0.id || !Array.isArray(w0.exercises) || !(w0.ts > 0 || /^\d{4}-\d\d-\d\d/.test(w0.date || ''))) { bad.push(w0); continue; }
+      let w = w0; const exs = w.exercises.filter(e => isO(e) && e.exId).map(e => { const S = Array.isArray(e.sets) ? e.sets.filter(isO) : []; return Array.isArray(e.sets) && S.length === e.sets.length ? e : Object.assign({}, e, { sets: S }); });
+      if (exs.length !== w.exercises.length || exs.some((e, i) => e !== w.exercises[i])) { w = Object.assign({}, w, { exercises: exs }); fixed++; }
+      if (!/^\d{4}-\d\d-\d\d/.test(typeof w.date === 'string' ? w.date : '') && w.ts > 0) { w = Object.assign({}, w, { date: E.todayISO(new Date(w.ts)) }); fixed++; } if (!(w.ts > 0)) { w = Object.assign({}, w, { ts: Date.parse(w.date.slice(0, 10) + 'T12:00:00') }); fixed++; }
+      const o = by.get(w.id); if (o) fixed++; if (!o || n(w) > n(o)) by.set(w.id, w);
+    }
+    return { list: [...by.values()], bad, fixed };
+  }
+  function cleanActive(a, ws) {
+    if (a == null) return { a: null, fixed: 0 };
+    if (!isO(a) || !Array.isArray(a.exercises)) return { a: null, fixed: 1 };
+    if (a.id && (ws || []).some(w => w.id === a.id)) return { a: null, fixed: 1, saved: 1 }; // schon gespeichert, nur das Aufräumen fehlte noch
+    const exs = a.exercises.filter(e => isO(e) && e.exId && isO(e.presc) && Array.isArray(e.sets)); let fixed = a.exercises.length - exs.length;
+    if (!exs.length && a.exercises.length) return { a: null, fixed };
+    for (const e of exs) { if (e.sets.some(x => !isO(x))) { e.sets = e.sets.filter(isO); fixed++; } if (!e.key) { e.key = uid(); fixed++; } if (!Array.isArray(e.presc.rr)) { const x = getEx(e.exId); e.presc.rr = (x && x.rr) || [8, 12]; fixed++; } }
+    a.exercises = exs; if (!a.id) { a.id = uid(); fixed++; } if (!(a.start > 0)) { a.start = Date.now(); fixed++; } if (!(a.cur >= 0 && a.cur < exs.length)) a.cur = 0;
+    return { a, fixed };
+  }
+  function cleanProfile(p) {
+    if (p == null) return { p: null, fixed: 0 }; if (!isO(p)) return { p: null, fixed: 1 }; let fixed = 0;
+    for (const k of ['plans', 'custom', 'favs', 'bwLog', 'checkins', 'recLog', 'decLog', 'delW', 'swapAsk', 'exAsk']) if (p[k] != null && !Array.isArray(p[k])) { delete p[k]; fixed++; } else if (Array.isArray(p[k]) && p[k].some(x => x == null)) { p[k] = p[k].filter(x => x != null); fixed++; }
+    for (const k of ['settings', 'seen', 'answers', 'exW', 'exNotes', 'exRR', 'restAdj', 'pre', 'checks', 'plat', 'prog', 'uniSide', 'addNo', 'addNoN', 'planBy', 'mini', 'weekN']) if (p[k] != null && !isO(p[k])) { delete p[k]; fixed++; }
+    const okP = x => isO(x) && Array.isArray(x.days); const days = x => { if (x.next != null && !(x.next >= 0)) { x.next = 0; fixed++; } const D0 = x.days.filter(isO); if (D0.length !== x.days.length) { x.days = D0; fixed++; } for (const d of x.days) { const S = Array.isArray(d.slots) ? d.slots.filter(isO) : []; if (!Array.isArray(d.slots) || S.length !== d.slots.length) { d.slots = S; fixed++; } } return x.days.length > 0; };
+    if (p.plans) { const L = p.plans.filter(x => okP(x) && days(x)); if (L.length !== p.plans.length) { p.plans = L; fixed++; } }
+    if (p.plan != null && !(okP(p.plan) && days(p.plan))) { delete p.plan; fixed++; }
+    if (!p.plan && !(p.plans || []).length && p.plans) delete p.plans;
+    if (!p.answers) { p.answers = {}; fixed++; }
+    return { p, fixed };
+  }
+  function heal() {
+    let raw = null; try { raw = JSON.stringify({ t: Date.now(), profile: st.profile, workouts: st.workouts, active: st.active }); } catch (e) { }
+    const R = cleanWs(st.workouts), A0 = cleanActive(st.active, R.list), Q = cleanProfile(st.profile); const n = R.fixed + R.bad.length + A0.fixed + Q.fixed; if (!n) return 0;
+    const old = raw ? JSON.parse(raw) : {}; if (isO(old.profile) || Array.isArray(old.workouts)) Backup.snapshot('vor-reparatur', old);
+    if (!A0.saved || n > 1) try { localStorage.setItem('satzwerk.corrupt.reparatur', raw); } catch (e) { }
+    ErrLog.add('Gespeicherte Daten repariert (' + [R.fixed && R.fixed + ' Trainings', R.bad.length && R.bad.length + ' unlesbar', A0.fixed && 'laufendes Training', Q.fixed && Q.fixed + ' im Profil'].filter(Boolean).join(', ') + ')', 'start');
+    st.workouts = R.list; st.active = A0.a; st.profile = Q.p; if (Q.fixed) Store.saveProfile(true); if (R.fixed || R.bad.length) { Store.wv++; LS.set('workouts', st.workouts); } if (A0.fixed) Store.saveActive(true);
+    return n;
+  }
+  /* Startet die App trotz allem nicht, kommt diese Seite statt „Lade deine Trainingsdaten …“ für immer. Eigene Klicks, hängt von nichts anderem ab. */
+  function rescue(err) {
+    ErrLog.add('Start: ' + (err && err.message || err), String(err && err.stack || '').split('\n')[1] || 'boot'); const el = document.getElementById('app'); if (!el) return;
+    for (const id of ['tabs', 'layer', 'rb']) { const x = document.getElementById(id); if (x) x.innerHTML = ''; }
+    const has = k => { try { const v = localStorage.getItem('satzwerk.' + k); return !!v && v !== 'null'; } catch (e) { return false; } };
+    el.innerHTML = `<div class="topbar"><h1>Start hat nicht geklappt</h1></div><div class="stack"><div class="card stack"><b>Deine Daten sind noch auf diesem Gerät.</b><div class="small muted">Meistens hilft schon ein neuer Versuch.</div>
+      <button class="btn primary big" data-r="again">Nochmal versuchen</button>${has('active') ? '<button class="btn" data-r="active">Ohne das laufende Training starten</button>' : ''}<button class="btn" data-r="snap">Letzte Sicherung laden</button><button class="btn" data-r="file">Alle Daten als Datei sichern</button><button class="btn ghost" data-r="copy">Fehler kopieren</button></div><div class="small muted" id="rescueMsg"></div></div>`;
+    const say = t => { const m = document.getElementById('rescueMsg'); if (m) m.textContent = t; }; const again = () => location.reload();
+    const aside = () => { for (const k of ['profile', 'workouts', 'active']) { const v = localStorage.getItem('satzwerk.' + k); if (v) localStorage.setItem('satzwerk.corrupt.' + k, v); } };
+    el.onclick = async ev => {
+      const b = ev.target.closest && ev.target.closest('[data-r]'); if (!b) return; const k = b.dataset.r;
+      try {
+        if (k === 'again') again();
+        else if (k === 'active') { aside(); localStorage.removeItem('satzwerk.active'); again(); }
+        else if (k === 'snap') { const l = (await Backup.list()).filter(x => x && x.reason !== 'vor-reparatur' && isO(x.profile)); if (!l.length) { say('Auf diesem Gerät liegt keine Sicherung.'); return; } const x = l[0];
+          if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Ja, Stand vom ' + new Date(x.ts).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ' laden (' + (x.workouts || []).length + ' Trainings)'; return; }
+          aside(); localStorage.setItem('satzwerk.profile', JSON.stringify(x.profile)); localStorage.setItem('satzwerk.workouts', JSON.stringify(x.workouts || [])); localStorage.removeItem('satzwerk.active'); again(); }
+        else if (k === 'file') { const g = q => { const v = localStorage.getItem('satzwerk.' + q); try { return JSON.parse(v); } catch (e) { return v; } }; const u = URL.createObjectURL(new Blob([JSON.stringify({ app: 'satzwerk', version: 2, appVersion: APP_VERSION, exported: new Date().toISOString(), profile: g('profile'), workouts: g('workouts') || [], active: g('active') })], { type: 'application/json' })); const a = document.createElement('a'); a.href = u; a.download = 'satzwerk-rettung.json'; document.body.appendChild(a); a.click(); a.remove(); say('Datei gesichert.'); }
+        else if (k === 'copy') { await navigator.clipboard.writeText(ErrLog.text()); say('Kopiert.'); }
+      } catch (e) { say('Das ging nicht: ' + (e && e.message || e)); }
+    };
+  }
 
   /* ================= Mehrere Pläne =================
      profile.plans = alle Pläne, profile.planId = aktiver Plan, profile.plan = derselbe Plan (Spiegel, damit
@@ -2193,7 +2262,7 @@
       for (const e of exercises) { const sl = by[e.slotId]; if (!sl || !sl.tech) continue; e.tech = sl.tech; e.adj = (e.adj || []).concat(TECH_TXT[sl.tech]); } }
     for (const e of exercises) if (e.floorTxt) { e.adj = (e.adj || []).concat(e.floorTxt); delete e.floorTxt; } // 4.12: Untergrenze sichtbar
     const counts = !rd || rd.counts; // angepasst und weniger als die Hälfte übrig → Plan-Tag bleibt als Nächstes dran
-    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined, easy: newEntry.easy || undefined };
+    st.active = { id: uid(), planId: p.id, dayIdx: counts ? di : null, dayId: counts ? day.id : null, name: rd && !rd.adj ? day.name + ' · angepasst' : day.name, loc, adjRemoved: rd && rd.adj ? rd.adj.removed.map(r => r.slotId).filter(Boolean).concat(rd.timeOut || []) : undefined, adjLine: rd && rd.adj ? rd.line : undefined, est: rd && rd.min > 0 ? Math.round(rd.min) : undefined, start: Date.now(), bw: E.bodyweight(P()), exercises, cur: 0, timeNote, left: rd && rd.left && rd.left.length ? rd.left : undefined, reentry: rd && rd.reentry ? 1 : undefined, easy: newEntry.easy || undefined };
     st.active.start0 = exercises.filter(e => e.slotId).map(e => [e.slotId, e.presc.sets]); // 4.40: Stand beim Start, damit „Plan übernehmen“ nur echte Änderungen meldet
     st.homeDay = null;
     Store.saveActive(true); openWorkout();
@@ -2440,11 +2509,12 @@
     st.lastCommit = Date.now(); st.ev = (st.ev || 0) + 1;
     const a = st.active; const entry = a.exercises[idx]; const ex = getEx(entry.exId);
     const undoCur = a.cur;
-    const before = exState(entry);
-    for (const k of ['w', 'reps', 'sec']) if (vals[k] != null) vals[k] = Math.min(k === 'sec' ? 7200 : 1500, Math.max(0, vals[k])); // 4.39: nie negativ oder unsinnig groß
+    const before = exState(entry), nwBefore = newLoad(entry);
+    for (const k of ['w', 'reps', 'sec']) if (vals[k] != null) vals[k] = setVal(k, vals[k]); // 4.39: nie negativ oder unsinnig groß
     const set = { done: true, rir, t: Date.now() };
     if (ex.kind === 'hold' || ex.kind === 'int') set.sec = vals.sec || 0; else { set.reps = vals.reps || 0; if (vals.w != null) set.w = vals.w; }
     if (entry.band) set.band = entry.band;
+    if (!nc && before.rec && !before.rec.stop) set.v = [ex.kind === 'load' && nwBefore ? null : before.rec.w ?? null, before.rec.reps ?? before.rec.sec ?? null]; // 4.61: Vorschlag der App für diesen Satz (Auswertung „Vorschlag gegen Wirklichkeit“, E.fitCheck)
     if (nc) set.nc = 1; // 4.16: „Nicht werten“ – zählt nicht für Steigerung, Rekord, Lernen und Volumen
     // 4.16 (Nutzerwunsch 21.12.): Pause schon während der Übung anpassen – Vergleich mit dem vorigen gewerteten Satz bei gleichem Gewicht.
     // Wdh. gleich oder −1 → nächste Pause −15 s; −3 oder mehr → +30 s; dazwischen bleibt sie. Grenzen: E.restMin(Rolle) … E.restMax. Nicht bei Supersatz/Deload/„Nicht werten“.
@@ -2459,6 +2529,7 @@
     const UNDO = { a: 'undoSet', l: 'Rückgängig' };
     // 3.40: Gewicht über 40 % über dem bisherigen Bestwert → kurz nachfragen (Tippfehler?)
     let typo = ''; if (ex.kind === 'load' && set.w > 0) { const bestW = Math.max(0, ...histOf(ex.id).flatMap(h => (h.entry.sets || []).filter(s => s.done !== false).map(s => +s.w || 0)), ...entry.sets.slice(0, -1).map(s => +s.w || 0)); /* 4.39: neue Übung → Sätze davor */ if (!(bestW > 0) && before.rec && before.rec.w > 0 && set.w > before.rec.w * 4) typo = 'Gewicht ' + fmt(set.w) + ' kg ist sehr hoch – Tippfehler? '; if (bestW > 0 && set.w > bestW * 1.4) typo = 'Gewicht ' + fmt(set.w) + ' kg ist sehr hoch (bisher max. ' + fmt(bestW) + ' kg) – Tippfehler? '; }
+    if (!typo && set.reps > 40 && !(ex.rr && set.reps <= ex.rr[1] * 1.5)) { const bestR = Math.max(0, ...histOf(ex.id).flatMap(h => (h.entry.sets || []).map(s => +s.reps || 0)), ...entry.sets.slice(0, -1).map(s => +s.reps || 0)); if (set.reps > bestR * 1.5) typo = fmt(set.reps, 0) + ' Wiederholungen sind sehr viel – Tippfehler? '; } // 4.61
     const after = exState(entry);
     // Rückmeldung
     const sc = E.setScore(ex, set, E.bodyweight(P()));
@@ -2630,13 +2701,15 @@
     if (!pl.place) { pl.place = learnLoc(pl); try { return learnPlanAt(pl, opts); } finally { delete pl.place; } }
     return learnPlanAt(pl, opts);
   }
+  // 4.61: alles, was das Wochen-Lernen sich merkt, an EINER Stelle – im Modus „Bestätigen“ gingen `dn` und `expNo` (4.60) sonst verloren. Neue Merker aus E.learnVolume nur hier eintragen (tools/personen.test.js prüft beide Modi)
+  const LEARN = ['T', 'low', 'why', 'rir', 'notes', 'n', 'exp', 'ref', 'expEnd', 'dn', 'expNo', 'bk', 'bx'], learnPart = o => Object.fromEntries(LEARN.filter(k => o && o[k] !== undefined).map(k => [k, o[k]]));
   function learnPlanAt(pl, opts) {
     opts = opts || {}; const pr = P(); const L = pl.learn = pl.learn || { auto: true };
     const wk = E.todayISO(E.startOfWeek());
     const undo = clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 });
     const oldT = E.volTargets(pr, pl);
     const r = E.learnVolume(pl, pr, { workouts: st.workouts, fw: FW.volSignals(), soreSoft: !SOLO, platM: new Set(Object.entries(pr.plat || {}).filter(([, x]) => x.st === 'yes').flatMap(([id]) => (getEx(id) || { prim: [] }).prim)) });
-    L.T = r.T; L.low = r.low || {}; L.why = r.why; L.rir = r.rir; L.notes = r.notes; L.wk = wk; L.t = Date.now(); L.n = r.n; L.exp = r.exp; L.ref = r.ref; L.expEnd = r.expEnd; L.dn = r.dn; L.expNo = r.expNo; // 4.7: Experimente (+1 Satz) und Ergebnis
+    Object.assign(L, learnPart(r)); L.low = r.low || {}; L.wk = wk; L.t = Date.now(); // 4.7: Experimente (+1 Satz) und Ergebnis
     if (E.timeCap(pr)) r.T = E.volTargets(pr, pl); // 4.33: gelernt wird das volle Ziel (L.T), umgesetzt nur, was in die Wunschdauer passt
     const tCh = Object.keys(r.T).filter(m => r.T[m] !== oldT[m]).map(m => D.MUSCLES[m] + ': Ziel ' + oldT[m] + ' → ' + r.T[m] + ' Sätze' + (/Muskelkater:/.test(r.why[m]) ? ' (viel Muskelkater)' : /Erholung knapp/.test(r.why[m]) ? ' (Erholung knapp)' : /stärker/.test(r.why[m]) ? ' (wirst stärker)' : /Stagniert, aber/.test(r.why[m]) ? ' (mehr Reiz)' : ''));
     let ch;
@@ -2697,8 +2770,8 @@
   // Modus „bestätigen“: Änderungen an einer Kopie rechnen und vormerken – erst ein Tipp übernimmt sie
   function stagePlan(pl, rep, wk) {
     const cp = clone(pl); const ch = learnPlan(cp); const L = pl.learn;
-    if (!ch.length) { Object.assign(L, { low: cp.learn.low, T: cp.learn.T, why: cp.learn.why, rir: cp.learn.rir, notes: cp.learn.notes, t: Date.now(), n: cp.learn.n, exp: cp.learn.exp, ref: cp.learn.ref, expEnd: cp.learn.expEnd }); delete L.pending; return; }
-    L.pending = { rep: rep || null, wk, ch, days: cp.days, set: setDiff(pl.days, cp.days), low: cp.learn.low, T: cp.learn.T, why: cp.learn.why, rir: cp.learn.rir, notes: cp.learn.notes, exp: cp.learn.exp, ref: cp.learn.ref, expEnd: cp.learn.expEnd, plan: pl.name || pl.splitName };
+    if (!ch.length) { Object.assign(L, learnPart(cp.learn), { t: Date.now() }); delete L.pending; return; }
+    L.pending = Object.assign(learnPart(cp.learn), { rep: rep || null, wk, ch, days: cp.days, set: setDiff(pl.days, cp.days), plan: pl.name || pl.splitName });
   }
   function volPendingHTML(pl) {
     const pd = pl.learn.pending;
@@ -2770,10 +2843,18 @@
     const exs = ex.length ? `<div class="lbl">Übungen · beste Leistung</div><div class="rtab">${ex.map(r => { const d = !r.b ? 'neu' : r.a.v > r.b.v * 1.01 ? 'up' : r.a.v < r.b.v * 0.99 ? 'down' : 'same';
       const fl = E.falling(r.x, histOf(r.x.id), bw); const tag = fl ? '<span class="rtag dn">↓ fällt seit 3 Einheiten</span>' : d === 'neu' ? '<span class="rtag">neu</span>' : d === 'up' ? '<span class="rtag up">↑ Rekord</span>' : d === 'down' ? '<span class="rtag dn">↓ schwächer</span>' : '<span class="rtag">= gleich</span>';
       return `<div class="rrow re"><div class="rl"><div class="rn ell">${esc(r.x.name)}</div><div class="rsub ell">${r.b ? 'bisher ' + esc(setTxt(r.x, r.b.s)) : 'zum ersten Mal'}</div></div><div class="rr2"><b>${esc(setTxt(r.x, r.a.s))}</b>${tag}</div></div>`; }).join('')}</div>` : '';
+    // 4.61 (Nutzerwunsch 01.01.): passt, was die App vorschlägt? Letzte 4 Wochen bis zum Ende dieser Woche
+    const f0 = E.todayISO(new Date(Date.parse(wk.to + 'T12:00:00') - 27 * 864e5)), F = E.fitCheck(st.workouts.filter(w => inR(w, f0, wk.to) && durOk(w.dur)), getEx); const mmss = s => { const r = Math.round(s / 5) * 5; return Math.floor(r / 60) + ':' + String(r % 60).padStart(2, '0'); };
+    const fr = []; if (F.n >= 8) {
+      if (F.w.n) fr.push(['Gewicht', F.w.same + ' von ' + F.w.n + ' Sätzen wie vorgeschlagen', F.w.up > F.w.down * 2 && F.w.up >= 3 ? 'du nimmst oft mehr' : F.w.down > F.w.up * 2 && F.w.down >= 3 ? 'du nimmst oft weniger' : 'passt']);
+      if (F.r.n >= 5) fr.push(['Wiederholungen', 'im Schnitt ' + (F.r.d > 0 ? '+' : F.r.d < 0 ? '−' : '±') + fmt(Math.abs(F.r.d), 1) + ' gegenüber dem Vorschlag', F.r.d >= 1.5 ? 'zu leicht' : F.r.d <= -1.5 ? 'zu schwer' : 'passt']);
+      if (F.p.n >= 5) fr.push(['Pausen', 'geplant ' + mmss(F.p.plan) + ', gemacht ' + mmss(F.p.real), F.p.real > F.p.plan + 45 ? 'länger als geplant' : F.p.real < F.p.plan - 30 ? 'kürzer als geplant' : 'passt']); }
+    if (F.t.n >= 1) fr.push(['Dauer', 'geplant ' + fmt(F.t.plan, 0) + ' min, gebraucht ' + fmt(F.t.real, 0) + ' min', F.t.real > F.t.plan + 12 ? 'dauert länger' : F.t.real < F.t.plan - 12 ? 'geht schneller' : 'passt']);
+    const fit = fr.length ? `<div class="lbl">Vorschlag gegen Wirklichkeit · 4 Wochen</div><div class="rtab">${fr.map(x => `<div class="rrow re"><div class="rl"><div class="rn ell">${x[0]}</div><div class="rsub">${x[1]}</div></div><div class="rr2"><span class="rtag ${x[2] === 'passt' ? 'up' : ''}">${x[2]}</span></div></div>`).join('')}${F.off.slice(0, 2).map(o => { const x = getEx(o.id); return x ? `<div class="rrow re"><div class="rl"><div class="rn ell">${esc(x.name)}</div><div class="rsub">im Schnitt ${o.d > 0 ? '+' : '−'}${fmt(Math.abs(o.d), 1)} Wdh. gegenüber dem Vorschlag</div></div><div class="rr2"><span class="rtag dn">${o.d > 0 ? 'zu leicht' : 'zu schwer'}</span></div></div>` : ''; }).join('')}</div>` : '';
     // Formwerk: Erholung der letzten 7 Tage
     const vs = FW.volSignals(); const w0 = vs && vs.weeks && vs.weeks[0], w1 = vs && vs.weeks && vs.weeks[1];
     const fw = w0 && w0.avg != null ? `<div class="rfw"><b>Erholung Ø ${fmt(w0.avg, 0)} %</b> in den letzten 7 Tagen${w1 && w1.avg != null ? ` (davor ${fmt(w1.avg, 0)} %)` : ''}${w0.bad ? ` · ${w0.bad} Tage gelb/rot` : ''}</div>` : '';
-    return `<div class="rhead">Woche ${wk.w} · ${wk.dm(wk.from)}–${wk.dm(wk.to)}</div>${kpis}${mus}${exs}${fw}`;
+    return `<div class="rhead">Woche ${wk.w} · ${wk.dm(wk.from)}–${wk.dm(wk.to)}</div>${kpis}${mus}${exs}${fit}${fw}`;
   }
   function volReport(repId) {
     const pend = (P().plans || []).filter(x => x.learn && x.learn.pending && x.learn.pending.rep === repId);
@@ -2804,7 +2885,7 @@
       const restNote = learnRest(a);
       if (restNote.length) setTimeout(() => toast('Pause angepasst: ' + restNote.join(', '), 5000), 900);
       const bw = E.bodyweight(P());
-      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' || e.presc.easy === 1 ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
+      const exs = a.exercises.map(e => { const ex = getEx(e.exId); const sets = e.sets.filter(s => s.done && !s.nc).map(s => { const o = { rir: s.rir }; if (s.w != null) o.w = s.w; if (s.reps != null) o.reps = s.reps; if (s.sec != null) o.sec = s.sec; if (s.band) o.band = s.band; if (s.t) o.t = s.t; if (s.v) o.v = s.v; return o; }); return { exId: e.exId, slotId: e.slotId || undefined, rest: e.presc.rest || undefined, sets, rirT: e.presc.rir, rr: e.presc.rr, tech: e.tech || undefined, rd: e.presc.loadF < 1 || e.presc.noUp === 'red' || e.presc.easy === 1 ? 1 : undefined, note: (e.note || '').trim() || undefined, best: ex ? E.sessionBest(ex, { sets: sets.map(s => Object.assign({ done: true }, s)) }, bw) : 0 }; }).filter(e => e.sets.length);
       const prs = [];
       for (const e of exs) {
         const ex = getEx(e.exId); if (!ex || !e.best) continue;
@@ -2820,9 +2901,10 @@
         return [e.exId, Math.max(0, e.presc.sets - cut - nn), nd, cut, nn]; }).filter(x => x[1] > 0);
       // 4.19: Merker fürs Vergleichen (Plateau-Finder, Erholungswert-Check in Formwerk); leer = normale Einheit
       const flags = {}; { const X = a.exercises.filter(e => e.presc && !e.closed); const pn = pl.reduce((t, x) => t + x[1] + x[3], 0), dn = pl.reduce((t, x) => t + x[2], 0); if (X.some(e => e.presc.deload)) flags.deload = 1; if (a.reentry) flags.reentry = 1; if (pn >= 4 && dn < pn / 2) flags.aborted = 1; const rn = X.filter(e => e.presc.loadF < 1 || e.presc.noUp === 'red').length; if (rn && rn >= X.length / 2) flags.reduced = 1; }
-      const w = { pl, flags, id: a.id, planId: a.planId || undefined, ts: Date.now(), date: E.todayISO(new Date(a.start)), name: a.name, dayId: a.dayId || null, loc: a.loc, dur: Math.round(((endTs || Date.now()) - a.start) / 1000), bw, exercises: exs, prs, vol: Math.round(vol) };
+      const w = { pl, flags, id: a.id, planId: a.planId || undefined, ts: Date.now(), date: E.todayISO(new Date(a.start)), name: a.name, dayId: a.dayId || null, loc: a.loc, est: a.est, dur: Math.round(((endTs || Date.now()) - a.start) / 1000), bw, exercises: exs, prs, vol: Math.round(vol) };
       if (exs.length) {
-        st.workouts.push(w); Store.saveWorkout(w); Backup.snapshot('training'); autoFreq(); try { platScan(); } catch (er) { }
+        { const k = st.workouts.findIndex(x => x.id === w.id); if (k >= 0) st.workouts[k] = w; else st.workouts.push(w); } Store.saveWorkout(w); Backup.snapshot('training'); // 4.61: gleiche Kennung nie zweimal
+        autoFreq(); try { platScan(); } catch (er) { }
         try { const pr = P(); pr.prog = pr.prog || {}; const bw0 = E.bodyweight(pr); for (const e of w.exercises) { const ex = getEx(e.exId); if (!ex) continue; const pg = E.progProfile(ex, E.historyFor(e.exId, st.workouts), e.rr || ex.rr, bw0); pr.prog[e.exId] = { speed: pg.speed, rate: pg.rate, ok: pg.ok, fail: pg.fail, n: pg.n, d: w.date }; } Store.saveProfile(); } catch (err) { }
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); } catch (e) { }
         if (a.dayIdx != null && plan() && (!a.planId || a.planId === plan().id)) { const di = a.dayId ? plan().days.findIndex(d => d.id === a.dayId) : a.dayIdx; plan().next = ((di >= 0 ? di : a.dayIdx) + 1) % plan().days.length; Store.saveProfile(); }
@@ -2843,7 +2925,7 @@
     const v = qz.answers[q.id];
     let body = '';
     if (q.type === 'text' || q.type === 'number') {
-      body = `<input class="field" id="q-${q.id}" data-in="quiz" data-q="${q.id}" ${q.type === 'number' ? `inputmode="decimal"` : ''} placeholder="${esc(q.placeholder || '')}" value="${esc(v ?? '')}">${q.unit ? `<div class="small muted">${q.unit}</div>` : ''}`;
+      body = `<input class="field" id="q-${q.id}" data-in="quiz" data-q="${q.id}" ${q.type === 'number' ? `inputmode="decimal"` : ''} placeholder="${esc(q.placeholder || '')}" value="${esc(v ?? '')}">${q.unit ? `<div class="small muted">${q.unit}${q.min != null && q.max != null ? ' · ' + fmt(q.min) + ' bis ' + fmt(q.max) : ''}</div>` : ''}`;
     } else if (q.type === 'single' || q.type === 'multi') {
       const arr = q.type === 'multi' ? (v || []) : null;
       body = q.options.map(([k, l, sub]) => { const on = q.type === 'multi' ? arr.includes(k) : v === k; return `<button class="opt ${q.type === 'multi' ? 'multi' : ''}" data-a="qOpt" data-q="${q.id}" data-k="${k}" aria-pressed="${on}"><span class="dot"></span><span class="grow"><b>${esc(l)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>`; }).join('');
@@ -2864,11 +2946,13 @@
       <button class="btn primary big" data-a="qNext" ${canNext ? '' : 'disabled'}>${i === steps.length - 1 ? 'Plan erstellen' : 'Weiter'}</button>
       ${q.type === 'multi' && !(v || []).length ? '<div class="small muted" style="text-align:center">Nichts zutreffend? Einfach weiter.</div>' : ''}</div>`;
   }
+  // 4.61: Zahlen im Fragebogen nur im gültigen Bereich (vorher ließ sich z. B. 1000 kg Körpergewicht übernehmen)
+  const quizOk = (q, v) => q.optional && (v == null || v === '') ? true : v == null || v === '' ? false : q.type !== 'number' || ((q.min == null || v >= q.min) && (q.max == null || v <= q.max));
   function quizNext() {
-    const qz = st.ov; const steps = quizSteps(qz.answers);
+    const qz = st.ov; const steps = quizSteps(qz.answers); { const q = steps[qz.i]; if (q && q.type === 'number' && !quizOk(q, num(qz.answers[q.id]))) { toast('Bitte einen Wert zwischen ' + fmt(q.min) + ' und ' + fmt(q.max) + ' eingeben'); return; } }
     if (qz.i < steps.length - 1) { qz.i++; renderOverlay(); $('#ov').scrollTop = 0; focusQuizInput(); return; }
     // Fertig: Plan bauen
-    const prof = st.profile ? clone(st.profile) : { created: new Date().toISOString(), settings: {}, bwLog: [], custom: [] };
+    const prof = st.profile ? clone(st.profile) : { created: new Date().toISOString(), settings: {}, bwLog: [], custom: [], one444: E.todayISO() /* neuer Plan braucht die einmalige Umstellung nicht */ };
     const oldBw = E.bodyweight(prof);
     prof.answers = clone(qz.answers);
     if (!prof.bwLog || !prof.bwLog.length || (+prof.answers.bw && +prof.answers.bw !== oldBw)) { prof.bwLog = prof.bwLog || []; if (+prof.answers.bw) prof.bwLog.push({ d: E.todayISO(), kg: +prof.answers.bw }); }
@@ -3798,7 +3882,8 @@
           if (!x.yes) pr.exNo = Object.assign({}, pr.exNo, { [exKey(q)]: E.todayISO() });
           else { if (q.kind === 'add') d.slots.push(q.slot); else { noAgain(q, q.exId); const sl = d.slots.find(z => z.id === q.slotId); if (sl) { delete sl.ex[q.loc]; if (!Object.values(sl.ex).some(Boolean)) d.slots = d.slots.filter(z => z !== sl); } } touchPlan(); }
           try { decLog(q.kind === 'add' ? 'plan-neu' : 'plan-weg', 'Übung ' + nm, q.kind === 'add' ? '–' : nm, x.yes ? (q.kind === 'add' ? nm : 'gestrichen') : (q.kind === 'add' ? 'nicht dazu' : 'behalten'), 'Von dir entschieden', { exs: [q.exId] }); } catch (e) { } }
-        for (const x of no) pr.addNo = Object.assign({}, pr.addNo, { [x.sug.add.m + '@' + plan().id]: E.todayISO(new Date(Date.now() + 14 * 864e5)) });
+        // 4.61: ein Nein gilt 14 Tage, das zweite 28, ab dem dritten 12 Wochen (vorher kam dieselbe Frage endlos alle 14 Tage)
+        for (const x of no) { const k = x.sug.add.m + '@' + plan().id, c = ((pr.addNoN || {})[k] || 0) + 1; pr.addNoN = Object.assign({}, pr.addNoN, { [k]: c }); pr.addNo = Object.assign({}, pr.addNo, { [k]: E.todayISO(new Date(Date.now() + (c > 2 ? 84 : 14 * c) * 864e5)) }); }
         Store.saveProfile(); }
       closeSheet(); try { recLogAdd(X, s); } catch (e) { }
       startWorkout(s.d, s.l, X.delta, { quick: X.quick, day: X.day, adj: Object.assign({}, X.A ? X.A.adj : { any: false, removed: [], noUp: false }, X.reSoft ? { noUp: true } : {}), reentry: !!X.reentry, rd: X.A ? X.A.rd : {}, line: X.A ? X.A.line : '', counts: true, items: X.items, timeOut: X.timeOut, left: X.left, min: X.time.total, notes: X.notes }); },
@@ -3880,7 +3965,7 @@
       if (settings().quick && !nw) { commitSet(i, vals, S.rec.rir); return; } // Schnell abhaken: Ziel-Reserve übernehmen
       openSheet({ type: 'rir', i, vals });
     },
-    rirStep(t) { const s = st.sheet; const f = t.dataset.f; s.vals[f] = Math.max(0, Math.round(((s.vals[f] || 0) + +t.dataset.d) * 100) / 100); const inp = $('#rs-' + f); if (inp) inp.value = fmt(s.vals[f]); },
+    rirStep(t) { const s = st.sheet; const f = t.dataset.f; s.vals[f] = setVal(f, (s.vals[f] || 0) + +t.dataset.d); const inp = $('#rs-' + f); if (inp) inp.value = fmt(s.vals[f]); },
     rirPick(t) { const s = st.sheet; commitSet(s.i, s.vals, +t.dataset.r); },
     editSet(t) { openSheet({ type: 'editSet', i: +t.dataset.i, s: +t.dataset.s }); },
     delSet() { st.sheet.confirm = true; renderSheet(); },
@@ -3937,7 +4022,7 @@
     volAccept(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const L = pl && pl.learn; const pd = L && L.pending; if (!pd || pd.no) return;
       Backup.snapshot('vor-volumen'); L.last = { wk: pd.wk, ch: pd.ch, undo: clone({ days: pl.days, T: L.T || null, rir: L.rir || 0 }), seen: true, rep: pd.rep, plan: pd.plan };
       try { const oT = E.volTargets(P(), pl), oE = L.exp || {}; for (const m in pd.T) { const isNew = pd.exp && pd.exp[m] && !oE[m], isEnd = oE[m] && !(pd.exp || {})[m]; if (pd.T[m] !== oT[m] || isNew || isEnd) decLog(isNew ? 'volumen-test' : isEnd ? 'volumen-test-ende' : 'volumen', 'Volumen ' + (D.MUSCLES[m] || m), oT[m] + ' Sätze', pd.T[m] + ' Sätze', (pd.why || {})[m] || '', { exs: decMainIds(m), expect: isNew ? 'Leistung steigt um mehr als 0,5 %/Woche' : '', data: { m } }); } } catch (e) { }
-      L.last.undo.set = applySets(pl, pd.set || setDiff(pl.days, pd.days)); Object.assign(L, pd.low ? { low: pd.low } : {}, { T: pd.T, why: pd.why, rir: pd.rir, notes: pd.notes, t: Date.now(), exp: pd.exp, ref: pd.ref, expEnd: pd.expEnd }); delete L.pending; if (!pl.custom) pl.edited = true;
+      L.last.undo.set = applySets(pl, pd.set || setDiff(pl.days, pd.days)); Object.assign(L, learnPart(pd), { t: Date.now() }); delete L.pending; if (!pl.custom) pl.edited = true;
       Store.saveProfile(true); if (st.sheet) renderSheet(); render(); toast('Übernommen'); },
     volReject(t) { const pl = (P().plans || []).find(x => x.id === t.dataset.id); const pd = pl && pl.learn && pl.learn.pending; if (!pd) return; pd.no = true; delete pd.days; Store.saveProfile(); if (st.sheet) renderSheet(); render(); toast('Plan bleibt wie er ist'); },
     async planCopy() {
@@ -4326,7 +4411,7 @@
   function replaceAll(d) {
     const newIds = new Set((d.workouts || []).map(w => w.id));
     const gone = st.workouts.filter(w => !newIds.has(w.id)).map(w => w.id);
-    st.profile = clone(d.profile) || null; st.workouts = clone(d.workouts || []); st.active = clone(d.active) || null; st.rest = null; st.hold = null;
+    st.profile = clone(d.profile) || null; st.workouts = cleanWs(clone(d.workouts || [])).list; st.active = cleanActive(clone(d.active) || null, st.workouts).a; st.profile = cleanProfile(st.profile).p; st.rest = null; st.hold = null;
     afterDataLoad();
     if (st.profile) Store.saveProfile(true); else LS.set('profile', null);
     FW.forget(gone); for (const id of gone) Store.deleteWorkout(id);
@@ -4335,7 +4420,7 @@
   }
   // 4.28: beim Zusammenführen nur ergänzen, was hier fehlt – Vorhandenes bleibt unverändert
   function mergeProfile(mine, other) {
-    for (const k of ['exNotes', 'exW', 'exRR', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'gapNo', 'tagbNo', 'painLog', 'checks', 'pre']) {
+    for (const k of ['exNotes', 'exW', 'exRR', 'restAdj', 'prog', 'uniSide', 'plat', 'coachDone', 'seen', 'cxNo', 'betterNo', 'swapNo', 'exNo', 'addNo', 'addNoN', 'gapNo', 'tagbNo', 'painLog', 'checks', 'pre']) {
       if (!other[k] || typeof other[k] !== 'object') continue; mine[k] = mine[k] || {};
       for (const id in other[k]) if (mine[k][id] === undefined) mine[k][id] = clone(other[k][id]);
     }
@@ -4357,7 +4442,7 @@
       mergeProfile(st.profile, d.profile || {});
     }
     const have = new Set(st.workouts.map(w => w.id)); let n = 0;
-    for (const w of d.workouts || []) if (!have.has(w.id)) { st.workouts.push(clone(w)); n++; }
+    for (const w of cleanWs(clone(d.workouts || [])).list) if (!have.has(w.id)) { st.workouts.push(w); n++; }
     if (st.profile.delW) { const back = new Set(st.workouts.map(w => w.id)); st.profile.delW = st.profile.delW.filter(x => !back.has(x.id)); } // wieder da = nicht mehr „gelöscht“
     st.workouts.sort((x, y) => (x.ts || 0) - (y.ts || 0));
     afterDataLoad(); Store.saveProfile(true);
@@ -4479,13 +4564,13 @@
     // Suche: nur die Treffer neu zeichnen, Suchfeld und Tastatur bleiben unberührt
     libQ(t) { st.libQ = t.value; later('libQ', 120, () => { const el = $('#libRes'); if (el) el.innerHTML = libResults(); }); },
     chartEx(t) { st.chartEx = t.value; render(); },
-    quiz(t) { const q = E.Q.find(x => x.id === t.dataset.q); const v = q.type === 'number' ? num(t.value) : t.value; st.ov.answers[q.id] = v; const b = $('[data-a="qNext"]'); if (b) b.disabled = !(q.optional || (v != null && v !== '')); },
+    quiz(t) { const q = E.Q.find(x => x.id === t.dataset.q); const v = q.type === 'number' ? num(t.value) : t.value; st.ov.answers[q.id] = v; const b = $('[data-a="qNext"]'); if (b) b.disabled = !quizOk(q, v); },
     dbList(t) { st.ov.answers.dbSetup.list = t.value.split(/[\s;]+/).map(num).filter(x => x > 0); },
     dbNum(t) { st.ov.answers.dbSetup[t.dataset.k] = num(t.value); },
     cableNum(t) { st.ov.answers.cableSetup[t.dataset.k] = num(t.value); },
     draft(t) { const e = st.active.exercises[+t.dataset.i]; e.draft = Object.assign({}, e.draft, { [t.dataset.f]: num(t.value) }); Store.saveActive(); },
     rirVal(t) { st.sheet.vals[t.dataset.f] = num(t.value); },
-    editSet(t) { const s = st.sheet; const entry = st.active.exercises[s.i]; const set = entry.sets.filter(x => x.done)[s.s]; const v = num(t.value); if (!set || v == null) return; set[t.dataset.k] = Math.min(t.dataset.k === 'sec' ? 7200 : 1500, Math.max(0, v)); Store.saveActive(); }, // 4.39: leeres Feld ändert nichts (vorher 0), sofort gespeichert
+    editSet(t) { const s = st.sheet; const entry = st.active.exercises[s.i]; const set = entry.sets.filter(x => x.done)[s.s]; const v = num(t.value); if (!set || v == null) return; set[t.dataset.k] = setVal(t.dataset.k, v); Store.saveActive(); }, // 4.39: leeres Feld ändert nichts (vorher 0), sofort gespeichert
     planName(t) { const x = (P().plans || []).find(p => p.id === t.dataset.id); if (x) { x.name = t.value; Store.saveProfile(); later('plR', 400, () => { if (!st.ov) render(); }); } },
     pnName(t) { st.sheet.name = t.value; },
     spDay(t) { const x = spCur(), d = x && x.days[st.sheet.d]; if (d && t.value.trim()) { d.name = t.value.trim(); spSaved(x); } },
@@ -4494,7 +4579,7 @@
       if (k === 'sets') sl.sets = Math.max(1, Math.min(10, Math.round(v))); else if (k === 'rest') sl.rest = Math.max(15, Math.min(600, Math.round(v)));
       Store.saveProfile(); render(); },
     pickQ(t) { st.sheet.q = t.value; later('pickQ', 120, () => { const el = $('#pickRes'); if (el && st.sheet) el.innerHTML = pickResults(st.sheet); }); },
-    iv(t) { T.iv[t.dataset.k] = Math.max(0, Math.round(num(t.value) || 0)); },
+    iv(t) { T.iv[t.dataset.k] = Math.min(t.dataset.k === 'rounds' ? 99 : 3600, Math.max(0, Math.round(num(t.value) || 0))); },
     setNum(t) { P().settings = Object.assign(settings(), { [t.dataset.k]: num(t.value) }); Store.saveProfile(); },
     importFile(t) { if (t.files && t.files[0]) importData(t.files[0]); t.value = ''; },
     cx(t) { const c = st.sheet.c; c[t.dataset.k] = t.value; if (t.dataset.k === 'kind') renderSheet(); if (t.dataset.k === 'name') { const h = $('#cx-hit'); if (h) h.innerHTML = cxHit(t.value, !!st.sheet.ret); } }
@@ -4667,8 +4752,9 @@
   if (SOLO) window.SatzApi = { st, P, plan, getEx, render, openSheet, closeSheet, toast, loc: () => st.homeLoc || defLoc(), save: () => Store.saveProfile() }; // 4.42: für die Einführung (tour.js)
   (async function boot() {
     try { wrapGuards(); } catch (e) { }
+    if (/[?&]sanity=1/.test(location.search) && /[?&]kaputt=1/.test(location.search)) throw new Error('Probe'); // nur für tools/daten.test.js: Rettungsseite prüfen
     E.setEarly(!SOLO); // 4.59: früher steigern, nur für ihn
-    await Store.init();
+    await Store.init(); try { heal(); } catch (e) { ErrLog.add('Reparatur: ' + e.message, 'start'); }
     E.setWorkouts(() => st.workouts);
     // 3.6: neue Standardschrift (System) – alte Handschrift-Voreinstellung einmalig umstellen, wählbar bleibt sie
     if (st.profile && st.profile.settings && st.profile.settings.font === 'hand' && !(st.profile.seen || {}).sysfont) { delete st.profile.settings.font; st.profile.seen = Object.assign({}, st.profile.seen, { sysfont: true }); Store.saveProfile(); }
@@ -4720,7 +4806,7 @@
     setTimeout(() => { try { ramp411(); } catch (e) { console.warn('ramp411', e); } }, 7000);
     setTimeout(() => { try { if (adjMode() === 'auto' && !st.active && P() && deloadNeeded()) { A.dlYes(); toast('Leichtere Woche gestartet (−40 % Sätze)' + (st.dlWhy ? ': ' + st.dlWhy : ''), 5000); } } catch (e) { } }, 4500);
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
-  })();
+  })().catch(rescue); // 4.61
   // Plausibilitäts-Prüfer (tools/sanity.js): nur mit ?sanity=1 – macht interne Rechnungen von außen prüfbar, ändert nichts
-  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff, pauseEasy, miniCalc };
+  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff, pauseEasy, miniCalc, commitSet, exState, weeklyLearn, newLoad };
 })();
