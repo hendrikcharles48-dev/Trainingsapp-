@@ -28,7 +28,7 @@
     const { w, h, off, on, id } = d; const n = w * h;
     const G = ORDER.map(k => lvl(pick(m, k)));
     const wt = new Float32Array(n), kd = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const g = id[i * 4]; if (g > 0 && g <= ORDER.length) { const L = G[g - 1]; wt[i] = L[0]; kd[i] = L[1]; } }
+    for (let i = 0; i < n; i++) { const g = id[i * 4]; if (g > 0 && g <= ORDER.length) { const L = G[g - 1]; const fa = off[i * 4 + 3]; wt[i] = fa ? L[0] * Math.min(1, on[i * 4 + 3] / fa) : 0; kd[i] = L[1]; } } // Deckkraft von -on gegen -off = wie stark die Farbe hier zählt (läuft an Hand- und Fußgelenk aus)
     // weiche Kanten (1 px)
     const t = new Float32Array(n);
     for (let y = 0; y < h; y++) for (let x0 = 0; x0 < w; x0++) { const i = y * w + x0; t[i] = (wt[i] * 2 + (x0 ? wt[i - 1] : wt[i]) + (x0 < w - 1 ? wt[i + 1] : wt[i])) / 4; }
@@ -39,7 +39,7 @@
       let r = on[j], g = on[j + 1], b = on[j + 2];
       if (kd[i] === 1) { const bb = b, gg = g; r = Math.min(255, bb * 1.0); g = Math.min(255, bb * 0.76); b = gg * 0.1; } // gelb: teilweise erholt
       else if (kd[i] === 2) { const bb = b, gg = g; r = Math.min(255, bb * 0.96); g = gg * 0.2; b = gg * 0.24; } // rot: nicht trainieren
-      o[j] = off[j] + (r - off[j]) * a; o[j + 1] = off[j + 1] + (g - off[j + 1]) * a; o[j + 2] = off[j + 2] + (b - off[j + 2]) * a; o[j + 3] = Math.max(off[j + 3], on[j + 3] * a);
+      o[j] = off[j] + (r - off[j]) * a; o[j + 1] = off[j + 1] + (g - off[j + 1]) * a; o[j + 2] = off[j + 2] + (b - off[j + 2]) * a; o[j + 3] = off[j + 3];
     }
     return out;
   }

@@ -9,7 +9,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.62.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.62.2'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -3944,14 +3944,15 @@
     },
     bkRestore(t) { st.sheet.confirm = +t.dataset.id; renderSheet(); },
     async bkRestoreYes(t) {
-      const x = await Backup.get(+t.dataset.id); if (!x) { toast('Sicherung nicht gefunden'); return; }
-      await Backup.snapshot('vor-restore'); replaceAll(x); st.corrupt = false;
-      closeSheet(); st.ov = null; render(); toast('Sicherung wiederhergestellt: ' + (x.workouts || []).length + ' Trainings');
+      await locked(async inTime => {
+      const x = await inTime(Backup.get(+t.dataset.id)); if (!x) { toast('Sicherung nicht gefunden'); return; }
+      await inTime(Backup.snapshot('vor-restore')); replaceAll(x); st.corrupt = false;
+      closeSheet(); st.ov = null; render(); toast('Sicherung wiederhergestellt: ' + (x.workouts || []).length + ' Trainings'); });
     },
     async bkFile(t) { const x = await Backup.get(+t.dataset.id); if (x) exportData(x); },
-    async impMerge() { const d = st.sheet.d; await Backup.snapshot('vor-import'); const n = mergeImport(d); closeSheet(); render(); toast('Backup importiert: ' + n + ' neue Trainings'); },
+    async impMerge() { const d = st.sheet.d; await locked(async inTime => { await inTime(Backup.snapshot('vor-import')); const n = mergeImport(d); closeSheet(); render(); toast('Backup importiert: ' + n + ' neue Trainings'); }); },
     impReplace() { st.sheet.confirm = true; renderSheet(); },
-    async impReplaceYes() { const d = st.sheet.d; await Backup.snapshot('vor-import'); replaceAll(d); closeSheet(); st.ov = null; render(); toast('Backup übernommen: ' + (d.workouts || []).length + ' Trainings'); },
+    async impReplaceYes() { const d = st.sheet.d; await locked(async inTime => { await inTime(Backup.snapshot('vor-import')); replaceAll(d); closeSheet(); st.ov = null; render(); toast('Backup übernommen: ' + (d.workouts || []).length + ' Trainings'); }); },
     staleGo() { closeSheet(); openWorkout(); },
     staleSave() { const a = st.active; closeSheet(); finishWorkout(true, lastSetTs(a) + 60e3); },
     staleDrop() { st.sheet.confirm = true; renderSheet(); },
@@ -4409,6 +4410,12 @@
     if (se.freqAuto !== v) { if (v) se.freqAuto = v; else delete se.freqAuto; Store.saveProfile(); }
   }
   // Ersetzt alle Daten (vorher immer Backup.snapshot aufrufen)
+  // 4.62.2: Solange Daten geladen oder ersetzt werden, zählt kein anderer Tipp (er würde gleich überschrieben). Hängt der Speicher, bleibt alles, wie es war.
+  async function locked(fn) {
+    if (st.lock) return; st.lock = true;
+    const inTime = p => new Promise((ok, no) => { const h = setTimeout(() => no(new Error('zeit')), 5000); p.then(v => { clearTimeout(h); ok(v); }, e => { clearTimeout(h); no(e); }); });
+    try { await fn(inTime); } catch (e) { if (!e || e.message !== 'zeit') throw e; toast('Hat nicht geklappt – es wurde nichts geändert. Bitte nochmal versuchen.', 5000); } finally { st.lock = false; }
+  }
   function replaceAll(d) {
     const newIds = new Set((d.workouts || []).map(w => w.id));
     const gone = st.workouts.filter(w => !newIds.has(w.id)).map(w => w.id);
@@ -4587,7 +4594,7 @@
   };
 
   document.addEventListener('click', e => {
-    if (Date.now() < (st.noClickUntil || 0)) { e.preventDefault(); return; }
+    if (st.lock || Date.now() < (st.noClickUntil || 0)) { e.preventDefault(); return; }
     st.ev = (st.ev || 0) + 1;
     const t = e.target.closest('[data-a]'); if (!t) return;
     if (t.tagName === 'INPUT' && t.type === 'checkbox') { /* Checkbox: Aktion nach Zustandswechsel */ }
@@ -4596,8 +4603,8 @@
     if (!actx && settings().sound) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) { } }
     fn(t, e);
   });
-  document.addEventListener('input', e => { const t = e.target; st.ev = (st.ev || 0) + 1; if (t.dataset && t.dataset.in && IN[t.dataset.in] && t.type !== 'file' && t.tagName !== 'SELECT') IN[t.dataset.in](t); });
-  document.addEventListener('change', e => { const t = e.target; st.ev = (st.ev || 0) + 1; if (t.dataset && t.dataset.in && IN[t.dataset.in] && (t.type === 'file' || t.tagName === 'SELECT')) IN[t.dataset.in](t); });
+  document.addEventListener('input', e => { const t = e.target; if (st.lock) return; st.ev = (st.ev || 0) + 1; if (t.dataset && t.dataset.in && IN[t.dataset.in] && t.type !== 'file' && t.tagName !== 'SELECT') IN[t.dataset.in](t); });
+  document.addEventListener('change', e => { const t = e.target; if (st.lock) return; st.ev = (st.ev || 0) + 1; if (t.dataset && t.dataset.in && IN[t.dataset.in] && (t.type === 'file' || t.tagName === 'SELECT')) IN[t.dataset.in](t); });
   // Plan: Übung gedrückt halten und ziehen, um die Reihenfolge zu ändern
   let lp = null;
   function lpStart(el, y) {
@@ -4809,5 +4816,5 @@
     setTimeout(() => { try { weeklyLearn(); } catch (e) { console.warn('Volumen lernen', e); } }, 4000); // nach dem Formwerk-Abruf
   })().catch(rescue); // 4.61
   // Plausibilitäts-Prüfer (tools/sanity.js): nur mit ?sanity=1 – macht interne Rechnungen von außen prüfbar, ändert nichts
-  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff, pauseEasy, miniCalc, commitSet, exState, weeklyLearn, newLoad };
+  if (/[?&]sanity=1/.test(location.search)) window.__SATZ = { startCalc, nextDayIdx, plan, P, st, dayAdjust, getEx, settings, M2G, E, learnRest, startWorkout, planDiff, pauseEasy, miniCalc, commitSet, exState, weeklyLearn, newLoad, Backup };
 })();
