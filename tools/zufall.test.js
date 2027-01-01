@@ -8,8 +8,8 @@ const arg = process.argv.slice(2).filter(x => !x.startsWith('-')), SOLO = proces
 const root = path.resolve(arg[0] || 'pwa/dist'), S0 = +arg[1] || 1, RUNS = +arg[2] || 8, STEPS = +arg[3] || 200; const PRE = SOLO ? 'satzsolo.' : 'satzwerk.';
 // Knöpfe, die Trainings löschen dürfen, und Knöpfe, nach denen sich die Übungen in einem Plan ändern dürfen (alles andere = „Übung ohne Frage geändert“)
 const LOSS = new Set(['wDelYes', 'impReplaceYes', 'resetYes', 'bkRestoreYes']);
-const PLAN = new Set(['tfGo', 'finishAdopt', 'spSwap', 'spDel', 'spSave', 'addToPlanDo', 'pickDo', 'slotSwap', 'slotDelYes', 'dayAdd', 'dayDup', 'dayDelYes', 'acceptPlan', 'guardUndo', 'cxDelYes', 'cxReadyYes', 'impReplaceYes', 'impMerge', 'bkRestoreYes', 'resetYes', 'tagbApply', 'tagbUndo', 'balanceApply', 'rebuildYes', 'gapUndo']);
-{ const A = fs.readFileSync(path.join(root, 'app.js'), 'utf8'); for (const k of [...LOSS, ...PLAN]) if (!new RegExp('(^|[\\s{,;])(async )?' + k + '\\((t|t, ev|)\\) ?\\{').test(A)) { console.log('FEHLER Liste veraltet: Knopf „' + k + '“ gibt es nicht mehr'); process.exit(1); } }
+const PLAN = new Set(['tfGo', 'finishAdopt', 'spSwap', 'spDel', 'spSave', 'addToPlanDo', 'pickDo', 'slotSwap', 'slotDelYes', 'dayAdd', 'dayDup', 'dayDelYes', 'acceptPlan', 'guardUndo', 'cxDelYes', 'cxReadyYes', 'cxSave (einsetzen)', 'impReplaceYes', 'impMerge', 'bkRestoreYes', 'resetYes', 'tagbApply', 'tagbUndo', 'balanceApply', 'rebuildYes', 'gapUndo']);
+{ const A = fs.readFileSync(path.join(root, 'app.js'), 'utf8'); for (const k of [...LOSS, ...PLAN].map(x => x.split(' ')[0])) if (!new RegExp('(^|[\\s{,;])(async )?' + k + '\\((t|t, ev|)\\) ?\\{').test(A)) { console.log('FEHLER Liste veraltet: Knopf „' + k + '“ gibt es nicht mehr'); process.exit(1); } }
 const FAV = ['doneSet', 'doneCur', 'rirPick', 'rirSet', 'restSkip', 'rirOk', 'tfGo', 'startWorkout', 'finishSave', 'preSave', 'nextOpen'];
 const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readFileSync(path.join(root, 'satzwerk', 'solo.js'), 'utf8')) || [])[1]] : null;
 (async () => {
@@ -19,7 +19,7 @@ const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readF
     const rnd = L.rng(seed), pick = a => a[Math.floor(rnd() * a.length)], leer = seed % 5 === 4; // jeder fünfte Durchgang beginnt ganz ohne Daten
     const p = await L.open(b, s.base, leer ? null : { profile: fx.profile, workouts: fx.workouts, meta: { schema: 2 } }, { now: Date.now(), pre: PRE, path: SOLO ? '/satzwerk/' : '/', q: '&pre=1', login, seed });
     if (seed % 2 && !leer) { await p.evaluate(() => { const S = __SATZ; S.startWorkout(S.nextDayIdx(), 'gym', 0); }); await p.clock.runFor(500); }
-    const log = []; let prev = null;
+    const log = []; let prev = null, vor = '';
     for (let i = 0; i < STEPS; i++) {
       steps++; const r = rnd(); let a = '', an = '';
       try {
@@ -30,11 +30,11 @@ const login = SOLO ? ['satzsolo.login', (/check: '([0-9a-f]{64})'/.exec(fs.readF
           a = await p.evaluate(([q, F]) => { // sichtbaren Knopf wählen: erst nach Funktion, dann nach Vorkommen (sonst gewinnen lange Listen)
             const v = e => { const r = e.getBoundingClientRect(); return r.width >= 2 && r.height >= 2 && !e.disabled && (e.offsetParent !== null || getComputedStyle(e).position === 'fixed'); }; const sh = [...document.querySelectorAll('.sheet')].filter(x => !x.closest('[inert]') && v(x)).pop();
             let l = [...(sh || document).querySelectorAll('[data-a]')].filter(e => !e.closest('[inert]') && v(e)); const ov = [...document.querySelectorAll('.overlay')].filter(x => !x.closest('[inert]')).pop(); if (!sh && ov) l = l.filter(e => ov.contains(e) || e.closest('#layer')); if (!l.length) return 'NICHTS';
-            const by = {}; l.forEach(e => (by[e.dataset.a] = by[e.dataset.a] || []).push(e)); const k = Object.keys(by), f = k.filter(x => F.includes(x)), kk = k.concat(f, f, f), n = kk[Math.floor(q * kk.length)], e = by[n][Math.floor((q * 9973) % 1 * by[n].length)], d = Object.assign({}, e.dataset); e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); return JSON.stringify(d); }, [rnd(), FAV]);
+            const by = {}; l.forEach(e => (by[e.dataset.a] = by[e.dataset.a] || []).push(e)); const k = Object.keys(by), f = k.filter(x => F.includes(x)), kk = k.concat(f, f, f), n = kk[Math.floor(q * kk.length)], e = by[n][Math.floor((q * 9973) % 1 * by[n].length)], d = Object.assign({}, e.dataset); if (n === 'cxSave' && /einsetzen/.test(e.textContent)) d.a = 'cxSave (einsetzen)'; /* nur „Anlegen & einsetzen“ darf den Plan ändern, „Speichern“ nicht */ e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window })); return JSON.stringify(d); }, [rnd(), FAV]);
           try { an = JSON.parse(a).a; } catch (e) { an = a; } await p.clock.runFor(rnd() < 0.3 ? 30 : 450);
         }
       } catch (e) { hit('Bedienung bricht ab: ' + e.message.split('\n')[0].slice(0, 100), { seed, i, l: log.slice(-6) }); if (/closed|crash/i.test(e.message)) break; }
-      log.push(a); acts[an] = (acts[an] || 0) + 1; const at = () => ({ seed, i, l: log.slice(-6) }); if (VERB) console.log(seed, i, a);
+      log.push(a); acts[an] = (acts[an] || 0) + 1; if (an === 'guardYes') an = vor; /* „Trotzdem machen“ führt den Knopf aus, der die Warnung ausgelöst hat – der zählt */ else if (!/^(ZEIT|FELD|NICHTS)/.test(an) && an) vor = an; const at = () => ({ seed, i, l: log.slice(-6) }); if (VERB) console.log(seed, i, a);
       for (const e of p.errs.splice(0)) hit('Programmfehler: ' + e.slice(0, 120), at());
       let z; try {
         z = await p.evaluate(pre => {
