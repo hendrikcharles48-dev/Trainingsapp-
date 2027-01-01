@@ -1,7 +1,7 @@
 name: Pruefen
 # Läuft bei jedem Update (Push/Pull Request): Tests, Trainingslogik, Daten, Anzeige, Zufallstester, erfundene Personen. Kostet keine Tokens.
 # Verwendet nur erfundene Beispieldaten (tools/make-fixture.js, tools/altstaende/) – keine persönlichen Daten im Repository.
-# 4.61: in parallele Teile aufgeteilt. Der letzte Job heißt „pruefen“ und ist nur grün, wenn ALLE Teile grün sind – er ist die Pflichtprüfung für main (siehe tools/PRUEFUNG.md).
+# 4.61: in parallele Teile aufgeteilt. Der letzte Job heißt „pruefen“ und ist nur grün, wenn ALLE Teile grün sind – nur mit ihm grün wird gemergt (Sperre auf GitHub: siehe tools/PRUEFUNG.md).
 on:
   push:
     branches: [main]
