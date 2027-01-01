@@ -3,7 +3,7 @@
 Läuft bei jedem Update von selbst (`.github/workflows/pruefen.yml`). Der letzte Job heißt `pruefen` und ist nur grün, wenn alle Teile grün sind. Regel: Ist er rot oder noch nicht fertig, wird nicht gemergt.
 
 **Technische Sperre auf GitHub: aktiv seit 01.01.2027** (Regelsatz „Nur mit gruener Pruefung“, vom Nutzer angelegt, niemand ausgenommen): Ohne grünes `pruefen` lässt sich nichts nach `main` mergen, direktes Überschreiben und Löschen von `main` ist verboten. Stand: `gh api repos/<owner>/<repo>/rulesets`. Ändern kann sie nur der Nutzer (Settings → Rules → Rulesets); den Job `pruefen` deshalb nie umbenennen.
-„Workers Builds: formwerk“ gehört bewusst nicht dazu: Rot war dort der Probe-Bau für Arbeitszweige (`npx wrangler preview`), nicht der echte. Ob der Worker aktuell ist, zeigt `/v1/ping` gegen `WORKER_VERSION`.
+„Workers Builds: formwerk“ gehört bewusst nicht dazu: Rot war dort der Probe-Bau für Arbeitszweige (`npx wrangler preview`), nicht der echte; der Nutzer hat ihn am 01.01.2027 bei Cloudflare abgeschaltet (Settings → Build → Vorschau → „Builds für Preview-Branches“). Ob der Worker aktuell ist, zeigt `/v1/ping` gegen `WORKER_VERSION`.
 Ganz ausschließen lassen sich Fehler damit nicht, aber jeder gefundene bekommt eine feste Prüfung und kann so nicht unbemerkt zurückkommen.
 
 ## Funktion → Prüfung
