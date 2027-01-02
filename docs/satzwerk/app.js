@@ -9,7 +9,7 @@
   const fmt = (n, d) => n == null || !isFinite(n) ? '–' : Number(n).toLocaleString('de-DE', { maximumFractionDigits: d ?? 2 });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-  const APP_VERSION = '4.65'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
+  const APP_VERSION = '4.65.1'; window.SW_V = APP_VERSION; // 4.9.12: Übungsbilder je Version neu laden (kein alter Browser-Cache)
   /* 4.33: Ausgabe für Freunde (docs/satzwerk/, gebaut in pwa/build.js, `solo.js` setzt window.SOLO): gleicher Code, eigener Speicher `satzsolo.*`, Login,
      Tageszustand direkt auf dem Handy statt aus Formwerk, Wunschdauer als Obergrenze. Ohne SOLO bleibt alles wie bisher. */
   const SOLO = !!window.SOLO, SPORT = SOLO ? 'Sport' : 'Baseball', PHONE = SOLO ? 'Handy' : 'iPhone';
@@ -2855,8 +2855,9 @@
     const kpis = `<div class="rkpis">${kp('Trainings', cur.length, prev.length)}${kp('Sätze', sum(cur, setsOf), sum(prev, setsOf))}${kp('Rekorde', sum(cur, prsN), sum(prev, prsN))}${kp('Minuten', sum(cur, dur), sum(prev, dur))}</div>`;
     // Muskeln: Sätze gegen Ziel
     const T = E.volTargets(P(), plan()) || {}; const got = E.weeklyMuscleSets(cur.concat(miniLog().filter(w => inR(w, wk.from, wk.to))), wk.from);
+    const pmC = E.prioMuscles(P()), lmC = E.lowMuscles(P()), rk = k => pmC.has(k) ? 0 : lmC.has(k) ? 2 : 1; // 4.65.1 (Nutzerwunsch 02.01.): wichtige Muskeln oben – Priorität, normal, „Wenig“; darin wie bisher das Knappste zuerst
     const rows = Object.keys(T).filter(k => T[k] > 0 && D.MUSCLES[k]).map(k => { const s = Math.round((got[k] || 0) * 2) / 2, t = T[k]; const r = s / t; return { k, s, t, r, st: r < 0.8 ? 0 : r > 1.25 ? 2 : 1 }; })
-      .sort((a, b) => a.st === 0 && b.st === 0 ? a.r - b.r : (a.st === 0 ? -1 : b.st === 0 ? 1 : a.st - b.st || b.r - a.r));
+      .sort((a, b) => rk(a.k) - rk(b.k) || (a.st === 0 && b.st === 0 ? a.r - b.r : (a.st === 0 ? -1 : b.st === 0 ? 1 : a.st - b.st || b.r - a.r)));
     const STX = ['zu wenig', 'im Ziel', 'viel'];
     const mus = `<div class="lbl">Muskeln · Sätze gegen Ziel</div><div class="rtab">${rows.map(x => `<div class="rrow rm ${x.st === 0 ? 'low' : ''}"><div class="rn ell">${esc(D.MUSCLES[x.k])}</div><div class="rbarw"><i style="width:${Math.min(100, Math.round(x.r * 100))}%"></i></div><div class="rv">${fmt(x.s, 1)} / ${fmt(x.t, 0)}</div><div class="rs">${STX[x.st]}</div></div>`).join('')}</div>`;
     // Übungen: beste Satzleistung diese Woche gegen vorher
